@@ -464,15 +464,16 @@ fn spawn_inbox_watcher(plugin: String, root: PathBuf, stop: Arc<(Mutex<bool>, Co
                     let lib = Lib { root: &root, cfg: &cfg, net: &core, made: &core, trash: &core };
                     if let Ok(report) = scan_roots::scan_external_roots(
                         &lib,
-                        &ScanRootsOpts { dry_run: false, root: None, rate_limit_ms: Some(250), max_lookups: None },
+                        &ScanRootsOpts { dry_run: false, root: None, rate_limit_ms: Some(250), max_lookups: None, rename: None },
                     ) {
-                        if report.created > 0 || report.updated > 0 || report.moved > 0 {
+                        if report.created > 0 || report.updated > 0 || report.moved > 0 || report.renamed > 0 {
                             kandinsky_plugin::event(
                                 "papers:external-sync",
                                 json!({
                                     "created": report.created,
                                     "updated": report.updated,
                                     "moved": report.moved,
+                                    "renamed": report.renamed,
                                     "enriched": report.enriched,
                                     "total_pdfs": report.total_pdfs,
                                 }),
@@ -492,7 +493,12 @@ fn spawn_inbox_watcher(plugin: String, root: PathBuf, stop: Arc<(Mutex<bool>, Co
                             .filter(|it| it.error.is_some())
                             .map(|it| it.pdf_ref.as_str())
                             .collect();
-                        let committed: Vec<(String, u64, u64)> = snap
+                        let post_snap = if report.renamed > 0 {
+                            collect_external_pdf_snapshot(&root, &cfg, std::time::SystemTime::now())
+                        } else {
+                            snap
+                        };
+                        let committed: Vec<(String, u64, u64)> = post_snap
                             .into_iter()
                             .filter(|(pref, _, _)| !errored_refs.contains(pref.as_str()))
                             .collect();

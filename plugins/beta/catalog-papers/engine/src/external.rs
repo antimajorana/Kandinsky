@@ -197,16 +197,45 @@ fn str_val(m: &Mapping, k: &str) -> Option<String> {
 }
 
 fn surnames_of(m: &Mapping) -> Vec<String> {
-    let items: Vec<&str> = match m.get("author") {
-        Some(Value::Sequence(seq)) => seq.iter().filter_map(Value::as_str).collect(),
-        Some(Value::String(s)) if !s.trim().is_empty() => vec![s.as_str()],
-        _ => Vec::new(),
-    };
+    let mut items: Vec<&str> = Vec::new();
+    for key in ["author", "authors", "editor", "editors"] {
+        match m.get(key) {
+            Some(Value::Sequence(seq)) => {
+                items = seq.iter().filter_map(Value::as_str).filter(|s| !s.trim().is_empty()).collect();
+            }
+            Some(Value::String(s)) if !s.trim().is_empty() => {
+                items = vec![s.as_str()];
+            }
+            _ => {}
+        }
+        if !items.is_empty() {
+            break;
+        }
+    }
     items
         .into_iter()
         .map(|a| a.split_once(',').map_or_else(|| a.split_whitespace().last().unwrap_or(""), |(l, _)| l.trim()).to_string())
         .filter(|s| !s.is_empty())
         .collect()
+}
+
+fn year_of_mapping(m: &Mapping) -> Option<String> {
+    for key in ["date", "published", "year"] {
+        if let Some(y) = str_val(m, key).and_then(|d| year_of(&d)) {
+            return Some(y);
+        }
+    }
+    None
+}
+
+/// Whether `m` carries at least one bibliographic filename field (author/editor, year, or title).
+pub fn has_filename_metadata(m: &Mapping) -> bool {
+    !surnames_of(m).is_empty() || year_of_mapping(m).is_some() || str_val(m, "title").is_some()
+}
+
+/// Whether `m` carries an author/editor or publication year (beyond a bare filename stem).
+pub fn has_author_or_year(m: &Mapping) -> bool {
+    !surnames_of(m).is_empty() || year_of_mapping(m).is_some()
 }
 
 fn truncate_clean(s: &str, max_chars: usize) -> String {
@@ -243,6 +272,134 @@ pub fn sanitize_pdf_filename(raw: &str, fallback: &str) -> String {
     format!("{trimmed}.pdf")
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum FmtTok {
+    Lit(String),
+    Var(String),
+}
+
+fn is_sep_lit(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_whitespace() || matches!(c, '-' | '–' | '—' | '_' | ',' | ';' | '.'))
+}
+
+fn merge_sep_lits(a: &str, b: &str) -> String {
+    if a.trim().is_empty() {
+        b.to_string()
+    } else {
+        a.to_string()
+    }
+}
+
+fn render_filename_template(tpl: &str, vars: &[(&str, &str)]) -> String {
+    let base = tpl.trim();
+    let stem = base.strip_suffix(".pdf").or_else(|| base.strip_suffix(".PDF")).unwrap_or(base);
+    let mut toks: Vec<FmtTok> = Vec::new();
+    let mut rest = stem;
+    let mut lit = String::new();
+    while !rest.is_empty() {
+        if let Some((pat, val)) = vars.iter().find(|(p, _)| rest.starts_with(p)) {
+            if !lit.is_empty() {
+                toks.push(FmtTok::Lit(std::mem::take(&mut lit)));
+            }
+            toks.push(FmtTok::Var((*val).to_string()));
+            rest = &rest[pat.len()..];
+        } else {
+            let ch = rest.chars().next().unwrap();
+            lit.push(ch);
+            rest = &rest[ch.len_utf8()..];
+        }
+    }
+    if !lit.is_empty() {
+        toks.push(FmtTok::Lit(lit));
+    }
+
+    // Strip empty wrapping pairs like `({Year})` or `[{Year}]` when the enclosed placeholder(s) are empty.
+    loop {
+        let mut changed = false;
+        let mut i = 0;
+        while i + 2 < toks.len() {
+            let empty_var = matches!(&toks[i + 1], FmtTok::Var(v) if v.is_empty());
+            if empty_var {
+                if let (FmtTok::Lit(before), FmtTok::Lit(after)) = (&toks[i], &toks[i + 2]) {
+                    let pair = (before.ends_with('(') && after.starts_with(')'))
+                        || (before.ends_with('[') && after.starts_with(']'));
+                    if pair {
+                        let b_new = before[..before.len() - 1].to_string();
+                        let a_new = after[1..].to_string();
+                        toks[i] = FmtTok::Lit(b_new);
+                        toks[i + 2] = FmtTok::Lit(a_new);
+                        changed = true;
+                        continue;
+                    }
+                }
+            }
+            i += 1;
+        }
+        toks.retain(|t| !matches!(t, FmtTok::Lit(s) if s.is_empty()));
+        // Collapse consecutive empty vars so nested wrappers can also unwind cleanly.
+        let mut dedup: Vec<FmtTok> = Vec::with_capacity(toks.len());
+        for tok in toks {
+            let prev_empty = matches!(dedup.last(), Some(FmtTok::Var(v)) if v.is_empty());
+            let cur_empty = matches!(&tok, FmtTok::Var(v) if v.is_empty());
+            if !(prev_empty && cur_empty) {
+                dedup.push(tok);
+            }
+        }
+        toks = dedup;
+        if !changed {
+            break;
+        }
+    }
+
+    // Drop empty placeholders and collapse redundant separators introduced beside missing fields,
+    // matching Zotero's conditional suffix behavior without touching hyphens inside field values.
+    let mut out: Vec<FmtTok> = Vec::new();
+    let mut dropped_empty = false;
+    for tok in toks {
+        match tok {
+            FmtTok::Var(v) if v.is_empty() => {
+                dropped_empty = true;
+            }
+            FmtTok::Var(v) => {
+                out.push(FmtTok::Var(v));
+                dropped_empty = false;
+            }
+            FmtTok::Lit(s) => {
+                if is_sep_lit(&s) {
+                    if let Some(FmtTok::Lit(prev)) = out.last_mut() {
+                        if is_sep_lit(prev) {
+                            *prev = merge_sep_lits(prev, &s);
+                            continue;
+                        }
+                        if dropped_empty {
+                            let sep_core = s.trim();
+                            if !sep_core.is_empty() && prev.trim_end().ends_with(sep_core) {
+                                continue;
+                            }
+                        }
+                    }
+                }
+                out.push(FmtTok::Lit(s));
+                dropped_empty = false;
+            }
+        }
+    }
+    while matches!(out.first(), Some(FmtTok::Lit(s)) if is_sep_lit(s)) {
+        out.remove(0);
+    }
+    while matches!(out.last(), Some(FmtTok::Lit(s)) if is_sep_lit(s)) {
+        out.pop();
+    }
+
+    let mut rendered = String::new();
+    for tok in out {
+        match tok {
+            FmtTok::Lit(s) | FmtTok::Var(s) => rendered.push_str(&s),
+        }
+    }
+    rendered
+}
+
 pub fn format_pdf_filename(fmt: &str, m: &Mapping, fallback_key: &str) -> String {
     let names = surnames_of(m);
     let author = names.first().cloned().unwrap_or_default();
@@ -252,12 +409,22 @@ pub fn format_pdf_filename(fmt: &str, m: &Mapping, fallback_key: &str) -> String
         2 => format!("{}, {}", names[0], names[1]),
         _ => format!("{} et al.", names[0]),
     };
-    let year = str_val(m, "date").and_then(|d| year_of(&d)).unwrap_or_default();
-    let title = truncate_clean(&str_val(m, "title").unwrap_or_default(), 90);
+    let year = year_of_mapping(m).unwrap_or_default();
+    let title = truncate_clean(&str_val(m, "title").unwrap_or_default(), 100);
     let key = str_val(m, "citekey").unwrap_or_else(|| fallback_key.to_string());
     let journal = str_val(m, "publicationTitle").unwrap_or_default();
     let tpl = if fmt.trim().is_empty() { "{Author}{Year} - {Title}.pdf" } else { fmt };
-    let rendered = tpl.replace("{Author}", &author).replace("{Authors}", &authors).replace("{Year}", &year).replace("{Title}", &title).replace("{Citekey}", &key).replace("{Journal}", &journal);
+    let rendered = render_filename_template(
+        tpl,
+        &[
+            ("{Author}", &author),
+            ("{Authors}", &authors),
+            ("{Year}", &year),
+            ("{Title}", &title),
+            ("{Citekey}", &key),
+            ("{Journal}", &journal),
+        ],
+    );
     sanitize_pdf_filename(&rendered, &key)
 }
 
@@ -495,5 +662,54 @@ mod tests {
         assert!(bpath.is_file() && !books.join("Books").exists());
         let (pref, _) = write_external_pdf(&vault, &cfg, Some("Papers/Field"), "Weinberg.pdf", b"%PDF-1.4 weinberg").unwrap();
         assert_eq!(pref, "../Library/Papers/Field/Weinberg.pdf");
+    }
+
+    #[test]
+    fn zotero_style_format_handles_author_counts_missing_year_and_edge_cases() {
+        let tpl = "{Authors} - {Year} - {Title}.pdf";
+        // 1 author + year + title
+        let m1: Mapping = serde_yaml::from_str("title: More Is Different\nauthor:\n  - Anderson, P. W.\ndate: 1972-08-04\n").unwrap();
+        assert_eq!(format_pdf_filename(tpl, &m1, "anderson1972"), "Anderson - 1972 - More Is Different.pdf");
+
+        // 2 authors
+        let m2: Mapping = serde_yaml::from_str("title: Quantum Mechanics\nauthor:\n  - Landau, L. D.\n  - Lifshitz, E. M.\ndate: 1977\n").unwrap();
+        assert_eq!(format_pdf_filename(tpl, &m2, "landau1977"), "Landau, Lifshitz - 1977 - Quantum Mechanics.pdf");
+
+        // 3+ authors
+        let m3: Mapping = serde_yaml::from_str("title: Theory of Superconductivity\nauthor:\n  - Bardeen, J.\n  - Cooper, L. N.\n  - Schrieffer, J. R.\ndate: 1957\n").unwrap();
+        assert_eq!(format_pdf_filename(tpl, &m3, "bcs1957"), "Bardeen et al. - 1957 - Theory of Superconductivity.pdf");
+
+        // Missing year omits the redundant `" - "` separator cleanly (Zotero behavior)
+        let no_year: Mapping = serde_yaml::from_str("title: Spin - Orbit Coupling in Many-Body Systems\nauthor:\n  - Kitaev, A.\n").unwrap();
+        assert_eq!(format_pdf_filename(tpl, &no_year, "kitaev"), "Kitaev - Spin - Orbit Coupling in Many-Body Systems.pdf");
+        assert_eq!(format_pdf_filename("{Authors} ({Year}) - {Title}.pdf", &no_year, "kitaev"), "Kitaev - Spin - Orbit Coupling in Many-Body Systems.pdf");
+        assert_eq!(format_pdf_filename("{Authors} [{Year}] - {Title}.pdf", &no_year, "kitaev"), "Kitaev - Spin - Orbit Coupling in Many-Body Systems.pdf");
+        assert_eq!(format_pdf_filename("{Authors} - {Year} - {Journal} - {Title}.pdf", &no_year, "kitaev"), "Kitaev - Spin - Orbit Coupling in Many-Body Systems.pdf");
+        assert_eq!(format_pdf_filename("{Author}{Year} - {Title}.pdf", &no_year, "kitaev"), "Kitaev - Spin - Orbit Coupling in Many-Body Systems.pdf");
+
+        // Missing author, missing author+year, missing title, missing all
+        let no_author: Mapping = serde_yaml::from_str("title: Lecture Notes\ndate: 2024\n").unwrap();
+        assert_eq!(format_pdf_filename(tpl, &no_author, "notes2024"), "2024 - Lecture Notes.pdf");
+        let title_only: Mapping = serde_yaml::from_str("title: Lecture Notes\n").unwrap();
+        assert_eq!(format_pdf_filename(tpl, &title_only, "notes"), "Lecture Notes.pdf");
+        let no_title: Mapping = serde_yaml::from_str("author:\n  - Dirac, P. A. M.\ndate: 1930\n").unwrap();
+        assert_eq!(format_pdf_filename(tpl, &no_title, "dirac1930"), "Dirac - 1930.pdf");
+        let author_only: Mapping = serde_yaml::from_str("author:\n  - Dirac, P. A. M.\n").unwrap();
+        assert_eq!(format_pdf_filename(tpl, &author_only, "dirac"), "Dirac.pdf");
+        let empty = Mapping::new();
+        assert!(!has_filename_metadata(&empty));
+        assert_eq!(format_pdf_filename(tpl, &empty, "fallback2025"), "fallback2025.pdf");
+
+        // Fallback fields (`authors`, `editor`, `published`, `year`) and 100-char title truncation
+        let ed: Mapping = serde_yaml::from_str("title: Collected Essays\neditor:\n  - Weyl, Hermann\npublished: 1968\n").unwrap();
+        assert!(has_filename_metadata(&ed));
+        assert_eq!(format_pdf_filename(tpl, &ed, "weyl1968"), "Weyl - 1968 - Collected Essays.pdf");
+        let long_title: Mapping = serde_yaml::from_str(
+            "title: A Very Long Scientific Paper Title That Continues Well Past Ninety Characters And Exceeds One Hundred Characters Total\nauthors:\n  - Example, Ada\nyear: 2025\n",
+        ).unwrap();
+        let rendered_long = format_pdf_filename(tpl, &long_title, "example2025");
+        assert!(rendered_long.starts_with("Example - 2025 - A Very Long Scientific Paper Title"), "{rendered_long}");
+        let title_part = rendered_long.strip_prefix("Example - 2025 - ").unwrap().strip_suffix(".pdf").unwrap();
+        assert!(title_part.chars().count() <= 100 && title_part.chars().count() > 80, "{title_part}");
     }
 }

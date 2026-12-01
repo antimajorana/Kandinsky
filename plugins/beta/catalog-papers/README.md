@@ -19,7 +19,7 @@ reader's paper actions, and the catalog's source for `paper` and `science_book`.
   on, downloaded, dropped, and browser-captured PDFs are filed into the primary external folder using `rename_format`
   (`{Author}{Year} - {Title}.pdf`) with collision-free `- 2.pdf` naming (reusing exact SHA-256 matches without
   duplicating bytes).
-- **In-place External Folder Scanner (`scan_external_roots`, `kandinsky scan-external-roots`, **Scan folders** modal tab)**: recursively scans configured `external_pdf_roots` for `.pdf` files (ignoring non-PDF files such as `.ipynb` or `.md`), extracts identifiers and first-page metadata, classifies `@book` entries vs papers, derives `collections` from nested subfolders, detects moved PDFs by SHA-256 (updating their `pdf` path and derived collection without duplicating notes), and previews changes safely (`dry_run = true` by default) with optional `root` filtering and `rate_limit_ms` / `max_lookups` controls before writing `<citekey>.md` notes and `refs/refs.bib`.
+- **In-place External Folder Scanner (`scan_external_roots`, `kandinsky scan-external-roots`, **Scan folders** modal tab)**: recursively scans configured `external_pdf_roots` for `.pdf` files (ignoring non-PDF files such as `.ipynb` or `.md`), extracts identifiers and first-page metadata, classifies `@book` entries vs papers, derives `collections` from nested subfolders, detects moved PDFs by SHA-256 (updating their `pdf` path and derived collection without duplicating notes), optionally renames PDFs in place inside their current subfolder using `rename_format` when `rename_on_scan` (or `rename = true`) is enabled, and previews changes safely (`dry_run = true` by default) with optional `root` filtering and `rate_limit_ms` / `max_lookups` controls before writing `<citekey>.md` notes and `refs/refs.bib`.
 - **Lossless Zotero 6/7/8 + Better BibTeX + ZotMoov Importer (`discover_zotero`, `import_zotero`)**:
   discovers `prefs.js` across Windows (`%APPDATA%\Zotero\Zotero\Profiles\*\prefs.js`), macOS, and Linux; opens
   `zotero.sqlite` strictly read-only (with automatic temporary `-wal`/`-shm` snapshot fallback + `PRAGMA quick_check`
@@ -52,7 +52,7 @@ reader's paper actions, and the catalog's source for `paper` and `science_book`.
 - **Download the PDF when adding a paper** (on), **Your email, for OpenAlex and Unpaywall**, **Answer the Zotero browser extension** (off).
 - **Ask other plugins for a PDF** (on), **Order of the PDF sources**, **More open-access indexes** (`semanticscholar, europepmc, core`), **CORE API key** (secret).
 - **Shared external PDF folders** (`external_pdf_roots`, e.g. `["../Library/Papers", "../Library/Books"]`), **File new PDFs into primary external folder** (`store_in_external`),
-  **Watched PDF drop inbox** (`watch_inbox`), **PDF file name format** (`rename_format`), **Destination subfolder presets** (`subfolder_presets`),
+  **Watched PDF drop inbox** (`watch_inbox`), **PDF file name format** (`rename_format`), **Rename scanned external PDFs in place** (`rename_on_scan`), **Destination subfolder presets** (`subfolder_presets`),
   **PDF highlights storage mode** (`vault` or `shared_sidecar` + `sidecar_dir`), and **arXiv LaTeX source folder** (`arxiv_source_dir`).
 
 ## Platforms

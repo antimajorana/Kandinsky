@@ -35,7 +35,8 @@ When multiple vaults live on the same synced cloud drive (for example `../VaultA
 | `annotations_mode` | `"vault"` | `"vault"` keeps `pdf-marks` strictly per-vault inside `<citekey>.md`; `"shared_sidecar"` also syncs CRDT marks to `<pdf>.kandinsky-marks` (or `sidecar_dir`) |
 | `sidecar_dir` | `""` | Optional folder for `.kandinsky-marks` sidecars when sharing annotations without writing beside shared PDFs |
 | `watch_inbox` | `""` | ZotMoov-style drop folder (e.g. `../Papers/Sort`) scanned for unfiled PDFs |
-| `rename_format` | `"{Author}{Year} - {Title}.pdf"` | Target filename pattern when filing PDFs into `external_pdf_roots[0]` |
+| `rename_format` | `"{Author}{Year} - {Title}.pdf"` | Target filename pattern when filing PDFs into `external_pdf_roots[0]` or renaming scanned PDFs (supports `{Author}`, `{Authors}`, `{Year}`, `{Title}`, `{Citekey}`, `{Journal}`; missing fields omit redundant separators, matching Zotero) |
+| `rename_on_scan` | `false` | When enabled, scanning external folders renames each PDF in place inside its current subfolder using `rename_format` (previewed on `dry_run = true`, applied on sync) |
 | `subfolder_presets` | `[]` | Optional target subfolders inside `external_pdf_roots[0]` (e.g. `["Condensed Matter", "Quantum Info"]`) |
 | `arxiv_source_dir` | `""` | Optional folder for unpacked arXiv LaTeX `.tar.gz` bundles (blank uses `.kandinsky/cache/arxiv-src/<id>/`) |
 
@@ -45,7 +46,7 @@ With `external_pdf_roots = ["../Library/Papers", "../Library/Books"]`, `<citekey
 
 From **Library → References** (`ui/src/components/PaperWorkflowsModal.svelte`), the Command Palette, CLI, or `catalog-papers` MCP tools:
 
-- **Scan External Folders (`Scan folders` tab, `kandinsky scan-external-roots`, `catalog_papers_scan_external_roots`):** Recursively scans configured `external_pdf_roots` (such as `../Library/Papers` and `../Library/Books`) for `.pdf` files while ignoring non-PDF files (`.ipynb`, `.md`, data files). Extracts DOI / arXiv / ISBN / first-page metadata, classifies papers and `@book` entries, derives `collections` from nested subfolder paths, and detects moved PDFs by SHA-256 to update their `pdf` path and collection without creating duplicate notes. Keeps PDFs strictly in place (zero copies into the vault) and defaults to a safe dry-run preview (`dry_run: true`) with optional `--root`, `--rate-limit-ms`, and `--max-lookups` controls:
+- **Scan External Folders (`Scan folders` tab, `kandinsky scan-external-roots`, `catalog_papers_scan_external_roots`):** Recursively scans configured `external_pdf_roots` (such as `../Library/Papers` and `../Library/Books`) for `.pdf` files while ignoring non-PDF files (`.ipynb`, `.md`, data files). Extracts DOI / arXiv / ISBN / first-page metadata, classifies papers and `@book` entries, derives `collections` from nested subfolder paths, detects moved PDFs by SHA-256 to update their `pdf` path and collection without creating duplicate notes, and optionally renames PDFs in place inside their current subfolder when `rename_on_scan` (or `--rename` / `rename: true`) is enabled. Keeps PDFs strictly in place (zero copies into the vault) and defaults to a safe dry-run preview (`dry_run: true`) with optional `--root`, `--rate-limit-ms`, `--max-lookups`, and `--rename` controls:
 
   ```sh
   kandinsky --workspace . scan-external-roots --max-lookups 25 --rate-limit-ms 250

@@ -26,8 +26,10 @@ pub struct Settings {
     pub store_in_external: bool,
     /// Optional watched folder for newly dropped PDFs (e.g. `"../Papers/Sort"`).
     pub watch_inbox: String,
-    /// Filename template when filing into an external root or organizing `watch_inbox`.
+    /// Filename template when filing into an external root, organizing `watch_inbox`, or renaming during scan.
     pub rename_format: String,
+    /// Rename scanned external PDFs in place inside their current subfolder using `rename_format`.
+    pub rename_on_scan: bool,
     /// Optional destination subfolder presets inside `external_pdf_roots[0]`.
     pub subfolder_presets: Vec<String>,
     /// `"vault"` (default) or `"shared_sidecar"`.
@@ -53,6 +55,7 @@ impl Default for Settings {
             store_in_external: true,
             watch_inbox: String::new(),
             rename_format: "{Author}{Year} - {Title}.pdf".into(),
+            rename_on_scan: false,
             subfolder_presets: Vec::new(),
             annotations_mode: "vault".into(),
             sidecar_dir: String::new(),
@@ -110,6 +113,7 @@ impl Settings {
         if let Some(fmt) = text("rename_format").filter(|f| !f.is_empty()) {
             s.rename_format = fmt;
         }
+        s.rename_on_scan = flag("rename_on_scan").unwrap_or(s.rename_on_scan);
         s.subfolder_presets = list_of(o, "subfolder_presets");
         if let Some(mode) = text("annotations_mode").filter(|m| matches!(m.as_str(), "vault" | "shared_sidecar")) {
             s.annotations_mode = mode;
@@ -137,11 +141,13 @@ mod tests {
             "download_pdfs": "yes",
             "external_pdf_roots": ["..\\Papers\\", " ../Archive "],
             "watch_inbox": "..\\Papers\\Sort\\",
+            "rename_on_scan": true,
             "subfolder_presets": ["Physics", "Math"],
         }));
         assert_eq!((s.dir.as_str(), s.bib.as_str(), s.connector, s.download_pdfs), ("library", "refs/refs.bib", true, true));
         assert_eq!(s.external_pdf_roots, vec!["../Papers", "../Archive"]);
         assert_eq!(s.watch_inbox, "../Papers/Sort");
+        assert!(s.rename_on_scan);
         assert_eq!(s.subfolder_presets, vec!["Physics", "Math"]);
         assert_eq!(Settings::from_value(&Value::Null), Settings::default());
     }

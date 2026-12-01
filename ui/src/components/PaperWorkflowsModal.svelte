@@ -45,11 +45,11 @@
   interface ScanProgress { current: number; total: number; pdf_ref: string; dry_run: boolean }
   interface ScanItem {
     uid: string; action: string; citekey: string; title: string; kind: string; bibtex_type: string;
-    pdf_path: string; pdf_ref: string; collections: string[]; source: string; error: string | null;
+    pdf_path: string; pdf_ref: string; renamed_from: string | null; collections: string[]; source: string; error: string | null;
   }
   interface ScanReport {
     dry_run: boolean; roots_scanned: string[]; total_pdfs: number;
-    created: number; updated: number; moved: number; unchanged: number; enriched: number; skipped: number;
+    created: number; updated: number; moved: number; unchanged: number; enriched: number; skipped: number; renamed: number;
     errors: string[]; items: ScanItem[];
   }
 
@@ -322,6 +322,7 @@
       const citekey = str(r.citekey ?? r.key);
       const pdf_path = str(r.pdf_path);
       const pdf_ref = str(r.pdf_ref);
+      const renamed_from = str(r.renamed_from) || null;
       const errVal = str(r.error);
       return {
         uid: `${idx}:${pdf_ref || pdf_path || citekey || str(r.title)}`,
@@ -332,13 +333,14 @@
         bibtex_type: str(r.bibtex_type),
         pdf_path,
         pdf_ref,
+        renamed_from,
         collections: strList(r.collections),
         source: str(r.source),
         error: errVal || null,
       };
     });
     const created = num(o.created), updated = num(o.updated), moved = num(o.moved);
-    const unchanged = num(o.unchanged), enriched = num(o.enriched), skipped = num(o.skipped);
+    const unchanged = num(o.unchanged), enriched = num(o.enriched), skipped = num(o.skipped), renamed = num(o.renamed);
     const total_pdfs = num(o.total_pdfs, items.length || created + updated + moved + unchanged + skipped + errors.length);
     return {
       dry_run: typeof o.dry_run === "boolean" ? o.dry_run : fallbackDry,
@@ -350,6 +352,7 @@
       unchanged,
       enriched,
       skipped,
+      renamed,
       errors,
       items,
     };
@@ -394,10 +397,11 @@
       scanResult = parsed;
       scanProgress = { current: parsed.total_pdfs, total: parsed.total_pdfs, pdf_ref: "", dry_run: parsed.dry_run };
       if (!parsed.dry_run) {
-        const changed = parsed.created + parsed.updated + parsed.moved;
+        const changed = parsed.created + parsed.updated + parsed.moved + parsed.renamed;
         if (changed > 0) {
           notifyChanged();
-          toast("Synced external folders", `${parsed.created} new · ${parsed.moved} moved · ${parsed.updated} updated`, "success");
+          const renPart = parsed.renamed > 0 ? ` · ${parsed.renamed} renamed` : "";
+          toast("Synced external folders", `${parsed.created} new · ${parsed.moved} moved · ${parsed.updated} updated${renPart}`, "success");
         } else {
           toast("External folders up to date", `${parsed.total_pdfs} PDF${parsed.total_pdfs === 1 ? "" : "s"} checked`, "info");
         }
@@ -459,8 +463,12 @@
     }
     if (scanResult) {
       const mode = scanResult.dry_run ? "Preview complete" : "Sync complete";
-      const extra = scanResult.enriched > 0 ? ` · ${scanResult.enriched} enriched` : "";
-      return `${mode} — ${scanResult.total_pdfs} PDF${scanResult.total_pdfs === 1 ? "" : "s"} scanned (${scanResult.created} new, ${scanResult.moved} moved, ${scanResult.updated} updated${extra})`;
+      const extra = [
+        scanResult.renamed > 0 ? `${scanResult.renamed} renamed` : "",
+        scanResult.enriched > 0 ? `${scanResult.enriched} enriched` : "",
+      ].filter(Boolean).join(" · ");
+      const extraSuffix = extra ? ` · ${extra}` : "";
+      return `${mode} — ${scanResult.total_pdfs} PDF${scanResult.total_pdfs === 1 ? "" : "s"} scanned (${scanResult.created} new, ${scanResult.moved} moved, ${scanResult.updated} updated${extraSuffix})`;
     }
     return "Ready to preview or sync configured external PDF folders";
   });
@@ -796,6 +804,9 @@
                   <div class="stat-cell"><span class="stat-num" data-testid="scan-count-created">{scanResult.created}</span><span class="stat-lbl">New</span></div>
                   <div class="stat-cell"><span class="stat-num" data-testid="scan-count-moved">{scanResult.moved}</span><span class="stat-lbl">Moved</span></div>
                   <div class="stat-cell"><span class="stat-num" data-testid="scan-count-updated">{scanResult.updated}</span><span class="stat-lbl">Updated</span></div>
+                  {#if scanResult.renamed > 0}
+                    <div class="stat-cell"><span class="stat-num" data-testid="scan-count-renamed">{scanResult.renamed}</span><span class="stat-lbl">Renamed</span></div>
+                  {/if}
                   <div class="stat-cell"><span class="stat-num" data-testid="scan-count-unchanged">{scanResult.unchanged}</span><span class="stat-lbl">Unchanged</span></div>
                   <div class="stat-cell"><span class="stat-num" data-testid="scan-count-errors">{scanResult.errors.length}</span><span class="stat-lbl">Errors</span></div>
                 </div>
@@ -831,6 +842,11 @@
                               {#each item.collections as coll, cIdx (`${coll}-${cIdx}`)}
                                 <span class="chip" data-testid="scan-item-collection"><Icon name="folder" size={11} /> {coll}</span>
                               {/each}
+                              {#if item.renamed_from}
+                                <span class="chip accent" data-testid="scan-item-renamed-from" title={`Renamed from ${item.renamed_from}`}>
+                                  {item.renamed_from.split("/").pop() || item.renamed_from} →
+                                </span>
+                              {/if}
                               {#if item.pdf_ref || item.pdf_path}
                                 <code class="scan-pdf-path" data-testid="scan-item-pdf" title={item.pdf_path || item.pdf_ref}>{item.pdf_ref || item.pdf_path}</code>
                               {/if}

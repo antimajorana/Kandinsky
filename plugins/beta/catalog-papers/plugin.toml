@@ -8,7 +8,7 @@
 title = "Catalog · Science"
 description = "everything science: papers and books (DOI, arXiv, ISBN, BibTeX/RIS) into References, in-place scanning of shared external PDF folders, open-access PDFs (arXiv, OpenAlex, Unpaywall, Semantic Scholar, Europe PMC, CORE), refs.bib and the Zotero connector"
 icon = "book"
-version = "0.7.0"
+version = "0.7.1"
 api = 19
 provides = ["references"]                 # the role the core and the page ask for (not this id)
 for_agents = "Use catalog_papers_search_papers (with optional item_type: paper, book, thesis, notes) to find references in the local library, catalog_papers_scan_external_roots to preview (dry_run=true by default) or sync existing PDFs in external_pdf_roots into the library in place with zero copying, catalog_papers_paper_annotations to read a paper's or book's pdf-marks highlights and reading notes, catalog_papers_bibtex for BibTeX entries, catalog_papers_find_duplicates before merging duplicates, catalog_papers_upgrade_preprint to check whether an arXiv preprint has a published journal version, catalog_papers_fetch_arxiv_source to inspect arXiv LaTeX equation labels and macros, and catalog_papers_add to file papers (DOI/arXiv/BibTeX/RIS) or books (ISBN) cleanly."
@@ -118,7 +118,15 @@ label = "PDF file name format"
 kind = "text"
 default = "{Author}{Year} - {Title}.pdf"
 group = "Shared PDF pool & inbox"
-hint = "placeholders: {Author}, {Authors}, {Year}, {Title}, {Citekey}, {Journal}"
+hint = "placeholders: {Author}, {Authors}, {Year}, {Title}, {Citekey}, {Journal}; missing fields omit redundant separators"
+
+[[setting]]
+key = "rename_on_scan"
+label = "Rename scanned external PDFs in place"
+kind = "toggle"
+default = false
+group = "Shared PDF pool & inbox"
+hint = "when scanning shared external PDF folders, rename each PDF inside its current subfolder using the file name format above"
 
 [[setting]]
 key = "subfolder_presets"
@@ -200,8 +208,8 @@ timeout_secs = 180
 
 [[tool]]
 name = "scan_external_roots"
-description = "Scan configured external_pdf_roots recursively for PDFs and index them in place with zero copying, deriving collections from subfolders and classifying books (@book) alongside papers. Defaults to dry_run = true (preview); pass dry_run = false to write notes and update refs.bib."
-input = { dry_run = "boolean?", root = "string?", rate_limit_ms = "integer?", max_lookups = "integer?" }
+description = "Scan configured external_pdf_roots recursively for PDFs and index them in place with zero copying, deriving collections from subfolders, classifying books (@book) alongside papers, and optionally renaming PDFs in place inside their current subfolder when rename_on_scan (or rename=true) is enabled. Defaults to dry_run = true (preview); pass dry_run = false to write notes, apply renames, and update refs.bib."
+input = { dry_run = "boolean?", root = "string?", rate_limit_ms = "integer?", max_lookups = "integer?", rename = "boolean?" }
 timeout_secs = 600
 
 [[tool]]

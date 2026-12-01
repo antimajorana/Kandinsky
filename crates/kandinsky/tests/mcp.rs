@@ -443,6 +443,83 @@ fn catalog_papers_scan_external_roots_and_search_item_type() {
     assert!(bib_single.contains(&format!("@book{{{book_key},")), "{bib_single}");
 }
 
+#[test]
+fn catalog_papers_scan_external_roots_renames_in_place_zotero_style() {
+    let d = tempfile::tempdir().unwrap();
+    let vault = d.path().join("vault");
+    let papers_root = d.path().join("Library/Papers");
+    let sub = papers_root.join("CondensedMatter/DMFT");
+    std::fs::create_dir_all(&sub).unwrap();
+
+    let dated_pdf = sub.join("Hubbard_1963.pdf");
+    let undated_pdf = sub.join("Kitaev - Majorana Modes.pdf");
+    std::fs::write(&dated_pdf, tiny_pdf(&["Electron Correlations in Narrow Energy Bands", "John Hubbard", "(Dated: 1963)"], 2)).unwrap();
+    std::fs::write(&undated_pdf, tiny_pdf(&["Majorana Modes", "Alexei Kitaev"], 2)).unwrap();
+
+    install_catalog_papers(
+        &vault,
+        "external_pdf_roots = [\"../Library/Papers\"]\nrename_format = \"{Authors} - {Year} - {Title}.pdf\"\nrename_on_scan = true\n",
+    );
+
+    let parse_text = |r: &Value| -> Value {
+        assert!(r["result"]["isError"].is_null(), "tool call failed: {r}");
+        serde_json::from_str(r["result"]["content"][0]["text"].as_str().unwrap()).unwrap()
+    };
+
+    // 1. Dry-run previews in-place renames without touching disk.
+    let dry_replies = session(
+        &vault,
+        &[call(1, "catalog_papers_scan_external_roots", json!({"dry_run": true, "max_lookups": 0}))],
+    );
+    let preview = parse_text(&dry_replies[0]);
+    assert_eq!(preview["dry_run"], true, "{preview}");
+    assert_eq!(preview["created"], 2, "{preview}");
+    assert_eq!(preview["renamed"], 1, "{preview}");
+    assert!(dated_pdf.is_file() && undated_pdf.is_file(), "dry-run must not rename files on disk");
+    let hub_preview = preview["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["renamed_from"].as_str() == Some("../Library/Papers/CondensedMatter/DMFT/Hubbard_1963.pdf"))
+        .expect("expected renamed_from for Hubbard_1963.pdf");
+    assert_eq!(
+        hub_preview["pdf_ref"],
+        "../Library/Papers/CondensedMatter/DMFT/Hubbard - 1963 - Electron Correlations in Narrow Energy Bands.pdf"
+    );
+
+    // Also place an undated PDF with author+title (no year) AND an unstructured raw PDF with no metadata.
+    let undated_raw = sub.join("Kitaev, Alexei - Topological Superconductors.pdf");
+    std::fs::write(&undated_raw, tiny_pdf(&["Unpaired Majorana fermions in quantum wires."], 2)).unwrap();
+    let bare_notes = sub.join("unstructured_notes_v2.pdf");
+    std::fs::write(&bare_notes, tiny_pdf(&["Scratch calculations."], 2)).unwrap();
+
+    // 2. Apply sync renames in place inside CondensedMatter/DMFT (and omits `- -` when year is missing),
+    //    while leaving unstructured metadata-free PDFs untouched.
+    let apply_replies = session(
+        &vault,
+        &[
+            call(1, "catalog_papers_scan_external_roots", json!({"dry_run": false, "max_lookups": 0})),
+            call(2, "catalog_papers_scan_external_roots", json!({"dry_run": false, "max_lookups": 0})),
+        ],
+    );
+    let applied = parse_text(&apply_replies[0]);
+    assert_eq!(applied["created"], 4, "{applied}");
+    assert_eq!(applied["renamed"], 2, "{applied}");
+    assert!(!dated_pdf.exists() && !undated_raw.exists());
+    assert!(sub.join("Hubbard - 1963 - Electron Correlations in Narrow Energy Bands.pdf").is_file(), "{applied}");
+    assert!(sub.join("Kitaev - Topological Superconductors.pdf").is_file(), "{applied}");
+    assert!(undated_pdf.is_file());
+    assert!(bare_notes.is_file(), "unstructured metadata-free PDF must not be renamed: {applied}");
+    assert!(!has_any_pdf(&vault.join("refs/papers")), "zero PDFs may be copied into the vault");
+
+    // 3. Second scan is cleanly idempotent.
+    let again = parse_text(&apply_replies[1]);
+    assert_eq!(again["created"], 0, "{again}");
+    assert_eq!(again["updated"], 0, "{again}");
+    assert_eq!(again["renamed"], 0, "{again}");
+    assert_eq!(again["unchanged"], 4, "{again}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn set_property_with_live_server_syncs_back_relations_without_double_history_write() {
     let d = tempfile::tempdir().unwrap();

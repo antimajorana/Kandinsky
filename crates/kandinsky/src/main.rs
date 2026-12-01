@@ -164,6 +164,9 @@ enum Action {
         /// Cap on remote metadata lookups during this scan.
         #[arg(long)]
         max_lookups: Option<usize>,
+        /// Rename scanned PDFs in place inside their current subfolder (`--rename` / `--rename=false`; defaults to plugin setting `rename_on_scan`).
+        #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+        rename: Option<bool>,
         /// Print full JSON report.
         #[arg(long)]
         json: bool,
@@ -687,7 +690,7 @@ async fn main() -> Result<()> {
         }
         return Ok(());
     }
-    if let Action::ScanExternalRoots { apply, dry_run, root, rate_limit_ms, max_lookups, json: as_json } = cli.action {
+    if let Action::ScanExternalRoots { apply, dry_run, root, rate_limit_ms, max_lookups, rename, json: as_json } = cli.action {
         let is_dry_run = if apply { false } else { dry_run.unwrap_or(true) };
         let mut map = serde_json::Map::new();
         map.insert("dry_run".into(), Value::Bool(is_dry_run));
@@ -700,6 +703,9 @@ async fn main() -> Result<()> {
         if let Some(max) = max_lookups {
             map.insert("max_lookups".into(), json!(max));
         }
+        if let Some(ren) = rename {
+            map.insert("rename".into(), Value::Bool(ren));
+        }
         let v = call_plugin_method(&ws, "catalog-papers", "scan_external_roots", Value::Object(map)).await?;
         if as_json {
             print_value(&v);
@@ -708,8 +714,10 @@ async fn main() -> Result<()> {
                 v[k].as_u64().or_else(|| v[k].as_array().map(|a| a.len() as u64)).unwrap_or(0)
             };
             let applied = !v["dry_run"].as_bool().unwrap_or(is_dry_run);
+            let renamed = count_of("renamed");
+            let renamed_part = if renamed > 0 { format!(", {renamed} renamed") } else { String::new() };
             println!(
-                "{} external roots scan: {} root(s), {} PDF(s) — {} created, {} updated, {} moved, {} unchanged, {} enriched, {} skipped, {} error(s)",
+                "{} external roots scan: {} root(s), {} PDF(s) — {} created, {} updated, {} moved, {} unchanged, {} enriched{renamed_part}, {} skipped, {} error(s)",
                 if applied { "Applied" } else { "Dry-run" },
                 count_of("roots_scanned"),
                 count_of("total_pdfs"),
@@ -729,10 +737,15 @@ async fn main() -> Result<()> {
                     let kind = item["kind"].as_str().unwrap_or("");
                     let bibtex_type = item["bibtex_type"].as_str().unwrap_or("");
                     let pdf_ref = item["pdf_ref"].as_str().or_else(|| item["pdf_path"].as_str()).unwrap_or("");
+                    let renamed_from = item["renamed_from"].as_str().filter(|s| !s.is_empty());
                     if let Some(err) = item["error"].as_str().filter(|s| !s.is_empty()) {
                         println!("  [{action}] {pdf_ref} — error: {err}");
-                    } else if action != "unchanged" {
-                        println!("  [{action}] {key} ({kind} / @{bibtex_type}): {title} — {pdf_ref}");
+                    } else if action != "unchanged" || renamed_from.is_some() {
+                        if let Some(old_ref) = renamed_from {
+                            println!("  [{action}] {key} ({kind} / @{bibtex_type}): {title} — {old_ref} -> {pdf_ref}");
+                        } else {
+                            println!("  [{action}] {key} ({kind} / @{bibtex_type}): {title} — {pdf_ref}");
+                        }
                     }
                 }
                 if items.len() > 50 {

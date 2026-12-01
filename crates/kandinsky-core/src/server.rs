@@ -4180,6 +4180,19 @@ fn start_vault(root: &std::path::Path, port: u16, auth: Option<Arc<crate::auth::
     crate::plugins::move_all_settings_out(state.ws.root());
     // a merged plugin copied in by hand takes over the settings of the plugins it replaces (plugin_install.rs)
     crate::plugin_install::adopt_all_replaced(state.ws.root());
+    // bring installed plugins up to newer copies carried beside the desktop executable (e.g. updated helper binaries)
+    if state.served.is_none() && !crate::guest::is_guest(state.ws.root()) {
+        if let Some(bundled) = crate::plugin_install::bundled_dir() {
+            let report = crate::plugin_install::sync_bundled(state.ws.root(), &bundled);
+            if !report.updated.is_empty() || !report.replaced.is_empty() {
+                eprintln!(
+                    "kandinsky: synced bundled plugins ({} updated, {} replaced)",
+                    report.updated.len(),
+                    report.replaced.len()
+                );
+            }
+        }
+    }
     crate::plugins::hide_legacy_rails(state.ws.root());
     // no window is connected yet: a helper whose program awaits approval starts when the first one is (events_ws)
     state.helpers.start_with_vault(crate::plugins::helpers_started_with_vault(state.ws.root(), &off));

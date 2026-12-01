@@ -1,6 +1,7 @@
-//! Recursive external PDF folder sync (`scan_external_roots`): leaves PDFs untouched in place,
-//! derives hierarchical collections (`<RootName>/<Topic>`), classifies Books alongside Papers,
-//! and reconciles moves, duplicates, and metadata enrichment with `dry_run` preview support.
+//! Recursive external PDF folder sync (`scan_external_roots`): indexes PDFs in place with zero
+//! copying, derives hierarchical collections (`<RootName>/<Topic>`), classifies Books alongside
+//! Papers, reconciles moves/duplicates/metadata enrichment, and optionally renames PDFs in place
+//! inside their current subfolder using `rename_format` (with `dry_run` preview support).
 use crate::entry;
 use crate::external::{self, clean_ref_token, root_name_for, ExternalRoot};
 use crate::firstpage::{self, FirstPage};
@@ -36,6 +37,8 @@ struct ScanRootsRaw {
     rate_limit_ms: Option<u64>,
     #[serde(default)]
     max_lookups: Option<usize>,
+    #[serde(default)]
+    rename: Option<bool>,
 }
 
 /// Request options for [`scan_external_roots`]; previews non-destructively (`dry_run: true`) when omitted.
@@ -45,11 +48,13 @@ pub struct ScanRootsOpts {
     pub root: Option<String>,
     pub rate_limit_ms: Option<u64>,
     pub max_lookups: Option<usize>,
+    /// Override `settings.rename_on_scan` for this scan (`None` uses the plugin setting).
+    pub rename: Option<bool>,
 }
 
 impl Default for ScanRootsOpts {
     fn default() -> Self {
-        Self { dry_run: true, root: None, rate_limit_ms: None, max_lookups: None }
+        Self { dry_run: true, root: None, rate_limit_ms: None, max_lookups: None, rename: None }
     }
 }
 
@@ -59,7 +64,7 @@ impl<'de> Deserialize<'de> for ScanRootsOpts {
         let Some(raw) = opt else { return Ok(Self::default()) };
         let dry_run = raw.dry_run.unwrap_or_else(|| raw.apply.map(|a| !a).unwrap_or(default_true()));
         let root = raw.root.map(|r| r.trim().to_string()).filter(|r| !r.is_empty());
-        Ok(Self { dry_run, root, rate_limit_ms: raw.rate_limit_ms, max_lookups: raw.max_lookups })
+        Ok(Self { dry_run, root, rate_limit_ms: raw.rate_limit_ms, max_lookups: raw.max_lookups, rename: raw.rename })
     }
 }
 
@@ -73,6 +78,8 @@ pub struct ScanRootItem {
     pub bibtex_type: String,
     pub pdf_path: String,
     pub pdf_ref: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renamed_from: Option<String>,
     pub collections: Vec<String>,
     pub source: String,
     pub error: Option<String>,
@@ -90,6 +97,7 @@ pub struct ScanRootsReport {
     pub unchanged: usize,
     pub enriched: usize,
     pub skipped: usize,
+    pub renamed: usize,
     pub errors: Vec<String>,
     pub items: Vec<ScanRootItem>,
 }
@@ -718,6 +726,152 @@ fn mapping_kind_and_bib(m: &Mapping, class: ItemClass) -> (String, String) {
     (normalized_kind(&raw_type).to_string(), bibtex_type_of(m).to_string())
 }
 
+struct PlannedRename {
+    new_path: PathBuf,
+    new_ref: String,
+}
+
+struct AppliedRename {
+    old_path: PathBuf,
+    new_path: PathBuf,
+    sidecar_moved: Option<(PathBuf, PathBuf)>,
+}
+
+fn sibling_ref(old_ref: &str, new_name: &str) -> String {
+    match old_ref.rsplit_once('/') {
+        Some((dir, _)) => format!("{dir}/{new_name}"),
+        None => new_name.to_string(),
+    }
+}
+
+fn plan_in_place_rename(
+    lib: &Lib,
+    should_rename: bool,
+    disc: &DiscoveredPdf,
+    m: &Mapping,
+    fallback_key: &str,
+    reserved_targets: &mut HashSet<(PathBuf, String)>,
+) -> Option<PlannedRename> {
+    let parent = disc.real_path.parent()?.to_path_buf();
+    let cur_name = disc.real_path.file_name()?.to_string_lossy().into_owned();
+    let cur_lower = cur_name.to_lowercase();
+    let only_raw_filename = !external::has_author_or_year(m)
+        && !disc.parsed.structured
+        && s(m, "title").is_none_or(|t| t.eq_ignore_ascii_case(&disc.parsed.title));
+    if !should_rename || !external::has_filename_metadata(m) || only_raw_filename {
+        reserved_targets.insert((parent, cur_lower));
+        return None;
+    }
+    let desired = external::format_pdf_filename(&lib.cfg.rename_format, m, fallback_key);
+    let stem = desired.strip_suffix(".pdf").unwrap_or(&desired);
+    for n in 1usize.. {
+        let cand = if n == 1 { format!("{stem}.pdf") } else { format!("{stem} - {n}.pdf") };
+        if cand == cur_name {
+            reserved_targets.insert((parent, cur_lower));
+            return None;
+        }
+        let cand_lower = cand.to_lowercase();
+        if reserved_targets.contains(&(parent.clone(), cand_lower.clone())) {
+            continue;
+        }
+        let cand_path = parent.join(&cand);
+        let same_ci = cand_lower == cur_lower;
+        if !same_ci && cand_path.exists() {
+            continue;
+        }
+        reserved_targets.insert((parent, cand_lower));
+        let new_ref = sibling_ref(&disc.pdf_ref, &cand);
+        return Some(PlannedRename { new_path: cand_path, new_ref });
+    }
+    unreachable!()
+}
+
+fn apply_in_place_rename(
+    lib: &Lib,
+    old_ref: &str,
+    old_path: &Path,
+    new_ref: &str,
+    new_path: &Path,
+) -> Result<AppliedRename, String> {
+    std::fs::rename(old_path, new_path)
+        .map_err(|e| format!("rename {} -> {}: {e}", old_path.display(), new_path.display()))?;
+    let mut sidecar_moved = None;
+    if let (Some(old_sc), Some(new_sc)) = (
+        lib.shared_sidecar_path(old_ref, old_path),
+        lib.shared_sidecar_path(new_ref, new_path),
+    ) {
+        if old_sc != new_sc && old_sc.is_file() && !new_sc.exists() {
+            if let Some(parent) = new_sc.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            if std::fs::rename(&old_sc, &new_sc).is_ok() {
+                sidecar_moved = Some((old_sc, new_sc));
+            }
+        }
+    }
+    Ok(AppliedRename {
+        old_path: old_path.to_path_buf(),
+        new_path: new_path.to_path_buf(),
+        sidecar_moved,
+    })
+}
+
+fn rollback_in_place_rename(applied: &AppliedRename) {
+    let _ = std::fs::rename(&applied.new_path, &applied.old_path);
+    if let Some((old_sc, new_sc)) = &applied.sidecar_moved {
+        let _ = std::fs::rename(new_sc, old_sc);
+    }
+}
+
+fn replace_pdf_ref_in_field(
+    lib: &Lib,
+    m: &mut Mapping,
+    key: &str,
+    old_ref: &str,
+    old_real: &Path,
+    new_ref: &str,
+) -> bool {
+    let Some(cur) = m.get(key).cloned() else { return false };
+    let matches_old = |v: &str| {
+        let clean = clean_ref_token(v).replace('\\', "/");
+        clean == old_ref
+            || external::resolve_pdf_ref(lib.root, lib.cfg, v)
+                .is_some_and(|(_, p)| real(&p).unwrap_or(p) == old_real)
+    };
+    match cur {
+        Value::String(ref sv) => {
+            if !matches_old(sv) {
+                return false;
+            }
+            m.insert(key.into(), new_ref.into());
+            true
+        }
+        Value::Sequence(seq) => {
+            let mut changed = false;
+            let mut next = Vec::with_capacity(seq.len().max(1));
+            for item in seq {
+                if item.as_str().is_some_and(matches_old) {
+                    changed = true;
+                    if !next.iter().any(|x: &Value| x.as_str() == Some(new_ref)) {
+                        next.push(Value::from(new_ref));
+                    }
+                } else if let Some(s) = item.as_str() {
+                    if !next.iter().any(|x: &Value| x.as_str() == Some(s)) {
+                        next.push(item);
+                    }
+                } else {
+                    next.push(item);
+                }
+            }
+            if changed {
+                m.insert(key.into(), Value::Sequence(next));
+            }
+            changed
+        }
+        _ => false,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn push_error_item(
     report: &mut ScanRootsReport,
@@ -738,6 +892,7 @@ fn push_error_item(
         bibtex_type,
         pdf_path: disc.pdf_path.clone(),
         pdf_ref: disc.pdf_ref.clone(),
+        renamed_from: None,
         collections,
         source: "error".into(),
         error: Some(err),
@@ -769,6 +924,7 @@ fn push_duplicate_item(report: &mut ScanRootsReport, dup_key: String, disc: &Dis
         bibtex_type,
         pdf_path: disc.pdf_path.clone(),
         pdf_ref: disc.pdf_ref.clone(),
+        renamed_from: None,
         collections,
         source: "duplicate".into(),
         error: None,
@@ -845,49 +1001,19 @@ fn resolve_unmatched(
 fn process_matched_entry(
     lib: &Lib,
     opts: &ScanRootsOpts,
+    should_rename: bool,
     disc: &DiscoveredPdf,
     entry: &mut EntryRecord,
     is_move: bool,
     is_attach: bool,
     pre_fetched: Option<(Mapping, &'static str)>,
     lookups_used: &mut usize,
+    reserved_targets: &mut HashSet<(PathBuf, String)>,
     report: &mut ScanRootsReport,
 ) {
     let mut m = entry.mapping.clone();
     let mut dirty = false;
     let mut source = if is_move { "moved" } else { "existing" };
-
-    if is_move {
-        let stale_refs: HashSet<String> = entry.stale_refs.iter().cloned().collect();
-        let stale_cols: HashSet<String> = entry.stale_derived_cols.iter().cloned().collect();
-        let mut ref_replaced = replace_stale_ref_field(&mut m, "pdf", &stale_refs, &disc.pdf_ref);
-        ref_replaced |= replace_stale_ref_field(&mut m, "external_pdf", &stale_refs, &disc.pdf_ref);
-        ref_replaced |= replace_stale_ref_field(&mut m, "files", &stale_refs, &disc.pdf_ref);
-        if !ref_replaced {
-            let mut files = list(&m, "files");
-            if !files.iter().any(|f| f == &disc.pdf_ref) {
-                files.insert(0, disc.pdf_ref.clone());
-                m.insert("files".into(), Value::Sequence(files.into_iter().map(Value::from).collect()));
-            }
-        }
-        update_collections_for_scan(&mut m, &stale_cols, &disc.derived_collection);
-        dirty = true;
-    } else if is_attach {
-        let has_pdf_ref = list(&m, "pdf")
-            .into_iter()
-            .chain(list(&m, "external_pdf"))
-            .chain(list(&m, "files"))
-            .any(|f| clean_ref_token(&f).replace('\\', "/") == disc.pdf_ref);
-        if !has_pdf_ref {
-            let mut files = list(&m, "files");
-            files.insert(0, disc.pdf_ref.clone());
-            m.insert("files".into(), Value::Sequence(files.into_iter().map(Value::from).collect()));
-            dirty = true;
-        }
-        dirty |= update_collections_for_scan(&mut m, &HashSet::new(), &disc.derived_collection);
-    } else {
-        dirty |= update_collections_for_scan(&mut m, &HashSet::new(), &disc.derived_collection);
-    }
 
     let mut enriched_here = false;
     if needs_enrichment(&m, disc) {
@@ -899,6 +1025,72 @@ fn process_matched_entry(
             }
         }
     }
+
+    let planned = plan_in_place_rename(lib, should_rename, disc, &m, &entry.key, reserved_targets);
+    let (effective_pdf_ref, effective_real_path, effective_pdf_path, renamed_from) = match &planned {
+        Some(pr) => (
+            pr.new_ref.clone(),
+            pr.new_path.clone(),
+            pr.new_path.to_string_lossy().into_owned(),
+            Some(disc.pdf_ref.clone()),
+        ),
+        None => (disc.pdf_ref.clone(), disc.real_path.clone(), disc.pdf_path.clone(), None),
+    };
+
+    if is_move {
+        let stale_refs: HashSet<String> = entry.stale_refs.iter().cloned().collect();
+        let stale_cols: HashSet<String> = entry.stale_derived_cols.iter().cloned().collect();
+        let mut ref_replaced = replace_stale_ref_field(&mut m, "pdf", &stale_refs, &effective_pdf_ref);
+        ref_replaced |= replace_stale_ref_field(&mut m, "external_pdf", &stale_refs, &effective_pdf_ref);
+        ref_replaced |= replace_stale_ref_field(&mut m, "files", &stale_refs, &effective_pdf_ref);
+        if !ref_replaced {
+            let mut files = list(&m, "files");
+            if !files.iter().any(|f| f == &effective_pdf_ref) {
+                files.insert(0, effective_pdf_ref.clone());
+                m.insert("files".into(), Value::Sequence(files.into_iter().map(Value::from).collect()));
+            }
+        }
+        update_collections_for_scan(&mut m, &stale_cols, &disc.derived_collection);
+        dirty = true;
+    } else if is_attach {
+        let has_pdf_ref = list(&m, "pdf")
+            .into_iter()
+            .chain(list(&m, "external_pdf"))
+            .chain(list(&m, "files"))
+            .any(|f| clean_ref_token(&f).replace('\\', "/") == effective_pdf_ref);
+        if !has_pdf_ref {
+            let mut files = list(&m, "files");
+            files.insert(0, effective_pdf_ref.clone());
+            m.insert("files".into(), Value::Sequence(files.into_iter().map(Value::from).collect()));
+            dirty = true;
+        }
+        dirty |= update_collections_for_scan(&mut m, &HashSet::new(), &disc.derived_collection);
+    } else {
+        if planned.is_some() {
+            let mut ref_replaced =
+                replace_pdf_ref_in_field(lib, &mut m, "pdf", &disc.pdf_ref, &disc.real_path, &effective_pdf_ref);
+            ref_replaced |= replace_pdf_ref_in_field(
+                lib,
+                &mut m,
+                "external_pdf",
+                &disc.pdf_ref,
+                &disc.real_path,
+                &effective_pdf_ref,
+            );
+            ref_replaced |=
+                replace_pdf_ref_in_field(lib, &mut m, "files", &disc.pdf_ref, &disc.real_path, &effective_pdf_ref);
+            if !ref_replaced {
+                let mut files = list(&m, "files");
+                if !files.iter().any(|f| f == &effective_pdf_ref) {
+                    files.insert(0, effective_pdf_ref.clone());
+                    m.insert("files".into(), Value::Sequence(files.into_iter().map(Value::from).collect()));
+                }
+            }
+            dirty = true;
+        }
+        dirty |= update_collections_for_scan(&mut m, &HashSet::new(), &disc.derived_collection);
+    }
+
     if (dirty || is_attach || is_move) && s(&m, "pdfSha256").as_deref() != Some(disc.sha256.as_str()) {
         m.insert("pdfSha256".into(), disc.sha256.clone().into());
     }
@@ -913,8 +1105,28 @@ fn process_matched_entry(
     let (kind, bibtex_type) = mapping_kind_and_bib(&m, disc.class);
     let item_cols = list(&m, "collections");
     let item_title = s(&m, "title").unwrap_or_else(|| entry.key.clone());
+
+    let applied_rename = if !opts.dry_run {
+        if let Some(ref pr) = planned {
+            match apply_in_place_rename(lib, &disc.pdf_ref, &disc.real_path, &pr.new_ref, &pr.new_path) {
+                Ok(ar) => Some(ar),
+                Err(e) => {
+                    push_error_item(report, entry.key.clone(), item_title, kind, bibtex_type, disc, item_cols, e);
+                    return;
+                }
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
     if write_ok && !opts.dry_run {
         if let Err(e) = entry::write(lib.made, &entry.dir, &m) {
+            if let Some(ref ar) = applied_rename {
+                rollback_in_place_rename(ar);
+            }
             push_error_item(report, entry.key.clone(), item_title, kind, bibtex_type, disc, item_cols, e);
             return;
         }
@@ -927,6 +1139,20 @@ fn process_matched_entry(
     if enriched_here {
         report.enriched += 1;
     }
+    if planned.is_some() {
+        report.renamed += 1;
+        if !opts.dry_run {
+            let resolved_new = real(&effective_real_path).unwrap_or(effective_real_path);
+            for p in &mut entry.live_paths {
+                if *p == disc.real_path {
+                    *p = resolved_new.clone();
+                }
+            }
+            if !entry.live_paths.contains(&resolved_new) {
+                entry.live_paths.push(resolved_new);
+            }
+        }
+    }
     entry.mapping = m;
     report.items.push(ScanRootItem {
         action: action.into(),
@@ -934,8 +1160,9 @@ fn process_matched_entry(
         title: item_title,
         kind,
         bibtex_type,
-        pdf_path: disc.pdf_path.clone(),
-        pdf_ref: disc.pdf_ref.clone(),
+        pdf_path: effective_pdf_path,
+        pdf_ref: effective_pdf_ref,
+        renamed_from,
         collections: item_cols,
         source: source.into(),
         error: None,
@@ -946,12 +1173,14 @@ fn process_matched_entry(
 fn process_new_entry(
     lib: &Lib,
     opts: &ScanRootsOpts,
+    should_rename: bool,
     base: &Path,
     disc: &DiscoveredPdf,
     pre_fetched: Option<(Mapping, &'static str)>,
     used_keys: &mut HashSet<String>,
     created_by_sha: &mut HashMap<String, String>,
     created_by_id: &mut HashMap<String, String>,
+    reserved_targets: &mut HashSet<(PathBuf, String)>,
     report: &mut ScanRootsReport,
 ) {
     let (mut m, source, did_enrich) = match pre_fetched {
@@ -988,17 +1217,42 @@ fn process_new_entry(
     used_keys.insert(key.to_ascii_lowercase());
     m.insert("citekey".into(), key.clone().into());
     m.insert("dateAdded".into(), now_stamp().into());
-    m.insert("files".into(), Value::Sequence(vec![Value::from(disc.pdf_ref.clone())]));
+
+    let planned = plan_in_place_rename(lib, should_rename, disc, &m, &key, reserved_targets);
+    let (effective_pdf_ref, effective_pdf_path, renamed_from) = match &planned {
+        Some(pr) => (
+            pr.new_ref.clone(),
+            pr.new_path.to_string_lossy().into_owned(),
+            Some(disc.pdf_ref.clone()),
+        ),
+        None => (disc.pdf_ref.clone(), disc.pdf_path.clone(), None),
+    };
+
+    m.insert("files".into(), Value::Sequence(vec![Value::from(effective_pdf_ref.clone())]));
     m.insert("pdfSha256".into(), disc.sha256.clone().into());
     m.insert("collections".into(), Value::Sequence(vec![Value::from(disc.derived_collection.clone())]));
 
     let (kind, bibtex_type) = mapping_kind_and_bib(&m, disc.class);
     if !opts.dry_run {
+        let applied_rename = if let Some(ref pr) = planned {
+            match apply_in_place_rename(lib, &disc.pdf_ref, &disc.real_path, &pr.new_ref, &pr.new_path) {
+                Ok(ar) => Some(ar),
+                Err(e) => {
+                    push_error_item(report, key, title, kind, bibtex_type, disc, vec![disc.derived_collection.clone()], e);
+                    return;
+                }
+            }
+        } else {
+            None
+        };
         let dir = base.join(&key);
         if let Err(e) = std::fs::create_dir_all(&dir)
             .map_err(|e| format!("{}: {e}", dir.display()))
             .and_then(|()| entry::write(lib.made, &dir, &m))
         {
+            if let Some(ref ar) = applied_rename {
+                rollback_in_place_rename(ar);
+            }
             push_error_item(report, key, title, kind, bibtex_type, disc, vec![disc.derived_collection.clone()], e);
             return;
         }
@@ -1011,22 +1265,28 @@ fn process_new_entry(
     if did_enrich {
         report.enriched += 1;
     }
+    if planned.is_some() {
+        report.renamed += 1;
+    }
     report.items.push(ScanRootItem {
         action: "create".into(),
         citekey: key,
         title,
         kind,
         bibtex_type,
-        pdf_path: disc.pdf_path.clone(),
-        pdf_ref: disc.pdf_ref.clone(),
+        pdf_path: effective_pdf_path,
+        pdf_ref: effective_pdf_ref,
+        renamed_from,
         collections: vec![disc.derived_collection.clone()],
         source: source.into(),
         error: None,
     });
 }
 
-/// Recursively scans `external_pdf_roots`, leaves all PDFs in place, derives hierarchical collections,
-/// reconciles existing/moved/duplicate entries, and supports `dry_run` preview, `rate_limit_ms`, and `max_lookups`.
+/// Recursively scans `external_pdf_roots`, indexes PDFs in place with zero copying, derives hierarchical
+/// collections, reconciles existing/moved/duplicate entries, optionally renames PDFs inside their current
+/// subfolder when `rename_on_scan` (or `opts.rename`) is enabled, and supports `dry_run`, `rate_limit_ms`,
+/// and `max_lookups`.
 pub fn scan_external_roots(lib: &Lib, opts: &ScanRootsOpts) -> Res<ScanRootsReport> {
     let roots = select_roots(lib, opts.root.as_deref())?;
     let roots_scanned: Vec<String> = roots.iter().map(|r| r.prefix.clone()).collect();
@@ -1036,6 +1296,7 @@ pub fn scan_external_roots(lib: &Lib, opts: &ScanRootsOpts) -> Res<ScanRootsRepo
     let base = lib.base()?;
     let (mut entries, mut used_keys) = load_entries(lib, &roots)?;
     let matches = reconcile_pdfs(&discovered, &mut entries);
+    let should_rename = opts.rename.unwrap_or(lib.cfg.rename_on_scan);
 
     let mut report = ScanRootsReport {
         dry_run: opts.dry_run,
@@ -1047,6 +1308,7 @@ pub fn scan_external_roots(lib: &Lib, opts: &ScanRootsOpts) -> Res<ScanRootsRepo
         unchanged: 0,
         enriched: 0,
         skipped: 0,
+        renamed: 0,
         errors,
         items: Vec::with_capacity(total_pdfs),
     };
@@ -1054,6 +1316,7 @@ pub fn scan_external_roots(lib: &Lib, opts: &ScanRootsOpts) -> Res<ScanRootsRepo
     let mut lookups_used: usize = 0;
     let mut created_by_sha: HashMap<String, String> = HashMap::new();
     let mut created_by_id: HashMap<String, String> = HashMap::new();
+    let mut reserved_targets: HashSet<(PathBuf, String)> = HashSet::new();
 
     for (idx, (disc, scan_match)) in discovered.iter().zip(matches).enumerate() {
         kandinsky_plugin::event(
@@ -1066,6 +1329,9 @@ pub fn scan_external_roots(lib: &Lib, opts: &ScanRootsOpts) -> Res<ScanRootsRepo
             }),
         );
         if let Some(err) = &disc.read_error {
+            if let (Some(parent), Some(name)) = (disc.real_path.parent(), disc.real_path.file_name()) {
+                reserved_targets.insert((parent.to_path_buf(), name.to_string_lossy().to_lowercase()));
+            }
             let lm = build_local_entry_mapping_with_meta(&disc.parsed, None, Some(&disc.meta), &disc.ids, disc.pages, disc.class).0;
             push_error_item(
                 &mut report,
@@ -1085,23 +1351,68 @@ pub fn scan_external_roots(lib: &Lib, opts: &ScanRootsOpts) -> Res<ScanRootsRepo
             (scan_match, None)
         };
         match target_match {
-            ScanMatch::Duplicate { citekey: dup_key } => push_duplicate_item(&mut report, dup_key, disc, &entries),
-            ScanMatch::Canonical(ei) => {
-                process_matched_entry(lib, opts, disc, &mut entries[ei], false, false, pre_fetched, &mut lookups_used, &mut report)
+            ScanMatch::Duplicate { citekey: dup_key } => {
+                if let (Some(parent), Some(name)) = (disc.real_path.parent(), disc.real_path.file_name()) {
+                    reserved_targets.insert((parent.to_path_buf(), name.to_string_lossy().to_lowercase()));
+                }
+                push_duplicate_item(&mut report, dup_key, disc, &entries);
             }
-            ScanMatch::Move { entry_idx: ei } => {
-                process_matched_entry(lib, opts, disc, &mut entries[ei], true, false, pre_fetched, &mut lookups_used, &mut report)
-            }
-            ScanMatch::Attach { entry_idx: ei } => {
-                process_matched_entry(lib, opts, disc, &mut entries[ei], false, true, pre_fetched, &mut lookups_used, &mut report)
-            }
-            ScanMatch::Unmatched => {
-                process_new_entry(lib, opts, &base, disc, pre_fetched, &mut used_keys, &mut created_by_sha, &mut created_by_id, &mut report)
-            }
+            ScanMatch::Canonical(ei) => process_matched_entry(
+                lib,
+                opts,
+                should_rename,
+                disc,
+                &mut entries[ei],
+                false,
+                false,
+                pre_fetched,
+                &mut lookups_used,
+                &mut reserved_targets,
+                &mut report,
+            ),
+            ScanMatch::Move { entry_idx: ei } => process_matched_entry(
+                lib,
+                opts,
+                should_rename,
+                disc,
+                &mut entries[ei],
+                true,
+                false,
+                pre_fetched,
+                &mut lookups_used,
+                &mut reserved_targets,
+                &mut report,
+            ),
+            ScanMatch::Attach { entry_idx: ei } => process_matched_entry(
+                lib,
+                opts,
+                should_rename,
+                disc,
+                &mut entries[ei],
+                false,
+                true,
+                pre_fetched,
+                &mut lookups_used,
+                &mut reserved_targets,
+                &mut report,
+            ),
+            ScanMatch::Unmatched => process_new_entry(
+                lib,
+                opts,
+                should_rename,
+                &base,
+                disc,
+                pre_fetched,
+                &mut used_keys,
+                &mut created_by_sha,
+                &mut created_by_id,
+                &mut reserved_targets,
+                &mut report,
+            ),
         }
     }
 
-    if !opts.dry_run && (report.created > 0 || report.updated > 0 || report.moved > 0) {
+    if !opts.dry_run && (report.created > 0 || report.updated > 0 || report.moved > 0 || report.renamed > 0) {
         lib.write_bib()?;
     }
     Ok(report)
@@ -1333,5 +1644,170 @@ mod tests {
         assert_eq!((second.updated, second.enriched), (1, 1));
         let third = scan_external_roots(&v.lib(), &ScanRootsOpts { dry_run: false, ..Default::default() }).unwrap();
         assert_eq!((third.created, third.updated, third.moved, third.unchanged), (0, 0, 0, 1));
+    }
+
+    #[test]
+    fn rename_on_scan_renames_pdfs_in_place_with_zotero_format_dry_run_idempotency_and_sidecars() {
+        let (_ws, mut v, papers_dir, _) = ext_vault();
+        v.cfg.rename_format = "{Authors} - {Year} - {Title}.pdf".into();
+        v.cfg.rename_on_scan = true;
+        let sub = papers_dir.join("Quantum/Many-Body");
+        std::fs::create_dir_all(&sub).unwrap();
+
+        let p_full = tiny_pdf(&["Quantum Spin Models\narXiv:2401.12345v1 [cond-mat.str-el]\nAda Example"]);
+        let p_noyear = tiny_pdf(&["doi:10.1000/noyear.1"]);
+        let p_three = tiny_pdf(&["doi:10.1000/three.1"]);
+        std::fs::write(sub.join("2401.12345v1.pdf"), &p_full).unwrap();
+        std::fs::write(sub.join("undated_draft.pdf"), &p_noyear).unwrap();
+        std::fs::write(sub.join("raw_bcs.pdf"), &p_three).unwrap();
+
+        let atom = "<feed><entry><title>Quantum Spin Models</title><published>2024-01-22T00:00:00Z</published><author><name>Ada Example</name></author><author><name>Grace Hopper</name></author></entry></feed>";
+        let cr_noyear = serde_json::json!({
+            "message": {
+                "title": ["Topological Order Without Dates"],
+                "type": "journal-article",
+                "author": [{ "family": "Kitaev", "given": "Alexei" }]
+            }
+        });
+        let cr_three = serde_json::json!({
+            "message": {
+                "title": ["Theory of Superconductivity"],
+                "type": "journal-article",
+                "author": [
+                    { "family": "Bardeen", "given": "John" },
+                    { "family": "Cooper", "given": "Leon N." },
+                    { "family": "Schrieffer", "given": "J. Robert" }
+                ],
+                "issued": { "date-parts": [[1957]] }
+            }
+        });
+        v.net = Table::default()
+            .on("https://export.arxiv.org/api/query?id_list=2401.12345v1", Answer::Text(atom.into()))
+            .on("https://api.crossref.org/works/10.1000/noyear.1", Answer::Json(cr_noyear))
+            .on("https://api.crossref.org/works/10.1000/three.1", Answer::Json(cr_three));
+
+        // 1. Dry-run previews all 3 in-place renames without touching disk or vault.
+        let preview = scan_external_roots(&v.lib(), &ScanRootsOpts { dry_run: true, ..Default::default() }).unwrap();
+        assert_eq!((preview.created, preview.renamed), (3, 3), "{preview:?}");
+        assert!(sub.join("2401.12345v1.pdf").is_file(), "dry_run must not rename on disk");
+        assert!(sub.join("undated_draft.pdf").is_file(), "dry_run must not rename on disk");
+        let prev_full = preview.items.iter().find(|i| i.renamed_from.as_deref() == Some("../Library/Papers/Quantum/Many-Body/2401.12345v1.pdf")).unwrap();
+        assert_eq!(prev_full.pdf_ref, "../Library/Papers/Quantum/Many-Body/Example, Hopper - 2024 - Quantum Spin Models.pdf");
+        let prev_noyear = preview.items.iter().find(|i| i.renamed_from.as_deref() == Some("../Library/Papers/Quantum/Many-Body/undated_draft.pdf")).unwrap();
+        assert_eq!(prev_noyear.pdf_ref, "../Library/Papers/Quantum/Many-Body/Kitaev - Topological Order Without Dates.pdf");
+        let prev_three = preview.items.iter().find(|i| i.renamed_from.as_deref() == Some("../Library/Papers/Quantum/Many-Body/raw_bcs.pdf")).unwrap();
+        assert_eq!(prev_three.pdf_ref, "../Library/Papers/Quantum/Many-Body/Bardeen et al. - 1957 - Theory of Superconductivity.pdf");
+
+        // 2. Apply renames all 3 PDFs in place inside Quantum/Many-Body and updates notes + refs.bib.
+        let applied = scan_external_roots(&v.lib(), &ScanRootsOpts { dry_run: false, ..Default::default() }).unwrap();
+        assert_eq!((applied.created, applied.renamed), (3, 3), "{applied:?}");
+        assert!(!sub.join("2401.12345v1.pdf").exists());
+        assert!(sub.join("Example, Hopper - 2024 - Quantum Spin Models.pdf").is_file());
+        assert!(sub.join("Kitaev - Topological Order Without Dates.pdf").is_file());
+        assert!(sub.join("Bardeen et al. - 1957 - Theory of Superconductivity.pdf").is_file());
+
+        let bib = std::fs::read_to_string(v.root.join("refs/refs.bib")).unwrap();
+        assert!(bib.contains("example2024quantum") && bib.contains("kitaevtopological") && bib.contains("bardeen1957theory"), "{bib}");
+        let note_full = std::fs::read_to_string(v.root.join("refs/papers/example2024quantum/example2024quantum.md")).unwrap();
+        assert!(note_full.contains("../Library/Papers/Quantum/Many-Body/Example, Hopper - 2024 - Quantum Spin Models.pdf"), "{note_full}");
+        let note_noyear = std::fs::read_to_string(v.root.join("refs/papers/kitaevtopological/kitaevtopological.md")).unwrap();
+        assert!(note_noyear.contains("../Library/Papers/Quantum/Many-Body/Kitaev - Topological Order Without Dates.pdf"), "{note_noyear}");
+
+        // 3. Re-scanning is cleanly idempotent (zero renames, all unchanged).
+        let again = scan_external_roots(&v.lib(), &ScanRootsOpts { dry_run: false, ..Default::default() }).unwrap();
+        assert_eq!((again.created, again.updated, again.moved, again.renamed, again.unchanged), (0, 0, 0, 0, 3), "{again:?}");
+
+        // 4. An already-indexed canonical entry with a legacy filename + shared sidecar is renamed in place too.
+        let legacy_pdf = sub.join("legacy_raw.pdf");
+        let legacy_sc = sub.join("legacy_raw.pdf.kandinsky-marks");
+        std::fs::write(&legacy_pdf, tiny_pdf(&["No IDs"])).unwrap();
+        std::fs::write(&legacy_sc, "m-1 highlight p1 {\"version\":1}\n").unwrap();
+        let entry_dir = v.root.join("refs/papers/anderson1972more");
+        std::fs::create_dir_all(&entry_dir).unwrap();
+        let mut fm = Mapping::new();
+        fm.insert("citekey".into(), "anderson1972more".into());
+        fm.insert("type".into(), "journalArticle".into());
+        fm.insert("title".into(), "More Is Different".into());
+        fm.insert("author".into(), Value::Sequence(vec!["Anderson, P. W.".into()]));
+        fm.insert("date".into(), "1972".into());
+        fm.insert("files".into(), Value::Sequence(vec!["../Library/Papers/Quantum/Many-Body/legacy_raw.pdf".into()]));
+        crate::entry::write(&Plain, &entry_dir, &fm).unwrap();
+
+        // Explicit `rename: Some(false)` suppresses rename even when `rename_on_scan = true`.
+        let suppressed = scan_external_roots(
+            &v.lib(),
+            &ScanRootsOpts { dry_run: false, max_lookups: Some(0), rename: Some(false), ..Default::default() },
+        )
+        .unwrap();
+        assert_eq!(suppressed.renamed, 0);
+        assert!(legacy_pdf.is_file());
+
+        // With rename enabled, canonical entry + its .kandinsky-marks sidecar rename in place.
+        let canonical_ren = scan_external_roots(
+            &v.lib(),
+            &ScanRootsOpts { dry_run: false, max_lookups: Some(0), ..Default::default() },
+        )
+        .unwrap();
+        assert_eq!((canonical_ren.updated, canonical_ren.renamed), (1, 1), "{canonical_ren:?}");
+        assert!(!legacy_pdf.exists() && !legacy_sc.exists());
+        assert!(sub.join("Anderson - 1972 - More Is Different.pdf").is_file());
+        assert!(sub.join("Anderson - 1972 - More Is Different.pdf.kandinsky-marks").is_file());
+        let note_text = std::fs::read_to_string(entry_dir.join("anderson1972more.md")).unwrap();
+        assert!(note_text.contains("../Library/Papers/Quantum/Many-Body/Anderson - 1972 - More Is Different.pdf"), "{note_text}");
+        assert!(!note_text.contains("legacy_raw.pdf"), "{note_text}");
+    }
+
+    #[test]
+    fn rename_on_scan_handles_collisions_and_case_only_renames_idempotently() {
+        let (_ws, mut v, papers_dir, _) = ext_vault();
+        v.cfg.rename_format = "{Authors} - {Year} - {Title}.pdf".into();
+        v.cfg.rename_on_scan = true;
+        let sub = papers_dir.join("Notes");
+        std::fs::create_dir_all(&sub).unwrap();
+
+        // Two distinct PDFs yielding the exact same formatted filename in the same folder.
+        std::fs::write(sub.join("a_copy.pdf"), tiny_pdf(&["Smith - Notes (2021) one"])).unwrap();
+        std::fs::write(sub.join("b_copy.pdf"), tiny_pdf(&["Smith - Notes (2021) two"])).unwrap();
+        let make_entry = |key: &str, file: &str, title: &str, author: &str, date: &str| {
+            let d = v.root.join("refs/papers").join(key);
+            std::fs::create_dir_all(&d).unwrap();
+            let mut fm = Mapping::new();
+            fm.insert("citekey".into(), key.into());
+            fm.insert("type".into(), "journalArticle".into());
+            fm.insert("title".into(), title.into());
+            fm.insert("author".into(), Value::Sequence(vec![author.into()]));
+            fm.insert("date".into(), date.into());
+            fm.insert("files".into(), Value::Sequence(vec![format!("../Library/Papers/Notes/{file}").into()]));
+            crate::entry::write(&Plain, &d, &fm).unwrap();
+        };
+        make_entry("smith2021a", "a_copy.pdf", "Shared Notes", "Smith, A.", "2021");
+        make_entry("smith2021b", "b_copy.pdf", "Shared Notes", "Smith, A.", "2021");
+
+        // Case-only rename test in the same folder.
+        std::fs::write(sub.join("dirac - 1930 - principles.pdf"), tiny_pdf(&["Dirac"])).unwrap();
+        make_entry("dirac1930", "dirac - 1930 - principles.pdf", "Principles", "Dirac, P.", "1930");
+
+        let dry = scan_external_roots(&v.lib(), &ScanRootsOpts { dry_run: true, max_lookups: Some(0), ..Default::default() }).unwrap();
+        assert_eq!(dry.renamed, 3, "{dry:?}");
+        let dry_refs: HashSet<&str> = dry.items.iter().map(|i| i.pdf_ref.as_str()).collect();
+        assert!(dry_refs.contains("../Library/Papers/Notes/Smith - 2021 - Shared Notes.pdf"), "{dry_refs:?}");
+        assert!(dry_refs.contains("../Library/Papers/Notes/Smith - 2021 - Shared Notes - 2.pdf"), "{dry_refs:?}");
+        assert!(dry_refs.contains("../Library/Papers/Notes/Dirac - 1930 - Principles.pdf"), "{dry_refs:?}");
+
+        let applied = scan_external_roots(&v.lib(), &ScanRootsOpts { dry_run: false, max_lookups: Some(0), ..Default::default() }).unwrap();
+        assert_eq!(applied.renamed, 3, "{applied:?}");
+        let actual_names: HashSet<String> = std::fs::read_dir(&sub)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(actual_names.contains("Smith - 2021 - Shared Notes.pdf"), "{actual_names:?}");
+        assert!(actual_names.contains("Smith - 2021 - Shared Notes - 2.pdf"), "{actual_names:?}");
+        assert!(actual_names.contains("Dirac - 1930 - Principles.pdf"), "case-only rename must update casing without - 2 suffix: {actual_names:?}");
+        assert!(!actual_names.contains("Dirac - 1930 - Principles - 2.pdf"), "{actual_names:?}");
+
+        // Second scan must be completely idempotent (even with "- 2.pdf" sorting before ".pdf").
+        let again = scan_external_roots(&v.lib(), &ScanRootsOpts { dry_run: false, max_lookups: Some(0), ..Default::default() }).unwrap();
+        assert_eq!((again.renamed, again.updated, again.unchanged), (0, 0, 3), "{again:?}");
     }
 }
