@@ -254,7 +254,11 @@
         } catch (e) { fail("Could not create the file")(e); }
         return;
       }
-      await createNote(trimmed.replace(/\.md$/i, ""));
+      const slash = trimmed.lastIndexOf("/");
+      const dir = slash > 0 ? trimmed.slice(0, slash) : undefined;
+      const title = (slash >= 0 ? trimmed.slice(slash + 1) : trimmed).replace(/\.md$/i, "");
+      if (!title) return;
+      await createNote(title, undefined, dir);
     } };
   }
   function newFolder(dir: string) {

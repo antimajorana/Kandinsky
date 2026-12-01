@@ -599,12 +599,14 @@ pub(crate) fn lines_to_vault_trash(root: &std::path::Path, rel: &str, lines: &st
     Ok(to)
 }
 
-/// A free `.kandinsky/trash/<stamp>/<rel>`, vault-relative.
+/// A free `.kandinsky/trash/<stamp>/<rel>`, vault-relative. Each trash call gets its own stamp folder
+/// so two files trashed from the same folder in the same second stay separate items in Trash.
 fn trash_slot(root: &std::path::Path, rel: &str) -> Result<String> {
     let now = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
     (0..1000)
-        .map(|n| if n == 0 { format!(".kandinsky/trash/{now}/{rel}") } else { format!(".kandinsky/trash/{now}-{n}/{rel}") })
-        .find(|to| !crate::state_dir::join(root, to).exists()) // the folder that is there (`.atlas` until migrated)
+        .map(|n| if n == 0 { format!(".kandinsky/trash/{now}") } else { format!(".kandinsky/trash/{now}-{n}") })
+        .find(|stamp_dir| !crate::state_dir::join(root, stamp_dir).exists()) // the folder that is there (`.atlas` until migrated)
+        .map(|stamp_dir| format!("{stamp_dir}/{rel}"))
         .ok_or_else(|| Error::BadRequest("the trash is full for this second".into()))
 }
 
@@ -640,6 +642,13 @@ mod manage_tests {
         let twice: Vec<String> = ["one", "two"].iter().map(|t| { std::fs::write(d.path().join("c.md"), t).unwrap(); to_vault_trash(d.path(), "c.md").unwrap() }).collect();
         assert_ne!(twice[0], twice[1]);
         assert_eq!([0, 1].map(|i| std::fs::read_to_string(d.path().join(&twice[i])).unwrap()), ["one", "two"]);
+        // two different files from the same folder trashed in the same second get distinct stamp folders
+        std::fs::create_dir_all(d.path().join("notes")).unwrap();
+        std::fs::write(d.path().join("notes/s1.md"), "1").unwrap();
+        std::fs::write(d.path().join("notes/s2.md"), "2").unwrap();
+        let s1 = trash(&ws, "notes/s1.md").unwrap();
+        let s2 = trash(&ws, "notes/s2.md").unwrap();
+        assert_ne!(s1, s2, "same-second trashes from the same folder must not share a stamp folder");
     }
 
     #[test]

@@ -413,9 +413,11 @@ export function open(spec: PaneSpec, opts: { activate?: boolean; beside?: boolea
     if (opts.beside && opts.activate !== false) {
       const alone = existing.group.panels.length === 1;
       if (opts.beside === "new") {
-        if (dock.activeGroup && existing.group === dock.activeGroup && !alone) {
+        // If `existing` shares its group with other tabs (in the active group OR the other half of a split),
+        // pull it out into a fresh split on the right so neither half of an existing split is covered.
+        if (!alone && dock.activeGroup && inZone(dock.activeGroup, "main")) {
           const restoreTools = holdToolSizes();
-          existing.api.moveTo({ group: existing.group, position: "right" });
+          existing.api.moveTo({ group: dock.activeGroup, position: "right" });
           restoreTools();
         }
       } else {
@@ -465,6 +467,11 @@ export function open(spec: PaneSpec, opts: { activate?: boolean; beside?: boolea
       explorerGo.get(id)?.({ source: spec.source, place: spec.place, path: spec.path }, spec.select);
     }
     if (spec.kind === "calendar" && (spec.date !== undefined || spec.view !== undefined)) calendarGo.get(id)?.(spec.date, spec.view);
+    if (spec.kind !== "editor" && "path" in spec && spec.path) {
+      for (const [eid, epath] of [...failedEditors]) {
+        if (epath === spec.path && eid !== existing.id) dock.getPanel(eid)?.api.close();
+      }
+    }
     return existing.api;
   }
   const besidePos = (): Partial<AddPanelOptions> | null => {

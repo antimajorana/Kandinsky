@@ -48,15 +48,19 @@ test("S15: opening an unclaimed .epub shows friendly viewer guidance instead of 
   }
 });
 
-test("S16: installing a claiming plugin reroutes an open 415 pane without duplicate Open rows", async ({ page, request }) => {
-  const rel = "reroute/sample.epub";
+test("S16: installing a claiming plugin reroutes open 415 panes without duplicate Open rows", async ({ page, request }) => {
+  const rel1 = "reroute/sample.epub";
+  const rel2 = "reroute/second.epub";
   mkdirSync(join(WS, "reroute"), { recursive: true });
-  writeFileSync(join(WS, rel), EPUB);
+  writeFileSync(join(WS, rel1), EPUB);
+  writeFileSync(join(WS, rel2), EPUB);
   try {
     await page.goto("/");
     await page.getByText("Finish the GW notes.").waitFor();
     await page.evaluate(() => (window as unknown as { __kandinsky: { open(p: string): void } }).__kandinsky.open("notes/hubbard.md"));
-    await page.evaluate((p) => (window as unknown as { __kandinsky: { open(p: string): void } }).__kandinsky.open(p), rel);
+    await page.evaluate((p) => (window as unknown as { __kandinsky: { open(p: string): void } }).__kandinsky.open(p), rel1);
+    await expect(page.locator(".unsupported-file")).toBeVisible();
+    await page.evaluate((p) => (window as unknown as { __kandinsky: { open(p: string): void } }).__kandinsky.open(p), rel2);
     await expect(page.locator(".unsupported-file")).toBeVisible();
 
     await request.put("/api/file", {
@@ -70,6 +74,7 @@ test("S16: installing a claiming plugin reroutes an open 415 pane without duplic
     await expect(page.locator(".claimed-ok")).toHaveText("claimed", { timeout: 15_000 });
     await expect(page.locator(".unsupported-file")).toHaveCount(0);
     await expect(page.getByTestId("open-tabs").locator(".pane-row", { hasText: "sample" })).toHaveCount(1);
+    await expect(page.getByTestId("open-tabs").locator(".pane-row", { hasText: "second" })).toHaveCount(1);
   } finally {
     rmSync(join(WS, ".kandinsky/plugins/epub-claimer"), { recursive: true, force: true });
     rmSync(join(WS, "reroute"), { recursive: true, force: true });

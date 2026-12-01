@@ -43,6 +43,13 @@ test("S02: 'Show in the explorer' opens in a new split and keeps the note open u
   await expect(page.locator(".cm-content", { hasText: "Body of exp-b" }).filter({ visible: true })).toHaveCount(1);
   await expect(page.locator(".cm-content", { hasText: "Body of exp-a" }).filter({ visible: true })).toHaveCount(1);
 
+  // Calling "Show in the explorer" again when Explorer is already open still keeps both notes visible
+  await openTabs.locator(".pane-row", { hasText: "exp-a" }).first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Show in the explorer" }).click();
+  await expect(page.locator(".explorer").filter({ visible: true })).toHaveCount(1);
+  await expect(page.locator(".cm-content", { hasText: "Body of exp-b" }).filter({ visible: true })).toHaveCount(1);
+  await expect(page.locator(".cm-content", { hasText: "Body of exp-a" }).filter({ visible: true })).toHaveCount(1);
+
   // With one_tab = true, Show in the explorer still does not close the note tab
   await setUiConfig(request, { one_tab: true, tabs: "vertical" });
   await page.goto("/");

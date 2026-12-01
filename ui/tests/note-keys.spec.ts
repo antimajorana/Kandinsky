@@ -95,14 +95,15 @@ test("K05/K08: sidebar Search button shows the Search pane shortcut and opens Se
   expect(kbd).not.toMatch(/^Ctrl\s*K$/i);
   expect(kbd).toMatch(/Ctrl\s*Shift\s*F/i);
 
-  // Pressing the advertised shortcut while focused inside a note opens Search without modifying the note
+  // Clicking the sidebar Search button opens the Search pane (when Search is not yet visible)
+  await expect(page.getByRole("textbox", { name: "Search", exact: true })).toHaveCount(0);
+  await searchRow.click();
+  await expect(page.getByRole("textbox", { name: "Search", exact: true }).first()).toBeVisible();
+
+  // Close/collapse Search by switching back to the note, then press the advertised shortcut from inside the note
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+Shift+f");
   await expect(page.getByRole("textbox", { name: "Search", exact: true }).first()).toBeVisible();
   const after = await page.evaluate(() => (window as unknown as { __kandinsky: { editor(): { text: string } | null } }).__kandinsky.editor()?.text ?? "");
   expect(after).toBe(before);
-
-  // Clicking the sidebar Search button opens the same Search pane
-  await searchRow.click();
-  await expect(page.getByRole("textbox", { name: "Search", exact: true }).first()).toBeVisible();
 });

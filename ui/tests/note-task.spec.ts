@@ -107,4 +107,17 @@ test("K17: live-preview task checkboxes expose accessible names from the task te
   await ed.waitFor();
   await expect(ed.locator(".cm-line", { hasText: "pay" }).locator(".cm-task-mark")).toHaveAccessibleName(/pay/);
   await expect(ed.getByRole("checkbox", { name: /plain task/ })).toBeChecked();
+
+  // Reading view (rendered markdown): task checkboxes also expose accessible names from the task text
+  await request.put("/api/file", {
+    headers: H,
+    data: {
+      path: "notes/a11y-embed-host.md",
+      text: "# Embed host\n\n![[a11y-box]]\n\n<!-- kandinsky:no-tasks -->\n",
+    },
+  });
+  await page.request.post("/api/cmd/open", { headers: H, data: { args: { path: "notes/a11y-embed-host.md" } } });
+  const renderedBox = page.locator(".dv-active-group input.task-checkbox").first();
+  await expect(renderedBox).toBeVisible({ timeout: 10_000 });
+  await expect(renderedBox).toHaveAccessibleName(/pay/);
 });

@@ -36,15 +36,26 @@
   const expanded = new SvelteSet<string>();
   const subEntries = new SvelteMap<string, TreeEntry[]>();
 
-  /** Unwraps single-child directory wrappers created by `trash_slot` (e.g. `<stamp>/notes/x.md` → `x.md`). */
-  async function unwrapItem(entry: TreeEntry): Promise<TreeEntry> {
-    let cur = entry;
-    while (cur.kind === "dir") {
-      const kids = await api.tree(cur.path, true).catch(() => []);
-      if (kids.length === 1) cur = kids[0];
-      else break;
+  /** Unwraps directory wrappers created by `trash_slot` (single-child chains, and multi-child wrapper folders
+   *  that still exist in the vault such as `-drawings-before-compact` or legacy same-second trashes) while
+   *  keeping genuinely trashed multi-file folders as expandable folder rows. */
+  async function collectItems(entry: TreeEntry, stamp: string | null, out: TrashItem[]): Promise<void> {
+    if (entry.kind !== "dir") {
+      const origPath = originalPath(entry.path);
+      if (origPath) out.push({ entry, stamp, origPath });
+      return;
     }
-    return cur;
+    const kids = await api.tree(entry.path, true).catch(() => []);
+    if (kids.length === 1) {
+      await collectItems(kids[0], stamp, out);
+      return;
+    }
+    const origPath = originalPath(entry.path);
+    if (kids.length > 1 && origPath && (await api.exists(origPath).catch(() => false))) {
+      for (const kid of kids) await collectItems(kid, stamp, out);
+      return;
+    }
+    if (origPath) out.push({ entry, stamp, origPath });
   }
 
   async function loadTrash(): Promise<void> {
@@ -61,11 +72,7 @@
       for (const e of top) {
         if (e.kind === "dir" && TRASH_STAMP_RE.test(e.name)) {
           const kids = await api.tree(e.path, true).catch(() => []);
-          for (const child of kids) {
-            const leaf = await unwrapItem(child);
-            const origPath = originalPath(leaf.path);
-            if (origPath) found.push({ entry: leaf, stamp: e.name, origPath });
-          }
+          for (const child of kids) await collectItems(child, e.name, found);
         } else {
           const origPath = originalPath(e.path);
           if (origPath) found.push({ entry: e, stamp: null, origPath });

@@ -849,7 +849,7 @@ export default function mount(host, kandinsky) {
         const at = /^chapter=(\d+)(?:&k=(\d+))?$/.exec(anchor);
         if (at) { await open(Number(at[1]) - 1, 0); if (at[2]) showChar(Number(at[2])); return; }
         const named = anchor && book.toc.find((t) => t.label.toLowerCase() === anchor.toLowerCase() && book.spine.includes(t.path));
-        if (named) { await open(book.spine.indexOf(named.path), 0, named.frag); return; }
+        if (named) { await open(book.spine.indexOf(named.path), 0, named.frag); loadedPos = { spine, at: fraction() }; return; }
         const pos = await entryOf(path);
         await open(pos?.spine ?? 0, pos?.at ?? 0);
         loadedPos = { spine, at: fraction() };

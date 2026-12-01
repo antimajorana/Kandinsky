@@ -52,3 +52,48 @@ test("K01/K02 e2e: Trash lists file names directly and restores root and nested 
     expect(e.name, "no timestamp folder at vault root").not.toMatch(/^\d{8}-\d{6}/);
   }
 });
+
+test("K01/K02 e2e: same-second trashes stay separate, trashed folders expand, and conflicts get ' (restored)'", async ({ page, request }) => {
+  await request.put("/api/file", { headers: H, data: { path: "notes/same-a.md", text: "# A\n" } });
+  await request.put("/api/file", { headers: H, data: { path: "notes/same-b.md", text: "# B\n" } });
+  await request.put("/api/file", { headers: H, data: { path: "notes/trash-dir/one.md", text: "# One\n" } });
+  await request.put("/api/file", { headers: H, data: { path: "notes/trash-dir/two.md", text: "# Two\n" } });
+  await request.put("/api/file", { headers: H, data: { path: "notes/trash-dup.md", text: "# Original\n" } });
+
+  // Trash two notes from notes/ back-to-back (same second), a multi-file folder, and a file whose path is later recreated
+  expect((await request.post("/api/fs/trash?path=notes/same-a.md", { headers: H })).ok()).toBe(true);
+  expect((await request.post("/api/fs/trash?path=notes/same-b.md", { headers: H })).ok()).toBe(true);
+  expect((await request.post("/api/fs/trash?path=notes/trash-dir", { headers: H })).ok()).toBe(true);
+  expect((await request.post("/api/fs/trash?path=notes/trash-dup.md", { headers: H })).ok()).toBe(true);
+  await request.put("/api/file", { headers: H, data: { path: "notes/trash-dup.md", text: "# Replacement\n" } });
+
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  await page.getByTestId("sidebar").getByRole("button", { name: "Trash", exact: true }).click();
+  const modal = page.getByTestId("trash-modal");
+  await expect(modal).toBeVisible();
+
+  const names = modal.locator(".item-name");
+  await expect(names.filter({ hasText: "same-a.md" })).toBeVisible();
+  await expect(names.filter({ hasText: "same-b.md" })).toBeVisible();
+  await expect(names.filter({ hasText: "trash-dir" })).toBeVisible();
+  await expect(names.filter({ hasText: "trash-dup.md" })).toBeVisible();
+
+  // Trashed multi-file folder expands to show its children
+  await modal.locator(".trash-row", { hasText: "trash-dir" }).first().locator(".dir-btn").click();
+  await expect(names.filter({ hasText: "one.md" })).toBeVisible();
+  await expect(names.filter({ hasText: "two.md" })).toBeVisible();
+
+  // Restore same-second notes back to notes/ (never notes (restored)/)
+  await modal.locator(".trash-row", { hasText: "same-a.md" }).first().getByRole("button", { name: "Restore" }).click();
+  await expect.poll(async () => (await request.get("/api/file?path=notes/same-a.md", { headers: H })).status()).toBe(200);
+  await modal.locator(".trash-row", { hasText: "same-b.md" }).first().getByRole("button", { name: "Restore" }).click();
+  await expect.poll(async () => (await request.get("/api/file?path=notes/same-b.md", { headers: H })).status()).toBe(200);
+  expect((await request.get("/api/tree?path=notes%20(restored)", { headers: H })).status()).not.toBe(200);
+
+  // Restore folder and conflicting file
+  await modal.locator(".trash-row", { hasText: "trash-dir" }).first().getByRole("button", { name: "Restore" }).click();
+  await expect.poll(async () => (await request.get("/api/file?path=notes/trash-dir/one.md", { headers: H })).status()).toBe(200);
+  await modal.locator(".trash-row", { hasText: "trash-dup.md" }).first().getByRole("button", { name: "Restore" }).click();
+  await expect.poll(async () => (await request.get("/api/file?path=notes/trash-dup%20(restored).md", { headers: H })).status()).toBe(200);
+});

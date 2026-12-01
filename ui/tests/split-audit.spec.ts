@@ -55,7 +55,13 @@ test("S04: vault tree offers 'Open beside', Open-list rows are draggable, and pa
   await page.getByText("Finish the GW notes.").waitFor();
   await openNote(page, "sc-a");
 
-  // Tree row context menu offers Open beside for files
+  // Tree row context menu offers Open beside for files, NOT folders
+  const folderRow = page.locator('.tree-scroll .row[data-path="notes"]');
+  await expect(folderRow).toBeVisible();
+  await folderRow.click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Open beside" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
   const row = page.locator('.tree-scroll .row[data-path="notes/sc-b.md"]');
   await expect(row).toBeVisible();
   await row.click({ button: "right" });
@@ -68,7 +74,7 @@ test("S04: vault tree offers 'Open beside', Open-list rows are draggable, and pa
   const firstOpenRow = page.getByTestId("sidebar").getByTestId("open-tabs").locator(".pane-row").first();
   await expect(firstOpenRow).toHaveAttribute("draggable", "true");
 
-  // Palette Unsplit + Split right commands exist and work
+  // Palette Unsplit + Split right commands (and Ctrl+\ shortcut) exist and work
   const palette = page.getByTestId("palette");
   await page.keyboard.press("F1");
   await expect(palette.getByRole("textbox")).toBeFocused();
@@ -80,6 +86,15 @@ test("S04: vault tree offers 'Open beside', Open-list rows are draggable, and pa
   await expect(palette.getByRole("textbox")).toBeFocused();
   await page.keyboard.type("Split right");
   await palette.getByTestId("palette-item").filter({ hasText: "Split right" }).first().click();
+  await expect.poll(() => visibleEditors(page)).toBe(2);
+
+  // Unsplit again and trigger via Ctrl+\
+  await page.keyboard.press("F1");
+  await expect(palette.getByRole("textbox")).toBeFocused();
+  await page.keyboard.type("Unsplit");
+  await palette.getByTestId("palette-item").filter({ hasText: /Unsplit/ }).first().click();
+  await expect.poll(() => visibleEditors(page)).toBe(1);
+  await page.keyboard.press("Control+Backslash");
   await expect.poll(() => visibleEditors(page)).toBe(2);
 });
 
@@ -100,6 +115,12 @@ test("S05: narrow desktop window (640 px) stays in desktop layout and keeps spli
   await page.getByTestId("editor-more-btn").first().click();
   await page.getByRole("menuitem", { name: "Split right" }).click();
   await expect.poll(() => visibleEditors(page)).toBe(2);
+
+  // Shrink below desktop narrow threshold (560 px) -> phone layout turns on and Split right warns with a toast
+  await page.setViewportSize({ width: 500, height: 900 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains("phone"))).toBe(true);
+  await page.keyboard.press("Control+Backslash");
+  await expect(page.getByText("Window too narrow for a split")).toBeVisible();
   await ctx.close();
 });
 
@@ -109,10 +130,40 @@ test("S06: Ctrl+click on a wikilink in the editor opens it beside, plain click o
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
   await openNote(page, "se-a");
+
+  // Plain click opens in place (stays 1 visible editor)
+  await page.locator(".cm-hmd-internal-link", { hasText: "se-b" }).first().click();
+  await expect(page.locator(".cm-content", { hasText: "Body of se-b" }).filter({ visible: true })).toHaveCount(1);
+  expect(await visibleEditors(page)).toBe(1);
+
+  // Return to se-a, then Ctrl+click opens se-b beside (2 visible editors)
+  await openNote(page, "se-a");
   await page.locator(".cm-hmd-internal-link", { hasText: "se-b" }).first().click({ modifiers: ["Control"] });
   await expect.poll(() => visibleEditors(page)).toBe(2);
   await expect(page.locator(".cm-content", { hasText: "Body of se-a" }).filter({ visible: true })).toHaveCount(1);
   await expect(page.locator(".cm-content", { hasText: "Body of se-b" }).filter({ visible: true })).toHaveCount(1);
+});
+
+test("S07: Derivation Studio preset keeps both main panes when ui.one_tab is on", async ({ page, request }) => {
+  const cfg = (await (await request.get("/api/config", { headers: H })).json()).config;
+  await request.put("/api/file", {
+    headers: H,
+    data: { path: "notes/s07-nb.ipynb", text: JSON.stringify({ cells: [], metadata: {}, nbformat: 4, nbformat_minor: 5 }) },
+  });
+  await request.put("/api/config", { headers: H, data: { ...cfg, developer_mode: true, ui: { ...cfg.ui, one_tab: true } } });
+  try {
+    await page.goto("/");
+    await page.getByText("Finish the GW notes.").waitFor();
+    const palette = page.getByTestId("palette");
+    await page.keyboard.press("F1");
+    await expect(palette.getByRole("textbox")).toBeFocused();
+    await page.keyboard.type("Derivation Studio");
+    await palette.getByTestId("palette-item").filter({ hasText: /Derivation Studio/ }).first().click();
+    await expect(page.locator(".editor-pane").filter({ visible: true })).toHaveCount(1, { timeout: 15_000 });
+    await expect(page.locator(".notebook-pane, .nb-pane, [data-testid='notebook']").filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 });
+  } finally {
+    await request.put("/api/config", { headers: H, data: cfg });
+  }
 });
 
 test("S08: clicking a tab outside a split pair shows a one-time hint toast", async ({ page, request }) => {

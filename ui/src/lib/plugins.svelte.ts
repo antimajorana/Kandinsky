@@ -126,11 +126,12 @@ function rerouteClaimedEditors(claims: (path: string) => boolean): void {
     if (next.kind === "editor") continue;
     const wasActive = panel.api.isActive;
     const group = panel.group;
-    open(next, { activate: wasActive });
+    // Open inactive first so `one_tab` never wipes another group's active tab before we move the viewer into `group`.
+    open(next, { activate: false });
     const added = dock.getPanel(paneId(next));
     if (added && added.group !== group) added.api.moveTo({ group, position: "center" });
+    if (dock.getPanel(panel.id)) panel.api.close();
     if (wasActive) added?.api.setActive();
-    panel.api.close();
   }
 }
 

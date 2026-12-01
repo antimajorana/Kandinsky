@@ -47,9 +47,9 @@ pub fn ensure(root: &Path, cfg: &Config, req: &CompanionRequest, now: NaiveDateT
     let abs = match paths::safe_join(root, rel) {
         Ok(p) => p,
         Err(e) => {
-            if !crate::external_roots::is_external_path(root, cfg, rel) {
+            let Ok(ext_abs) = crate::external_roots::resolve_external_file(root, cfg, rel) else {
                 return Err(e);
-            }
+            };
             if let Some(owner) = crate::external_roots::owner_note_for_external_pdf(root, cfg, rel) {
                 return Ok(CompanionNote { path: owner, created: false, migrated_from: None });
             }
@@ -70,7 +70,7 @@ pub fn ensure(root: &Path, cfg: &Config, req: &CompanionRequest, now: NaiveDateT
                 props,
                 block: req.block.as_deref().map(view_block).unwrap_or_else(|| file_block(rel)),
             };
-            apply_pdf_info(Path::new(rel), rel, req, &mut shape);
+            apply_pdf_info(&ext_abs, rel, req, &mut shape);
             let text = new_text(&shape, template(root, cfg, rel, &note, &shape.title, now)?.as_deref(), &stamp(root, cfg, now));
             let created = write_new(&path, &text)?;
             return Ok(CompanionNote { path: note, created, migrated_from: None });
@@ -405,6 +405,25 @@ struct PdfInfo {
     year: Option<i64>,
 }
 
+/// ISO 32000-1 Table D.2 PDFDocEncoding mapping for 0x80..=0xA0 (outside ASCII and Latin-1 0xA1..=0xFF).
+const PDF_DOC_HIGH: [char; 33] = [
+    '\u{2022}', '\u{2020}', '\u{2021}', '\u{2026}', '\u{2014}', '\u{2013}', '\u{0192}', '\u{2044}',
+    '\u{2039}', '\u{203A}', '\u{2212}', '\u{2030}', '\u{201E}', '\u{201C}', '\u{201D}', '\u{2018}',
+    '\u{2019}', '\u{201A}', '\u{2122}', '\u{FB01}', '\u{FB02}', '\u{0141}', '\u{0152}', '\u{0160}',
+    '\u{0178}', '\u{017D}', '\u{0131}', '\u{0142}', '\u{0153}', '\u{0161}', '\u{017E}', '\u{FFFD}',
+    '\u{20AC}',
+];
+
+fn decode_pdf_doc_encoding(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .map(|&b| match b {
+            0x80..=0xA0 => PDF_DOC_HIGH[(b - 0x80) as usize],
+            _ => b as char,
+        })
+        .collect()
+}
+
 fn decode_pdf_string(bytes: &[u8]) -> Option<String> {
     let raw = if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
         let units: Vec<u16> = rest.as_chunks::<2>().0.iter().map(|&c| u16::from_be_bytes(c)).collect();
@@ -417,8 +436,7 @@ fn decode_pdf_string(bytes: &[u8]) -> Option<String> {
     } else if let Ok(s) = std::str::from_utf8(bytes) {
         s.to_string()
     } else {
-        // PDFDocEncoding matches Latin-1 for printable ranges and covers common non-UTF-8 strings
-        bytes.iter().map(|&b| b as char).collect()
+        decode_pdf_doc_encoding(bytes)
     };
     let trimmed = raw.trim().trim_matches('\0').trim();
     (!trimmed.is_empty()).then(|| trimmed.to_string())
@@ -781,5 +799,45 @@ book: '[[dune.epub]]'
         assert!(text2.contains("title: plain-stem\n"), "{text2}");
         assert!(text2.contains("# plain-stem\n"), "{text2}");
         assert!(!text2.contains("authors:"), "{text2}");
+
+        // Caller title takes precedence over PDF /Info title
+        write_test_pdf(
+            &d.path().join("p/caller-wins.pdf"),
+            Some(("PDF Title", "Carol Example", "D:2024")),
+        );
+        let mut req3 = file("p/caller-wins.pdf");
+        req3.title = Some("Explicit Title".into());
+        let r3 = ensure(d.path(), &cfg, &req3, now()).unwrap();
+        let text3 = std::fs::read_to_string(d.path().join(&r3.path)).unwrap();
+        assert!(text3.contains("title: Explicit Title\n"), "{text3}");
+        assert!(text3.contains("authors:\n  - Carol Example\n"), "{text3}");
+    }
+
+    #[test]
+    fn pdf_companion_note_reads_external_root_pdf_and_pdfdoc_encoding() {
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path().join("vault");
+        let papers = base.path().join("ext-papers");
+        std::fs::create_dir_all(root.join(".kandinsky/plugin-settings")).unwrap();
+        std::fs::write(
+            root.join(".kandinsky/plugin-settings/catalog-papers.toml"),
+            "external_pdf_roots = [\"../ext-papers\"]\n",
+        )
+        .unwrap();
+        write_test_pdf(
+            &papers.join("ext-paper.pdf"),
+            Some(("External Root Paper", "Dana Author", "D:20230101")),
+        );
+        let cfg = Config::default();
+        let r = ensure(&root, &cfg, &file("../ext-papers/ext-paper.pdf"), now()).unwrap();
+        assert!(r.created);
+        let text = std::fs::read_to_string(root.join(&r.path)).unwrap();
+        assert!(text.contains("title: External Root Paper\n"), "{text}");
+        assert!(text.contains("authors:\n  - Dana Author\n"), "{text}");
+        assert!(text.contains("year: 2023\n"), "{text}");
+
+        // PDFDocEncoding 0x84 = em-dash, 0xA0 = euro; UTF-16BE BOM
+        assert_eq!(decode_pdf_string(b"A\x84B \xA0").as_deref(), Some("A\u{2014}B \u{20AC}"));
+        assert_eq!(decode_pdf_string(&[0xFE, 0xFF, 0x00, b'H', 0x00, b'i']).as_deref(), Some("Hi"));
     }
 }
