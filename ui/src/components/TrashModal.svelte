@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Notion-style Trash modal over `.kandinsky/trash/`: inspect, open, or restore deleted notes & folders.
+  // Notion-style Trash modal over `.kandinsky/trash/<stamp>/<origPath>`: inspect, open, or restore deleted notes & folders.
   import { onMount } from "svelte";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import Dialog from "./Dialog.svelte";
@@ -9,23 +9,42 @@
   import { fileIcon } from "../lib/panes";
   import { toast } from "../lib/state.svelte";
   import { errText } from "../lib/text";
+  import { originalPath, TRASH_STAMP_RE, trashSubtitle } from "../lib/trash-path";
   import type { TreeEntry } from "../lib/types";
 
   let { onclose }: { onclose: () => void } = $props();
 
   const TRASH_DIR = ".kandinsky/trash";
 
-  let roots = $state<TreeEntry[]>([]);
+  interface TrashItem {
+    entry: TreeEntry;
+    stamp: string | null;
+    origPath: string;
+  }
+
+  interface FlatTrashRow {
+    entry: TreeEntry;
+    depth: number;
+    stamp: string | null;
+    origPath: string;
+  }
+
+  let items = $state<TrashItem[]>([]);
   let loading = $state(true);
   let query = $state("");
   let busyPath = $state<string | null>(null);
   const expanded = new SvelteSet<string>();
   const subEntries = new SvelteMap<string, TreeEntry[]>();
 
-  interface FlatTrashRow {
-    entry: TreeEntry;
-    depth: number;
-    relPath: string;
+  /** Unwraps single-child directory wrappers created by `trash_slot` (e.g. `<stamp>/notes/x.md` → `x.md`). */
+  async function unwrapItem(entry: TreeEntry): Promise<TreeEntry> {
+    let cur = entry;
+    while (cur.kind === "dir") {
+      const kids = await api.tree(cur.path, true).catch(() => []);
+      if (kids.length === 1) cur = kids[0];
+      else break;
+    }
+    return cur;
   }
 
   async function loadTrash(): Promise<void> {
@@ -33,11 +52,27 @@
     try {
       const hasTrash = await api.exists(TRASH_DIR).catch(() => false);
       if (!hasTrash) {
-        roots = [];
+        items = [];
         subEntries.clear();
         return;
       }
-      roots = await api.tree(TRASH_DIR, true).catch(() => []);
+      const top = await api.tree(TRASH_DIR, true).catch(() => []);
+      const found: TrashItem[] = [];
+      for (const e of top) {
+        if (e.kind === "dir" && TRASH_STAMP_RE.test(e.name)) {
+          const kids = await api.tree(e.path, true).catch(() => []);
+          for (const child of kids) {
+            const leaf = await unwrapItem(child);
+            const origPath = originalPath(leaf.path);
+            if (origPath) found.push({ entry: leaf, stamp: e.name, origPath });
+          }
+        } else {
+          const origPath = originalPath(e.path);
+          if (origPath) found.push({ entry: e, stamp: null, origPath });
+        }
+      }
+      found.sort((a, b) => (b.stamp ?? "").localeCompare(a.stamp ?? "") || a.origPath.localeCompare(b.origPath));
+      items = found;
       for (const dir of [...expanded]) {
         const kids = await api.tree(dir, true).catch(() => []);
         subEntries.set(dir, kids);
@@ -62,27 +97,30 @@
   const rows = $derived.by((): FlatTrashRow[] => {
     const out: FlatTrashRow[] = [];
     const q = query.trim().toLowerCase();
-    const walk = (list: TreeEntry[], depth: number) => {
+    const walkChildren = (list: TreeEntry[], depth: number, stamp: string | null) => {
       for (const e of list) {
-        const relPath = e.path.replace(/^\.kandinsky\/trash\/+/, "");
-        if (!q || e.name.toLowerCase().includes(q) || relPath.toLowerCase().includes(q)) {
-          out.push({ entry: e, depth, relPath });
+        const origPath = originalPath(e.path);
+        if (!q || e.name.toLowerCase().includes(q) || origPath.toLowerCase().includes(q)) {
+          out.push({ entry: e, depth, stamp, origPath });
         }
         if (e.kind === "dir" && expanded.has(e.path)) {
-          walk(subEntries.get(e.path) ?? [], depth + 1);
+          walkChildren(subEntries.get(e.path) ?? [], depth + 1, stamp);
         }
       }
     };
-    walk(roots, 0);
+    for (const item of items) {
+      if (!q || item.entry.name.toLowerCase().includes(q) || item.origPath.toLowerCase().includes(q)) {
+        out.push({ entry: item.entry, depth: 0, stamp: item.stamp, origPath: item.origPath });
+      }
+      if (item.entry.kind === "dir" && expanded.has(item.entry.path)) {
+        walkChildren(subEntries.get(item.entry.path) ?? [], 1, item.stamp);
+      }
+    }
     return out;
   });
 
-  async function pickFreeTarget(entry: TreeEntry, relPath: string): Promise<string> {
-    let base = entry.name;
-    if (relPath.includes("/")) {
-      const parent = relPath.slice(0, relPath.lastIndexOf("/"));
-      if (await api.exists(parent).catch(() => false)) base = relPath;
-    }
+  async function pickFreeTarget(entry: TreeEntry, origPath: string): Promise<string> {
+    const base = origPath || entry.name;
     if (!(await api.exists(base).catch(() => false))) return base;
     const slash = base.lastIndexOf("/");
     const dot = base.lastIndexOf(".");
@@ -96,11 +134,11 @@
     return `${stem}-${Date.now()}${ext}`;
   }
 
-  async function restore(entry: TreeEntry, relPath: string): Promise<void> {
+  async function restore(entry: TreeEntry, origPath: string): Promise<void> {
     if (busyPath) return;
     busyPath = entry.path;
     try {
-      const target = await pickFreeTarget(entry, relPath);
+      const target = await pickFreeTarget(entry, origPath);
       await api.move(entry.path, target);
       toast("Restored", `${entry.name} → ${target}`, "success");
       await loadTrash();
@@ -122,10 +160,10 @@
       <div class="trash-title">
         <Icon name="trash" size={16} />
         <span>Trash</span>
-        {#if roots.length > 0}<span class="count">{roots.length}</span>{/if}
+        {#if items.length > 0}<span class="count">{items.length}</span>{/if}
       </div>
       <div class="trash-head-actions">
-        {#if roots.length > 0}
+        {#if items.length > 0}
           <button type="button" class="ghost-btn" onclick={() => { open({ kind: "explorer", source: "vault", place: "", path: TRASH_DIR }); onclose(); }}>
             Browse folder
           </button>
@@ -136,7 +174,7 @@
       </div>
     </header>
 
-    {#if roots.length > 3}
+    {#if items.length > 3}
       <div class="trash-search">
         <Icon name="search" size={14} />
         <input type="search" placeholder="Filter trashed notes…" aria-label="Filter trashed items" bind:value={query} />
@@ -146,29 +184,29 @@
     <div class="trash-body">
       {#if loading}
         <p class="empty-msg">Loading trash…</p>
-      {:else if roots.length === 0}
+      {:else if items.length === 0}
         <p class="empty-msg">Trash is empty — deleted notes appear here (.kandinsky/trash/)</p>
       {:else if rows.length === 0}
         <p class="empty-msg">No trashed items match “{query}”.</p>
       {:else}
         <ul class="trash-list">
-          {#each rows as { entry, depth, relPath } (entry.path)}
+          {#each rows as { entry, depth, stamp, origPath } (entry.path)}
             <li class="trash-row" style:padding-left="{12 + depth * 16}px">
               {#if entry.kind === "dir"}
-                <button type="button" class="item-main dir-btn" onclick={() => void toggleDir(entry)} title={entry.path}>
+                <button type="button" class="item-main dir-btn" onclick={() => void toggleDir(entry)} title={origPath}>
                   <span class="chev" class:open={expanded.has(entry.path)}><Icon name="chevron" size={12} /></span>
                   <Icon name={expanded.has(entry.path) ? "folder-open" : "folder"} size={15} />
                   <span class="item-meta">
                     <span class="item-name">{entry.name}</span>
-                    <span class="item-path">{entry.path}</span>
+                    <span class="item-path">{trashSubtitle(origPath, stamp)}</span>
                   </span>
                 </button>
               {:else}
-                <div class="item-main" title={entry.path}>
+                <div class="item-main" title={origPath}>
                   <Icon name={fileIcon(entry.path)} size={15} />
                   <span class="item-meta">
                     <span class="item-name">{entry.name}</span>
-                    <span class="item-path">{entry.path}</span>
+                    <span class="item-path">{trashSubtitle(origPath, stamp)}</span>
                   </span>
                 </div>
               {/if}
@@ -176,7 +214,7 @@
                 {#if entry.kind !== "dir"}
                   <button type="button" class="act-btn" onclick={() => { openPath(entry.path); onclose(); }}>Open</button>
                 {/if}
-                <button type="button" class="act-btn restore" disabled={busyPath === entry.path} onclick={() => void restore(entry, relPath)}>
+                <button type="button" class="act-btn restore" disabled={busyPath === entry.path} onclick={() => void restore(entry, origPath)}>
                   {busyPath === entry.path ? "Restoring…" : "Restore"}
                 </button>
               </div>

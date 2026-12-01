@@ -86,7 +86,9 @@
       { label: "New folder…", icon: "folder", run: () => newFolder(dir) },
     ];
     items.push(...revealItems(path || dir, isDir));
-    if (path && !isDir) items.push("sep", { label: "Open with…", icon: "plugin", run: () => openWith(path) });
+    if (path && !isDir) items.push("sep",
+      { label: "Open beside", icon: "panel-right", run: () => openPath(path, undefined, { beside: true }) },
+      { label: "Open with…", icon: "plugin", run: () => openWith(path) });
     // a folder of books, comics, films… or a Base, as one of the vault's libraries (libraries.rs guesses its kind)
     if (path && (isDir || path.endsWith(".base"))) items.push({ label: "Show as a library", icon: "library", run: () => void addLibrary(isDir ? { folder: path } : { base: path }).then((l) => l && openLibraries(l.id)) });
     if (path) items.push("sep",

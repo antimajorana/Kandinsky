@@ -6,6 +6,7 @@ import { isNotionShell } from "./shell-mode.svelte";
 import {
   createDockview,
   type DockviewApi,
+  type DockviewGroupPanel,
   type DockviewPanelApi,
   type ITabRenderer,
   type IWatermarkRenderer,
@@ -17,7 +18,7 @@ import {
 } from "dockview-core";
 import { mount, unmount } from "svelte";
 import { basename, paneId, paneIcon, paneTitle, paneZone, specZone, type PaneKind, type PaneSpec, type SpecOf } from "./panes";
-import { getDock, setDock, kindOf, panelZone, zoneGroup } from "./dock-instance";
+import { getDock, setDock, inZone, kindOf, panelZone, zoneGroup } from "./dock-instance";
 import { besideActive, holdToolSizes, placement, reveal, hidePanel, setContentVisible, constrainTerminal, placeTerminalPanel, keepShape, nextTerminalN, noteToolSizes, paneElement } from "./dock-panels";
 import { offerStep, paneCanStep } from "./pane-nav";
 import { canStep, jumpTo, noteVisit, stepHistory, visits } from "./nav-history";
@@ -25,7 +26,7 @@ import { travelSign } from "./nav-signs";
 import { isSideKind, showSide, sideInBar, sidePanel, toggleSide, type SideId, type SideKind } from "./side-panel.svelte";
 import { TOOL, sideToolOf, sideTools, toolId } from "./side-tools.svelte";
 import { emitPluginEvent } from "./plugin-events";
-import { calendarGo, drawingPages, editors, noteEditorActive, shownHooks, openIntent, paneFocus, explorerGo, parkOf, pdfPages, pluginAnchors, terminals } from "./registry";
+import { calendarGo, drawingPages, editors, failedEditors, noteEditorActive, shownHooks, openIntent, paneFocus, explorerGo, parkOf, pdfPages, pluginAnchors, terminals } from "./registry";
 import { rememberFile } from "./recent";
 import { app } from "./state.svelte";
 import { iconSvg } from "./icons";
@@ -392,8 +393,9 @@ function giveKeys(id: string): void {
 }
 
 /** `beside`: not over what is being looked at but next to it — in the other split when there is
- *  one, else in a new one on the right (a PDF and its notes; a draft and its figures). */
-export function open(spec: PaneSpec, opts: { activate?: boolean; beside?: boolean } = {}): DockviewPanelApi | null {
+ *  one, else in a new one on the right (a PDF and its notes; a draft and its figures). `"new"` always opens a fresh
+ *  group to the right of the active main group so neither half of an existing split is covered. */
+export function open(spec: PaneSpec, opts: { activate?: boolean; beside?: boolean | "new" } = {}): DockviewPanelApi | null {
   const dock = getDock();
   if (!dock) return null;
   if (spec.kind === "terminal" && settings.config && !settings.config.developer_mode) return null;
@@ -408,6 +410,28 @@ export function open(spec: PaneSpec, opts: { activate?: boolean; beside?: boolea
   const existing = dock.getPanel(id);
   if (!existing && "path" in spec && spec.path) emitPluginEvent({ type: "file:open", path: spec.path }); // a new tab, not a return to one
   if (existing) {
+    if (opts.beside && opts.activate !== false) {
+      const alone = existing.group.panels.length === 1;
+      if (opts.beside === "new") {
+        if (dock.activeGroup && existing.group === dock.activeGroup && !alone) {
+          const restoreTools = holdToolSizes();
+          existing.api.moveTo({ group: existing.group, position: "right" });
+          restoreTools();
+        }
+      } else {
+        const at = besideActive();
+        const pos = at?.position as { referenceGroup?: DockviewGroupPanel; direction?: string } | undefined;
+        if (pos?.direction && existing.group === pos.referenceGroup && !alone) {
+          const restoreTools = holdToolSizes();
+          existing.api.moveTo({ group: existing.group, position: "right" });
+          restoreTools();
+        } else if (pos?.referenceGroup && pos.referenceGroup !== existing.group && !pos.direction) {
+          const restoreTools = holdToolSizes();
+          existing.api.moveTo({ group: pos.referenceGroup, position: "center" });
+          restoreTools();
+        }
+      }
+    }
     if (opts.activate !== false) {
       reveal(existing.group); existing.api.setActive(); paneFocus.get(id)?.();
       // the file asked for again: the tree scrolls back to it (the active file did not change, so nothing else says so)
@@ -443,6 +467,14 @@ export function open(spec: PaneSpec, opts: { activate?: boolean; beside?: boolea
     if (spec.kind === "calendar" && (spec.date !== undefined || spec.view !== undefined)) calendarGo.get(id)?.(spec.date, spec.view);
     return existing.api;
   }
+  const besidePos = (): Partial<AddPanelOptions> | null => {
+    if (!opts.beside) return null;
+    if (opts.beside === "new") {
+      const active = dock.activeGroup;
+      return active && inZone(active, "main") ? { position: { referenceGroup: active, direction: "right" } } : null;
+    }
+    return besideActive();
+  };
   setOpening(opts.activate === false ? null : id);
   const groupsBefore = dock.groups.length, restoreTools = holdToolSizes();
   const panel = dock.addPanel({
@@ -456,7 +488,7 @@ export function open(spec: PaneSpec, opts: { activate?: boolean; beside?: boolea
     // 8 PDFs open) — and keeps its place through pane-scroll.ts
     renderer: spec.kind === "terminal" ? "always" : "onlyWhenVisible",
     inactive: opts.activate === false,
-    ...((opts.beside && besideActive()) || newestFirst(placement(specZone(spec)))),
+    ...(besidePos() || newestFirst(placement(specZone(spec)))),
   } as AddPanelOptions<PaneSpec>);
   setOpening(null);
   // a new group among the editors takes its room from them, not from the side panel or the terminal
@@ -466,6 +498,12 @@ export function open(spec: PaneSpec, opts: { activate?: boolean; beside?: boolea
   // asking again for an open one does; added in the background it stays hidden, its always-rendered content too
   if (opts.activate !== false) reveal(panel.group);
   else if (!panel.group.api.isVisible) setContentVisible(panel.group, false);
+  // opening a file in its real viewer replaces any stale failed editor tab for the same path (no duplicate in Open)
+  if (spec.kind !== "editor" && "path" in spec && spec.path) {
+    for (const [eid, epath] of [...failedEditors]) {
+      if (epath === spec.path && eid !== panel.id) dock.getPanel(eid)?.api.close();
+    }
+  }
   return panel.api;
 }
 
@@ -480,7 +518,7 @@ function newestFirst(at: Partial<AddPanelOptions>): Partial<AddPanelOptions> {
 /** One tab per pane (`ui.one_tab`): the pane just opened in the editor area takes the place of what its group showed —
  *  every other tab there closes, but a terminal, an unsaved or a pinned one. Splits are other groups: untouched. */
 function replaceInGroup(panel: IDockviewPanel): void {
-  if (!settings.config?.ui.one_tab || panelZone(panel) !== "main") return;
+  if (!settings.config?.ui.one_tab || panelZone(panel) !== "main" || kindOf(panel) === "explorer") return;
   for (const p of [...panel.group.panels]) {
     const spec = p.params as PaneSpec | undefined;
     if (p.id !== panel.id && spec?.kind !== "terminal" && !app.dirty[p.id] && !tabFacts.pinned(p.id)) p.api.close();

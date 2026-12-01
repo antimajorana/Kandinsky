@@ -41,7 +41,11 @@
     : kind === "auto_id" ? "auto_id"
     : effectiveColumnFormat(column, cell, colSpec),
   );
-  const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(Math.abs(n) < 1 ? 3 : 2));
+  const num = (n: number) => {
+    if (Number.isInteger(n)) return String(n);
+    const r = Number(n.toFixed(Math.abs(n) < 1 ? 3 : 2));
+    return Object.is(r, -0) ? "0" : String(r);
+  };
   /** A text that is a date reads as one (lib/dates.ts, the same everywhere). */
   const isDate = (v: string) => readDate(v) !== null;
 

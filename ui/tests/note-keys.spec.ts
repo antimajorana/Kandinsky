@@ -85,3 +85,24 @@ test("Enter on an empty to-do ends the list; no blank line, no second marker", a
   await page.keyboard.type("after");
   await expect.poll(text).toMatch(/- \[ \] buy milk\nafter$/);
 });
+
+test("K05/K08: sidebar Search button shows the Search pane shortcut and opens Search from inside a note", async ({ page }) => {
+  await note(page);
+  const before = await page.evaluate(() => (window as unknown as { __kandinsky: { editor(): { text: string } | null } }).__kandinsky.editor()?.text ?? "");
+  const searchRow = page.locator(".search-row");
+  await expect(searchRow).toBeVisible();
+  const kbd = (await searchRow.locator(".kbd").innerText()).trim();
+  expect(kbd).not.toMatch(/^Ctrl\s*K$/i);
+  expect(kbd).toMatch(/Ctrl\s*Shift\s*F/i);
+
+  // Pressing the advertised shortcut while focused inside a note opens Search without modifying the note
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+Shift+f");
+  await expect(page.getByRole("textbox", { name: "Search", exact: true }).first()).toBeVisible();
+  const after = await page.evaluate(() => (window as unknown as { __kandinsky: { editor(): { text: string } | null } }).__kandinsky.editor()?.text ?? "");
+  expect(after).toBe(before);
+
+  // Clicking the sidebar Search button opens the same Search pane
+  await searchRow.click();
+  await expect(page.getByRole("textbox", { name: "Search", exact: true }).first()).toBeVisible();
+});

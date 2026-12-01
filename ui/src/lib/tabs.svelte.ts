@@ -6,7 +6,9 @@
 import { saveShellPrefs, shellPart } from "./shell-prefs";
 import { LocalSelectionTransfer, PanelTransfer, type DockviewApi, type DockviewGroupPanel, type IDockviewPanel } from "dockview-core";
 import { onPins, savePins as writePins, type Pin } from "./bookmarks.svelte";
-import { closePanel, focusPanel, getDock, open, sideIdOf } from "./dock";
+import { closePanel, focusPanel, getDock, open, openPath, sideIdOf } from "./dock";
+import { holdToolSizes } from "./dock-panels";
+import { recentFiles } from "./recent";
 import { tabFacts } from "./tab-facts";
 import { isApp } from "./apps.svelte";
 import type { SideId } from "./side-panel.svelte";
@@ -190,6 +192,7 @@ const panel = (id: string) => getDock()?.getPanel(id);
 /** Zen's split view: a split shows a pair; a tab outside it is shown alone (its group
  *  maximized), the pair kept, and a click on the pair brings it back side by side. The pair's ids while one is alone. */
 export const splitPair = $state({ ids: [] as string[], /** the tab shown alone */ alone: "" });
+let splitAloneHinted = false;
 
 export function activate(id: string): void {
   const p = panel(id), d = getDock();
@@ -208,6 +211,10 @@ export function activate(id: string): void {
       p.api.setActive();
       d.maximizeGroup(p);
       splitPair.alone = id;
+      if (!splitAloneHinted) {
+        splitAloneHinted = true;
+        toast("Shown alone", "Click a tab of the split pair to bring both halves back.");
+      }
     }
     focusPanel(id);
     return;
@@ -319,8 +326,37 @@ export function moveTabToEnd(id: string, groupId: string): void {
 
 export const canSplit = (id: string) => (panel(id)?.group.panels.length ?? 0) > 1;
 export function splitRight(id: string): void {
+  if (phone.on) {
+    toast("Window too narrow for a split", "Widen the window to show two panes side by side.");
+    return;
+  }
   const p = panel(id);
-  if (p && canSplit(id)) p.api.moveTo({ group: p.group, position: "right" });
+  if (p && canSplit(id)) {
+    const restore = holdToolSizes();
+    p.api.moveTo({ group: p.group, position: "right" });
+    restore();
+  }
+}
+
+function recentOtherPath(id: string): string | null {
+  const p = panel(id);
+  const spec = p?.params as PaneSpec | undefined;
+  const cur = spec && "path" in spec ? spec.path : undefined;
+  return recentFiles().find((f) => f !== cur) ?? null;
+}
+
+export const canSplitOrRecent = (id: string): boolean => canSplit(id) || recentOtherPath(id) !== null;
+
+/** Splits the active tab right when its group holds other tabs, else opens the most recent other file beside it. */
+export function splitRightOrRecent(id: string | null = tabs.active): void {
+  if (phone.on) {
+    toast("Window too narrow for a split", "Widen the window to show two panes side by side.");
+    return;
+  }
+  if (!id) return;
+  if (canSplit(id)) { splitRight(id); return; }
+  const prev = recentOtherPath(id);
+  if (prev) openPath(prev, undefined, { beside: true });
 }
 
 /** Unsplit (the split row's button): the tabs of every other group of this zone join one group — the
@@ -442,5 +478,7 @@ export const tabActions: Action[] = [
   { id: "ui.tabs.pin", title: "Pin / unpin the current tab", keys: "Ctrl+Alt+P", run: () => togglePin() },
   { id: "ui.tabs.closeOthers", title: "Close the other tabs of this group (not terminals)", run: () => { if (tabs.active) closeOthers(tabs.active); } },
   { id: "ui.tabs.closeAll", title: "Close all tabs (not terminals; Home stays)", run: closeAllTabs },
+  { id: "ui.split.right", title: "Split right", icon: "panel-right", keys: "Ctrl+\\", run: () => splitRightOrRecent(tabs.active) },
+  { id: "ui.split.unsplit", title: "Unsplit (gather all panes into one)", icon: "maximize", run: () => unsplit("main") },
   { id: "ui.sidebar", title: "Collapse / expand the sidebar", keys: "Super+S", run: toggleSidebar },
 ];

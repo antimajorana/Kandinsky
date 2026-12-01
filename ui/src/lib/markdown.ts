@@ -206,8 +206,9 @@ function taskLists(state: StateCore): void {
     first.content = first.content.slice(3).replace(/^\s/, "");
     const box = new state.Token("html_inline", "", 0);
     const checked = m[1] !== " ";
+    const label = inline.content.slice(m[0].length).trim() || "Task";
     // data-line: the to-do's 0-based line in the rendered text, so a view that knows its file can tick it (Markdown.svelte)
-    box.content = `<input type="checkbox" class="task-checkbox" data-task="${state.md.utils.escapeHtml(m[1])}" data-line="${toks[i - 2].map?.[0] ?? -1}" disabled${checked ? " checked" : ""}>`;
+    box.content = `<input type="checkbox" class="task-checkbox" aria-label="${state.md.utils.escapeHtml(label)}" data-task="${state.md.utils.escapeHtml(m[1])}" data-line="${toks[i - 2].map?.[0] ?? -1}" disabled${checked ? " checked" : ""}>`;
     inline.children.unshift(box);
     toks[i - 2].attrJoin("class", `task-list-item${checked ? " is-checked" : ""}`);
     toks[i - 2].attrSet("data-task", m[1]);

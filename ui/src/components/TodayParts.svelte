@@ -15,7 +15,7 @@
   import { openCaptures, openTasks } from "../lib/quick-capture.svelte";
   import { settings, updateSettings } from "../lib/settings.svelte";
   import { capture } from "../lib/registry";
-  import { inPhoneApp } from "../lib/eink";
+  import { touchOnly } from "../lib/phone.svelte";
   import { captureHint } from "../lib/capture-hints.svelte";
   import { complete } from "../lib/textarea-complete";
   import { renderInlineMarkdown } from "../lib/markdown";
@@ -280,16 +280,14 @@
     // capture first) — never when the user is somewhere else
     // never on a touch screen without a keyboard (the phone, the Boox): the focus opened the on-screen keyboard every
     // time Home showed
-    // (the app on a phone or a Boox: its pen hovers, so the media query alone said "a mouse" there)
-    const touchOnly = inPhoneApp() || matchMedia("(hover: none) and (pointer: coarse)").matches;
     // …and never after a key or click since it was asked: Ctrl+Shift+F at startup opened Search, whose box may not
     // hold the focus yet that frame — the query then went into this box
     let acted = false;
     const act = () => (acted = true);
     const claim = () => { acted = false; requestAnimationFrame(() => {
-      if (touchOnly || acted) return;
+      if (touchOnly() || acted) return;
       const a = document.activeElement;
-      if (!a || a === document.body || (a.classList.contains("cm-content") && box?.closest(".cm-editor")?.contains(a))) box?.focus();
+      if (!a || a === document.body || (a.classList.contains("cm-content") && box?.closest(".cm-editor")?.contains(a))) box?.focus({ preventScroll: true });
     }); };
     addEventListener("keydown", act, true); addEventListener("pointerdown", act, true);
     claim();

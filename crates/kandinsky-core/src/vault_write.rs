@@ -319,6 +319,11 @@ pub fn remove_dir_all(abs: &Path) -> Result<()> {
     run(abs, |_| WriteKind::RemoveDir, None, || Ok(std::fs::remove_dir_all(abs)?))
 }
 
+/// Removes an empty folder; fails if it still holds entries.
+pub fn remove_empty_dir(abs: &Path) -> Result<()> {
+    run(abs, |_| WriteKind::RemoveDir, None, || Ok(std::fs::remove_dir(abs)?))
+}
+
 /// Removes a link to a folder (a guest's `.kandinsky`, guest.rs), never what it points at. Windows keeps a folder link as
 /// a directory entry, which only `remove_dir` takes (`remove_file` is refused: "Access is denied").
 pub fn remove_link(abs: &Path) -> Result<()> {

@@ -462,6 +462,9 @@ pub struct Available {
     /// Whether the plugin declares a `[helper]` engine or JS helper when known before download.
     #[serde(default)]
     pub has_helper: bool,
+    /// File globs declared in `plugin.toml` (`claims = ["*.epub"]`) that this plugin opens by default.
+    #[serde(default)]
+    pub claims: Vec<String>,
 }
 
 /// An Obsidian community plugin found in `<vault>/.obsidian/plugins/` (read-only inspection).
@@ -500,6 +503,8 @@ struct IndexEntry {
     permissions: Option<Permissions>,
     #[serde(default)]
     has_helper: bool,
+    #[serde(default)]
+    claims: Vec<String>,
 }
 
 /// `"any"` (plain files) or the platforms an engine was built for.
@@ -563,6 +568,7 @@ pub fn available(root: &Path, index: &str) -> Result<Vec<Available>> {
                 size: e.size,
                 permissions: e.permissions,
                 has_helper: e.has_helper || built_engine,
+                claims: e.claims,
             }
         })
         .collect())
@@ -586,6 +592,15 @@ fn manifest_description(path: &Path) -> Option<String> {
 fn manifest_icon(path: &Path) -> Option<String> {
     let t: toml::Table = toml::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
     t.get("icon").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
+}
+
+fn manifest_claims(path: &Path) -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
+    let Ok(t) = toml::from_str::<toml::Table>(&text) else { return Vec::new() };
+    t.get("claims")
+        .and_then(|v| v.as_array())
+        .map(|arr| arr.iter().filter_map(|v| v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)).collect())
+        .unwrap_or_default()
 }
 
 /// Installed here at an older version than `release`'s: an update to take (never a downgrade).
@@ -673,6 +688,7 @@ fn catalog_in(root: &Path, index: &str, bundled: Option<&Path>) -> Result<Vec<Av
                 size: None,
                 permissions: Some(sum.permissions),
                 has_helper: sum.has_helper,
+                claims: manifest_claims(&toml_path),
             });
         }
 
@@ -696,6 +712,8 @@ fn catalog_in(root: &Path, index: &str, bundled: Option<&Path>) -> Result<Vec<Av
                 permissions: Option<Permissions>,
                 #[serde(default)]
                 has_helper: bool,
+                #[serde(default)]
+                claims: Vec<String>,
             }
             if let Ok(entries) = serde_json::from_str::<Vec<CachedRemote>>(&raw) {
                 for e in entries {
@@ -712,10 +730,14 @@ fn catalog_in(root: &Path, index: &str, bundled: Option<&Path>) -> Result<Vec<Av
                         };
                         let mut permissions = e.permissions;
                         let mut has_helper = e.has_helper || built_engine;
+                        let mut claims = e.claims;
                         let toml_path = bdir.join(&e.id).join("plugin.toml");
                         if toml_path.is_file() {
                             if !manifest_runs_here(&toml_path) {
                                 runs_here = false;
+                            }
+                            if claims.is_empty() {
+                                claims = manifest_claims(&toml_path);
                             }
                             if let Ok(text) = std::fs::read_to_string(&toml_path) {
                                 if let Ok(sum) = plugins::summary_of(&text) {
@@ -739,6 +761,7 @@ fn catalog_in(root: &Path, index: &str, bundled: Option<&Path>) -> Result<Vec<Av
                             size: e.size,
                             permissions,
                             has_helper,
+                            claims,
                         });
                     }
                 }
@@ -1524,5 +1547,17 @@ mod tests {
         let works_toml = dir.path().join("works.toml");
         std::fs::write(&works_toml, format!("title = \"Print\"\n[platforms]\n{os_key} = \"works\"\n")).unwrap();
         assert!(manifest_runs_here(&works_toml));
+    }
+
+    #[test]
+    fn catalog_carries_claims_from_bundled_manifest() {
+        let vault = tempfile::tempdir().unwrap();
+        let bdir = tempfile::tempdir().unwrap();
+        let books = bdir.path().join("books");
+        std::fs::create_dir_all(&books).unwrap();
+        std::fs::write(books.join("plugin.toml"), "title = \"Books\"\nclaims = [\"*.epub\"]\n").unwrap();
+        let list = catalog_in(vault.path(), "", Some(bdir.path())).unwrap();
+        let entry = list.into_iter().find(|a| a.id == "books").expect("books in catalog");
+        assert_eq!(entry.claims, vec!["*.epub"]);
     }
 }

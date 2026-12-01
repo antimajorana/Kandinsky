@@ -65,11 +65,12 @@ pub fn ensure(root: &Path, cfg: &Config, req: &CompanionRequest, now: NaiveDateT
             if !props.contains_key("pdf") {
                 props.insert("pdf".into(), rel.to_string().into());
             }
-            let shape = Shape {
+            let mut shape = Shape {
                 title: req.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| stem.to_string()),
                 props,
                 block: req.block.as_deref().map(view_block).unwrap_or_else(|| file_block(rel)),
             };
+            apply_pdf_info(Path::new(rel), rel, req, &mut shape);
             let text = new_text(&shape, template(root, cfg, rel, &note, &shape.title, now)?.as_deref(), &stamp(root, cfg, now));
             let created = write_new(&path, &text)?;
             return Ok(CompanionNote { path: note, created, migrated_from: None });
@@ -103,6 +104,7 @@ pub fn ensure(root: &Path, cfg: &Config, req: &CompanionRequest, now: NaiveDateT
         return Ok(CompanionNote { path: note, created: false, migrated_from: None });
     }
     shape.block = req.block.as_deref().map(view_block).unwrap_or_else(|| file_block(rel));
+    apply_pdf_info(&abs, rel, req, &mut shape);
     let text = new_text(&shape, template(root, cfg, rel, &note, &shape.title, now)?.as_deref(), &stamp(root, cfg, now));
     let created = write_new(&path, &text)?;
     Ok(CompanionNote { path: note, created, migrated_from: None })
@@ -396,6 +398,105 @@ fn new_text(s: &Shape, template: Option<&str>, stamp: &(String, String)) -> Stri
 /// (frontmatter without its fences, the body after it): kandinsky-text's one reader.
 pub(crate) use kandinsky_text::frontmatter::split;
 
+/// Metadata read from a PDF's trailer `/Info` dictionary when making its companion note.
+struct PdfInfo {
+    title: Option<String>,
+    authors: Vec<String>,
+    year: Option<i64>,
+}
+
+fn decode_pdf_string(bytes: &[u8]) -> Option<String> {
+    let raw = if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        let units: Vec<u16> = rest.as_chunks::<2>().0.iter().map(|&c| u16::from_be_bytes(c)).collect();
+        String::from_utf16_lossy(&units)
+    } else if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
+        let units: Vec<u16> = rest.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect();
+        String::from_utf16_lossy(&units)
+    } else if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+        String::from_utf8_lossy(rest).into_owned()
+    } else if let Ok(s) = std::str::from_utf8(bytes) {
+        s.to_string()
+    } else {
+        // PDFDocEncoding matches Latin-1 for printable ranges and covers common non-UTF-8 strings
+        bytes.iter().map(|&b| b as char).collect()
+    };
+    let trimmed = raw.trim().trim_matches('\0').trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
+fn pdf_dict_str(doc: &lopdf::Document, dict: &lopdf::Dictionary, key: &[u8]) -> Option<String> {
+    let obj = dict.get(key).ok()?;
+    let resolved = match obj {
+        lopdf::Object::Reference(id) => doc.get_object(*id).ok()?,
+        other => other,
+    };
+    match resolved {
+        lopdf::Object::String(bytes, _) => decode_pdf_string(bytes),
+        _ => None,
+    }
+}
+
+fn split_pdf_authors(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for part in raw.split(';') {
+        for sub in part.split(" and ") {
+            let clean = sub.trim();
+            if !clean.is_empty() {
+                out.push(clean.to_string());
+            }
+        }
+    }
+    out
+}
+
+fn pdf_date_year(raw: &str) -> Option<i64> {
+    let s = raw.trim();
+    let rest = s.strip_prefix("D:").or_else(|| s.strip_prefix("d:")).unwrap_or(s);
+    let digits = rest.get(..4)?;
+    if !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let y: i64 = digits.parse().ok()?;
+    (1000..=9999).contains(&y).then_some(y)
+}
+
+fn pdf_info(abs: &Path) -> Option<PdfInfo> {
+    let doc = lopdf::Document::load(abs).ok()?;
+    let info_obj = doc.trailer.get(b"Info").ok()?;
+    let dict = match info_obj {
+        lopdf::Object::Reference(id) => doc.get_dictionary(*id).ok()?,
+        lopdf::Object::Dictionary(d) => d,
+        _ => return None,
+    };
+    let title = pdf_dict_str(&doc, dict, b"Title");
+    let authors = pdf_dict_str(&doc, dict, b"Author").map(|a| split_pdf_authors(&a)).unwrap_or_default();
+    let year = pdf_dict_str(&doc, dict, b"CreationDate").and_then(|d| pdf_date_year(&d));
+    if title.is_none() && authors.is_empty() && year.is_none() {
+        return None;
+    }
+    Some(PdfInfo { title, authors, year })
+}
+
+fn apply_pdf_info(abs: &Path, rel: &str, req: &CompanionRequest, shape: &mut Shape) {
+    if !rel.to_ascii_lowercase().ends_with(".pdf") || !abs.is_file() {
+        return;
+    }
+    let Some(info) = pdf_info(abs) else { return };
+    if req.title.as_deref().map(str::trim).unwrap_or("").is_empty() {
+        if let Some(title) = info.title {
+            shape.title = title;
+        }
+    }
+    if !info.authors.is_empty() && !shape.props.contains_key("authors") && !shape.props.contains_key("author") {
+        shape.props.insert("authors".into(), Value::Sequence(info.authors.into_iter().map(Value::String).collect()));
+    }
+    if let Some(year) = info.year {
+        if !shape.props.contains_key("year") {
+            shape.props.insert("year".into(), Value::Number(year.into()));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -628,5 +729,57 @@ book: '[[dune.epub]]'
         assert_eq!(pdf_of_note(d.path(), "refs/papers/k/k.md").as_deref(), Some("refs/papers/k/a.pdf"));
         assert_eq!(pdf_of_note(d.path(), "notes/reading.md").as_deref(), Some("books/x.pdf"));
         assert_eq!(pdf_of_note(d.path(), "notes/plain.md"), None);
+    }
+
+    fn write_test_pdf(path: &Path, info: Option<(&str, &str, &str)>) {
+        use lopdf::{dictionary, Document, Object, StringFormat};
+        let mut doc = Document::with_version("1.4");
+        let pages_id = doc.new_object_id();
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 200.into(), 200.into()],
+        });
+        doc.objects.insert(pages_id, Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Kids" => vec![page_id.into()],
+            "Count" => 1,
+        }));
+        let catalog_id = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog_id);
+        if let Some((title, author, date)) = info {
+            let info_id = doc.add_object(dictionary! {
+                "Title" => Object::String(title.as_bytes().to_vec(), StringFormat::Literal),
+                "Author" => Object::String(author.as_bytes().to_vec(), StringFormat::Literal),
+                "CreationDate" => Object::String(date.as_bytes().to_vec(), StringFormat::Literal),
+            });
+            doc.trailer.set("Info", info_id);
+        }
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        doc.save(path).unwrap();
+    }
+
+    #[test]
+    fn pdf_companion_note_inherits_info_dictionary_metadata_and_falls_back_to_stem() {
+        let (d, cfg) = vault();
+        write_test_pdf(
+            &d.path().join("p/synthetic-paper.pdf"),
+            Some(("Synthetic Test Paper", "Alice Example; Bob Researcher", "D:20250412100000Z")),
+        );
+        let r = ensure(d.path(), &cfg, &file("p/synthetic-paper.pdf"), now()).unwrap();
+        assert!(r.created);
+        let text = std::fs::read_to_string(d.path().join(&r.path)).unwrap();
+        assert!(text.contains("title: Synthetic Test Paper\n"), "{text}");
+        assert!(text.contains("authors:\n  - Alice Example\n  - Bob Researcher\n"), "{text}");
+        assert!(text.contains("year: 2025\n"), "{text}");
+        assert!(text.contains("# Synthetic Test Paper\n"), "{text}");
+
+        // Without an /Info dictionary, the companion note keeps the filename stem
+        write_test_pdf(&d.path().join("p/plain-stem.pdf"), None);
+        let r2 = ensure(d.path(), &cfg, &file("p/plain-stem.pdf"), now()).unwrap();
+        let text2 = std::fs::read_to_string(d.path().join(&r2.path)).unwrap();
+        assert!(text2.contains("title: plain-stem\n"), "{text2}");
+        assert!(text2.contains("# plain-stem\n"), "{text2}");
+        assert!(!text2.contains("authors:"), "{text2}");
     }
 }

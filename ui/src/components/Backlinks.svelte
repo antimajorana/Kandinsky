@@ -95,7 +95,7 @@
     <button class="head" onclick={toggle} aria-expanded={expanded}>
       <Icon name={expanded ? "chevron-down" : "chevron"} size={12} />
       <Icon name="link" size={13} />
-      Linked mentions <span class="n">{links.length}</span>
+      <span class="lbl">Linked mentions</span> <span class="n">{links.length}</span>
       <span class="from">from {groups.length} note{groups.length === 1 ? "" : "s"}</span>
       {#if unlinked.length}<span class="from">· unlinked <span class="n soft">{unlinked.length}</span></span>{/if}
       {#if related.length}<span class="from">· related <span class="n soft">{related.length}</span></span>{/if}
@@ -152,12 +152,13 @@
 
 <style>
   .backlinks { flex: none; border-top: 1px solid var(--border); background: var(--bg-alt); display: flex; flex-direction: column; max-height: 32%; }
-  .head { display: flex; align-items: center; gap: 6px; padding: 5px 14px; font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted); text-align: left; }
+  .head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 5px 14px; font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted); text-align: left; }
   /* a phone: a header a finger can hit (the phone audit: 31 px under a library's card) */
   :global(html.phone) .head { min-height: 44px; }
   .head:hover { color: var(--text); }
+  .lbl { white-space: nowrap; }
   .n { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
-  .from { color: var(--text-faint); }
+  .from { color: var(--text-faint); white-space: nowrap; }
   .list { overflow: auto; padding: 2px 10px 10px; display: flex; flex-direction: column; gap: 6px; }
   .typed { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 6px 6px; }
   .rel { font-size: calc(10.5px * var(--ui-scale, 1)); font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--text-muted); }

@@ -9,7 +9,7 @@
   import { activate, closeTab, tabs } from "../lib/tabs.svelte";
   import Icon from "./Icon.svelte";
 
-  const all = $derived(tabs.groups.flatMap((g) => g.tabs));
+  const all = $derived(tabs.groups.filter((g) => g.zone !== "side").flatMap((g) => g.tabs));
   const go = (fn: () => unknown) => () => { phone.sheet = false; void fn(); };
   // the sheet closes as any dialog does: Escape (a keyboard), or the system's Back (the browser's history)
   const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && phone.sheet) { e.stopPropagation(); phone.sheet = false; } };

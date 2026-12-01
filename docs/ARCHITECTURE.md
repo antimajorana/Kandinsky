@@ -78,9 +78,9 @@ args sent as JSON on stdin, stdout returned (parsed as JSON if it parses), cwd =
   `fs` event when not dirty.
 - Today: FOCUS.md rendered (markdown-it + KaTeX) with an edit button; capture box auto-focused —
   Enter sends, Shift+Enter newline; today's log rendered below; open tasks; activity.
-- Global keys: `Ctrl+K` palette (commands + files + headings), `Ctrl+Alt+C` focus capture,
-  `Ctrl+Alt+L` new lecture note, `` Ctrl+` `` terminal, `Ctrl+Alt+K` Claude terminal, `Ctrl+P` file
-  quick-open, `Ctrl+W` close pane. Keymap overridable by `.kandinsky/keys.toml` later.
+- Global keys: `Super+E` / `F1` palette (commands + files + headings; `Ctrl+K` outside notes, link in notes), `Super+C` capture,
+  `Ctrl+Shift+F` workspace search, `Ctrl+Alt+L` paper notes, `` Ctrl+` `` terminal, `Super+K` AI agent terminal, `Super+P` / `Ctrl+P` file
+  quick-open, `Super+Q` / `Ctrl+W` close pane. See [KEYS.md](guides/KEYS.md). Keymap overridable by `.kandinsky/keys.toml`.
 - Look: CSS variables, dark (default) + light themes, Inter + JetBrains Mono (bundled via
   `@fontsource`), no CDN anything (offline desktop app).
 - Dev: `npm --prefix ui run dev` (Vite on :5173, proxies `/api` + WS to `127.0.0.1:7717`) against

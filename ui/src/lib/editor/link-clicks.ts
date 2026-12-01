@@ -1,6 +1,6 @@
-// Links in the editor, clicked or tapped: a plain click on a rendered link (or Ctrl+click on a [[wikilink]] being
-// edited) follows it, the middle button opens it beside — never the X11 paste at the click —, Ctrl+click on a picture
-// opens it in a tab, and a finger's tap on a link is taken at touchend, before the caret moves under it.
+// Links in the editor, clicked or tapped: a plain click on a rendered link follows it, Ctrl+click or the middle
+// button opens it beside — never the X11 paste at the click —, Ctrl+click on a picture opens it in a tab, and a
+// finger's tap on a link is taken at touchend, before the caret moves under it.
 import { EditorView } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
@@ -69,7 +69,7 @@ export function linkClicks(onOpenLink?: OpenLink) {
         }
       }
       e.preventDefault();
-      follow(target, { outside: e.shiftKey });
+      follow(target, { outside: e.shiftKey, beside: e.ctrlKey || e.metaKey });
       return true;
     },
     auxclick: (e, view) => {

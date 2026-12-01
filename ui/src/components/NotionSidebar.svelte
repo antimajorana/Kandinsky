@@ -9,7 +9,7 @@
   import { homeDoc, openHome, openWith } from "../lib/actions";
   import { openLibraries } from "../lib/libraries.svelte";
   import { builtinOn } from "../lib/builtin-plugins";
-  import { openPalette } from "../lib/palette.svelte";
+  import { createNote } from "../lib/notes-system";
   import { openCaptures, openQuickCapture } from "../lib/quick-capture.svelte";
   import { openSettingsAt } from "../lib/settings-nav.svelte";
   import { chooseVault } from "../lib/vaults";
@@ -19,7 +19,7 @@
   import { allApps, appHidden, appLaunchers, ordered, setAppHidden, type AppTile } from "../lib/apps.svelte";
   import { change, settings } from "../lib/settings.svelte";
   import { paneIcon } from "../lib/panes";
-  import { tabs, activate, closeTab, canSplit, splitRight, unsplit, pin, unpin, isPinned, pinId, setSidebarWidth, toggleSidebar } from "../lib/tabs.svelte";
+  import { tabs, activate, closeTab, canSplit, splitRight, unsplit, pin, unpin, isPinned, pinId, setSidebarWidth, toggleSidebar, startDrag, endDrag } from "../lib/tabs.svelte";
   import { fullscreen } from "../lib/fullscreen.svelte";
   import { notificationsInbox, openNotificationsModal, closeNotificationsModal, requestNotificationsSync } from "../lib/notifications-inbox.svelte";
   import { bookmarks, bookmarkTitle, bookmarkIcon, bookmarkDetail, openBookmark, removeBookmark, isFileStarred, toggleFileStar, type Bookmark } from "../lib/bookmarks.svelte";
@@ -68,10 +68,7 @@
 
   const isHomeActive = $derived(tabs.active === "today" || (!!homePath && context.active?.path === homePath));
   const cmds = $derived(allCommands());
-  const searchKey = $derived.by(() => {
-    const c = cmds.find((x) => x.id === "ui.quickSwitcher");
-    return c?.keys ?? c?.alsoKeys?.at(-1);
-  });
+  const searchKey = $derived(keysOf("ui.search"));
   const captureKey = $derived.by(() => {
     const c = cmds.find((x) => x.id === "ui.capture");
     return c?.keys ?? c?.alsoKeys?.[0];
@@ -245,6 +242,21 @@
       } catch (e) { fail("Could not create the file")(e); }
     } };
   }
+  function newNote() {
+    dialog = { title: "New note", hint: "No extension → Markdown note (.md)", ok: "Create", submit: async (name) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      if (/\.[a-z0-9]+$/i.test(trimmed) && !/\.md$/i.test(trimmed)) {
+        try {
+          const { written } = await api.createFile(trimmed, "");
+          if (written) openPath(trimmed);
+          else toast("Could not create the file", "Something with that name already exists.", "error");
+        } catch (e) { fail("Could not create the file")(e); }
+        return;
+      }
+      await createNote(trimmed.replace(/\.md$/i, ""));
+    } };
+  }
   function newFolder(dir: string) {
     dialog = { title: dir ? `New folder in ${dir}/` : "New folder", ok: "Create", submit: (name) => void api.mkdir(join(dir, name)).catch(fail("Could not create the folder")) };
   }
@@ -305,7 +317,9 @@
       if (cur !== null) items.push({ label: "Reset folder color", icon: "refresh", run: () => void setCustomFolderColor(path, null) });
     }
     items.push("sep", ...revealItems(path || dir, isDir));
-    if (path && !isDir) items.push("sep", { label: "Open with…", icon: "plugin", run: () => openWith(path) });
+    if (path && !isDir) items.push("sep",
+      { label: "Open beside", icon: "panel-right", run: () => openPath(path, undefined, { beside: true }) },
+      { label: "Open with…", icon: "plugin", run: () => openWith(path) });
     if (path) {
       items.push("sep",
         { label: "Rename…", icon: "edit", hint: "F2", run: () => rename(path) },
@@ -434,7 +448,7 @@
     </header>
 
     <nav class="nav-list" aria-label="Primary">
-      <button class="nav-row search-row" aria-label="Search" title={searchKey ? `Search notes & commands · ${searchKey}` : "Search notes & commands"} onclick={() => openPalette("all")}>
+      <button class="nav-row search-row" aria-label="Search" title={tipFor("Search in workspace", "ui.search")} onclick={() => open({ kind: "search" })}>
         <span class="nav-left"><Icon name="search" size={16} />{#if wide}<span>Search</span>{/if}</span>
         {#if wide && searchKey}<span class="kbd">{chordLabel(searchKey).join(" ")}</span>{/if}
       </button>
@@ -549,6 +563,9 @@
                 {@const paneActive = t.id === tabs.active}
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <div class="pane-row" class:active={paneActive} class:split-shown={t.shown && !paneActive}
+                  draggable={true}
+                  ondragstart={(e) => startDrag(e, t.id)}
+                  ondragend={endDrag}
                   onmousedown={(e) => { if (e.button === 1) e.preventDefault(); }}
                   onauxclick={(e) => { if (e.button === 1) { e.preventDefault(); closeTab(t.id); } }}
                   oncontextmenu={(e) => onPaneMenu(e, t)}>
@@ -626,7 +643,7 @@
         <button class="nav-row" aria-label="Plugins" title="Plugins" onclick={() => openSettingsAt("plugins")}><span class="nav-left"><Icon name="plugin" size={14} />{#if wide}<span>Plugins</span>{/if}</span></button>
       {/if}
       <button class="nav-row" class:active={tabs.active === "settings"} aria-label="Settings" title={tipFor("Settings", "ui.settings")} onclick={() => open({ kind: "settings" })}><span class="nav-left"><Icon name="settings" size={14} />{#if wide}<span>Settings</span>{/if}</span></button>
-      <button class="nav-row new-note" aria-label="New note" title="New note" onclick={() => newFile("")}>
+      <button class="nav-row new-note" aria-label="New note" title="New note" onclick={() => newNote()}>
         <span class="nav-left"><Icon name="plus" size={16} />{#if wide}<span>New note</span>{/if}</span>
       </button>
     </footer>

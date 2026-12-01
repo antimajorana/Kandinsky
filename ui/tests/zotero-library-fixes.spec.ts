@@ -99,11 +99,11 @@ test("References table shows metadata columns, green PDF / red no-PDF badges, 1-
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("zotero-import-modal")).toHaveCount(0);
 
-  // Item detail includes Open folder alongside Reveal in Explorer (for items with PDF)
+  // Item detail includes Open folder alongside Show in the system's file manager (for items with PDF)
   await withPdfRow.click();
   await lib.locator(".detail").getByRole("button", { name: "More" }).click();
   await expect(page.getByRole("menuitem", { name: "Open folder" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Reveal in Explorer" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Show in the system's file manager" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Edit form exposes extended fields (edition, series, URL, abstractNote)

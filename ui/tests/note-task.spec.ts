@@ -91,3 +91,20 @@ test("a task's fields are chips with their text after the icon; a done task's da
   await expect(chips.nth(0)).toHaveClass(/tone-late/);
   await expect(chips.nth(2)).not.toHaveClass(/tone-late/); // the done task's due date
 });
+
+test("K17: live-preview task checkboxes expose accessible names from the task text", async ({ page, request }) => {
+  await request.put("/api/file", {
+    headers: H,
+    data: {
+      path: "notes/a11y-box.md",
+      text: "# Accessible tasks\n\n- [ ] pay 📅 2026-10-20\n- [x] plain task\n\n<!-- kandinsky:no-tasks -->\n",
+    },
+  });
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  await page.request.post("/api/cmd/open", { headers: H, data: { args: { path: "notes/a11y-box.md" } } });
+  const ed = page.locator(".dv-active-group .cm-editor").first();
+  await ed.waitFor();
+  await expect(ed.locator(".cm-line", { hasText: "pay" }).locator(".cm-task-mark")).toHaveAccessibleName(/pay/);
+  await expect(ed.getByRole("checkbox", { name: /plain task/ })).toBeChecked();
+});

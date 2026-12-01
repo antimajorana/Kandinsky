@@ -2,14 +2,28 @@
 // and status bar do not fit there — and a bottom bar holds the places a phone needs. Reuses fullscreen: the active tab's
 // group maximized, following the keys; the bar replaces what fullscreen hides.
 import type { DockviewApi } from "dockview-core";
+import { inPhoneApp } from "./eink";
 import { fullscreen, toggleFullscreen } from "./fullscreen.svelte";
 
 /** Phones (and very narrow windows): the same width at which the desktop layout stops fitting — and a phone turned
  *  sideways (a touch screen too short for the desktop's bars), which is wide but no taller than a toolbar or two. */
 export const PHONE_QUERY = "(max-width: 720px), (max-height: 480px) and (pointer: coarse)";
+/** On the desktop app, a half-screen window at 150% scaling is ~640 CSS px: keep the desktop layout down to 560 px
+ *  unless the screen is a coarse touch device, so split view stays usable when snapped beside another window. */
+const DESKTOP_PHONE_QUERY = "(max-width: 560px), (max-width: 720px) and (pointer: coarse), (max-height: 480px) and (pointer: coarse)";
+const isDesktopApp = (): boolean => Boolean((globalThis as { __kandinskyDesktop?: boolean }).__kandinskyDesktop);
+const phoneQuery = (): string => (isDesktopApp() ? DESKTOP_PHONE_QUERY : PHONE_QUERY);
 /** Inside the phone app (KandinskyActivity's bridge) the page is a phone's whatever its shape. */
 const inApp = "KandinskyNative" in globalThis;
 export const phone = $state({ on: false, sheet: false });
+
+/** Touch-first screen (the native phone/Boox app, a phone browser, or a narrow touch viewport without a fine pointer):
+ *  opening a note or Home does not auto-focus an editor or text box, which would raise the soft keyboard on every open. */
+export function touchOnly(): boolean {
+  if (inPhoneApp()) return true;
+  if (typeof matchMedia !== "function") return false;
+  return matchMedia("(hover: none) and (pointer: coarse)").matches || (phone.on && !matchMedia("(pointer: fine)").matches);
+}
 /** Whether the row above the keyboard shows (components/KeyboardBar.svelte: a note is being typed in on a phone). */
 export const keyboardBar = $state({ on: false });
 /** Whether the on-screen keyboard is up: it covers the bottom (a browser, `--keyboard`) or the window shrank under it
@@ -24,7 +38,7 @@ export function onWide(fn: () => void): void { backToWide.push(fn); }
 /** Keeps the layout in step with the screen's width: one pane at a time while narrow, the layout as it was once wide again. */
 export function attachPhone(dock: DockviewApi): () => void {
   if (typeof matchMedia !== "function") return () => {};
-  const m = matchMedia(PHONE_QUERY);
+  const m = matchMedia(phoneQuery());
   const hold = () => {
     if (phone.on !== fullscreen.on && dock.activePanel) void toggleFullscreen(true);
   };

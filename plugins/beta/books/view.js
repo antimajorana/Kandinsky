@@ -307,12 +307,17 @@ export default function mount(host, kandinsky) {
   };
   const readingPath = `${folder}/${READING}`;
   const oldReading = async () => { try { return JSON.parse(await kandinsky.readText(readingPath)); } catch { return {}; } };
+  const inLibraryFolder = async (book) => {
+    if (!folder || !book.startsWith(`${folder}/`)) return false;
+    try { await kandinsky.list(folder); return true; } catch { return false; }
+  };
   const pct = (v) => { const t = String(v ?? "").trim(); const n = parseFloat(t); return Number.isFinite(n) ? (t.includes("%") ? n / 100 : n) : 0; };
   const entryOf = async (book) => {
     try {
       const p = await kandinsky.noteProps(await noteOf(book));
       if (p.reading_chapter != null) return { spine: Math.max(0, Number(p.reading_chapter) - 1), at: pct(p.reading_at), progress: pct(p.progress), updated: String(p.last_read ?? "") };
     } catch { /* no note yet */ }
+    if (!(await inLibraryFolder(book))) return undefined;
     return (await oldReading()).books?.[book];
   };
   let writes = Promise.resolve();
@@ -322,8 +327,9 @@ export default function mount(host, kandinsky) {
       const note = await noteOf(book);
       const progress = of > 0 ? Math.min(1, (spine + at) / of) : 0;
       if (!(await kandinsky.readText(note).catch(() => ""))) {
-        // barely begun: the place waits in the library's reading.json, no note yet (the one-note rule, as the phone)
+        // barely begun: only write reading.json when the book lives in an existing library folder (never create `books/` as a side effect)
         if (progress < PAST_START) {
+          if (!(await inLibraryFolder(book))) return;
           const r = await oldReading();
           (r.books ??= {})[book] = { spine, at, progress, updated: new Date().toISOString().replace(/\.\d+Z$/, "Z") };
           await kandinsky.writeText(readingPath, JSON.stringify(r, null, 2));
@@ -409,6 +415,7 @@ export default function mount(host, kandinsky) {
       where.textContent = paged ? `${Math.round(d.scrollLeft / width()) + 1} / ${pages()} · chapter ${spine + 1} of ${book.spine.length}` : `chapter ${spine + 1} of ${book.spine.length}`;
     };
     let saving = 0;
+    let loadedPos = null;
     const remember = () => { clearTimeout(saving); saving = setTimeout(() => saveAt(path, spine, fraction(), book?.spine.length ?? 0), 600); };
     const typography = () => {
       const font = S.font === "the book's own" ? "" : S.font === "the app's" ? "font-family: var(--kandinsky-font, system-ui, sans-serif) !important;" : `font-family: ${S.font === "sans-serif" ? "system-ui, sans-serif" : "Georgia, 'Noto Serif', serif"} !important;`;
@@ -845,13 +852,22 @@ export default function mount(host, kandinsky) {
         if (named) { await open(book.spine.indexOf(named.path), 0, named.frag); return; }
         const pos = await entryOf(path);
         await open(pos?.spine ?? 0, pos?.at ?? 0);
+        loadedPos = { spine, at: fraction() };
       } catch (e) {
         frame.replaceWith(el("div", "kandinsky-notice", `This book cannot be read: ${e.message ?? e}`));
       }
     })();
     const resize = new ResizeObserver(() => { if (book && paged && doc()?.documentElement) { const f = fraction(); doc().documentElement.scrollLeft = Math.round(f * (pages() - 1)) * width(); say(); } redraw(); });
     resize.observe(frame);
-    return () => { clearTimeout(saving); if (book) saveAt(path, spine, fraction(), book.spine.length); resize.disconnect(); pen?.off(); stopWatch(); listening.off(); cancelAnimationFrame(inkFrame); root.removeEventListener("keydown", keys); for (const u of made) URL.revokeObjectURL(u); };
+    return () => {
+      clearTimeout(saving);
+      if (book) {
+        const atNow = fraction();
+        const unchanged = loadedPos && loadedPos.spine === spine && Math.abs(loadedPos.at - atNow) < 1e-4;
+        if (!unchanged) saveAt(path, spine, atNow, book.spine.length);
+      }
+      resize.disconnect(); pen?.off(); stopWatch(); listening.off(); cancelAnimationFrame(inkFrame); root.removeEventListener("keydown", keys); for (const u of made) URL.revokeObjectURL(u);
+    };
   }
 
   // the book: the file opened with the pane ("Open with…", a link), or the Libraries page's (`openView(path)`)

@@ -5,7 +5,12 @@ import { WS } from "../playwright.config";
 import { textPdf } from "./fixtures/pdf";
 
 // headless Chromium hides scrollbars unless asked: this file needs real ones
-test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+test.use({
+  launchOptions: {
+    ignoreDefaultArgs: ["--hide-scrollbars"],
+    ...(process.env.KANDINSKY_PW_CHROME ? { executablePath: process.env.KANDINSKY_PW_CHROME } : {}),
+  },
+});
 
 // The scrollbar belongs to the scroll box, so a press on it reached the pan (its target is the box, no page part):
 // the pan then dragged the pages against the thumb, and the view sprang back to where the press began.
@@ -48,4 +53,44 @@ test("a PDF's scrollbar drags where it is dropped, and a deep page stays put", a
   await page.waitForTimeout(1200);
   expect(Math.abs((await top()) - dropped)).toBeLessThan(2);
   expect(await page.evaluate(() => String(getSelection() ?? ""))).toBe("");
+});
+
+test("S19: a single-page PDF near viewport height triggers no ResizeObserver loop error", async ({ page }) => {
+  const errs: string[] = [];
+  page.on("pageerror", (e) => errs.push(e.message));
+  await page.addInitScript(() => {
+    const w = window as unknown as { __roErrs?: string[] };
+    w.__roErrs = [];
+    window.addEventListener("error", (e) => { w.__roErrs!.push(String(e.message ?? "")); });
+  });
+  const pdf = "pdfs/single-page-ro.pdf";
+  mkdirSync(join(WS, "pdfs"), { recursive: true });
+  writeFileSync(join(WS, pdf), textPdf([{ lines: ["Single page near threshold"] }]));
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  await page.evaluate((p) => (window as unknown as { __kandinsky: { open(p: string): void } }).__kandinsky.open(p), pdf);
+  const viewer = page.locator(".kandinsky-pane-pdf .viewer-container").first();
+  await expect(viewer.locator(".page").first()).toBeVisible({ timeout: 15_000 });
+  const bar = await viewer.evaluate((el: HTMLElement) => el.offsetWidth - el.clientWidth - el.clientLeft * 2);
+  test.skip(bar <= 0, "overlay scrollbars: no space-taking gutter to test");
+  // Step viewport heights across the single page's height threshold
+  for (const h of [900, 820, 760, 700, 760, 840]) {
+    await page.setViewportSize({ width: 1200, height: h });
+    await page.waitForTimeout(120);
+  }
+  const widths = await viewer.evaluate(
+    (el) => new Promise<number[]>((resolve) => {
+      const out: number[] = [];
+      const step = () => {
+        out.push(el.clientWidth);
+        if (out.length >= 3) resolve(out);
+        else requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }),
+  );
+  expect(new Set(widths).size).toBe(1);
+  const winErrs = await page.evaluate(() => (window as unknown as { __roErrs?: string[] }).__roErrs ?? []);
+  const all = [...errs, ...winErrs];
+  expect(all.filter((m) => /ResizeObserver loop/i.test(m))).toEqual([]);
 });

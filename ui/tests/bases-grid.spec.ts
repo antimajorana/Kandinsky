@@ -230,3 +230,22 @@ test("a formula is written, changed and removed from the Properties popover, its
   await expect(pop).toHaveCount(0);
   await expect(pane.getByRole("button", { name: "Properties", exact: true })).toBeFocused(); // Esc gives the focus back
 });
+
+test("K15: Base number cells strip trailing zeros in table views and embedded notes", async ({ page, request }) => {
+  const notes: [string, number][] = [["a", 3.5], ["b", 2], ["c", 0.5], ["d", 0.125]];
+  for (const [k, v] of notes) {
+    await put(request, `db/num/${k}.md`, `---\nminutes: ${v}\n---\n`);
+  }
+  await put(
+    request,
+    "db/num.base",
+    'filters:\n  and:\n    - file.inFolder("db/num")\nviews:\n  - type: table\n    name: Numbers\n    order: [file.name, minutes]\n    sort:\n      - property: file.name\n        direction: ASC\n',
+  );
+  await put(request, "db/num-host.md", "# Embedded numbers\n\n![[num.base]]\n");
+
+  const pane = await openBase(page, "num.base");
+  await expect(pane.locator("span.num")).toHaveText(["3.5", "2", "0.5", "0.125"]);
+
+  await openFile(page, "num-host.md");
+  await expect(page.locator(".cm-content span.num")).toHaveText(["3.5", "2", "0.5", "0.125"]);
+});

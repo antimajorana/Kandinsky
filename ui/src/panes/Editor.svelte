@@ -3,7 +3,6 @@
   // are saved only by Ctrl+S (`[editor] autosave_code`, off); their unsaved text is kept meanwhile in a
   // recovery copy (.kandinsky/cache/recovery/<path>), offered back when the file is opened again.
   import { errText } from "../lib/text";
-  import { inPhoneApp } from "../lib/eink";
   import { shownName, shownPath } from "../lib/paths";
   import { keepRecovery as rescueCopy, recoveryPath } from "../lib/recovery";
   import { openLintPanel } from "@codemirror/lint";
@@ -21,7 +20,13 @@
   import { app, toast } from "../lib/state.svelte";
   import { setDirty, closePanel, open, openPath } from "../lib/dock";
   import { currentPaneSpec } from "../lib/dock-instance";
-  import { editors, noteEditorActive, openIntent } from "../lib/registry";
+  import { editors, failedEditors, noteEditorActive, openIntent } from "../lib/registry";
+  import { extOf } from "../lib/openers";
+  import { globTest } from "../lib/glob";
+  import { openWith } from "../lib/actions";
+  import { canRevealOutside } from "../lib/reveal-items";
+  import { loadPlugins } from "../lib/plugins.svelte";
+  import type { Available } from "../lib/gen/Available";
   import { createEditor, isMarkdown, type KandinskyEditor } from "../lib/editor/create";
   import { redecorateEditor } from "../lib/editor/note-extensions";
   import FormatBar from "../components/FormatBar.svelte";
@@ -42,8 +47,8 @@
   import { propsPanel, toggleProperties } from "../lib/properties-panel.svelte";
   import { isNotionShell } from "../lib/shell-mode.svelte";
   import { isFileStarred, toggleFileStar } from "../lib/bookmarks.svelte";
-  import { copyPath } from "../lib/tabs.svelte";
-  import { phone } from "../lib/phone.svelte";
+  import { canSplitOrRecent, copyPath, splitRightOrRecent } from "../lib/tabs.svelte";
+  import { phone, touchOnly } from "../lib/phone.svelte";
   import { nativeShell } from "../lib/native-shell.svelte";
   import { frontmatterOf, splitFrontmatter } from "../lib/property-model";
   import { noteViewFor, shownAsNote } from "../lib/note-views.svelte";
@@ -71,6 +76,22 @@
   let headCache: { doc: Text; heads: { level: number; text: string; line: number }[] } | null = null;
   let status = $state<"loading" | "ready" | "error">("loading");
   let loadError = $state("");
+  let unsupported = $state(false);
+  let suggestedPlugin = $state<Available | null>(null);
+  let installingPlugin = $state(false);
+  async function installSuggested(): Promise<void> {
+    if (!suggestedPlugin || installingPlugin) return;
+    installingPlugin = true;
+    try {
+      await api.installPlugin(suggestedPlugin.url, suggestedPlugin.id);
+      toast(`Installed ${suggestedPlugin.title}`, undefined, "success");
+      await loadPlugins();
+    } catch (e) {
+      toast(`Could not install ${suggestedPlugin.title}`, errText(e), "error");
+    } finally {
+      installingPlugin = false;
+    }
+  }
   let conflict = $state(false);
   let isNew = $state(false);
   let problems = $state<Problems | null>(null); // this file's counts, for its own code bar (app.problems: the focused file's)
@@ -581,7 +602,9 @@
               { label: "Record voice note (/voice)…", icon: "headphones" as const, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:voice-record", { detail: { view: ed?.view ?? null, path } })); } },
             ]
           : []),
-        { label: "Split right", icon: "panel-right" as const, run: () => open({ kind: "editor", path }, { beside: true }) },
+        ...(canSplitOrRecent(panel.id)
+          ? [{ label: "Split right", icon: "panel-right" as const, run: () => splitRightOrRecent(panel.id) }]
+          : []),
         { label: "Outline", icon: "outline" as const, run: () => open({ kind: "outline" }) },
         { label: "Local Graph", icon: "graph" as const, run: () => open({ kind: "graph" }) },
         { label: "Zen mode (distraction-free)", hint: "F11", icon: "maximize" as const, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:toggle-zen")); } },
@@ -658,7 +681,21 @@
         if (err instanceof ApiError && err.status === 404) {
           isNew = true;
           if (isMarkdown(path)) await loadMath().catch(() => null);
-        } else { status = "error"; loadError = errText(err); return; }
+        } else if (err instanceof ApiError && err.status === 415) {
+          status = "error";
+          unsupported = true;
+          failedEditors.set(panel.id, path);
+          void api.availablePlugins().then((list) => {
+            if (disposed) return;
+            suggestedPlugin = list.find((p) => p.runs_here && !p.installed && p.claims?.length && globTest(p.claims)(path)) ?? null;
+          }, () => {});
+          return;
+        } else {
+          status = "error";
+          loadError = errText(err);
+          failedEditors.set(panel.id, path);
+          return;
+        }
       }
       if (disposed) return;
       saved = text;
@@ -712,7 +749,7 @@
       editors.set(panel.id, {
         path,
         gotoLine: (n) => ed?.gotoLine(n),
-        focus: () => ed?.view.focus(),
+        focus: () => { if (!touchOnly()) ed?.view.focus(); },
         insertBlock: (text) => {
           if (!ed) return;
           const { state } = ed.view, at = state.doc.lineAt(state.selection.main.head).to;
@@ -776,7 +813,7 @@
         // half the screen at every open)
         // asked for, it still leaves a menu or a dialog the user opened while its code loaded
         const elsewhere = a instanceof HTMLElement && !!a.closest('[role="menu"], [role="dialog"]');
-        if (!inPhoneApp() && ((asked && !elsewhere) || !a || a === document.body || host.contains(a))) ed.view.focus();
+        if (!touchOnly() && ((asked && !elsewhere) || !a || a === document.body || host.contains(a))) ed.view.focus();
         app.vimMode = ed.vimMode();
         noteEditorActive(panel.id);
       }
@@ -801,7 +838,7 @@
     // linked, unlinked or linked elsewhere in the vault switcher: the chip follows
     window.addEventListener("kandinsky-mirror-unlinked", askMirror);
     const offActive = panel.onDidActiveChange((e) => {
-      if (e.isActive && ed) { app.vimMode = ed.vimMode(); app.problems = ed.problems(); if (!inPhoneApp()) requestAnimationFrame(() => ed?.view.focus()); }
+      if (e.isActive && ed) { app.vimMode = ed.vimMode(); app.problems = ed.problems(); if (!touchOnly()) requestAnimationFrame(() => ed?.view.focus()); }
     });
 
     return () => {
@@ -823,6 +860,7 @@
       live?.close();
       window.removeEventListener("kandinsky-mirror-unlinked", askMirror);
       editors.delete(panel.id);
+      failedEditors.delete(panel.id);
       setDirty(panel.id, false);
       if (heroInst) { void unmount(heroInst); heroInst = null; }
       heroSlot?.remove();
@@ -918,7 +956,26 @@
     </div>
   {/if}
   {#if status === "error"}
-    <div class="pane-empty"><p class="muted">Could not open <code>{path}</code></p><p class="faint small">{loadError}</p></div>
+    {#if unsupported}
+      {@const ext = extOf(path)}
+      <div class="pane-empty unsupported-file">
+        <p class="muted">No viewer for {ext ? `.${ext}` : "this file"} in this vault</p>
+        <p class="faint small"><code>{path}</code></p>
+        <div class="unsupported-actions">
+          {#if suggestedPlugin}
+            <button type="button" class="btn primary" disabled={installingPlugin} onclick={() => void installSuggested()}>
+              {installingPlugin ? `Installing ${suggestedPlugin.title}…` : `Install ${suggestedPlugin.title}`}
+            </button>
+          {/if}
+          {#if canRevealOutside()}
+            <button type="button" class="btn btn-ghost" onclick={() => void api.revealOutside(path).catch((e) => toast("Not shown", errText(e), "error"))}>Show in folder</button>
+          {/if}
+          <button type="button" class="btn btn-ghost" onclick={() => openWith(path)}>Open with…</button>
+        </div>
+      </div>
+    {:else}
+      <div class="pane-empty"><p class="muted">Could not open <code>{path}</code></p><p class="faint small">{loadError}</p></div>
+    {/if}
   {/if}
   <!-- who has the note and who saves it; the mirror only when something is wrong with it (all is well: nothing to say) -->
   {#if livePeers.length}<div class="live-chip" title="These devices have this note open: their edits and cursors show here as they type. {writerName ? `${writerName} saves the file; your edits reach it as you type.` : 'This device saves the file.'}">Live · {[...new Set(livePeers)].join(", ")} · {writerName ? `${writerName} writes` : "you write"}</div>
@@ -1071,4 +1128,6 @@
     padding: 8px 14px; font-size: calc(13px * var(--ui-scale, 1)); border-bottom: 1px solid var(--border); }
   .banner-warn { background: color-mix(in srgb, var(--yellow) 14%, var(--bg)); color: var(--text); }
   .banner-actions { display: flex; gap: 8px; }
+  .unsupported-file { gap: 8px; }
+  .unsupported-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
 </style>

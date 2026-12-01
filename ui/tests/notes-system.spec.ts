@@ -129,3 +129,29 @@ test("the starter kit adds only missing files after a confirm; a note from a tem
   await palette.getByText("Create note “Zeta idea qq”").click();
   await expect(page.getByTestId("sidebar").getByTestId("open-tabs").locator(".pane-row.active", { hasText: "Zeta idea qq" })).toBeVisible();
 });
+
+test("K04: sidebar footer 'New note' creates beside the active note or in notes/, never at vault root", async ({ page, request }) => {
+  await put(page, "notes/near-here.md", "# Near here\n");
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  await openFile(page, "near-here.md");
+  await expect(page.locator(".cm-content")).toContainText("Near here");
+
+  const sidebar = page.getByTestId("sidebar");
+  await sidebar.getByRole("button", { name: "New note", exact: true }).click();
+  await page.getByRole("textbox", { name: "New note", exact: true }).fill("footer-made");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect.poll(async () => (await request.get("/api/file?path=notes/footer-made.md", { headers: H })).status()).toBe(200);
+  expect((await request.get("/api/file?path=footer-made.md", { headers: H })).status()).toBe(404);
+
+  // Repeat from Home (no note active): still lands in notes/, never at root
+  await sidebar.getByTestId("apps").getByRole("button", { name: "Home", exact: true }).click();
+  await sidebar.getByRole("button", { name: "New note", exact: true }).click();
+  await page.getByRole("textbox", { name: "New note", exact: true }).fill("home-footer-made");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect.poll(async () => (await request.get("/api/file?path=notes/home-footer-made.md", { headers: H })).status()).toBe(200);
+  expect((await request.get("/api/file?path=home-footer-made.md", { headers: H })).status()).toBe(404);
+
+  await request.post("/api/fs/trash?path=notes/footer-made.md", { headers: H });
+  await request.post("/api/fs/trash?path=notes/home-footer-made.md", { headers: H });
+});

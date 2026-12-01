@@ -43,6 +43,7 @@
   let doc: Document | null = null; // the parsed YAML the model came from (comments, other keys)
   let text = ""; // the file as last read or written
   let mtime = $state<number | undefined>(undefined);
+  let loaded = $state(false);
   let nowTick = $state(Date.now());
   let error = $state("");
   let arranging = $state(false);
@@ -66,6 +67,7 @@
     page.rows = p.model.rows;
     text = src;
     error = "";
+    loaded = true;
     panel.setTitle(p.model.title || shownName(path));
   }
   let writes = 0; // our own writes started: a reload begun before one of them answers with the older file
@@ -76,7 +78,8 @@
       if (seen !== writes) return;
       mtime = f.mtime;
       if (f.text !== text || error) show(f.text); // our own write comes back unchanged: keep the blocks
-    } catch (e) { error = errText(e); }
+      else loaded = true;
+    } catch (e) { error = errText(e); loaded = true; }
   }
 
   /** Write the model to the file (one gesture = one write); `keep` puts the old text on the undo stack. */
@@ -281,7 +284,7 @@
 
   const starred = $derived(isFileStarred(path));
   const devMode = $derived(Boolean(settings.config?.developer_mode));
-  const pageTitle = $derived(page.title || shownName(path));
+  const pageTitle = $derived(page.title || spec.title || (loaded ? shownName(path) : ""));
   const pageProps = $derived(page.props ?? null);
   const isFullWidth = $derived(pageProps?.width === "full");
   const rawIcon = $derived(typeof pageProps?.icon === "string" ? pageProps.icon.trim() : "");
@@ -579,7 +582,7 @@
           </div>
         {/each}
         {#if arranging}{@render slot({ kind: "row", row: page.rows.length }, "rend", "row")}{/if}
-        {#if !page.rows.length && !arranging}
+        {#if loaded && !page.rows.length && !arranging}
           <section class="pb card empty">
             <EmptyState
               icon="pages"

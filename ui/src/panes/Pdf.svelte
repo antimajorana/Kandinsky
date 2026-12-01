@@ -515,18 +515,24 @@
     let fittedAt = 0;
     const offPan = attachPan(container, () => tool === "select" && !erasing);
     let hidden = false;
+    let fitFrame = 0;
     const ro = new ResizeObserver(() => {
-      const w = container.clientWidth;
-      if (!w) { hidden = true; return; }
-      // back from a background tab at the same width: its pages drawn again (they could come back white)
-      if (hidden) { hidden = false; if (w === fittedAt) { r?.shown(); return; } }
-      if (w === fittedAt) return;
-      fittedAt = w;
-      r?.refit();
+      cancelAnimationFrame(fitFrame);
+      fitFrame = requestAnimationFrame(() => {
+        if (disposed || !container) return;
+        const w = container.clientWidth;
+        if (!w) { hidden = true; return; }
+        // back from a background tab at the same width: its pages drawn again (they could come back white)
+        if (hidden) { hidden = false; if (w === fittedAt) { r?.shown(); return; } }
+        if (w === fittedAt) return;
+        fittedAt = w;
+        r?.refit();
+      });
     });
     ro.observe(container);
     return () => {
       disposed = true;
+      cancelAnimationFrame(fitFrame);
       document.removeEventListener("selectionchange", onSelChange);
       window.removeEventListener("click", onWinClick);
       marks?.stop(); offPan(); offActive.dispose(); pdfPages.delete(panel.id); ro.disconnect(); clearTimeout(posTimer); clearTimeout(exportTimer); clearTimeout(selTimer);
@@ -727,8 +733,8 @@
   .ol-item { display: block; width: 100%; text-align: left; padding: 4px 10px; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ol-item:hover { background: var(--bg-hover); color: var(--text); }
   .viewer-wrap { position: relative; flex: 1; min-width: 0; }
-  /* the reader scrolls this box (lib/pdf-reader.ts) */
-  .viewer-container { position: absolute; inset: 0; overflow: auto; background: var(--pdf-bg); outline: none; }
+  /* the reader scrolls this box (lib/pdf-reader.ts); stable gutter avoids width flip-flop when a scrollbar appears */
+  .viewer-container { position: absolute; inset: 0; overflow: auto; scrollbar-gutter: stable; background: var(--pdf-bg); outline: none; }
   .icon-btn .count { font-size: 10px; margin-left: 2px; color: var(--text-faint); }
   .tool.stamp { font-size: 13px; font-weight: 700; min-width: 22px; }
   .viewer-container.inking { touch-action: none; } /* stylus strokes are not scroll gestures */

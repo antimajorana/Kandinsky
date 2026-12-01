@@ -1743,12 +1743,13 @@ async fn fs_reveal_outside(State(st): S, axum::extract::ConnectInfo(peer): axum:
     if !may_reveal_outside(st.auth.is_some(), peer.ip()) {
         return forbidden("the system's file manager opens only on the desktop's own core");
     }
-    let path = match required_path(q) { Ok(p) => p, Err(e) => return e.into_response() };
+    let path = q.path.unwrap_or_default();
     let abs = match with_ws(&st, move |ws| ws.resolve_readable(&path)).await { Ok(a) => a, Err(e) => return e.into_response() };
     // the file manager may be waited for (dbus-send, open -R): off the async threads
     match tokio::task::spawn_blocking(move || crate::platform::open::reveal(&abs)).await {
+        Ok(Ok(())) => StatusCode::NO_CONTENT.into_response(),
         Ok(Err(why)) => Error::CommandFailed(why).into_response(),
-        _ => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => Error::CommandFailed(format!("reveal task failed: {e}")).into_response(),
     }
 }
 
@@ -1762,8 +1763,9 @@ async fn open_outside_post(State(st): S, axum::extract::ConnectInfo(peer): axum:
         return Error::BadRequest(format!("{}: only http, https and mailto addresses open outside", q.url)).into_response();
     }
     match tokio::task::spawn_blocking(move || crate::platform::open::url(&q.url)).await {
+        Ok(Ok(())) => StatusCode::NO_CONTENT.into_response(),
         Ok(Err(why)) => Error::CommandFailed(why).into_response(),
-        _ => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => Error::CommandFailed(format!("open url task failed: {e}")).into_response(),
     }
 }
 
@@ -4243,6 +4245,31 @@ mod tests {
         assert!(may_reveal_outside(false, local));
         assert!(!may_reveal_outside(false, lan));
         assert!(!may_reveal_outside(true, local)); // a server behind nginx: every visitor is loopback
+    }
+
+    #[tokio::test]
+    async fn reveal_outside_accepts_vault_root_and_reports_missing_paths() {
+        use tower::ServiceExt;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("vault");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("Long note.md"), "# Long\n").unwrap();
+        let (app, _run, state) = start_vault(&root, 0, None, None, None, "").unwrap();
+        let post_reveal = |uri: &str| {
+            let mut req = Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header("x-kandinsky", "1")
+                .body(axum::body::Body::empty())
+                .unwrap();
+            req.extensions_mut().insert(axum::extract::ConnectInfo(std::net::SocketAddr::from(([127, 0, 0, 1], 1))));
+            let app = app.clone();
+            async move { app.oneshot(req).await.unwrap().status() }
+        };
+        assert_eq!(post_reveal("/api/fs/reveal-outside?path=").await, StatusCode::NO_CONTENT);
+        assert_eq!(post_reveal("/api/fs/reveal-outside?path=Long%20note.md").await, StatusCode::NO_CONTENT);
+        assert_eq!(post_reveal("/api/fs/reveal-outside?path=no-such-file.md").await, StatusCode::INTERNAL_SERVER_ERROR);
+        state.helpers.stop_all();
     }
 
     /// gzip only for a peer off this machine, and only the UI's files and the path listings.

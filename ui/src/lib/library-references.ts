@@ -1,6 +1,7 @@
 // References (Zotero-like) as a library source (plugin-api.ts `LibrarySource`, registered in core-libraries.ts): refs/<key>/<key>.md, whose properties are the
 // entry's fields, read through the catalog-papers helper's endpoints. Keys: Enter opens the PDF, r reads, n notes,
 // c copies the citekey.
+import { revealOutsideItem } from "./reveal-items";
 import { api } from "./api";
 import { on, touches } from "./bus";
 import { openPath } from "./dock";
@@ -216,7 +217,10 @@ export function referencesSource(): ReferencesLibrarySource {
         actions: [
           { label: p.pdf ? "Read" : "Read the notes", icon: "pdf", primary: true, title: "Open the PDF (its note: “Note” in the PDF's bar) (R, Enter)", run: () => readPaper(p) },
           { label: "Open folder", icon: "folder-open", more: true, title: "Open entry folder in file explorer", run: () => openExplorer("vault", "", p.dir) },
-          ...(p.pdf ? [{ label: "Reveal in Explorer", icon: "folder-open", more: true, title: "Show PDF in system file manager", run: () => api.revealOutside(p.pdf!) }] : []),
+          ...(() => {
+            const item = p.pdf ? revealOutsideItem(p.pdf) : null;
+            return item ? [{ label: item.label, icon: item.icon, more: true, title: "Show PDF in system file manager", run: item.run }] : [];
+          })(),
           { label: p.has_notes ? "Notes" : "New notes", icon: "edit", run: () => openReadingNote(p.key) },
           { label: "Copy link", icon: "link", title: `[[${p.key}]]: citing is linking`, run: () => copy(`[[${p.key}]]`, "link") },
           { label: "Copy citekey", icon: "copy", more: true, run: () => copy(p.key, "citekey") },

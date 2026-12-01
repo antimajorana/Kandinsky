@@ -707,14 +707,15 @@ class ListMarkWidget extends WidgetType {
 /** A task checkbox, matching the reader's `li > input[type=checkbox]`. */
 class TaskMarkWidget extends WidgetType {
   // Kandinsky: the status as written (` `, `x`, `-`…), on the box as `data-task` the way the reader marks it
-  constructor(status, toggle) {
+  constructor(status, toggle, label = "") {
     super();
     this.status = status;
     this.checked = status !== " ";
     this.toggle = toggle;
+    this.label = label;
   }
   eq(other) {
-    return other.status === this.status;
+    return other.status === this.status && other.label === this.label;
   }
   toDOM(view) {
     const box = document.createElement("input");
@@ -722,6 +723,7 @@ class TaskMarkWidget extends WidgetType {
     box.checked = this.checked;
     box.className = "cm-task-mark";
     box.dataset.task = this.status;
+    box.setAttribute("aria-label", this.label || "Task");
     // Toggling is an edit, and the edit has to go through the document rather
     // than the DOM -- letting the box flip on its own would show a state the
     // markdown does not have. (Kandinsky: a click now makes that edit, `[ ]` ↔ `[x]`.)
@@ -1471,7 +1473,8 @@ export function buildDecorations(state, ranges, options = {}) {
             const status = state.doc.sliceString(node.from + 1, node.from + 2) || " ";
             let to = node.to;
             if (state.doc.sliceString(to, to + 1) === " ") to++;
-            add(node.from, to, Decoration.replace({ widget: new TaskMarkWidget(status, opts.toggleTask) }));
+            const label = state.doc.sliceString(to, state.doc.lineAt(node.from).to).trim();
+            add(node.from, to, Decoration.replace({ widget: new TaskMarkWidget(status, opts.toggleTask, label) }));
           }
           return;
         }

@@ -26,6 +26,8 @@ export interface EditorHandle {
 }
 
 export const editors = new Map<string, EditorHandle>();
+/** Editor panel ids that failed to load (e.g. 415 non-UTF-8 binary file), mapped to their vault path. */
+export const failedEditors = new Map<string, string>();
 /** Told the path of the tab that comes forward (lib/where: the other devices hear what this one shows). */
 export const shownHooks = new Set<(path: string) => void>();
 /** Told a note's caret line (1-based) as the editor keeps its place (lib/where: the other devices open it there). */

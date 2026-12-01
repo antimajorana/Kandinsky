@@ -33,6 +33,7 @@
   import { app, toast, paintTheme } from "./lib/state.svelte";
   import { showNotice, withdrawNotice } from "./lib/notices";
   import { loadSettings, settings } from "./lib/settings.svelte";
+  import { loadMe } from "./lib/me.svelte";
   import { installDiagnostics } from "./lib/diagnostics";
   import { installNavInput } from "./lib/nav-input";
   import { invalidate, invalidateAll } from "./lib/raw";
@@ -203,6 +204,7 @@
     }, (err) => console.warn("[kandinsky] workspace fetch failed", err));
 
     void loadKeymap().catch(() => {});
+    void loadMe();
     initCssSnippets();
     const stopObsidianTheme = initObsidianTheme();
     const stopReminders = startCalendarReminders();

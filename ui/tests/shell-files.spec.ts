@@ -40,7 +40,7 @@ test.afterEach(async ({ request }) => {
 
 test("New note stays visible in the sidebar and opens an editable Markdown file", async ({ page, request }) => {
   const title = "Sidebar draft";
-  const path = `${title}.md`;
+  const path = `notes/${title}.md`;
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
   const sidebar = page.getByTestId("sidebar");
@@ -52,7 +52,8 @@ test("New note stays visible in the sidebar and opens an editable Markdown file"
     await expect(sidebar.locator(`.tree-scroll [data-path="${path}"]`)).toBeVisible();
     const saved = await request.get(`/api/file?path=${encodeURIComponent(path)}`, { headers: H });
     expect(saved.ok()).toBe(true);
-    expect((await saved.json()).text).toBe("");
+    expect((await saved.json()).text).toMatch(/^---/);
+    expect((await request.get(`/api/file?path=${encodeURIComponent(`${title}.md`)}`, { headers: H })).status()).toBe(404);
   } finally {
     await request.post(`/api/fs/trash?path=${encodeURIComponent(path)}`, { headers: H });
   }

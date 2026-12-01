@@ -6,14 +6,16 @@
 import { errText } from "./text";
 import { api, forgetRoles } from "./api";
 import { getDock } from "./dock-instance";
+import { open } from "./dock";
 import { on, touches } from "./bus";
-import { toast } from "./state.svelte";
-import type { PaneSpec } from "./panes";
+import { app, toast } from "./state.svelte";
+import { paneId, type PaneSpec } from "./panes";
 import { exists } from "./vault-files";
-import { registerOpener } from "./openers";
+import { extOf, registerOpener, resolveSpec } from "./openers";
+import { failedEditors } from "./registry";
 import { globTest } from "./glob";
 import { isIconName } from "./icons";
-import { onSettings } from "./settings.svelte";
+import { onSettings, settings } from "./settings.svelte";
 import { logPlugin } from "./plugin-log.svelte";
 import { pluginFileUrl } from "./plugin-files";
 import type { PluginApi } from "./plugin-api";
@@ -69,6 +71,7 @@ async function startMainNow(p: Plugin, run: number): Promise<void> {
       ...(claims ? { claims } : {}),
       spec: (path, _line, anchor) => ({ kind: "plugin", id: p.id, title: p.title, icon: p.icon, path, ...(anchor ? { anchor } : {}) }),
     }));
+    if (claims) rerouteClaimedEditors(claims);
   } else if (p.claims.length) logPlugin(p.id, "claims", new Error("`claims` needs a pane (view.js) to open the files in"));
   if (!p.main) return;
   try {
@@ -106,6 +109,29 @@ function moduleOf(p: Plugin, module: string): string {
   const clean = module.replace(/^\.\//, "");
   if (!base || !/\.js$/.test(clean) || clean.split("/").some((s) => !s || s.startsWith("."))) throw new Error(`plugin ${p.id}: no module ${JSON.stringify(module)} in its folder`);
   return `${base.slice(0, base.lastIndexOf("/") + 1)}${clean}`;
+}
+
+/** When a newly loaded plugin claims a file extension, replace any open editor pane for a matching path
+ *  that failed to load (e.g. 415 binary) or was not explicitly pinned to the text editor via `open_with`. */
+function rerouteClaimedEditors(claims: (path: string) => boolean): void {
+  const dock = getDock();
+  if (!dock) return;
+  for (const panel of [...dock.panels]) {
+    const spec = panel.params as PaneSpec | undefined;
+    if (spec?.kind !== "editor" || !spec.path || app.dirty[panel.id]) continue;
+    if (!claims(spec.path)) continue;
+    const isFailed = failedEditors.has(panel.id);
+    if (!isFailed && settings.config?.files.open_with?.[extOf(spec.path)] === "editor") continue;
+    const next = resolveSpec(spec.path);
+    if (next.kind === "editor") continue;
+    const wasActive = panel.api.isActive;
+    const group = panel.group;
+    open(next, { activate: wasActive });
+    const added = dock.getPanel(paneId(next));
+    if (added && added.group !== group) added.api.moveTo({ group, position: "center" });
+    if (wasActive) added?.api.setActive();
+    panel.api.close();
+  }
 }
 
 /** A plugin's view left open from another time (a saved layout, another vault's) whose plugin is not in this vault or

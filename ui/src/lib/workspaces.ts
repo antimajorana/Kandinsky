@@ -416,7 +416,7 @@ export async function applyWorkspacePreset(preset: WorkspacePresetId): Promise<v
 
     await clearMainExcept(new Set([paneId(noteSpec), paneId(nbSpec), paneId(shellSpec)]));
     open(noteSpec);
-    open(nbSpec);
+    open(nbSpec, { beside: true });
     const leftP = dock.getPanel(paneId(noteSpec)), rightP = dock.getPanel(paneId(nbSpec));
     if (leftP && rightP && leftP.id !== rightP.id) rightP.api.moveTo({ group: leftP.group, position: "right" });
     open(shellSpec);
@@ -449,8 +449,8 @@ export async function applyWorkspacePreset(preset: WorkspacePresetId): Promise<v
   const agyId = existingAgy?.id ?? paneId(agySpec);
   await clearMainExcept(new Set([paneId(pdfSpec), paneId(noteSpec), paneId(solverSpec), agyId]));
   open(pdfSpec);
-  open(noteSpec);
-  open(solverSpec);
+  open(noteSpec, { beside: true });
+  open(solverSpec, { beside: true });
   open(agySpec);
 
   const tl = dock.getPanel(paneId(pdfSpec)), tr = dock.getPanel(paneId(noteSpec));

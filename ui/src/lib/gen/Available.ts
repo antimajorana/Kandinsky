@@ -44,4 +44,8 @@ permissions?: Permissions,
 /**
  * Whether the plugin declares a `[helper]` engine or JS helper when known before download.
  */
-has_helper: boolean, };
+has_helper: boolean, 
+/**
+ * File globs declared in `plugin.toml` (`claims = ["*.epub"]`) that this plugin opens by default.
+ */
+claims: Array<string>, };

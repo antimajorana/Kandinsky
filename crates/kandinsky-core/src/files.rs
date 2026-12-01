@@ -492,12 +492,29 @@ pub fn move_path(ws: &Workspace, from: &str, to: &str) -> Result<()> {
         return Err(Error::Conflict { current: None });
     }
     vault_write::rename(&a, &b)?;
+    prune_empty_trash_ancestors(ws.root(), &a);
     // a drawing's companion note follows it; a failure there never undoes the move
     if let Err(e) = crate::drawing_note::moved(ws, from, to) {
         eprintln!("kandinsky: the note of {from} did not follow it to {to}: {e}");
     }
     let _ = comments_follow(ws, b.is_dir(), from, to);
     Ok(())
+}
+
+/// After restoring an item out of `.kandinsky/trash/<stamp>/...`, remove any now-empty
+/// subdirectories and the empty `<stamp>` folder itself (never touching `.kandinsky/trash` itself).
+fn prune_empty_trash_ancestors(root: &std::path::Path, moved_from: &std::path::Path) {
+    let trash_root = crate::state_dir::dir(root).join("trash");
+    let mut cur = moved_from.parent();
+    while let Some(dir) = cur {
+        if dir == trash_root || !dir.starts_with(&trash_root) {
+            break;
+        }
+        if crate::vault_write::remove_empty_dir(dir).is_err() {
+            break; // still contains other items
+        }
+        cur = dir.parent();
+    }
 }
 
 /// A note's margin comments go where the note went; a folder's notes each keep theirs.
@@ -645,6 +662,8 @@ mod manage_tests {
         assert_eq!(count("notes/B.md"), 0);
         move_path(&ws, &format!("{stamp}/notes/B.md"), "notes/B.md").unwrap();
         assert_eq!(count("notes/B.md"), 1, "restored with its comments");
+        assert!(!d.path().join(&stamp).exists(), "empty stamp folder is pruned after restore");
+        assert!(d.path().join(".kandinsky/trash").is_dir(), "trash root stays");
 
         // a folder trashed, then one note restored out of it
         let stamp = trash(&ws, "notes/Project").unwrap();
