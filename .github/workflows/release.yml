@@ -85,6 +85,10 @@ jobs:
         with:
           name: kandinsky-Windows
           path: windows-installer
+      - uses: actions/download-artifact@v8
+        with:
+          name: plugins
+          path: windows-plugins
       - name: Verify the installer and prepare release notes
         shell: bash
         run: |
@@ -112,3 +116,5 @@ jobs:
           files: |
             windows-installer/**/*.exe
             windows-installer/SHA256SUMS.txt
+            windows-plugins/*.tar.gz
+            windows-plugins/plugins.json
