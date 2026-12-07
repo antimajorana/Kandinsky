@@ -184,6 +184,12 @@ fn main() {
     let c = core.clone();
     m.add("find_duplicates", move |p| with_lib(&c, &p, inbox_dedupe::find_duplicates));
     let (c, iw) = (core.clone(), inbox_watching.clone());
+    m.add("check_external_roots", move |p| {
+        ensure_inbox_watcher(&iw, &c.settings(&p), &c.plugin, &c.root);
+        let root_filter = p["root"].as_str().map(str::to_string);
+        with_lib(&c, &p, |lib| scan_roots::check_external_roots(lib, root_filter.as_deref()))
+    });
+    let (c, iw) = (core.clone(), inbox_watching.clone());
     m.add("scan_external_roots", move |p| {
         ensure_inbox_watcher(&iw, &c.settings(&p), &c.plugin, &c.root);
         let opts: ScanRootsOpts = if p.is_null() { ScanRootsOpts::default() } else { parse(&p)? };

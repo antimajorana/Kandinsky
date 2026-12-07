@@ -457,49 +457,71 @@ fn spawn_inbox_watcher(plugin: String, root: PathBuf, stop: Arc<(Mutex<bool>, Co
             } else if last_ext_poll.elapsed() >= Duration::from_secs(10) {
                 last_ext_poll = Instant::now();
                 let snap = collect_external_pdf_snapshot(&root, &cfg, std::time::SystemTime::now());
-                let changed_or_new = last_ext
-                    .as_ref()
-                    .is_some_and(|prev| snap != *prev && snap.iter().any(|item| !prev.contains(item)));
-                if changed_or_new {
+                if last_ext.is_none() {
                     let lib = Lib { root: &root, cfg: &cfg, net: &core, made: &core, trash: &core };
-                    if let Ok(report) = scan_roots::scan_external_roots(
-                        &lib,
-                        &ScanRootsOpts { dry_run: false, root: None, rate_limit_ms: Some(250), max_lookups: None },
-                    ) {
-                        if report.created > 0 || report.updated > 0 || report.moved > 0 {
+                    if let Ok(status) = scan_roots::check_external_roots(&lib, None) {
+                        if status.new_or_moved_pdfs > 0 {
                             kandinsky_plugin::event(
-                                "papers:external-sync",
+                                "papers:external-detected",
                                 json!({
-                                    "created": report.created,
-                                    "updated": report.updated,
-                                    "moved": report.moved,
-                                    "enriched": report.enriched,
-                                    "total_pdfs": report.total_pdfs,
+                                    "new_or_moved_pdfs": status.new_or_moved_pdfs,
+                                    "total_pdfs": status.total_pdfs,
                                 }),
                             );
-                            let mut changed_paths: Vec<String> = report
+                        }
+                    }
+                    last_ext = Some(snap);
+                } else {
+                    let changed_or_new = last_ext
+                        .as_ref()
+                        .is_some_and(|prev| snap != *prev && snap.iter().any(|item| !prev.contains(item)));
+                    if changed_or_new {
+                        let lib = Lib { root: &root, cfg: &cfg, net: &core, made: &core, trash: &core };
+                        if let Ok(report) = scan_roots::scan_external_roots(
+                            &lib,
+                            &ScanRootsOpts {
+                                dry_run: false,
+                                root: None,
+                                rate_limit_ms: Some(250),
+                                max_lookups: None,
+                                recheck_existing: false,
+                            },
+                        ) {
+                            if report.created > 0 || report.updated > 0 || report.moved > 0 {
+                                kandinsky_plugin::event(
+                                    "papers:external-sync",
+                                    json!({
+                                        "created": report.created,
+                                        "updated": report.updated,
+                                        "moved": report.moved,
+                                        "enriched": report.enriched,
+                                        "total_pdfs": report.total_pdfs,
+                                    }),
+                                );
+                                let mut changed_paths: Vec<String> = report
+                                    .items
+                                    .iter()
+                                    .filter(|it| matches!(it.action.as_str(), "create" | "update" | "move") && !it.citekey.is_empty())
+                                    .map(|it| format!("{}/{}/{}", cfg.dir, it.citekey, entry::note_file(&it.citekey)))
+                                    .collect();
+                                changed_paths.push(cfg.bib.clone());
+                                core.changed(changed_paths);
+                            }
+                            let errored_refs: HashSet<&str> = report
                                 .items
                                 .iter()
-                                .filter(|it| matches!(it.action.as_str(), "create" | "update" | "move") && !it.citekey.is_empty())
-                                .map(|it| format!("{}/{}/{}", cfg.dir, it.citekey, entry::note_file(&it.citekey)))
+                                .filter(|it| it.error.is_some())
+                                .map(|it| it.pdf_ref.as_str())
                                 .collect();
-                            changed_paths.push(cfg.bib.clone());
-                            core.changed(changed_paths);
+                            let committed: Vec<(String, u64, u64)> = snap
+                                .into_iter()
+                                .filter(|(pref, _, _)| !errored_refs.contains(pref.as_str()))
+                                .collect();
+                            last_ext = Some(committed);
                         }
-                        let errored_refs: HashSet<&str> = report
-                            .items
-                            .iter()
-                            .filter(|it| it.error.is_some())
-                            .map(|it| it.pdf_ref.as_str())
-                            .collect();
-                        let committed: Vec<(String, u64, u64)> = snap
-                            .into_iter()
-                            .filter(|(pref, _, _)| !errored_refs.contains(pref.as_str()))
-                            .collect();
-                        last_ext = Some(committed);
+                    } else {
+                        last_ext = Some(snap);
                     }
-                } else {
-                    last_ext = Some(snap);
                 }
             }
         }

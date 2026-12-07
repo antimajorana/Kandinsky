@@ -8,6 +8,8 @@ upstream Atlas releases and keep the names that release used.
 
 ## [Unreleased]
 
+- External PDF folder scanning (`Scan external folders…` and `kandinsky scan-external-roots`) skips files already linked in the library, detects newly added or moved PDFs immediately in the References toolbar and scan dialog, and caches PDF inspections and metadata lookups so previewing then syncing applies without re-reading files or repeating network requests.
+
 ## [0.4.4] - 2026-11-24
 
 - Ship the AGPL license and available third-party notices with the desktop app. Settings links to the source for the running build.

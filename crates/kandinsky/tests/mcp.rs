@@ -315,8 +315,9 @@ fn catalog_papers_scan_external_roots_and_search_item_type() {
         &vault,
         &[
             json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
-            call(2, "catalog_papers_scan_external_roots", json!({"max_lookups": 0})),
-            call(3, "catalog_papers_scan_external_roots", json!({"dry_run": true, "root": "../Library/Books", "max_lookups": 0})),
+            call(2, "catalog_papers_check_external_roots", json!({})),
+            call(3, "catalog_papers_scan_external_roots", json!({"max_lookups": 0})),
+            call(4, "catalog_papers_scan_external_roots", json!({"dry_run": true, "root": "../Library/Books", "max_lookups": 0})),
         ],
     );
 
@@ -330,19 +331,29 @@ fn catalog_papers_scan_external_roots_and_search_item_type() {
         "catalog_papers_find_duplicates",
         "catalog_papers_upgrade_preprint",
         "catalog_papers_fetch_arxiv_source",
+        "catalog_papers_check_external_roots",
         "catalog_papers_scan_external_roots",
     ] {
         assert!(names.contains(&expected), "missing {expected} in {names:?}");
     }
+    let check_tool = listed.iter().find(|t| t["name"] == "catalog_papers_check_external_roots").unwrap();
+    assert!(check_tool["inputSchema"]["properties"]["root"].is_object(), "{check_tool}");
     let scan_tool = listed.iter().find(|t| t["name"] == "catalog_papers_scan_external_roots").unwrap();
-    for param in ["dry_run", "root", "rate_limit_ms", "max_lookups"] {
+    for param in ["dry_run", "root", "rate_limit_ms", "max_lookups", "recheck_existing"] {
         assert!(scan_tool["inputSchema"]["properties"][param].is_object(), "missing {param} schema: {scan_tool}");
     }
     let search_tool = listed.iter().find(|t| t["name"] == "catalog_papers_search_papers").unwrap();
     assert!(search_tool["inputSchema"]["properties"]["item_type"].is_object(), "{search_tool}");
 
+    // 1b. Stat-only check before sync reports 2 new PDFs and 0 known PDFs
+    let check_before = parse_text(&dry_replies[1]);
+    assert_eq!(check_before["configured"], true, "{check_before}");
+    assert_eq!(check_before["total_pdfs"], 2, "{check_before}");
+    assert_eq!(check_before["known_pdfs"], 0, "{check_before}");
+    assert_eq!(check_before["new_or_moved_pdfs"], 2, "{check_before}");
+
     // 2. Dry-run preview (default when dry_run omitted): finds 2 PDFs, ignores .ipynb, writes nothing
-    let preview = parse_text(&dry_replies[1]);
+    let preview = parse_text(&dry_replies[2]);
     assert_eq!(preview["dry_run"], true, "{preview}");
     assert_eq!(count_of(&preview, "roots_scanned"), 2, "{preview}");
     assert_eq!(preview["total_pdfs"], 2, "{preview}");
@@ -352,7 +363,7 @@ fn catalog_papers_scan_external_roots_and_search_item_type() {
     assert!(!vault.join("refs/refs.bib").exists(), "dry-run must not write refs.bib");
 
     // 3. Single root filter dry-run
-    let books_only = parse_text(&dry_replies[2]);
+    let books_only = parse_text(&dry_replies[3]);
     assert_eq!(books_only["dry_run"], true, "{books_only}");
     assert_eq!(books_only["total_pdfs"], 1, "{books_only}");
     assert_eq!(books_only["items"][0]["bibtex_type"], "book", "{books_only}");
@@ -364,8 +375,14 @@ fn catalog_papers_scan_external_roots_and_search_item_type() {
             call(1, "catalog_papers_scan_external_roots", json!({"dry_run": false, "max_lookups": 0})),
             call(2, "catalog_papers_search_papers", json!({"item_type": "book"})),
             call(3, "catalog_papers_search_papers", json!({"item_type": "paper"})),
+            call(4, "catalog_papers_check_external_roots", json!({})),
         ],
     );
+
+    let check_after = parse_text(&apply_replies[3]);
+    assert_eq!(check_after["total_pdfs"], 2, "{check_after}");
+    assert_eq!(check_after["known_pdfs"], 2, "{check_after}");
+    assert_eq!(check_after["new_or_moved_pdfs"], 0, "{check_after}");
 
     let applied = parse_text(&apply_replies[0]);
     assert_eq!(applied["dry_run"], false, "{applied}");

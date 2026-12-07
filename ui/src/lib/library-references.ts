@@ -133,6 +133,7 @@ export function referencesSource(): ReferencesLibrarySource {
     ],
     emptyActions: [
       { label: "Add paper", icon: "plus", primary: true, title: "Add by DOI, arXiv, ISBN, BibTeX/RIS, or search", run: () => openPaperWorkflowModal("add") },
+      { label: "Scan external folders…", icon: "folder-open", title: "Scan configured external PDF folders in place for papers and books", run: () => openPaperWorkflowModal("scan") },
       { label: "Import from Zotero", icon: "library", title: "Import from Zotero SQLite and Better BibTeX", run: () => openZoteroImportModal() },
     ],
     async load() {
@@ -465,15 +466,27 @@ export function referencesSource(): ReferencesLibrarySource {
     async tools() {
       const plugId = referencesPlugin();
       let inboxLabel = "Drop inbox…";
-      try {
-        const inbox = (await api.pluginHelper(plugId, "scan_inbox", {}, 15)) as { configured?: boolean; items?: unknown[]; files?: unknown[] } | null;
-        const n = inbox?.configured === false ? 0 : (inbox?.items?.length ?? inbox?.files?.length ?? 0);
-        if (n > 0) inboxLabel = `Drop inbox (${n})…`;
-      } catch { /* helper optional until configured */ }
+      let scanFoldersLabel = "Scan external folders…";
+      await Promise.all([
+        (async () => {
+          try {
+            const inbox = (await api.pluginHelper(plugId, "scan_inbox", {}, 15)) as { configured?: boolean; items?: unknown[]; files?: unknown[] } | null;
+            const n = inbox?.configured === false ? 0 : (inbox?.items?.length ?? inbox?.files?.length ?? 0);
+            if (n > 0) inboxLabel = `Drop inbox (${n})…`;
+          } catch { /* helper optional until configured */ }
+        })(),
+        (async () => {
+          try {
+            const ext = (await api.pluginHelper(plugId, "check_external_roots", {}, 15)) as { configured?: boolean; new_or_moved_pdfs?: number } | null;
+            const newCount = ext?.configured === false ? 0 : (typeof ext?.new_or_moved_pdfs === "number" ? ext.new_or_moved_pdfs : 0);
+            if (newCount > 0) scanFoldersLabel = `Scan external folders… (${newCount} new)`;
+          } catch { /* older or unstarted helper */ }
+        })(),
+      ]);
       const baseTools = [
         { label: "Add paper", icon: "plus", primary: true, title: "Add by DOI, arXiv (with vN), ISBN, BibTeX/RIS paste, or search INSPIRE-HEP / Crossref / OpenAlex", run: () => openPaperWorkflowModal("add") },
         { label: inboxLabel, title: "Triage, rename and file dropped PDFs from watch_inbox into external_pdf_roots", run: () => openPaperWorkflowModal("inbox") },
-        { label: "Scan external folders…", title: "Scan configured external PDF folders for papers and books, derive collections, and sync references", run: () => openPaperWorkflowModal("scan") },
+        { label: scanFoldersLabel, title: "Scan configured external PDF folders for papers and books, derive collections, and sync references", run: () => openPaperWorkflowModal("scan") },
         { label: "Duplicates…", title: "Detect and safely merge duplicate papers across DOI, arXiv, SHA-256, ISBN and title", run: () => openPaperWorkflowModal("duplicates") },
         { label: "Import from Zotero", icon: "library", title: "Lossless one-time Zotero migration (SQLite, linked PDFs in place, collections, notes and highlights)", run: () => openZoteroImportModal() },
       ];
@@ -502,7 +515,16 @@ export function referencesSource(): ReferencesLibrarySource {
           const count = (e.data as { count?: number } | null)?.count ?? 1;
           toast("New PDF(s) in drop inbox", `${count} file(s) ready to file`, "info", 7000, [{ label: "Triage", run: () => openPaperWorkflowModal("inbox") }]);
           reload();
+        } else if (e.event === "papers:external-detected") {
+          reload();
         } else if (e.event === "papers:external-sync") {
+          const d = e.data as { created?: number; moved?: number; updated?: number } | null;
+          const created = typeof d?.created === "number" ? d.created : 0;
+          const moved = typeof d?.moved === "number" ? d.moved : 0;
+          const updated = typeof d?.updated === "number" ? d.updated : 0;
+          if (created + moved > 0) {
+            toast("Synced external folders", `${created} new · ${moved} moved${updated > 0 ? ` · ${updated} updated` : ""}`, "success");
+          }
           reload();
         }
       });

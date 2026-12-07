@@ -8,7 +8,8 @@ use std::collections::BTreeSet;
 const ID_PAGES: usize = 10;
 
 /// Extracted structured metadata from a PDF's `/Info` dictionary and XMP stream.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct PdfDocMeta {
     pub title: Option<String>,
     pub authors: Vec<String>,
@@ -353,8 +354,13 @@ fn apply_xmp(xmp: &XmpMetadata, meta: &mut PdfDocMeta) {
 
 /// Extracts normalized first-pages text, page count, and `/Info` + XMP metadata safely (panic-shielded).
 pub fn extract_pdf_doc(bytes: &[u8]) -> PdfDocExtract {
-    let read = || -> Option<PdfDocExtract> {
-        let doc = PdfDocument::from_bytes(bytes.to_vec()).ok()?;
+    extract_pdf_doc_owned(bytes.to_vec())
+}
+
+/// Owned-buffer variant of [`extract_pdf_doc`] that hands `bytes` directly to `pdf_oxide` without cloning.
+pub fn extract_pdf_doc_owned(bytes: Vec<u8>) -> PdfDocExtract {
+    let read = move || -> Option<PdfDocExtract> {
+        let doc = PdfDocument::from_bytes(bytes).ok()?;
         let pages = doc.page_count().ok()?;
         let text = (0..pages.min(ID_PAGES))
             .map(|i| normalize_pdf_unicode(&doc.extract_text(i).unwrap_or_default()))

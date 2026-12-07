@@ -16,6 +16,7 @@ pub mod net;
 pub mod pdf_meta;
 pub mod refs;
 pub mod remote;
+pub mod scan_cache;
 pub mod scan_roots;
 pub mod settings;
 pub mod zotero_import;

@@ -601,3 +601,206 @@ test("Zotero migration modal renders Rust-shaped discovery and ZoteroImportRepor
   await expect(report).toContainText("Migration complete");
   await expect(report.locator(".sample-list")).toContainText("imported");
 });
+
+test("Incremental external folder scan shows instant new-PDF counts, collapses unchanged rows, and passes recheck_existing only when checked", async ({ page }) => {
+  const scanCalls: Array<Record<string, unknown>> = [];
+  let checkCalls = 0;
+  let synced = false;
+
+  await page.route("**/api/plugins/catalog-papers/helper", async (route) => {
+    const body = route.request().postDataJSON() as { method?: string; params?: Record<string, unknown> } | null;
+    if (body?.method === "list") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            key: "anderson1972more",
+            dir: "refs/papers/anderson1972more",
+            title: "More Is Different",
+            kind: "journalArticle",
+            authors: ["Anderson, P. W."],
+            year: "1972",
+            venue: "Science",
+            doi: "10.1126/science.177.4047.393",
+            arxiv: null,
+            url: null,
+            abstract_text: null,
+            collections: ["Philosophy"],
+            tags: [],
+            pdf: "../Library/Papers/Philosophy/Anderson1972.pdf",
+            added: "2026-11-10 10:00:00",
+            has_notes: false,
+          },
+        ]),
+      });
+      return;
+    }
+    if (body?.method === "check_external_roots") {
+      checkCalls += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(
+          synced
+            ? {
+                configured: true,
+                roots: ["../Library/Papers", "../Library/Books"],
+                total_pdfs: 5,
+                known_pdfs: 5,
+                new_or_moved_pdfs: 0,
+                missing_entries: 0,
+                sample_new_refs: [],
+              }
+            : {
+                configured: true,
+                roots: ["../Library/Papers", "../Library/Books"],
+                total_pdfs: 5,
+                known_pdfs: 3,
+                new_or_moved_pdfs: 2,
+                missing_entries: 0,
+                sample_new_refs: [
+                  "../Library/Papers/CondensedMatter/Hubbard1963.pdf",
+                  "../Library/Books/Textbooks/Altland2023.pdf",
+                ],
+              },
+        ),
+      });
+      return;
+    }
+    if (body?.method === "scan_external_roots") {
+      const params = body.params ?? {};
+      scanCalls.push(params);
+      const dryRun = params.dry_run !== false;
+      if (!dryRun) synced = true;
+      const action = dryRun ? "create" : "created";
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          dry_run: dryRun,
+          roots_scanned: ["../Library/Papers", "../Library/Books"],
+          total_pdfs: 5,
+          inspected_pdfs: params.recheck_existing ? 5 : 2,
+          created: 2,
+          updated: 0,
+          moved: 0,
+          unchanged: 3,
+          enriched: 0,
+          skipped: 0,
+          errors: [],
+          items: [
+            {
+              action,
+              citekey: "hubbard1963electron",
+              title: "Electron correlations in narrow energy bands",
+              kind: "journalArticle",
+              bibtex_type: "article",
+              pdf_path: "../Library/Papers/CondensedMatter/Hubbard1963.pdf",
+              pdf_ref: "../Library/Papers/CondensedMatter/Hubbard1963.pdf",
+              collections: ["CondensedMatter"],
+              source: "firstpage",
+              error: null,
+            },
+            {
+              action,
+              citekey: "altland2023condensed",
+              title: "Condensed Matter Field Theory",
+              kind: "science_book",
+              bibtex_type: "book",
+              pdf_path: "../Library/Books/Textbooks/Altland2023.pdf",
+              pdf_ref: "../Library/Books/Textbooks/Altland2023.pdf",
+              collections: ["Textbooks"],
+              source: "isbn",
+              error: null,
+            },
+            {
+              action: "unchanged",
+              citekey: "anderson1972more",
+              title: "More Is Different",
+              kind: "journalArticle",
+              bibtex_type: "article",
+              pdf_path: "../Library/Papers/Philosophy/Anderson1972.pdf",
+              pdf_ref: "../Library/Papers/Philosophy/Anderson1972.pdf",
+              collections: ["Philosophy"],
+              source: "existing",
+              error: null,
+            },
+            {
+              action: "unchanged",
+              citekey: "kohn1965self",
+              title: "Self-Consistent Equations Including Exchange and Correlation Effects",
+              kind: "journalArticle",
+              bibtex_type: "article",
+              pdf_path: "../Library/Papers/DFT/Kohn1965.pdf",
+              pdf_ref: "../Library/Papers/DFT/Kohn1965.pdf",
+              collections: ["DFT"],
+              source: "existing",
+              error: null,
+            },
+            {
+              action: "unchanged",
+              citekey: "sachdev2011quantum",
+              title: "Quantum Phase Transitions",
+              kind: "science_book",
+              bibtex_type: "book",
+              pdf_path: "../Library/Books/Textbooks/Sachdev2011.pdf",
+              pdf_ref: "../Library/Books/Textbooks/Sachdev2011.pdf",
+              collections: ["Textbooks"],
+              source: "existing",
+              error: null,
+            },
+          ],
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  await runCommandPalette(page, "Library: references");
+
+  const lib = page.locator(".library");
+  await expect(lib.locator("header").getByRole("button", { name: "Scan external folders… (2 new)", exact: true })).toBeVisible();
+  await lib.getByRole("button", { name: "Scan external folders…" }).click();
+
+  const pw = page.getByTestId("paper-workflows-modal");
+  await expect(pw).toBeVisible();
+  await expect(pw.getByTestId("paper-tab-scan")).toHaveAttribute("aria-selected", "true");
+  const statusStrip = pw.getByTestId("scan-status-strip");
+  await expect(statusStrip).toBeVisible();
+  await expect(statusStrip).toContainText("../Library/Papers");
+  await expect(statusStrip).toContainText("../Library/Books");
+  await expect(statusStrip).toContainText("2 new or moved · 3 already in library");
+  expect(checkCalls).toBeGreaterThanOrEqual(2);
+
+  // Default unchecked incremental mode omits recheck_existing and collapses unchanged rows
+  const recheckBox = pw.getByTestId("scan-recheck-existing");
+  await expect(recheckBox).not.toBeChecked();
+  await pw.getByTestId("scan-preview-btn").click();
+  await expect(pw.getByTestId("scan-report")).toHaveAttribute("data-mode", "dry-run");
+  expect(scanCalls[0]).toEqual({ dry_run: true, rate_limit_ms: 250 });
+  expect("recheck_existing" in (scanCalls[0] ?? {})).toBe(false);
+
+  const rows = pw.getByTestId("scan-item-row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).getByTestId("scan-item-citekey")).toHaveText("hubbard1963electron");
+  await expect(rows.nth(1).getByTestId("scan-item-citekey")).toHaveText("altland2023condensed");
+
+  const toggleBtn = pw.getByTestId("scan-toggle-unchanged-btn");
+  await expect(toggleBtn).toHaveText("Show 3 unchanged");
+  await toggleBtn.click();
+  await expect(rows).toHaveCount(5);
+  await expect(toggleBtn).toHaveText("Hide 3 unchanged");
+  await toggleBtn.click();
+  await expect(rows).toHaveCount(2);
+
+  // Checking scan-recheck-existing passes recheck_existing: true and sync refreshes status strip
+  await recheckBox.check();
+  await pw.getByTestId("scan-sync-btn").click();
+  await expect(pw.getByTestId("scan-report")).toHaveAttribute("data-mode", "applied");
+  expect(scanCalls[1]).toEqual({ dry_run: false, rate_limit_ms: 250, recheck_existing: true });
+  await expect(statusStrip).toContainText("All 5 PDFs already in library");
+});

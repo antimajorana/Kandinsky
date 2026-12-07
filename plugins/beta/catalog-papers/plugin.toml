@@ -199,9 +199,14 @@ input = { id = "string?", key = "string?" }
 timeout_secs = 180
 
 [[tool]]
+name = "check_external_roots"
+description = "Fast metadata-only check of configured external_pdf_roots reporting total, already-indexed and new or moved PDFs without reading PDF bytes."
+input = { root = "string?" }
+
+[[tool]]
 name = "scan_external_roots"
 description = "Scan configured external_pdf_roots recursively for PDFs and index them in place with zero copying, deriving collections from subfolders and classifying books (@book) alongside papers. Defaults to dry_run = true (preview); pass dry_run = false to write notes and update refs.bib."
-input = { dry_run = "boolean?", root = "string?", rate_limit_ms = "integer?", max_lookups = "integer?" }
+input = { dry_run = "boolean?", root = "string?", rate_limit_ms = "integer?", max_lookups = "integer?", recheck_existing = "boolean?" }
 timeout_secs = 600
 
 [[tool]]
