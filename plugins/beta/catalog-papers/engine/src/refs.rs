@@ -2319,8 +2319,9 @@ pub fn parse_filename(name: &str) -> ParsedFilename {
 }
 
 /// High-level reference category for classifying PDFs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum ItemClass {
+    #[default]
     Paper,
     Book,
     Thesis,
@@ -2550,8 +2551,9 @@ pub fn classify_pdf(input: &ClassifyInput<'_>) -> ItemClass {
     ItemClass::Paper
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct PdfIds {
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PdfIds {
     pub doi: Option<String>,
     pub arxiv: Option<String>,
     pub arxiv_version: Option<String>,

@@ -6,7 +6,8 @@
 use crate::net::Net;
 use crate::remote::enc;
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct FirstPage {
     pub title: String,
     /// As written ("Antoine Georges"); the entry stores them "Last, First".

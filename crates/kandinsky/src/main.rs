@@ -164,6 +164,9 @@ enum Action {
         /// Cap on remote metadata lookups during this scan.
         #[arg(long)]
         max_lookups: Option<usize>,
+        /// Re-read and re-query remote metadata for incomplete already-linked entries.
+        #[arg(long)]
+        recheck_existing: bool,
         /// Print full JSON report.
         #[arg(long)]
         json: bool,
@@ -687,7 +690,7 @@ async fn main() -> Result<()> {
         }
         return Ok(());
     }
-    if let Action::ScanExternalRoots { apply, dry_run, root, rate_limit_ms, max_lookups, json: as_json } = cli.action {
+    if let Action::ScanExternalRoots { apply, dry_run, root, rate_limit_ms, max_lookups, recheck_existing, json: as_json } = cli.action {
         let is_dry_run = if apply { false } else { dry_run.unwrap_or(true) };
         let mut map = serde_json::Map::new();
         map.insert("dry_run".into(), Value::Bool(is_dry_run));
@@ -699,6 +702,9 @@ async fn main() -> Result<()> {
         }
         if let Some(max) = max_lookups {
             map.insert("max_lookups".into(), json!(max));
+        }
+        if recheck_existing {
+            map.insert("recheck_existing".into(), Value::Bool(true));
         }
         let v = call_plugin_method(&ws, "catalog-papers", "scan_external_roots", Value::Object(map)).await?;
         if as_json {
@@ -722,7 +728,14 @@ async fn main() -> Result<()> {
                 count_of("errors"),
             );
             if let Some(items) = v["items"].as_array() {
-                for item in items.iter().take(50) {
+                let notable: Vec<&Value> = items
+                    .iter()
+                    .filter(|item| {
+                        item["action"].as_str() != Some("unchanged")
+                            || item["error"].as_str().is_some_and(|s| !s.is_empty())
+                    })
+                    .collect();
+                for item in notable.iter().take(50) {
                     let action = item["action"].as_str().unwrap_or("?");
                     let key = item["citekey"].as_str().unwrap_or("");
                     let title = item["title"].as_str().unwrap_or("");
@@ -731,12 +744,12 @@ async fn main() -> Result<()> {
                     let pdf_ref = item["pdf_ref"].as_str().or_else(|| item["pdf_path"].as_str()).unwrap_or("");
                     if let Some(err) = item["error"].as_str().filter(|s| !s.is_empty()) {
                         println!("  [{action}] {pdf_ref} — error: {err}");
-                    } else if action != "unchanged" {
+                    } else {
                         println!("  [{action}] {key} ({kind} / @{bibtex_type}): {title} — {pdf_ref}");
                     }
                 }
-                if items.len() > 50 {
-                    println!("  … {} more item(s) (pass --json for full list)", items.len() - 50);
+                if notable.len() > 50 {
+                    println!("  … {} more changed/errored item(s) (pass --json for full list)", notable.len() - 50);
                 }
             }
             if !applied {

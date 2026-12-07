@@ -42,13 +42,23 @@
   interface InboxItem { id: string; name: string; title: string; authors: string; year: string; doi: string; arxiv: string; targetPath: string; suggestedSubfolder: string; duplicateKey: string }
   interface DupEntry { key: string; title: string; authors: string; year: string; venue: string; doi: string; arxiv: string; pdf: string; collections: string; tags: string }
   interface DupGroup { id: string; signals: string[]; entries: DupEntry[] }
-  interface ScanProgress { current: number; total: number; pdf_ref: string; dry_run: boolean }
+  interface ExternalRootsCheck {
+    configured: boolean;
+    roots: string[];
+    total_pdfs: number;
+    known_pdfs: number;
+    new_or_moved_pdfs: number;
+    missing_entries: number;
+    sample_new_refs: string[];
+  }
+  interface ScanProgress { current: number; total: number; pdf_ref: string; dry_run: boolean; phase?: string }
   interface ScanItem {
     uid: string; action: string; citekey: string; title: string; kind: string; bibtex_type: string;
     pdf_path: string; pdf_ref: string; collections: string[]; source: string; error: string | null;
   }
   interface ScanReport {
     dry_run: boolean; roots_scanned: string[]; total_pdfs: number;
+    inspected_pdfs?: number;
     created: number; updated: number; moved: number; unchanged: number; enriched: number; skipped: number;
     errors: string[]; items: ScanItem[];
   }
@@ -73,6 +83,10 @@
   let scanRoot = $state("");
   let scanMaxLookups = $state<number | null>(null);
   let scanRateLimitMs = $state<number | null>(250);
+  let scanRecheckExisting = $state(false);
+  let showUnchangedItems = $state(false);
+  let scanCheck = $state<ExternalRootsCheck | null>(null);
+  let scanChecking = $state(false);
   let scanBusy = $state(false), scanMode = $state<"preview" | "sync" | "">("");
   let scanProgress = $state<ScanProgress | null>(null);
   let scanResult = $state<ScanReport | null>(null);
@@ -306,6 +320,38 @@
     finally { mergingGroupId = ""; }
   }
 
+  function parseExternalRootsCheck(raw: unknown): ExternalRootsCheck | null {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const o = asRecord(raw);
+    if (typeof o.configured !== "boolean" && !Array.isArray(o.roots) && typeof o.total_pdfs !== "number") return null;
+    const roots = strList(o.roots);
+    const configured = typeof o.configured === "boolean" ? o.configured : roots.length > 0;
+    return {
+      configured,
+      roots,
+      total_pdfs: num(o.total_pdfs),
+      known_pdfs: num(o.known_pdfs),
+      new_or_moved_pdfs: num(o.new_or_moved_pdfs),
+      missing_entries: num(o.missing_entries),
+      sample_new_refs: strList(o.sample_new_refs),
+    };
+  }
+
+  async function checkExternalRoots(): Promise<void> {
+    if (scanChecking) return;
+    scanChecking = true;
+    try {
+      const rootVal = scanRoot.trim();
+      const raw = await api.pluginHelper(referencesPlugin(), "check_external_roots", rootVal ? { root: rootVal } : {}, 15);
+      const parsed = parseExternalRootsCheck(raw);
+      if (parsed) scanCheck = parsed;
+    } catch {
+      // Optional helper method on older or unmocked builds.
+    } finally {
+      scanChecking = false;
+    }
+  }
+
   function parseScanReport(raw: unknown, fallbackDry: boolean): ScanReport {
     const o = asRecord(raw);
     const rawErrors = Array.isArray(o.errors) ? o.errors : [];
@@ -340,10 +386,12 @@
     const created = num(o.created), updated = num(o.updated), moved = num(o.moved);
     const unchanged = num(o.unchanged), enriched = num(o.enriched), skipped = num(o.skipped);
     const total_pdfs = num(o.total_pdfs, items.length || created + updated + moved + unchanged + skipped + errors.length);
+    const inspected_pdfs = typeof o.inspected_pdfs === "number" && Number.isFinite(o.inspected_pdfs) ? o.inspected_pdfs : undefined;
     return {
       dry_run: typeof o.dry_run === "boolean" ? o.dry_run : fallbackDry,
       roots_scanned: strList(o.roots_scanned),
       total_pdfs,
+      inspected_pdfs,
       created,
       updated,
       moved,
@@ -381,6 +429,7 @@
     scanMode = dryRun ? "preview" : "sync";
     errorMsg = "";
     scanProgress = null;
+    showUnchangedItems = false;
     try {
       const params: Record<string, unknown> = { dry_run: dryRun };
       const rootVal = scanRoot.trim();
@@ -389,7 +438,8 @@
       if (maxLookupsVal !== undefined) params.max_lookups = maxLookupsVal;
       const rateLimitVal = parseOptInt(scanRateLimitMs);
       if (rateLimitVal !== undefined) params.rate_limit_ms = rateLimitVal;
-      const raw = await api.pluginHelper(referencesPlugin(), "scan_external_roots", params, 300);
+      if (scanRecheckExisting) params.recheck_existing = true;
+      const raw = await api.pluginHelper(referencesPlugin(), "scan_external_roots", params, 600);
       const parsed = parseScanReport(raw, dryRun);
       scanResult = parsed;
       scanProgress = { current: parsed.total_pdfs, total: parsed.total_pdfs, pdf_ref: "", dry_run: parsed.dry_run };
@@ -401,6 +451,7 @@
         } else {
           toast("External folders up to date", `${parsed.total_pdfs} PDF${parsed.total_pdfs === 1 ? "" : "s"} checked`, "info");
         }
+        void checkExternalRoots();
       }
     } catch (err) {
       errorMsg = errReason(err);
@@ -433,7 +484,18 @@
     onclose?.();
   }
 
+  const isUnchangedAction = (action: string): boolean => action.trim().toLowerCase() === "unchanged";
   const selectedInboxCount = $derived(inboxItems.filter((it) => inboxSelected[it.id]).length);
+  const scanUnchangedItemCount = $derived(
+    scanResult ? scanResult.items.filter((it) => isUnchangedAction(it.action)).length : 0,
+  );
+  const visibleScanItems = $derived(
+    !scanResult
+      ? []
+      : showUnchangedItems || scanUnchangedItemCount === 0
+        ? scanResult.items
+        : scanResult.items.filter((it) => !isUnchangedAction(it.action)),
+  );
   const scanProgressMax = $derived(
     scanProgress && scanProgress.total > 0
       ? scanProgress.total
@@ -452,6 +514,7 @@
     if (scanBusy) {
       const verb = scanMode === "preview" ? "Previewing" : "Syncing";
       if (scanProgress && scanProgress.total > 0) {
+        if (scanProgress.current === 0) return `${verb} ${scanProgress.total} PDFs…`;
         const ref = scanProgress.pdf_ref ? ` — ${scanProgress.pdf_ref}` : "";
         return `${verb} ${scanProgress.current} of ${scanProgress.total}${ref}`;
       }
@@ -467,20 +530,26 @@
 
   $effect(() => {
     return on("plugin", (e) => {
-      if (!scanBusy || e.plugin !== referencesPlugin() || e.event !== "papers:scan-progress") return;
-      const d = asRecord(e.data);
-      scanProgress = {
-        current: Math.max(0, num(d.current)),
-        total: Math.max(0, num(d.total)),
-        pdf_ref: str(d.pdf_ref),
-        dry_run: typeof d.dry_run === "boolean" ? d.dry_run : scanMode === "preview",
-      };
+      if (e.plugin !== referencesPlugin()) return;
+      if (scanBusy && e.event === "papers:scan-progress") {
+        const d = asRecord(e.data);
+        scanProgress = {
+          current: Math.max(0, num(d.current)),
+          total: Math.max(0, num(d.total)),
+          pdf_ref: str(d.pdf_ref),
+          dry_run: typeof d.dry_run === "boolean" ? d.dry_run : scanMode === "preview",
+          phase: str(d.phase) || undefined,
+        };
+      } else if (!scanBusy && paperWorkflowModal.open && paperWorkflowModal.tab === "scan" && (e.event === "papers:external-detected" || e.event === "papers:external-sync")) {
+        void checkExternalRoots();
+      }
     });
   });
 
   $effect(() => {
     if (paperWorkflowModal.open && !wasOpen) {
-      wasOpen = true; loadedTab = ""; errorMsg = ""; addedSummary = null; inboxDoneCount = null; scanResult = null; scanProgress = null;
+      wasOpen = true; loadedTab = ""; errorMsg = ""; addedSummary = null; inboxDoneCount = null;
+      scanResult = null; scanProgress = null; scanCheck = null; scanRecheckExisting = false; showUnchangedItems = false;
       const iq = paperWorkflowModal.initialQuery.trim();
       if (iq) {
         addInput = iq;
@@ -503,6 +572,7 @@
     loadedTab = paperWorkflowModal.tab;
     if (loadedTab === "inbox") void scanInbox();
     else if (loadedTab === "duplicates") void scanDuplicates();
+    else if (loadedTab === "scan") void checkExternalRoots();
   });
 </script>
 
@@ -740,6 +810,42 @@
 
         {:else}
           <div class="panel" id="pw-panel-scan" role="tabpanel" aria-labelledby="pw-tab-scan" data-testid="scan-folders-panel">
+            {#if scanCheck?.configured}
+              <div class="meta-strip" data-testid="scan-status-strip">
+                <div class="meta-pairs">
+                  {#each scanCheck.roots as rootPath, idx (`${rootPath}-${idx}`)}
+                    <span class="chip"><Icon name="folder" size={11} /> {rootPath}</span>
+                  {/each}
+                  {#if scanCheck.new_or_moved_pdfs > 0}
+                    <span class="chip accent" data-testid="scan-check-summary">{scanCheck.new_or_moved_pdfs} new or moved · {scanCheck.known_pdfs} already in library</span>
+                  {:else}
+                    <span class="chip ok" data-testid="scan-check-summary">All {scanCheck.total_pdfs} PDFs already in library</span>
+                  {/if}
+                  {#if scanCheck.missing_entries > 0}
+                    <span class="chip warn">{scanCheck.missing_entries} missing on disk</span>
+                  {/if}
+                </div>
+                <button type="button" class="btn btn-ghost" data-testid="scan-check-refresh-btn" disabled={scanChecking || scanBusy} onclick={() => void checkExternalRoots()}>
+                  <Icon name="refresh" size={13} /> <span>{scanChecking ? "Checking…" : "Refresh"}</span>
+                </button>
+              </div>
+            {:else if scanChecking}
+              <div class="meta-strip" data-testid="scan-status-strip">
+                <span>Checking external PDF folders…</span>
+              </div>
+            {:else if scanCheck && !scanCheck.configured && !scanRoot.trim()}
+              <div class="meta-strip" data-testid="scan-status-strip">
+                <span>External PDF folders: <code>not configured</code></span>
+                <button type="button" class="btn btn-ghost" data-testid="scan-check-refresh-btn" disabled={scanChecking || scanBusy} onclick={() => void checkExternalRoots()}>
+                  <Icon name="refresh" size={13} /> <span>Refresh</span>
+                </button>
+              </div>
+              <div class="kandinsky-notice" data-testid="scan-unconfigured-notice">
+                <strong>No external PDF folders configured yet</strong>
+                <span>Set <strong>Shared external PDF folders</strong> (e.g. <code>../Library/Papers</code>, <code>../Library/Books</code>) in Settings → Plugins → Catalog · Science.</span>
+              </div>
+            {/if}
+
             <div class="scan-controls">
               <div class="field-group">
                 <label class="field-label" for="pw-scan-root">Folder filter (optional)</label>
@@ -755,8 +861,13 @@
               </div>
             </div>
 
+            <label class="inline-check scan-opt-check">
+              <input type="checkbox" class="kandinsky-check" data-testid="scan-recheck-existing" bind:checked={scanRecheckExisting} disabled={scanBusy} />
+              <span>Re-check incomplete metadata on existing entries</span>
+            </label>
+
             <div class="row-between">
-              <span class="hint">Scans configured external PDF folders (e.g. <code>../Library/Papers</code>, <code>../Library/Books</code>) and derives collections from subfolders</span>
+              <span class="hint">Skips PDFs already in your library and only reads new or moved files (preview caches lookups so Sync applies immediately)</span>
               <div class="row-actions">
                 <button type="button" class="btn btn-ghost" data-testid="scan-preview-btn" disabled={scanBusy} onclick={() => void runScanFolders(true)}>
                   {scanMode === "preview" ? "Previewing…" : "Preview scan…"}
@@ -785,7 +896,7 @@
                     {#each scanResult.roots_scanned as rootPath, rIdx (`${rootPath}-${rIdx}`)}
                       <span class="chip"><Icon name="folder" size={11} /> {rootPath}</span>
                     {/each}
-                    <button type="button" class="btn btn-ghost" data-testid="scan-clear-btn" disabled={scanBusy} onclick={() => { scanResult = null; scanProgress = null; }}>
+                    <button type="button" class="btn btn-ghost" data-testid="scan-clear-btn" disabled={scanBusy} onclick={() => { scanResult = null; scanProgress = null; showUnchangedItems = false; }}>
                       Clear
                     </button>
                   </div>
@@ -809,46 +920,69 @@
                 {/if}
 
                 {#if scanResult.items.length > 0}
-                  <div class="scan-items-list" data-testid="scan-items-list">
-                    {#each scanResult.items as item (item.uid)}
-                      {@const kindInfo = scanKindBadge(item.kind, item.bibtex_type)}
-                      <article class="scan-item-card" data-testid="scan-item-row">
-                        <div class="hit-main">
-                          <div class="row-between">
-                            <div class="scan-item-head">
-                              <span class="chip scan-kind" class:book={kindInfo.isBook} data-testid="scan-item-kind">
-                                <Icon name={kindInfo.isBook ? "library" : "file-text"} size={11} />
-                                <span>{kindInfo.label}</span>
-                              </span>
-                              <span class="chip {scanActionClass(item.action)}" data-testid="scan-item-action">{item.action}</span>
-                              {#if item.citekey}<code class="scan-citekey" data-testid="scan-item-citekey">{item.citekey}</code>{/if}
+                  {#if scanUnchangedItemCount > 0}
+                    <div class="row-between">
+                      <span class="hint">
+                        {#if visibleScanItems.length === 0}
+                          All {scanUnchangedItemCount} PDF{scanUnchangedItemCount === 1 ? "" : "s"} already match library entries
+                        {:else if showUnchangedItems}
+                          Showing all {scanResult.items.length} PDFs
+                        {:else}
+                          Showing {visibleScanItems.length} changed of {scanResult.items.length} PDFs
+                        {/if}
+                      </span>
+                      <button
+                        type="button"
+                        class="btn btn-ghost"
+                        data-testid="scan-toggle-unchanged-btn"
+                        onclick={() => { showUnchangedItems = !showUnchangedItems; }}
+                      >
+                        {showUnchangedItems ? `Hide ${scanUnchangedItemCount} unchanged` : `Show ${scanUnchangedItemCount} unchanged`}
+                      </button>
+                    </div>
+                  {/if}
+                  {#if visibleScanItems.length > 0}
+                    <div class="scan-items-list" data-testid="scan-items-list">
+                      {#each visibleScanItems as item (item.uid)}
+                        {@const kindInfo = scanKindBadge(item.kind, item.bibtex_type)}
+                        <article class="scan-item-card" data-testid="scan-item-row">
+                          <div class="hit-main">
+                            <div class="row-between">
+                              <div class="scan-item-head">
+                                <span class="chip scan-kind" class:book={kindInfo.isBook} data-testid="scan-item-kind">
+                                  <Icon name={kindInfo.isBook ? "library" : "file-text"} size={11} />
+                                  <span>{kindInfo.label}</span>
+                                </span>
+                                <span class="chip {scanActionClass(item.action)}" data-testid="scan-item-action">{item.action}</span>
+                                {#if item.citekey}<code class="scan-citekey" data-testid="scan-item-citekey">{item.citekey}</code>{/if}
+                              </div>
+                              {#if item.source}<span class="chip" data-testid="scan-item-source">{item.source}</span>{/if}
                             </div>
-                            {#if item.source}<span class="chip" data-testid="scan-item-source">{item.source}</span>{/if}
+                            <strong class="hit-title" data-testid="scan-item-title">{item.title}</strong>
+                            {#if item.collections.length > 0 || item.pdf_ref || item.pdf_path}
+                              <div class="chip-row">
+                                {#each item.collections as coll, cIdx (`${coll}-${cIdx}`)}
+                                  <span class="chip" data-testid="scan-item-collection"><Icon name="folder" size={11} /> {coll}</span>
+                                {/each}
+                                {#if item.pdf_ref || item.pdf_path}
+                                  <code class="scan-pdf-path" data-testid="scan-item-pdf" title={item.pdf_path || item.pdf_ref}>{item.pdf_ref || item.pdf_path}</code>
+                                {/if}
+                              </div>
+                            {/if}
+                            {#if item.error}
+                              <p class="scan-item-error" data-testid="scan-item-error">{item.error}</p>
+                            {/if}
                           </div>
-                          <strong class="hit-title" data-testid="scan-item-title">{item.title}</strong>
-                          {#if item.collections.length > 0 || item.pdf_ref || item.pdf_path}
-                            <div class="chip-row">
-                              {#each item.collections as coll, cIdx (`${coll}-${cIdx}`)}
-                                <span class="chip" data-testid="scan-item-collection"><Icon name="folder" size={11} /> {coll}</span>
-                              {/each}
-                              {#if item.pdf_ref || item.pdf_path}
-                                <code class="scan-pdf-path" data-testid="scan-item-pdf" title={item.pdf_path || item.pdf_ref}>{item.pdf_ref || item.pdf_path}</code>
-                              {/if}
-                            </div>
-                          {/if}
-                          {#if item.error}
-                            <p class="scan-item-error" data-testid="scan-item-error">{item.error}</p>
-                          {/if}
-                        </div>
-                      </article>
-                    {/each}
-                  </div>
-                {:else if scanResult.roots_scanned.length === 0}
+                        </article>
+                      {/each}
+                    </div>
+                  {/if}
+                {:else if scanResult.roots_scanned.length === 0 && !(scanCheck && !scanCheck.configured && !scanRoot.trim())}
                   <div class="kandinsky-notice">
                     <strong>No external PDF folders configured yet</strong>
                     <span>Set <strong>Shared external PDF folders</strong> (e.g. <code>../Library/Papers</code>, <code>../Library/Books</code>) in Settings → Plugins → Catalog · Science.</span>
                   </div>
-                {:else}
+                {:else if scanResult.roots_scanned.length > 0}
                   <p class="kandinsky-empty">No PDFs found in {scanResult.roots_scanned.join(", ")}</p>
                 {/if}
               </section>
@@ -904,6 +1038,7 @@
   .pw-modal .btn { display: inline-flex; align-items: center; gap: 5px; }
   .dup-checks { display: flex; flex-direction: column; gap: 5px; }
   .inline-check { display: inline-flex; align-items: center; gap: 7px; color: var(--text); cursor: pointer; }
+  .scan-opt-check { font-size: calc(12.5px * var(--ui-scale, 1)); align-self: flex-start; }
   .cmp-scroll { overflow-x: auto; }
   .cmp-table { width: 100%; border-collapse: collapse; font-size: calc(12px * var(--ui-scale, 1)); }
   .cmp-table th, .cmp-table td { padding: 5px 8px; border-top: 1px solid var(--border); text-align: left; vertical-align: top; }
