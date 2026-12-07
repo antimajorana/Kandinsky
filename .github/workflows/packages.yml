@@ -96,20 +96,24 @@ jobs:
         run: npm --prefix ui ci --no-audit --no-fund && npm --prefix ui run build
       # the CLI and the capture box go in the package beside the app (Tauri's externalBin wants each named with the
       # target triple; installed without it). Given only here: in tauri.conf.json every build of the app would need them.
-      - name: The CLI and the capture box
+      - name: The CLI, capture box, and bundled plugin helpers
         shell: bash
         run: |
           cargo build --release --locked -p kandinsky -p kandinsky-capture
           triple=$(rustc -vV | sed -n 's/^host: //p')
           ext=$([ "$RUNNER_OS" = Windows ] && echo .exe || true)
           for b in kandinsky kandinsky-capture; do cp "target/release/$b$ext" "target/release/$b-$triple$ext"; done
+          node scripts/dev/plugin-pack.mjs engines --only catalog,catalog-papers
+          node scripts/dev/bundle-plugins.mjs desktop target/bundled-plugins
+          node scripts/dev/bundle-plugins.mjs tauri-config target/bundled-plugins crates/kandinsky-app "$RUNNER_TEMP/tauri-bundle.json" \
+            "../../target/release/kandinsky" "../../target/release/kandinsky-capture"
       - name: The desktop app's package
         shell: bash
         run: |
           npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/tauri" @tauri-apps/cli@2.12.4
           cd crates/kandinsky-app
           node "$RUNNER_TEMP/tauri/node_modules/@tauri-apps/cli/tauri.js" build --ci \
-            --config '{"bundle":{"externalBin":["../../target/release/kandinsky","../../target/release/kandinsky-capture"]}}'
+            --config "$RUNNER_TEMP/tauri-bundle.json"
       - uses: actions/upload-artifact@v7
         with:
           name: kandinsky-${{ runner.os }}
@@ -127,6 +131,7 @@ jobs:
           out="$RUNNER_TEMP/loose"
           mkdir -p "$out/bin" "$out/ui"
           cp target/release/kandinsky.exe target/release/kandinsky-app.exe target/release/kandinsky-capture.exe "$out/bin/"
+          cp -r target/bundled-plugins "$out/bin/bundled-plugins"
           cp -r ui/dist/. "$out/ui/"
           test -f "$out/ui/core-types"
       - uses: actions/upload-artifact@v7
@@ -158,7 +163,6 @@ jobs:
   # every plugin's Rust engine, built on each desktop platform (scripts/dev/plugin-pack.mjs); a platform an engine
   # does not build on yet is reported (red) without holding the rest back: the archives say which platforms they carry
   plugin-engines:
-    if: ${{ !inputs.windows_only }}
     name: plugin engines (${{ matrix.targets }})
     runs-on: ${{ matrix.os }}
     continue-on-error: true
@@ -169,7 +173,7 @@ jobs:
         # Linux on an old glibc (22.04), for the engines that cannot be static; both Macs on one Apple-silicon runner
         # (Intel cross-compiled: a second macOS job waited for a runner until GitHub gave up on it), and only when
         # inputs.macos asks for them (a matrix's `exclude` cannot remove an `include` entry, so the list is built here)
-        include: ${{ fromJSON(format('[{0}{1}]', '{"os":"ubuntu-22.04","targets":"x86_64-linux","rust":"x86_64-unknown-linux-musl,x86_64-unknown-linux-gnu"},{"os":"ubuntu-22.04-arm","targets":"aarch64-linux","rust":"aarch64-unknown-linux-musl,aarch64-unknown-linux-gnu"},{"os":"windows-latest","targets":"x86_64-windows","rust":"x86_64-pc-windows-msvc"}', inputs.macos && ',{"os":"macos-latest","targets":"aarch64-macos x86_64-macos","rust":"aarch64-apple-darwin,x86_64-apple-darwin"}' || '')) }}
+        include: ${{ fromJSON(inputs.windows_only && '[{"os":"windows-latest","targets":"x86_64-windows","rust":"x86_64-pc-windows-msvc"}]' || format('[{0}{1}]', '{"os":"ubuntu-22.04","targets":"x86_64-linux","rust":"x86_64-unknown-linux-musl,x86_64-unknown-linux-gnu"},{"os":"ubuntu-22.04-arm","targets":"aarch64-linux","rust":"aarch64-unknown-linux-musl,aarch64-unknown-linux-gnu"},{"os":"windows-latest","targets":"x86_64-windows","rust":"x86_64-pc-windows-msvc"}', inputs.macos && ',{"os":"macos-latest","targets":"aarch64-macos x86_64-macos","rust":"aarch64-apple-darwin,x86_64-apple-darwin"}' || '')) }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -217,7 +221,7 @@ jobs:
     # the engines that did build: an engine job that failed or got no runner leaves its platform out of the archives.
     # always(), not !cancelled(): an engine job that timed out waiting for a Mac runner counts as cancelled, and with
     # !cancelled() this job was skipped and the release lost (v0.2.5 twice, v0.2.6)
-    if: ${{ always() && !inputs.windows_only }}
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

@@ -570,8 +570,13 @@ pub fn available(root: &Path, index: &str) -> Result<Vec<Available>> {
 
 pub(crate) fn bundled_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let dir = exe.parent()?.join("bundled-plugins");
-    dir.is_dir().then_some(dir)
+    let parent = exe.parent()?;
+    let direct = parent.join("bundled-plugins");
+    if direct.is_dir() {
+        return Some(direct);
+    }
+    let mac_resources = parent.parent()?.join("Resources").join("bundled-plugins");
+    mac_resources.is_dir().then_some(mac_resources)
 }
 
 fn manifest_description(path: &Path) -> Option<String> {
@@ -637,6 +642,7 @@ fn catalog_in(root: &Path, index: &str, bundled: Option<&Path>) -> Result<Vec<Av
     let here = plugins::target();
     let mut out: Vec<Available> = Vec::new();
     let mut seen = std::collections::HashSet::new();
+    let mut had_cached_remote = false;
 
     if let Some(bdir) = bundled {
         let mut dirs: Vec<PathBuf> = std::fs::read_dir(bdir)
@@ -678,6 +684,7 @@ fn catalog_in(root: &Path, index: &str, bundled: Option<&Path>) -> Result<Vec<Av
 
         let cached_index = bdir.join("remote-index.json");
         if let Ok(raw) = std::fs::read_to_string(&cached_index) {
+            had_cached_remote = true;
             #[derive(Deserialize)]
             struct CachedRemote {
                 id: String,
@@ -746,15 +753,21 @@ fn catalog_in(root: &Path, index: &str, bundled: Option<&Path>) -> Result<Vec<Av
         }
     }
 
-    if out.is_empty() && !index.trim().is_empty() {
-        return match available(root, index) {
-            Ok(list) => Ok(list),
-            Err(e) => {
+    if !had_cached_remote && !index.trim().is_empty() {
+        match available(root, index) {
+            Ok(list) => {
+                for item in list {
+                    if seen.insert(item.id.clone()) {
+                        out.push(item);
+                    }
+                }
+            }
+            Err(e) if out.is_empty() => {
                 static WARNED: std::sync::Once = std::sync::Once::new();
                 WARNED.call_once(|| eprintln!("kandinsky: plugin catalog fallback unavailable: {e}"));
-                Ok(Vec::new())
             }
-        };
+            Err(_) => {}
+        }
     }
     Ok(out)
 }
@@ -918,7 +931,7 @@ fn digest_of(dir: &Path, files: &[String]) -> String {
 fn changed_here(root: &Path, id: &str) -> bool {
     let Some(t) = source_record(root, id) else { return false };
     let Some(recorded) = t.get("digest").and_then(|v| v.as_str()) else { return false };
-    digest_of(&root.join(PLUGINS_DIR).join(id), &shipped_of(Some(&t))) != recorded
+    digest_of(&crate::state_dir::join(root, PLUGINS_DIR).join(id), &shipped_of(Some(&t))) != recorded
 }
 
 // ---- the plugins an app carries (the phone app's APK: crates/kandinsky-android/build-apk.sh, scripts/dev/bundle-plugins.mjs)
@@ -967,12 +980,13 @@ enum BundledStep {
 
 /// The vault's own copy's `version` (its manifest read loosely: one this Kandinsky no longer parses still says it).
 fn vault_version(root: &Path, id: &str) -> Option<String> {
-    let text = std::fs::read_to_string(root.join(PLUGINS_DIR).join(id).join("plugin.toml")).ok()?;
+    let text = std::fs::read_to_string(crate::state_dir::join(root, PLUGINS_DIR).join(id).join("plugin.toml")).ok()?;
     toml::from_str::<toml::Table>(&text).ok()?.get("version")?.as_str().map(str::to_string)
 }
 
 fn bundled_step(root: &Path, id: &str, carried: &plugins::Summary) -> BundledStep {
-    if root.join(PLUGINS_DIR).join(id).is_dir() {
+    let plugins_dir = crate::state_dir::join(root, PLUGINS_DIR);
+    if plugins_dir.join(id).is_dir() {
         let have = vault_version(root, id);
         let Some(to) = carried.version.as_deref() else { return BundledStep::Nothing };
         if !newer(to, have.as_deref().unwrap_or_default()) {
@@ -983,8 +997,30 @@ fn bundled_step(root: &Path, id: &str, carried: &plugins::Summary) -> BundledSte
         }
         return BundledStep::Update { from: have };
     }
-    let had: Vec<String> = carried.replaces.iter().filter(|r| root.join(PLUGINS_DIR).join(r).is_dir()).cloned().collect();
+    let had: Vec<String> = carried.replaces.iter().filter(|r| plugins_dir.join(r).is_dir()).cloned().collect();
     if had.is_empty() { BundledStep::Nothing } else { BundledStep::Replace(had) }
+}
+
+/// On desktop, a bundled plugin whose `[helper] run` expects `bin/$KANDINSKY_PLUGIN_TARGET/...` is only eligible for
+/// automatic sync when that target directory carries a compiled helper binary (Android serves helpers via `KANDINSKY_PLUGIN_BIN`).
+fn bundled_engine_ready(dir: &Path, manifest_text: &str) -> bool {
+    if cfg!(target_os = "android") {
+        return true;
+    }
+    let Ok(t) = toml::from_str::<toml::Table>(manifest_text) else { return false };
+    let needs_target_bin = t
+        .get("helper")
+        .and_then(|v| v.as_table())
+        .and_then(|h| h.get("run"))
+        .and_then(|v| v.as_str())
+        .is_some_and(|run| run.contains("KANDINSKY_PLUGIN_TARGET"));
+    if !needs_target_bin {
+        return true;
+    }
+    let bin_dir = dir.join("bin").join(plugins::target());
+    std::fs::read_dir(&bin_dir)
+        .map(|mut rd| rd.any(|e| e.ok().is_some_and(|f| f.path().is_file())))
+        .unwrap_or(false)
 }
 
 /// The carried plugins in `bundled` (one folder per id, each holding its `plugin.toml`), read; a folder that does not
@@ -998,6 +1034,9 @@ fn carried(bundled: &Path) -> Vec<(String, PathBuf, plugins::Summary)> {
         .filter_map(|e| {
             let id = e.file_name().to_string_lossy().into_owned();
             let text = std::fs::read_to_string(e.path().join("plugin.toml")).ok()?;
+            if !bundled_engine_ready(&e.path(), &text) {
+                return None;
+            }
             match plugins::summary_of(&text) {
                 Ok(m) if plugins::valid_id(&id) => Some((id, e.path(), m)),
                 Ok(_) => None,
@@ -1053,7 +1092,7 @@ fn keep_origin(root: &Path, id: &str, before: Option<&toml::Table>) -> Result<()
     }
     now.remove("commit"); // the carried copy is not that commit
     let text = toml::to_string(&now).map_err(|e| Error::BadRequest(format!("{SOURCE_FILE}: {e}")))?;
-    vault_write::write(&root.join(PLUGINS_DIR).join(id).join(SOURCE_FILE), format!("# Where this plugin was installed from (`kandinsky plugin update {id}` goes back there); updated from the copy an app carries.\n{text}").as_bytes())
+    vault_write::write(&crate::state_dir::join(root, PLUGINS_DIR).join(id).join(SOURCE_FILE), format!("# Where this plugin was installed from (`kandinsky plugin update {id}` goes back there); updated from the copy an app carries.\n{text}").as_bytes())
 }
 
 /// Plugin `id` of those an app carries, added to a vault that lacks it (the person chose it in Settings).
@@ -1524,5 +1563,50 @@ mod tests {
         let works_toml = dir.path().join("works.toml");
         std::fs::write(&works_toml, format!("title = \"Print\"\n[platforms]\n{os_key} = \"works\"\n")).unwrap();
         assert!(manifest_runs_here(&works_toml));
+    }
+
+    #[test]
+    fn sync_bundled_updates_compiled_helper_only_when_target_binary_is_present() {
+        let (vault, old_src, bundled) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let root = vault.path();
+        let target = crate::plugins::target();
+        let exe = if cfg!(target_os = "windows") { "papers.exe" } else { "papers" };
+        let manifest = |ver: &str| {
+            format!(
+                "title = \"Catalog · Science\"\nversion = \"{ver}\"\n\n[helper]\nrun = \"bin/$KANDINSKY_PLUGIN_TARGET/{exe}\"\n"
+            )
+        };
+
+        let src_dir = old_src.path().join("catalog-papers");
+        std::fs::create_dir_all(src_dir.join("bin").join(&target)).unwrap();
+        std::fs::write(src_dir.join("plugin.toml"), manifest("0.7.0")).unwrap();
+        std::fs::write(src_dir.join("main.js"), "// 0.7.0\n").unwrap();
+        std::fs::write(src_dir.join("bin").join(&target).join(exe), b"old-bin").unwrap();
+        install(root, &Source::Folder(src_dir), Some("catalog-papers"), false).unwrap();
+
+        let settings_path = root.join(".kandinsky/plugin-settings/catalog-papers.toml");
+        std::fs::create_dir_all(settings_path.parent().unwrap()).unwrap();
+        std::fs::write(&settings_path, "external_roots = [\"/papers\"]\n").unwrap();
+
+        let b_plugin = bundled.path().join("catalog-papers");
+        std::fs::create_dir_all(&b_plugin).unwrap();
+        std::fs::write(b_plugin.join("plugin.toml"), manifest("0.7.1")).unwrap();
+        std::fs::write(b_plugin.join("main.js"), "// 0.7.1\n").unwrap();
+
+        let skipped = sync_bundled(root, bundled.path());
+        assert!(skipped.updated.is_empty(), "without target binary, compiled helper must not sync: {skipped:?}");
+        assert_eq!(vault_version(root, "catalog-papers").as_deref(), Some("0.7.0"));
+
+        let b_bin = b_plugin.join("bin").join(&target);
+        std::fs::create_dir_all(&b_bin).unwrap();
+        std::fs::write(b_bin.join(exe), b"new-bin").unwrap();
+
+        let applied = sync_bundled(root, bundled.path());
+        assert_eq!(applied.updated.len(), 1, "{applied:?}");
+        assert_eq!(applied.updated[0].id, "catalog-papers");
+        assert_eq!(vault_version(root, "catalog-papers").as_deref(), Some("0.7.1"));
+        let installed_bin = crate::state_dir::join(root, PLUGINS_DIR).join("catalog-papers/bin").join(&target).join(exe);
+        assert_eq!(std::fs::read(installed_bin).unwrap(), b"new-bin");
+        assert!(std::fs::read_to_string(&settings_path).unwrap().contains("/papers"));
     }
 }
