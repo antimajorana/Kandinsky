@@ -84,10 +84,10 @@ export function register(kandinsky) {
     root.className = "dv-fence-root";
     host.appendChild(root);
 
-    if (settings.enable_dataviewjs === false) {
+    if (settings.enable_dataviewjs !== true) {
       const msg = document.createElement("p");
       msg.className = "dv-empty";
-      msg.textContent = "DataviewJS execution is turned off in Settings → Plugins → Dataview & DataviewJS.";
+      msg.textContent = "DataviewJS execution is turned off in Settings → Extensions → Dataview & DataviewJS.";
       root.appendChild(msg);
       return;
     }

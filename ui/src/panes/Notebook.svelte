@@ -6,7 +6,7 @@
   import { api } from "../lib/api";
   import { on, touches } from "../lib/bus";
   import { open, setDirty, type PaneProps } from "../lib/dock";
-  import { insertIntoActiveNote, sendPassageToAgent, type AgentTarget } from "../lib/editor-insert-bus";
+  import { insertIntoActiveNote } from "../lib/editor-insert-bus";
   import { superOf } from "../lib/keys";
   import {
     applyJupyterResultToCell,
@@ -47,7 +47,6 @@
 
   let activeCellId = $state<string | null>(null);
   let editingMd = $state<Record<string, boolean>>({});
-  let openSendMenuId = $state<string | null>(null); // "header" or cell.id
 
   const devMode = $derived(Boolean(settings.config?.developer_mode));
   const isWln = $derived(nb ? nb.format === "wln" : /\.wln$/i.test(spec.path));
@@ -159,10 +158,6 @@
         void refreshFromDisk();
       }
     });
-    const onWinClick = () => {
-      if (openSendMenuId) openSendMenuId = null;
-    };
-    window.addEventListener("click", onWinClick);
     return () => {
       disposed = true;
       clearTimeout(saveTimer);
@@ -172,7 +167,6 @@
       if (paneParks.get(panel.id) === park) paneParks.delete(panel.id);
       offVis?.dispose();
       offFs();
-      window.removeEventListener("click", onWinClick);
       setDirty(panel.id, false);
     };
   });
@@ -303,29 +297,6 @@
     }
   }
 
-  async function sendCellToAgent(target: AgentTarget, cell?: NotebookCell) {
-    openSendMenuId = null;
-    const chosen =
-      cell ??
-      nb?.cells.find((c) => c.id === activeCellId) ??
-      nb?.cells.find((c) => c.kind === "code");
-    if (!chosen || !chosen.source.trim()) {
-      toast("Nothing to send", "Pick a non-empty notebook cell first.", "info");
-      return;
-    }
-    const lang = chosen.kind === "code" ? (chosen.language === "python" ? "python" : "text") : "markdown";
-    const prompt = [
-      `Notebook cell from \`${spec.path}\`${chosen.executionCount ? ` [In ${chosen.executionCount}]` : ""}:`,
-      "",
-      `\`\`\`${lang}`,
-      chosen.source.trim(),
-      "```",
-    ].join("\n");
-    const ok = await sendPassageToAgent({ target, prompt, path: spec.path });
-    const label = target === "antigravity" ? "Antigravity" : target === "claude" ? "Claude" : "Solver";
-    if (ok) toast(`Sent cell (${shownName(spec.path)}) to ${label}`, undefined, "success");
-  }
-
   function copyCellToNote(cell: NotebookCell) {
     const lang = cell.kind === "code" ? (cell.language === "python" ? "python" : "text") : "markdown";
     const block = cell.kind === "markdown" ? cell.source.trim() : `\`\`\`${lang}\n${cell.source.trim()}\n\`\`\``;
@@ -405,18 +376,6 @@
       <button class="nb-btn" onclick={() => addCell("code")} title="Insert Python code cell below"><Icon name="plus" size={12} /> Code</button>
       <button class="nb-btn" onclick={() => addCell("markdown")} title="Insert Markdown + KaTeX cell below"><Icon name="plus" size={12} /> Markdown</button>
       <button class="nb-btn" class:dirty disabled={saving} onclick={() => void saveNotebook()} title="Save .ipynb to disk (Ctrl+S)"><Icon name="check" size={13} /> {saving ? "Saving…" : dirty ? "Save*" : "Save"}</button>
-    {:else if devMode}
-      <div class="menu-anchor">
-        <button class="nb-btn" onclick={(e) => { e.stopPropagation(); openSendMenuId = openSendMenuId === "header" ? null : "header"; }}>Send Cell to Solver / Agent ▾</button>
-        {#if openSendMenuId === "header"}
-          <!-- svelte-ignore a11y_click_events_have_key_events -->
-          <div class="pop-menu" tabindex="-1" onclick={(e) => e.stopPropagation()} role="menu">
-            <button role="menuitem" onclick={() => void sendCellToAgent("solver")}>Send to Solver</button>
-            <button role="menuitem" onclick={() => void sendCellToAgent("antigravity")}>Send to Antigravity</button>
-            <button role="menuitem" onclick={() => void sendCellToAgent("claude")}>Send to Claude</button>
-          </div>
-        {/if}
-      </div>
     {/if}
 
     <button class="nb-btn subtle" onclick={() => void openAsText()} title="Open raw file in the text editor"><Icon name="file-code" size={13} /> Open as JSON/Text</button>
@@ -479,19 +438,6 @@
                     {#if cell.runtimeMs !== undefined}<span class="ms-pill">{cell.runtimeMs} ms</span>{/if}
                     <span class="spacer"></span>
                     <button class="cell-act" onclick={() => copyCellToNote(cell)} title="Insert cell into active Markdown note">+ Note</button>
-                    {#if devMode}
-                      <div class="menu-anchor">
-                        <button class="cell-act" onclick={(e) => { e.stopPropagation(); openSendMenuId = openSendMenuId === cell.id ? null : cell.id; }}>Send ▾</button>
-                        {#if openSendMenuId === cell.id}
-                          <!-- svelte-ignore a11y_click_events_have_key_events -->
-                          <div class="pop-menu" tabindex="-1" onclick={(e) => e.stopPropagation()} role="menu">
-                            <button role="menuitem" onclick={() => void sendCellToAgent("solver", cell)}>Solver</button>
-                            <button role="menuitem" onclick={() => void sendCellToAgent("antigravity", cell)}>Antigravity</button>
-                            <button role="menuitem" onclick={() => void sendCellToAgent("claude", cell)}>Claude</button>
-                          </div>
-                        {/if}
-                      </div>
-                    {/if}
                     {#if !isWln}
                       <button class="icon-xs" onclick={() => moveCell(cell.id, -1)} title="Move cell up"><Icon name="arrow-up" size={12} /></button>
                       <button class="icon-xs" onclick={() => moveCell(cell.id, 1)} title="Move cell down"><Icon name="arrow-down" size={12} /></button>
@@ -603,8 +549,4 @@
   .nb-plot img { display: block; max-width: 100%; max-height: 540px; width: auto; height: auto; object-fit: contain; }
   .nb-rich { padding: 4px 6px; background: var(--bg); border-radius: 4px; }
 
-  .menu-anchor { position: relative; display: inline-flex; }
-  .pop-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 155px; padding: 4px; border-radius: 6px; background: var(--bg-elev); border: 1px solid var(--border-strong); box-shadow: var(--shadow-pop); display: flex; flex-direction: column; }
-  .pop-menu button { text-align: left; padding: 5px 8px; border-radius: 4px; font-size: 12px; color: var(--text); cursor: pointer; }
-  .pop-menu button:hover { background: var(--bg-hover); color: var(--accent); }
 </style>

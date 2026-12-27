@@ -4,7 +4,7 @@ import type { JsonValue } from "./serde_json/JsonValue";
 /**
  * `POST /api/base/row`: a new note in a base's view.
  */
-export type BaseNewRow = { path: string, 
+export type BaseNewRow = { fields?: { [key in string]: JsonValue }, path: string, 
 /**
  * The `.base` file, and the view (default: the first).
  */

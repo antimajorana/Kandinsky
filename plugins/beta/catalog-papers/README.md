@@ -37,6 +37,9 @@ reader's paper actions, and the catalog's source for `paper` and `science_book`.
   PDF SHA-256, normalized ISBN core, and fuzzy title + first-author + year — and merges duplicates losslessly (recording
   merged citekeys in `aliases`, unioning collections/tags/relations, preserving reading note prose and `pdf-marks`
   highlights, and relinking `[[citekey]]` and `\cite{citekey}` across vault `.md`/`.tex` files).
+- **Citation lookup** (`citation_lookup`) powers [Citations](../../../docs/guides/RESEARCH.md#explore-a-paper)
+  in the optional Manuscripts & citations plugin. One explicit request retrieves a citation network from
+  OpenAlex or an arXiv version. The plugin keeps observed arXiv versions in the vault.
 - **INSPIRE-HEP Search, Preprint Upgrade & arXiv LaTeX Source (`search_remote`, `upgrade_preprint`, `fetch_arxiv_source`)**:
   queries INSPIRE-HEP, arXiv, Crossref, and OpenAlex; upgrades arXiv preprints to published journal metadata while
   preserving `citekey`, `archiveID`, and `arxivVersion`; and unpacks `.tar.gz`/`.gz` e-print archives safely to index

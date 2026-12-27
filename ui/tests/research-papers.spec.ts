@@ -113,19 +113,19 @@ test("properties-audit widget and upstream staleness pills surface schema issues
   await expect(page.getByTestId("audit-summary-text")).toContainText("issue");
   await expect(page.getByTestId("review-upstream-pill")).toHaveText("Upstream stale");
 
-  // Opening Theorem.md shows the clickable Upstream stale pill in the note header only when developer_mode is enabled (checked in dark + light)
+  // Opening Theorem.md shows the clickable Upstream stale pill in the note header in both modes (checked in dark + light)
   await openViaPalette(page, "Theorem.md");
   const pill = page.getByTestId("upstream-health-pill").first();
   await expect(pill).toBeVisible();
   await expect(pill).toHaveText("Upstream stale");
   await page.emulateMedia({ colorScheme: "light" });
   await expect(pill).toBeVisible();
-  // In calm mode (developer_mode = false), upstream-health-pill is hidden
+  // In calm mode (developer_mode = false), the warning stays visible
   const cfg = (await (await page.request.get("/api/config", { headers: H })).json()).config;
   const wasDev = cfg.developer_mode;
   try {
     await page.request.put("/api/config", { headers: H, data: { ...cfg, developer_mode: false } });
-    await expect(page.getByTestId("upstream-health-pill")).toHaveCount(0);
+    await expect(page.getByTestId("upstream-health-pill").first()).toBeVisible();
   } finally {
     await page.request.put("/api/config", { headers: H, data: { ...cfg, developer_mode: wasDev } });
   }

@@ -59,6 +59,10 @@ export interface Action {
  *  Resolved once per setting: the first screen must not wait on a request twice, and a home chosen in Settings is the
  *  one opened next. */
 let home: { setting: string | undefined; doc: Promise<{ path: string | null; title: string | null }> } | null = null;
+export function openDaybook(): void {
+  open({ kind: "block", src: "type: daybook\n", doc: "", title: "Daybook", icon: "library" });
+}
+
 export const homeDoc = () => {
   const setting = settings.config?.home;
   if (home && home.setting === undefined) home.setting = setting; // asked before the settings came: that answer is theirs
@@ -287,7 +291,7 @@ export const actions: Action[] = [
   { id: "ui.history", title: "History: the tabs visited, to go back to one…", run: () => historyList() },
   { id: "ui.forward", title: "Go forward", keys: "Super+]", run: () => { navigate(1); } },
   { id: "ui.today", title: "Home (your home document)", icon: "today", label: "Home", keys: "Super+H", run: () => void openHome() },
-  { id: "ui.capture", title: "Capture (a popup over the current pane)", keys: "Super+C", alsoKeys: ["Ctrl+Alt+N"], run: () => openQuickCapture() },
+  { id: "ui.capture", title: "Capture (a popup over the current pane)", icon: "inbox", label: "Quick capture", keys: "Super+C", alsoKeys: ["Ctrl+Alt+N"], run: () => openQuickCapture() },
   // the bar as a capture box, wherever one is: the same completions (task fields, [[notes, #tags, @days)
   { id: "ui.capture-bar", title: "Capture in the bar", run: () => openPalette("capture") },
   // every capture by day, to triage (components/views/Captures.svelte): the `captures` block alone in a tab
@@ -312,9 +316,9 @@ export const actions: Action[] = [
   { id: "ui.fullscreen", title: "Fullscreen: this tab (terminal or editor) over the whole window; again: back", keys: "Super+F", run: () => { void toggleFullscreen(); } },
   { id: "ui.terminal.new", title: "New shell terminal", developerOnly: true, run: () => { open({ kind: "terminal", preset: "shell", n: nextTerminalN() }); } },
   // the id stays (keys the user rebound); the agent is the one used last (lib/agents.ts)
-  { id: "ui.sendToClaude", title: "Send the selection to the AI agent (@file#lines for Claude)", keys: "Ctrl+Alt+Enter", developerOnly: true, run: () => sendToAgent() },
+  { id: "ui.sendToClaude", title: "Send selection to a configured agent", keys: "Ctrl+Alt+Enter", developerOnly: true, run: () => sendToAgent() },
   // the ids stay (keys the user rebound): the agent is a plugin's (pty.rs: the `claude` agent, else the first declared)
-  { id: "ui.claude", title: "AI agent terminal (Claude, or the agent a plugin declares)", icon: "claude", label: "Agent", keys: "Super+K", developerOnly: true, run: () => claudeTerminal() },
+  { id: "ui.claude", title: "Open a configured agent terminal", icon: "claude", label: "Agent", keys: "Super+K", developerOnly: true, run: () => claudeTerminal() },
   { id: "ui.claude.new", title: "New AI agent session (another one beside the first)", developerOnly: true, run: () => { open({ kind: "terminal", preset: "claude", n: nextTerminalN() }); } },
   { id: "ui.files", title: "Show files", icon: "files", label: "Files", keys: "Super+Shift+F", run: () => { open({ kind: "files" }); } },
   // the big explorer (a tab, like Dolphin): the vault, SSH hosts, copyparty servers in one list
@@ -359,6 +363,13 @@ export const actions: Action[] = [
   { id: "ui.papers.scan", title: "References: scan external folders…", icon: "folder-open", run: () => void import("./paper-modals.svelte").then((m) => m.openPaperWorkflowModal("scan")) },
   { id: "ui.sidePanel", title: "Show / hide the side panel (files, search, outline, git)", icon: "folder-tree", label: "Side panel (show / hide)", keys: "Super+B", run: () => toggleSidePanel() },
   { id: "ui.sidePanel.move", title: "Move side panel (beside the editors ↔ in the left bar)", run: () => placeSidePanel(sideInBar() ? "dock" : "sidebar") },
+  { id: "ui.customizeSidebar", title: "Customize sidebar and phone shortcuts", icon: "sliders", run: () => void import("./navigation.svelte").then(({ navigation }) => { navigation.customizing = true; }) },
+  { id: "ui.research", title: "Open research journal", icon: "edit", label: "Journal", run: () => { open({ kind: "research" }); } },
+  { id: "ui.daybook", title: "Open Daybook and notebook shelf", icon: "library", label: "Daybook", run: openDaybook },
+  { id: "ui.research.vault", title: "Vault health and link repair", icon: "search", run: () => { open({kind: "research", tool: "vault"}); } },
+  { id: "ui.research.workspaces", title: "Portable workspaces", icon: "grid", run: () => { open({kind: "research", tool: "workspaces"}); } },
+  { id: "ui.research.manuscripts", title: "Manuscripts and draft revisions", icon: "file-text", label: "Manuscripts", plugin: "manuscripts", run: () => { open({kind: "research", tool: "manuscripts"}); } },
+  { id: "ui.research.citations", title: "Explore citations and arXiv versions", icon: "graph", plugin: "manuscripts", run: () => { open({kind: "research", tool: "citations"}); } },
   { id: "ui.calendar", title: "Calendar: open monthly, weekly, agenda & Daily Note schedule", icon: "calendar", label: "Calendar", keys: "Alt+C", run: () => { open({ kind: "calendar" }); } },
   { id: "ui.panel", title: "Show / hide terminal panel", icon: "terminal", label: "Terminal (show / hide)", keys: "Super+J", developerOnly: true, run: () => toggleTerminalPanel() },
   { id: "ui.panel.move", title: "Move terminal panel (bottom ↔ right)", developerOnly: true, run: () => setTerminalPosition(settings.config?.terminal.position === "right" ? "bottom" : "right") },
@@ -367,8 +378,8 @@ export const actions: Action[] = [
   { id: "web.forgetSiteData", title: "Web tabs: forget sign-ins and site data", icon: "globe", run: () => void import("./web-links").then((m) => m.forgetWebData()) },
   { id: "ui.openWith", title: "Open with… (this file in another view)", keys: "Ctrl+Alt+O", run: () => openWith() },
   { id: "ui.focusFile", title: "Edit FOCUS.md", run: () => openPath(app.workspace?.config.focus ?? "FOCUS.md") },
-  { id: "ui.workspace.preset.quad", title: "Workspace: Research Quad (PDF + Note + Solver + Antigravity)", icon: "grid", label: "Research Quad", developerOnly: true, run: () => void applyWorkspacePreset("research-quad") },
-  { id: "ui.workspace.preset.derivation", title: "Workspace: Derivation Studio (Note + Notebook + Terminal)", icon: "sigma", label: "Derivation Studio", developerOnly: true, run: () => void applyWorkspacePreset("derivation-studio") },
+  { id: "ui.workspace.preset.quad", title: "Workspace: Research Quad (PDF + Note + Notebook + Journal)", icon: "grid", label: "Research Quad", run: () => void applyWorkspacePreset("research-quad") },
+  { id: "ui.workspace.preset.derivation", title: "Workspace: Derivation Studio (Note + Notebook + Terminal)", icon: "sigma", label: "Derivation Studio", run: () => void applyWorkspacePreset("derivation-studio") },
   { id: "ui.workspace.preset.focus", title: "Workspace: Focus Sheet (Distraction-free writing)", icon: "file-text", label: "Focus Sheet", run: () => void applyWorkspacePreset("focus-sheet") },
   { id: "ui.workspace.save", title: "Workspace: Save current layout…", icon: "panel-left", run: () => askSaveWorkspace() },
   { id: "ui.workspace.switch", title: "Workspace: Load / manage saved workspaces…", keys: "Ctrl+Alt+W", icon: "grid", run: () => askManageWorkspaces() },

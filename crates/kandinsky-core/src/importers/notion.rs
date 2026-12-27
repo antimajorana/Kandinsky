@@ -1,5 +1,5 @@
 //! Notion exporter importer: strips 32-hex IDs, rewrites internal links/embeds, and turns CSV databases into `.base` + typed notes.
-use super::{join_rel, percent_decode, resolve_inside, sanitize_component, save_attachment, write_vault_doc};
+use super::{join_rel, percent_decode, resolve_inside, sanitize_component, save_attachment};
 use crate::api::ImportReport;
 use crate::{Result, Workspace};
 use kandinsky_text::frontmatter::set_property;
@@ -83,7 +83,66 @@ fn clean_attachment_name(raw_name: &str) -> String {
     }
 }
 
-pub(crate) fn rewrite_notion_markdown(
+/// Resolve source paths and original Notion IDs before writing any Markdown. Filename-only
+/// links are safe only when the target is unambiguous in the destination vault.
+#[derive(Default)]
+struct Targets {
+    paths: BTreeMap<PathBuf, String>,
+    ids: BTreeMap<String, String>,
+    names: BTreeMap<String, usize>,
+    destinations: HashSet<String>,
+}
+
+fn notion_id(raw: &str) -> Option<String> {
+    let stem = raw.split(['?', '#']).next()?.rsplit('/').next()?;
+    let stem = stem.rsplit_once('.').map_or(stem, |(s, _)| s);
+    let stem = stem.strip_suffix("_all").unwrap_or(stem);
+    let tail = stem.get(stem.len().checked_sub(32)?..)?;
+    tail.bytes().all(|b| b.is_ascii_hexdigit()).then(|| tail.to_ascii_lowercase())
+}
+
+impl Targets {
+    fn reserve(&mut self, src: &Path, dir: &str, name: &str, ext: &str) {
+        let id = notion_id(&src.to_string_lossy());
+        let mut path = join_rel(dir, &format!("{name}.{ext}"));
+        let mut n = 1;
+        while !self.destinations.insert(path.to_lowercase()) {
+            let suffix = id.as_deref().map_or_else(|| n.to_string(), |s| format!("{}-{n}", &s[..8]));
+            path = join_rel(dir, &format!("{name} {suffix}.{ext}"));
+            n += 1;
+        }
+        let leaf = path.rsplit('/').next().unwrap_or(&path);
+        *self.names.entry(leaf.to_lowercase()).or_default() += 1;
+        if let Some(id) = id { self.ids.insert(id, path.clone()); }
+        self.paths.insert(src.to_owned(), path);
+    }
+
+    fn wiki(&self, raw: &str, source: Option<&Path>) -> Option<String> {
+        let path = source.and_then(|p| self.paths.get(p)).or_else(|| self.ids.get(&notion_id(raw)?))?;
+        let leaf = path.rsplit('/').next()?;
+        let name = if self.names.get(&leaf.to_lowercase()) == Some(&1) { leaf } else { path };
+        Some(name.strip_suffix(".md").unwrap_or(name).to_string())
+    }
+}
+
+/// Imports never overwrite a local edit. A second identical export is a no-op, and a
+/// different body at a reserved path is reported for manual reconciliation.
+fn save(ws: &Workspace, rel: &str, body: &str, report: &mut ImportReport) -> Result<()> {
+    let dest = ws.resolve(rel)?;
+    if crate::vault_write::create(&dest, body.as_bytes())? != crate::vault_write::Created::New {
+        if std::fs::read(&dest)? != body.as_bytes() {
+            report.warnings.push(format!("Conflict: kept existing {rel}. Compare with the original export."));
+        }
+        return Ok(());
+    }
+    if rel.ends_with(".base") { report.bases_created += 1; } else { report.notes_created += 1; }
+    report.first_open_path.get_or_insert_with(|| rel.to_owned());
+    report.created_paths.push(rel.to_owned());
+    Ok(())
+}
+
+fn rewrite_notion_markdown(
+    targets: &Targets,
     ws: &Workspace,
     source_root: &Path,
     md_dir: &Path,
@@ -102,13 +161,14 @@ pub(crate) fn rewrite_notion_markdown(
         if in_fence {
             out.push_str(chunk);
         } else {
-            out.push_str(&rewrite_markdown_line(ws, source_root, md_dir, chunk, report)?);
+            out.push_str(&rewrite_markdown_line(targets, ws, source_root, md_dir, chunk, report)?);
         }
     }
     Ok(out)
 }
 
 fn rewrite_markdown_line(
+    targets: &Targets,
     ws: &Workspace,
     source_root: &Path,
     md_dir: &Path,
@@ -152,7 +212,7 @@ fn rewrite_markdown_line(
         let label = &line[open_br + 1..close_br];
         let raw_target = line[paren_start..paren_end].trim().trim_start_matches('<').trim_end_matches('>');
         let raw_span = &line[i..=paren_end];
-        let replaced = transform_md_link(ws, source_root, md_dir, is_bang, label, raw_target, raw_span, report)?;
+        let replaced = transform_md_link(targets, ws, source_root, md_dir, is_bang, label, raw_target, raw_span, report)?;
         out.push_str(&replaced);
         i = paren_end + 1;
     }
@@ -197,6 +257,7 @@ fn find_balanced_paren(s: &str) -> Option<usize> {
 
 #[allow(clippy::too_many_arguments)]
 fn transform_md_link(
+    targets: &Targets,
     ws: &Workspace,
     source_root: &Path,
     md_dir: &Path,
@@ -207,6 +268,15 @@ fn transform_md_link(
     report: &mut ImportReport,
 ) -> Result<String> {
     let lower = raw_target.to_ascii_lowercase();
+    if lower.starts_with("https://www.notion.so/") || lower.starts_with("https://notion.so/") {
+        if let Some(dest) = targets.wiki(raw_target, None) { return Ok(format!("[[{dest}|{label}]]")); }
+    }
+    if lower.starts_with("https://www.notion.so/") || lower.starts_with("https://notion.so/") {
+        if let Some(dest) = targets.wiki(&percent_decode(raw_target), None) {
+            return Ok(if label.is_empty() { format!("[[{dest}]]") } else { format!("[[{dest}|{label}]]") });
+        }
+        report.warnings.push(format!("Kept unresolved Notion URL: {raw_target}"));
+    }
     if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:") || lower.starts_with('#') {
         return Ok(fallback_span.to_string());
     }
@@ -230,9 +300,14 @@ fn transform_md_link(
         let (clean_page, _) = strip_notion_stem(stem, ext == "csv");
         let page = sanitize_component(&clean_page, "Untitled");
         let clean_lbl = strip_notion_stem(label.trim().strip_suffix(".md").unwrap_or(label.trim()), false).0;
+        let source = resolve_inside(source_root, md_dir, &decoded);
+        let Some(dest) = targets.wiki(&decoded, source.as_deref()) else {
+            report.warnings.push(format!("Could not resolve link: {decoded}"));
+            return Ok(fallback_span.to_owned());
+        };
         let target_wiki = match frag.filter(|f| !f.is_empty()) {
-            Some(f) => format!("{page}#{f}"),
-            None => page.clone(),
+            Some(f) => format!("{dest}#{f}"),
+            None => dest,
         };
         if label.trim().is_empty() || clean_lbl == page || label.trim() == page {
             return Ok(format!("[[{target_wiki}]]"));
@@ -316,7 +391,8 @@ fn number_yaml(v: f64) -> Yaml {
 }
 
 pub fn normalize_notion_date(raw: &str) -> Option<String> {
-    let head = raw.split("→").next().unwrap_or(raw).split("->").next().unwrap_or(raw).trim();
+    let head = raw.trim();
+    if head.contains("→") || head.contains("->") || head.contains(':') { return None; }
     if head.len() >= 10 && head.as_bytes()[..10].is_ascii() {
         let iso = &head[..10];
         let sep = iso.as_bytes()[4];
@@ -362,7 +438,7 @@ fn month_num(w: &str) -> Option<u32> {
     }
 }
 
-fn parse_relation_items(s: &str) -> Option<Vec<String>> {
+fn parse_relation_items(targets: &Targets, s: &str, report: &mut ImportReport) -> Option<Vec<String>> {
     if !s.contains('(') || !s.ends_with(')') {
         return None;
     }
@@ -370,7 +446,7 @@ fn parse_relation_items(s: &str) -> Option<Vec<String>> {
     for part in s.split("),") {
         let part = part.trim();
         let with_close = if part.ends_with(')') { part.to_string() } else { format!("{part})") };
-        let (title, paren) = with_close.rsplit_once('(')?;
+        let (_, paren) = with_close.rsplit_once('(')?;
         let inner = paren.strip_suffix(')')?.trim();
         let lower = inner.to_ascii_lowercase();
         let looks_notion_ref = lower.ends_with(".md")
@@ -380,25 +456,22 @@ fn parse_relation_items(s: &str) -> Option<Vec<String>> {
         if !looks_notion_ref {
             return None;
         }
-        let target = if lower.ends_with(".md") || lower.ends_with(".csv") {
-            let dec = percent_decode(inner);
-            let base = dec.rsplit(['/', '\\']).next().unwrap_or(&dec);
-            let stem = base.rsplit_once('.').map_or(base, |(st, _)| st);
-            sanitize_component(&strip_notion_stem(stem, false).0, "Untitled")
-        } else {
-            sanitize_component(&strip_notion_stem(title.trim(), false).0, "Untitled")
+        let decoded = percent_decode(inner);
+        let Some(target) = targets.wiki(&decoded, None) else {
+            report.warnings.push(format!("Unresolved relation kept as text: {decoded}"));
+            return None;
         };
         items.push(format!("[[{target}]]"));
     }
     (!items.is_empty()).then_some(items)
 }
 
-fn parse_csv_cell(key: &str, raw: &str, fmt_seen: &mut ColFormat) -> Option<Yaml> {
+fn parse_csv_cell(targets: &Targets, key: &str, raw: &str, fmt_seen: &mut ColFormat, report: &mut ImportReport) -> Option<Yaml> {
     let s = raw.trim();
     if s.is_empty() {
         return None;
     }
-    if let Some(rels) = parse_relation_items(s) {
+    if let Some(rels) = parse_relation_items(targets, s, report) {
         return Some(if rels.len() == 1 {
             Yaml::String(rels.into_iter().next().unwrap())
         } else {
@@ -413,6 +486,11 @@ fn parse_csv_cell(key: &str, raw: &str, fmt_seen: &mut ColFormat) -> Option<Yaml
             .map(Yaml::String)
             .collect();
         return (!tags.is_empty()).then_some(Yaml::Sequence(tags));
+    }
+    // IDs, zero-padded run numbers, date ranges and free prose must round-trip literally.
+    if key == "id" || key.ends_with("_id") || (s.starts_with('0') && s.len() > 1 && s.bytes().all(|b| b.is_ascii_digit()))
+        || s.contains("→") || s.contains("->") {
+        return Some(Yaml::String(s.into()));
     }
     match s.to_ascii_lowercase().as_str() {
         "yes" | "true" => return Some(Yaml::Bool(true)),
@@ -437,12 +515,6 @@ fn parse_csv_cell(key: &str, raw: &str, fmt_seen: &mut ColFormat) -> Option<Yaml
     }
     if let Some(iso) = normalize_notion_date(s) {
         return Some(Yaml::String(iso));
-    }
-    if s.contains(", ") {
-        let parts: Vec<&str> = s.split(',').map(str::trim).filter(|p| !p.is_empty()).collect();
-        if parts.len() >= 2 && parts.iter().all(|p| p.len() <= 32 && !p.contains(['.', '!', '?', ':'])) {
-            return Some(Yaml::Sequence(parts.into_iter().map(|p| Yaml::String(p.to_string())).collect()));
-        }
     }
     Some(Yaml::String(s.to_string()))
 }
@@ -566,7 +638,7 @@ pub(crate) fn import_dir(
     let mut md_entries: Vec<(String, String, String, PathBuf)> = Vec::new();
     let mut html_entries: Vec<(String, String, PathBuf)> = Vec::new();
 
-    for entry in walkdir::WalkDir::new(source_root).into_iter().filter_map(|e| e.ok()) {
+    for entry in walkdir::WalkDir::new(source_root).sort_by_file_name().into_iter().filter_map(|e| e.ok()) {
         if !entry.file_type().is_file() {
             continue;
         }
@@ -603,21 +675,37 @@ pub(crate) fn import_dir(
         }
     }
 
+    let mut targets = Targets::default();
+    for (_,dir,stem,src) in &md_entries {
+        targets.reserve(src, &join_rel(target_dir,dir),stem,"md");
+    }
+    for (dir,stem,src) in &html_entries {
+        targets.reserve(src, &join_rel(target_dir,dir),stem,"md");
+    }
+    for (src,dir,name,_) in csv_map.values() {
+        targets.reserve(src, &join_rel(target_dir,dir),name,"base");
+    }
+    for existing in walkdir::WalkDir::new(ws.root()).into_iter()
+        .filter_entry(|e| !e.file_name().to_string_lossy().starts_with('.') || e.depth() == 0).flatten() {
+        if existing.file_type().is_file() && !targets.destinations.contains(&ws.rel(existing.path()).to_lowercase()) {
+            *targets.names.entry(existing.file_name().to_string_lossy().to_lowercase()).or_default() += 1;
+        }
+    }
     let mut consumed_md: HashSet<PathBuf> = HashSet::new();
     for (_, (csv_path, rel_dir, db_name, _)) in csv_map {
-        import_csv_db(ws, source_root, target_dir, &csv_path, &rel_dir, &db_name, &md_entries, &mut consumed_md, report)?;
+        import_csv_db(&targets, ws, source_root, target_dir, &csv_path, &rel_dir, &db_name, &md_entries, &mut consumed_md, report)?;
     }
 
-    for (_, rel_dir, stem, md_path) in md_entries {
+    for (_, _, _, md_path) in md_entries {
         if consumed_md.contains(&md_path) {
             continue;
         }
         let raw = String::from_utf8_lossy(&std::fs::read(&md_path)?).into_owned();
-        let rewritten = rewrite_notion_markdown(ws, source_root, md_path.parent().unwrap_or(source_root), &raw, report)?;
-        write_vault_doc(ws, &join_rel(target_dir, &rel_dir), &stem, "md", &rewritten, false, report)?;
+        let rewritten = rewrite_notion_markdown(&targets, ws, source_root, md_path.parent().unwrap_or(source_root), &raw, report)?;
+        save(ws, &targets.paths[&md_path], &rewritten, report)?;
     }
 
-    for (rel_dir, stem, html_path) in html_entries {
+    for (_, _, html_path) in html_entries {
         let raw = String::from_utf8_lossy(&std::fs::read(&html_path)?).into_owned();
         let md = super::notecraft_onenote::html_to_markdown(
             ws,
@@ -627,13 +715,14 @@ pub(crate) fn import_dir(
             "notion",
             report,
         )?;
-        write_vault_doc(ws, &join_rel(target_dir, &rel_dir), &stem, "md", &md, false, report)?;
+        save(ws, &targets.paths[&html_path], &md, report)?;
     }
     Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
 fn import_csv_db(
+    targets: &Targets,
     ws: &Workspace,
     source_root: &Path,
     target_dir: &str,
@@ -662,7 +751,17 @@ fn import_csv_db(
         .collect();
 
     let mut raw_rows: Vec<Vec<String>> = Vec::new();
-    for rec in rdr.records().flatten() {
+    for rec in rdr.records() {
+        let rec = match rec {
+            Ok(r) => r,
+            Err(e) => {
+                report.warnings.push(format!("Could not read a row in {db_name}: {e}"));
+                continue;
+            }
+        };
+        if rec.len() > headers.len() {
+            report.warnings.push(format!("Extra cells without headers in {db_name}, row {}", raw_rows.len()+2));
+        }
         if rec.iter().all(|c| c.trim().is_empty()) {
             continue;
         }
@@ -674,7 +773,7 @@ fn import_csv_db(
     for row in &raw_rows {
         for (ci, (col_idx, key, _)) in prop_headers.iter().enumerate() {
             let cell = row.get(*col_idx).map(String::as_str).unwrap_or("");
-            let val = parse_csv_cell(key, cell, &mut col_formats[ci]);
+            let val = parse_csv_cell(targets, key, cell, &mut col_formats[ci], report);
             typed_cols[ci].push(val);
         }
     }
@@ -692,7 +791,8 @@ fn import_csv_db(
         .map(|(ci, (_, k, h))| (k.clone(), h.clone(), col_formats[ci].clone()))
         .collect();
     let base_yaml = build_base_yaml(&row_folder_rel, &base_cols)?;
-    write_vault_doc(ws, &db_parent_rel, db_name, "base", &base_yaml, true, report)?;
+    save(ws, &targets.paths[csv_path], &base_yaml, report)?;
+    let mut row_paths = HashSet::new();
 
     let companion_prefix = join_rel(rel_dir, db_name);
     for (ri, row) in raw_rows.iter().enumerate() {
@@ -700,10 +800,18 @@ fn import_csv_db(
         let row_stem = sanitize_component(&strip_notion_stem(raw_title, false).0, "Untitled");
         let lookup = join_rel(&companion_prefix, &format!("{row_stem}.md")).to_ascii_lowercase();
         let companion = md_entries.iter().find(|(k, _, _, p)| *k == lookup && !consumed_md.contains(p));
+        let mut dest = companion.map(|(_,_,_,p)| targets.paths[p].clone())
+            .unwrap_or_else(|| join_rel(&row_folder_rel, &format!("{row_stem}.md")));
+        let mut suffix = 1;
+        while row_paths.contains(&dest.to_lowercase()) || (companion.is_none() && targets.destinations.contains(&dest.to_lowercase())) {
+            dest = join_rel(&row_folder_rel, &format!("{row_stem} {suffix}.md"));
+            suffix += 1;
+        }
+        row_paths.insert(dest.to_lowercase());
         let mut note_text = if let Some((_, _, _, md_p)) = companion {
             consumed_md.insert(md_p.clone());
             let body_raw = String::from_utf8_lossy(&std::fs::read(md_p)?).into_owned();
-            let rewritten = rewrite_notion_markdown(ws, source_root, md_p.parent().unwrap_or(source_root), &body_raw, report)?;
+            let rewritten = rewrite_notion_markdown(targets, ws, source_root, md_p.parent().unwrap_or(source_root), &body_raw, report)?;
             strip_notion_header_props(&rewritten, &headers)
         } else {
             format!("# {row_stem}\n")
@@ -713,7 +821,7 @@ fn import_csv_db(
                 note_text = set_property(&note_text, key, val);
             }
         }
-        write_vault_doc(ws, &row_folder_rel, &row_stem, "md", &note_text, false, report)?;
+        save(ws, &dest, &note_text, report)?;
     }
     Ok(())
 }
@@ -792,9 +900,38 @@ mod tests {
     }
 
     #[test]
+    fn imports_once_preserving_same_named_destinations_and_opaque_values() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = Workspace::open(d.path()).unwrap();
+        let mut bytes = Vec::new();
+        {
+            let mut z = zip::ZipWriter::new(std::io::Cursor::new(&mut bytes));
+            for (p,s) in [
+                ("A/Proof.md","one"), ("B/Proof.md","two"), ("Index.md","[one](A/Proof.md) [two](B/Proof.md)"),
+                ("Plan.csv","Name,Run ID,Series,Dates\nDemo,0017,\"A, B\",2026/11/16 → 2026/11/20\n")
+            ] {
+                z.start_file(p, zip::write::SimpleFileOptions::default()).unwrap();
+                z.write_all(s.as_bytes()).unwrap();
+            }
+            z.finish().unwrap();
+        }
+        let import = || import_archive_bytes(&ws, &bytes, ImportFormat::Notion, "Copy", None).unwrap();
+        assert_eq!(import().notes_created,4);
+        assert!(import().created_paths.is_empty());
+        assert_eq!(std::fs::read_to_string(d.path().join("Copy/Index.md")).unwrap(),"[[Copy/A/Proof|one]] [[Copy/B/Proof|two]]");
+        let body = std::fs::read_to_string(d.path().join("Copy/Plan/Demo.md")).unwrap();
+        let props = crate::links::frontmatter(&body);
+        assert_eq!(props["run_id"].as_str(),Some("0017"));
+        assert_eq!(props["series"].as_str(),Some("A, B"));
+        assert_eq!(props["dates"].as_str(),Some("2026/11/16 → 2026/11/20"));
+        std::fs::write(d.path().join("Copy/Index.md"),"edited").unwrap();
+        assert_eq!(import().warnings.len(),1);
+    }
+
+    #[test]
     fn normalize_notion_date_handles_multibyte_utf8_without_panicking() {
         assert_eq!(normalize_notion_date("2026-01-€"), None);
         assert_eq!(normalize_notion_date("2026年01月01日"), None);
-        assert_eq!(normalize_notion_date("2026/11/16 → 2026/11/20").as_deref(), Some("2026-11-16"));
+        assert_eq!(normalize_notion_date("2026/11/16 → 2026/11/20"), None);
     }
 }

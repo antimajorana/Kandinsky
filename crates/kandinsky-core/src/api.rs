@@ -1479,6 +1479,9 @@ pub struct LspPeek {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PropertyEdit {
+    #[serde(default)]
+    #[ts(optional)]
+    pub base: Option<String>,
     pub path: String,
     pub key: String,
     /// What the user typed; lists are comma-separated.
@@ -1709,6 +1712,7 @@ pub enum SortDir {
 #[serde(tag = "op", rename_all = "snake_case")]
 #[ts(export)]
 pub enum ViewEdit {
+    Form { fields: Vec<BaseField> },
     /// Stop showing a column.
     Hide { column: String },
     /// Show a property as a column (at the end).
@@ -1924,6 +1928,9 @@ pub struct ViewResult {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct BaseNewRow {
+    #[serde(default)]
+    #[ts(optional)]
+    pub fields: Option<serde_json::Map<String, serde_json::Value>>,
     pub path: String,
     /// The `.base` file, and the view (default: the first).
     #[serde(default)]
@@ -1958,6 +1965,8 @@ pub struct BaseRowCreated {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct BaseResult {
+    #[serde(default)]
+    pub form: Vec<BaseField>,
     pub views: Vec<BaseView>,
     pub error: Option<String>,
     /// The base's own filter (Obsidian's "All views"): every view applies it before its own.
@@ -1977,6 +1986,20 @@ pub struct BaseResult {
     /// Recurring note templates configured on this base.
     #[serde(default)]
     pub recurring: Vec<BaseRecurringTemplate>,
+}
+
+/// Ordered fields in the Base's entry form and validation rules.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct BaseField {
+    pub key: String,
+    #[serde(default)]
+    pub label: String,
+    pub kind: PropertyKind,
+    #[serde(default)]
+    pub required: bool,
+    #[serde(default)]
+    pub choices: Vec<String>,
 }
 
 fn default_true() -> bool {
@@ -2705,6 +2728,7 @@ pub enum ImportFormat {
     #[default]
     Auto,
     Notion,
+    Obsidian,
     Notecraft,
     Onenote,
 }

@@ -13,11 +13,11 @@ import { exists } from "./vault-files";
 import { registerOpener } from "./openers";
 import { globTest } from "./glob";
 import { isIconName } from "./icons";
-import { onSettings } from "./settings.svelte";
+import { onSettings, settings } from "./settings.svelte";
 import { logPlugin } from "./plugin-log.svelte";
 import { pluginFileUrl } from "./plugin-files";
 import type { PluginApi } from "./plugin-api";
-import { depth, disposeAll, INIT_ID, inPhoneApp, own, ownerIds, pluginOn, plugins, starting, type Plugin } from "./plugin-registry.svelte";
+import { depth, disposeAll, INIT_ID, inPhoneApp, own, ownerIds, pluginIsOff, pluginOn, plugins, starting, type Plugin } from "./plugin-registry.svelte";
 import { registerActions } from "./plugin-commands";
 import type { PaneAt } from "./plugin-host-api.svelte";
 
@@ -115,6 +115,7 @@ function closeOrphanViews(): void {
   for (const p of getDock()?.panels ?? []) {
     const s = p.params as PaneSpec | undefined;
     if (s?.kind === "plugin" && !s.path && !plugins.list.some((x) => x.id === s.id && pluginOn(x))) p.api.close();
+    if (s?.kind === "research" && (s.tool === "manuscripts" || s.tool === "citations") && settings.config && pluginIsOff("manuscripts")) p.api.close();
   }
 }
 
@@ -163,7 +164,7 @@ async function startInit(): Promise<void> {
 export function watchPlugins(): () => void {
   let offList = "";
   const offSettings = onSettings((c) => {
-    const now = `${Boolean(c.developer_mode)}\n${c.plugins.off.join("\n")}`;
+    const now = JSON.stringify([c.developer_mode, c.plugins.off, c.plugins.opt_in]);
     if (now === offList) return;
     offList = now;
     // what can run now is the core's answer (`blocked` + `developer_mode` gating), so re-read the list

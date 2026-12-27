@@ -234,7 +234,7 @@
       <button class="opt" class:on={opts.regex} aria-pressed={opts.regex} title="Regular expression" aria-label="Regular expression" onclick={() => (opts.regex = !opts.regex)}>.*</button>
       <button class="opt pdf" class:on={opts.pdf} aria-pressed={opts.pdf} title="Only the PDFs' text (papers, books, slides): their hits come after the notes' anyway" aria-label="Only the PDFs' text" onclick={() => { opts.pdf = !opts.pdf; if (opts.pdf) toggleReplace(false); }}>PDF</button>
       <button class="opt" class:on={opts.all} aria-pressed={opts.all} disabled={opts.pdf} title="Also the lines of every other text file — code, logs, a run's outputs, data. Off: the notes' and the PDFs' only (any file still matches by its name)" aria-label="All files' text" onclick={() => (opts.all = !opts.all)}>All</button>
-      <button class="opt" class:on={opts.agent} aria-pressed={opts.agent} title="Also search the agent's own files (Claude's memory, session logs, instructions) — left out by default" aria-label="Include the agent's files" onclick={() => (opts.agent = !opts.agent)}><Icon name="claude" size={12} /></button>
+      <button class="opt" class:on={opts.agent} aria-pressed={opts.agent} title="Also search the agent's own files (agent memory, session logs, instructions) — left out by default" aria-label="Include the agent's files" onclick={() => (opts.agent = !opts.agent)}><Icon name="claude" size={12} /></button>
     </span>
   </div>
   {#if replacing}

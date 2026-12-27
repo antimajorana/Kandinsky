@@ -5,15 +5,15 @@ test.use({ viewport: { width: 400, height: 760 }, hasTouch: true });
 
 test("a tap on + opens New…, holding it opens capture", async ({ page }) => {
   await page.goto("/");
-  const fab = page.locator(".fab");
-  await expect(fab).toBeVisible();
+  const add = page.getByRole("button", { name: "New…", exact: true });
+  await expect(add).toBeVisible();
 
-  await fab.click();
+  await add.click();
   await expect(page.getByPlaceholder("New…")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByPlaceholder("New…")).toHaveCount(0);
 
-  const box = (await fab.boundingBox())!;
+  const box = (await add.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.waitForTimeout(700);

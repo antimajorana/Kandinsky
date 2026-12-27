@@ -44,7 +44,7 @@
   });
 </script>
 
-<div class="drafts" class:compact>
+<div class="drafts" class:compact class:is-empty={compact && drafts?.length === 0}>
   {#if drafts === null}
     <p class="muted">Looking at how you work…</p>
   {:else if !drafts.length && compact}

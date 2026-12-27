@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 // On a phone the bar's rows are narrow: a title with nothing beside it uses the whole row before it is cut.
-test.use({ viewport: { width: 400, height: 760 }, hasTouch: true });
+test.use({ viewport: { width: 360, height: 760 }, hasTouch: true });
 
 test("a long title with no detail fills its row before it is cut", async ({ page }) => {
   await page.goto("/");

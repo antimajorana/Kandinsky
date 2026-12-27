@@ -1,7 +1,9 @@
 <script lang="ts">
   // Shared breadcrumb and actions for notes, pages, and Bases.
   import type { Snippet } from "svelte";
-  import { open } from "../lib/dock";
+  import { open, navigate, canNavigate } from "../lib/dock";
+  import { tipFor } from "../lib/keymap.svelte";
+  import { setZenMode } from "../lib/zen.svelte";
   import { openHome } from "../lib/actions";
   import { fileIcon } from "../lib/panes";
   import { app } from "../lib/state.svelte";
@@ -39,6 +41,10 @@
     actions?: Snippet;
   } = $props();
 
+  const history = $derived.by(() => {
+    void tabs.active;
+    return { back: canNavigate(-1), forward: canNavigate(1) };
+  });
   const pathSegments = $derived(path.split("/"));
   const folderSegments = $derived(path.startsWith(".kandinsky/") ? [] : pathSegments.slice(0, -1));
 </script>
@@ -50,6 +56,10 @@
         <Icon name="panel-left" size={15} />
       </button>
     {/if}
+    <div class="history">
+      <button class="step" title={tipFor("Back", "ui.back")} aria-label="Go back" disabled={!history.back} onclick={() => navigate(-1)}><Icon name="arrow-left" size={16}/></button>
+      <button class="step" title={tipFor("Forward", "ui.forward")} aria-label="Go forward" disabled={!history.forward} onclick={() => navigate(1)}><Icon name="arrow-right" size={16}/></button>
+    </div>
     <button type="button" class="seg vault" onclick={() => void openHome()} title={`Open ${app.workspace?.name ?? "workspace"} home`}>
       {app.workspace?.name ?? "Workspace"}
     </button>
@@ -64,15 +74,17 @@
       </span>
       <span class="sep" aria-hidden="true">/</span>
     {/if}
-    <strong class="doc-crumb" aria-current="page" title={title}>
+    <strong class="doc-crumb" aria-current="page" title={editedLabel ? title + " · " + editedLabel : title}>
       {#if showFileIcon}<Icon name={fileIcon(path)} size={13} />{/if}
       <span dir="auto">{title}</span>
     </strong>
     {#if titleBadge}{@render titleBadge()}{/if}
   </div>
   <div class="top-actions">
-    {#if editedLabel}<span class="edited-lbl">{editedLabel}</span>{/if}
     {#if actions}{@render actions()}{/if}
+    <button class="step focus" title={tipFor("Zen mode", "ui.zen")} aria-label="Enter Zen mode" onclick={() => void setZenMode(true)}>
+      <Icon name="maximize" size={15}/>
+    </button>
     {#if onStar}
       <button type="button" class="icon-btn star-icon" class:starred
         aria-label={starred ? "Remove from Favorites" : "Add to Favorites"}
@@ -106,7 +118,11 @@
   .doc-crumb :global(.icon) { flex: none; }
 
   .top-actions { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text-faint); }
-  .edited-lbl { color: var(--text-faint); margin-right: 2px; }
+  .history { display: flex; padding-right: 6px; }
+  .step { flex: none; display: grid; width: 28px; height: 30px; border-radius: var(--radius); place-items: center; color: var(--text-muted); }
+  .step:hover:not(:disabled) { color: var(--text); background: var(--bg-hover); }
+  .step:disabled { opacity: .38; }
+  :global(html.phone) .focus { display: none; }
   .star-icon, .top-more { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--radius-sm); color: var(--text-muted); }
   .star-icon { font-size: calc(16px * var(--ui-scale, 1)); line-height: 1; }
   .star-icon.starred { color: var(--yellow); }
@@ -115,9 +131,11 @@
   :is(.expand-sb, .seg, .star-icon, .top-more, .top-share):hover { background: var(--bg-hover); color: var(--heading); }
 
   @container (max-width: 520px) {
-    .edited-lbl { display: none; }
+    .history, .focus, .folder-trail, .folder-trail + .sep { display: none; }
     .breadcrumbs .seg { max-width: 13ch; }
   }
-  :global(html.phone) .topbar { justify-content: flex-end; min-height: 36px; padding: 0 10px; }
+  :global(html.phone) .topbar { min-height: 44px; padding: 0 8px; overflow-x: auto; }
+  :global(html.phone) .top-actions { margin-left: auto; }
+  :global(html.phone) .top-actions :global(button) { min-width: 40px; min-height: 42px; }
   :global(html.phone) .topbar .breadcrumbs { display: none; }
 </style>

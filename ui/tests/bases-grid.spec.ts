@@ -128,6 +128,12 @@ views:
     await panel.getByRole("group", { name: "Action 2" }).getByLabel("Target property").fill("phase");
     await panel.getByRole("group", { name: "Action 2" }).getByLabel("Property value").fill("pending");
     await panel.getByRole("button", { name: "Move action 2 up" }).click();
+    await panel.getByText("Preview rule on a sample row").click();
+    await expect(panel.getByLabel("Sample row", { exact: true })).toContainText(note);
+    await expect(panel.locator(".flow .node").first()).toContainText("phase → pending");
+    await expect(panel.locator(".flow .node").last()).toContainText("phase → complete");
+    expect(await text(request, note)).toBe(open);
+    await panel.getByText("Preview rule on a sample row").click();
     await panel.getByRole("button", { name: "Save automation" }).click();
     await expect(panel.getByText(/Set phase = pending · Set phase = complete/)).toBeVisible();
     expect((await put(request, note, open.replace("Open", "Done"))).ok()).toBe(true);

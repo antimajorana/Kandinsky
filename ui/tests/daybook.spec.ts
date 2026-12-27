@@ -1,0 +1,109 @@
+import { test, expect, type APIRequestContext } from "@playwright/test";
+import { runCommand } from "./open";
+
+const headers = { "x-kandinsky": "1" };
+const index = async (req: APIRequestContext): Promise<string[]> => (await req.get("/api/files", {headers})).json();
+const read = async (req: APIRequestContext, path: string): Promise<string> =>
+  (await (await req.get("/api/file", {headers, params:{path}})).json()).text;
+const put = async (req: APIRequestContext, path: string, text: string) => {
+  expect((await req.put("/api/file", {headers, data:{path,text}})).ok()).toBe(true);
+};
+const question = "research/notebooks/Daybook sample.md";
+const folder = "research/journal/Daybook sample/";
+const old = folder + "2026-03-19 08-41-00 Phase shift.md";
+
+test.afterEach(async ({request}) => {
+  for (const path of await index(request)) {
+    if (path.startsWith(folder) || path.startsWith("research/notebooks/Daybook ")) {
+      await request.post("/api/fs/trash", {headers, params:{path}});
+    }
+  }
+});
+
+test("a journal opens as a notebook and captures into the selected day without touching the dashboard", async ({page,request}) => {
+  const text = "# Phase shift\n\n## Observation\nRead the results\n\n## Next steps\n- [ ] Repeat measurement\n\n~~~\n- [ ] Example\n~~~\n";
+  await put(request,old,text);
+  await page.goto("/");
+  const book = page.getByTestId("daybook");
+  const home = await read(request,"Home.page");
+  await expect(book.getByText("Phase shift")).toBeVisible();
+  await expect(book.getByText("Example")).toHaveCount(0);
+  const step = book.getByRole("checkbox", {name:"Repeat measurement"});
+  await step.click();
+  await expect(step).toBeChecked();
+  expect(await read(request,old)).toBe(text.replace("[ ]","[x]"));
+  await step.click();
+  await expect(step).not.toBeChecked();
+  expect(await read(request,old)).toBe(text);
+
+  const thought = book.getByLabel("Add a thought");
+  await thought.fill("Draft for the nineteenth");
+  await book.locator('[data-date="2026-03-18"]').click();
+  await expect(thought).toHaveValue("");
+  await thought.fill("Changed the initial condition.");
+  await book.getByLabel("Entry details").click();
+  await book.getByLabel("Entry title").fill("Baseline");
+  await book.getByLabel("Next steps").fill("Plot baseline");
+  await book.getByLabel("Save thought").click();
+  await expect(book.getByText("Plot baseline")).toBeVisible();
+  const entry = (await index(request)).find(p => p.startsWith(folder+"2026-03-18 ") && p.endsWith(" Baseline.md"));
+  expect(entry).toBeTruthy();
+  expect(await read(request,entry!)).toContain("## Observation\nChanged the initial condition.");
+  await book.getByLabel("Next day with entries").click();
+  await expect(thought).toHaveValue("Draft for the nineteenth");
+  await book.getByRole("button",{name:"Dashboard"}).click();
+  await expect(page.getByTestId("capture").first()).toBeVisible();
+  await page.reload();
+  await page.getByRole("button",{name:"Daybook",exact:true}).click();
+  await expect(book.getByText("Phase shift")).toBeVisible();
+  expect(await read(request,"Home.page")).toBe(home);
+  await book.getByText("Phase shift").click();
+  await expect(page.locator(".cm-content").first()).toContainText("Read the results");
+});
+
+test("a new question is a linked Markdown note, and the calendar fits a narrow screen", async ({page,request}) => {
+  await page.setViewportSize({width:360,height:740});
+  await page.goto("/");
+  await page.getByRole("button",{name:"Daybook",exact:true}).click();
+  const book = page.getByTestId("daybook");
+  await book.getByRole("button",{name:"New notebook"}).click();
+  const dialog = page.getByRole("dialog",{name:"New notebook"});
+  await dialog.getByLabel("Notebook name").fill("Daybook sample");
+  await dialog.getByLabel("Research question").fill("How does the speed change?");
+  await dialog.getByLabel("Source").fill("FOCUS.md");
+  await dialog.getByLabel("Next step").fill("Compare estimates");
+  await dialog.getByRole("button",{name:"Create notebook"}).click();
+  await expect(book.getByText("How does the speed change?")).toBeVisible();
+  expect(await read(request,question)).toContain("[[FOCUS]]");
+  await book.getByLabel("Choose date").click();
+  await book.getByLabel("Previous month").click();
+  await book.locator(".days button").first().click();
+  await expect(book.getByLabel("Notebook calendar")).not.toBeVisible();
+  await book.getByLabel("Add a thought").fill("A small difference");
+  await book.getByLabel("Add a thought").press("Enter");
+  await expect(book.getByText("A small difference")).toBeVisible();
+  await page.reload();
+  await expect(book.getByText("A small difference")).toBeVisible();
+  expect(await book.evaluate(el => el.scrollWidth <= el.clientWidth+1)).toBe(true);
+  await book.getByRole("button",{name:/Source/}).click();
+  await expect(page.locator(".cm-content").first()).toContainText("Finish the GW notes.");
+});
+
+test("custom Home layouts stay in front, with the whole shelf reachable through F1", async ({page,request}) => {
+  await page.goto("/");
+  await expect(page.getByTestId("capture").first()).toBeVisible();
+  const home = await read(request,"Home.page");
+  try {
+    await put(request,"Home.page","title: My layout\nrows:\n  - [capture]\n");
+    for (const id of ["A","B","C","D"]) await put(request,"research/notebooks/Daybook "+id+".md","# Daybook "+id+"\n\n## Question\nQuestion "+id+"?\n");
+    await page.reload();
+    await expect(page.getByText("My layout").last()).toBeVisible();
+    await expect(page.getByTestId("daybook")).toHaveCount(0);
+    await runCommand(page,"daybook","Open Daybook");
+    const book = page.getByTestId("daybook");
+    await book.getByLabel("Next notebooks").click();
+    await expect(book.getByText("Question D?")).toBeVisible();
+    await book.getByLabel("Choose notebook").selectOption("Daybook A");
+    await expect(book.getByText("Question A?")).toBeVisible();
+  } finally { await put(request,"Home.page",home); }
+});

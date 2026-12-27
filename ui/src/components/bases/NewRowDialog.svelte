@@ -8,9 +8,13 @@
   import { templateLabel } from "../../lib/notes-system";
   import { errText } from "../../lib/text";
 
-  let { viewName, defaultTemplate, oncreate, ondefault, onclose }: {
-    viewName: string; defaultTemplate?: string;
-    oncreate: (title: string, template: string, values: Record<string, string>) => Promise<void>;
+  import type { BaseField } from "../../lib/gen/BaseField";
+  import type { JsonValue } from "../../lib/gen/serde_json/JsonValue";
+  import { typed } from "../../lib/base-forms";
+  let answers = $state<Record<string,string>>({});
+  let { fields, viewName, defaultTemplate, oncreate, ondefault, onclose }: {
+    fields: BaseField[]; viewName: string; defaultTemplate?: string;
+    oncreate: (title: string, template: string, values: Record<string, string>, fields: Record<string,JsonValue>) => Promise<void>;
     ondefault: (template: string | null) => Promise<void>;
     onclose: () => void;
   } = $props();
@@ -62,7 +66,7 @@
     if (working || templates === null || missing) return;
     working = "create";
     error = "";
-    try { await oncreate(title.trim(), template, promptAnswers(active?.asks ?? [], values)); }
+    try { await oncreate(title.trim(), template, promptAnswers(active?.asks ?? [], values), Object.fromEntries(fields.filter(f=>answers[f.key]?.trim()).map(f=>[f.key,typed(answers[f.key],f)]))); }
     catch (e) { error = errText(e); }
     finally { working = null; }
   }
@@ -100,6 +104,18 @@
       {#if active?.asks.length}
         {#key template}<PromptFields asks={active.asks} bind:values />{/key}
       {/if}
+      {#each fields as f}
+        <label>{f.label || f.key}{f.required ? " *" : ""}
+          {#if f.choices.length || f.kind==="bool"}
+            <select required={f.required} bind:value={answers[f.key]}>
+              <option value="">Choose…</option>
+              {#each (f.kind==="bool"?["true","false"]:f.choices) as option}<option value={option}>{option}</option>{/each}
+            </select>
+          {:else}
+            <input type={f.kind==="date"?"date":"text"} required={f.required} placeholder={["list","tags","links"].includes(f.kind)?"Comma-separated values":f.kind==="link"?"[[Note]]":f.key} value={answers[f.key]??""} oninput={e=>answers[f.key]=e.currentTarget.value}/>
+          {/if}
+        </label>
+      {/each}
     </fieldset>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <footer>
@@ -112,13 +128,13 @@
 </Dialog>
 
 <style>
-  .new-row { width: min(440px, 100%); display: grid; gap: 16px; padding: 18px; color: var(--text); background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-pop); }
+  .new-row { max-height: 85vh; overflow-y: auto; width: min(440px, 100%); display: grid; gap: 16px; padding: 18px; color: var(--text); background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-pop); }
   header { display: grid; gap: 4px; }
   h2 { margin: 0; font-size: calc(17px * var(--ui-scale, 1)); }
   p { margin: 0; color: var(--text-muted); font-size: calc(12px * var(--ui-scale, 1)); overflow-wrap: anywhere; }
   fieldset { display: grid; gap: 12px; border: 0; margin: 0; padding: 0; min-width: 0; }
   label, .template { display: grid; gap: 5px; color: var(--text-muted); font-size: calc(13px * var(--ui-scale, 1)); }
-  input { min-width: 0; padding: 6px 9px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
+  input, select { min-width: 0; padding: 6px 9px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
   input:focus { border-color: var(--accent); outline: none; }
   .default { min-height: 24px; justify-self: start; color: var(--link); }
   .default:hover { text-decoration: underline; }

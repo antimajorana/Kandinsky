@@ -29,8 +29,9 @@ export interface TabItem {
 export interface TabGroup { id: string; label: string; zone: PaneZone; visible: boolean; active: boolean; tabs: TabItem[] }
 export type { Pin };
 
-const SIDEBAR_MIN = 180, SIDEBAR_MAX = 440;
-type SidebarPrefs = { width: number; collapsed: boolean };
+import { foldedSections, sidebarWidth, type SidebarSection } from "./sidebar-layout";
+type SidebarPrefs = { width: number; collapsed: boolean; folded: SidebarSection[] };
+const sidebar = load<Partial<SidebarPrefs>>(KEYS.sidebar, {});
 
 export const tabs = $state({
   /** cached until the settings arrive, so a restart does not flash the other layout */
@@ -43,7 +44,7 @@ export const tabs = $state({
   pins: [] as Pin[],
   open: [] as string[],
   active: null as string | null,
-  sidebar: { width: 252, collapsed: false, ...load<Partial<SidebarPrefs>>(KEYS.sidebar, {}) } as SidebarPrefs,
+  sidebar: { width: 252, collapsed: false, ...sidebar, folded: foldedSections(sidebar.folded) },
 });
 
 export const pinId = (p: Pin) => paneId(p.spec);
@@ -341,8 +342,9 @@ export function unsplit(zone: PaneZone): void {
 
 export function revealInTree(path: string): void {
   if (isNotionShell() && !phone.on) {
-    if (tabs.sidebar.collapsed) {
+    if (tabs.sidebar.collapsed || tabs.sidebar.folded.includes("pages")) {
       tabs.sidebar.collapsed = false;
+      tabs.sidebar.folded = tabs.sidebar.folded.filter(key => key !== "pages");
       saveSidebar();
     }
     window.dispatchEvent(new CustomEvent("kandinsky-active-file", { detail: path }));
@@ -403,13 +405,22 @@ function saveSidebar(): void { save(KEYS.sidebar, $state.snapshot(tabs.sidebar))
 shellPart("sidebar", {
   get: () => $state.snapshot(tabs.sidebar),
   set: (v) => {
-    if (typeof v.width === "number") tabs.sidebar.width = Math.round(Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, v.width)));
+    if (typeof v.width === "number") tabs.sidebar.width = sidebarWidth(v.width);
+    tabs.sidebar.folded = foldedSections(v.folded);
     if (typeof v.collapsed === "boolean") tabs.sidebar.collapsed = v.collapsed;
   },
 });
 export function setSidebarWidth(w: number): void {
-  tabs.sidebar.width = Math.round(Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, w)));
+  tabs.sidebar.width = sidebarWidth(w);
   saveSidebar();
+}
+export function setFoldedSections(sections: SidebarSection[]): void {
+  tabs.sidebar.folded = foldedSections(sections);
+  saveSidebar();
+}
+export function toggleSection(key: SidebarSection): void {
+  const { folded } = tabs.sidebar;
+  setFoldedSections(folded.includes(key) ? folded.filter(s => s !== key) : [...folded, key]);
 }
 export function toggleSidebar(): void {
   tabs.sidebar.collapsed = !tabs.sidebar.collapsed;

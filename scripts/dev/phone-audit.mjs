@@ -117,9 +117,9 @@ function places(found) {
   };
   const note = (path) => ({ app: async (page) => { await page.keyboard.press("Escape"); await page.evaluate((p) => kandinskyShell.open(p), path); }, browser: byPalette(path) });
   const list = [
-    ["home", { app: shell("kandinskyShell.home()"), browser: bar("Home") }],
+    ["home", { app: shell("kandinskyShell.home()"), browser: byPalette(">Home (your home document)") }],
     ["files", { app: shell("kandinskyShell.view('files')"), browser: bar("Files") }],
-    ["search", { app: shell("kandinskyShell.view('search')"), browser: bar("Search") }],
+    ["search", { app: shell("kandinskyShell.view('search')"), browser: byPalette(">Search in workspace") }],
     ["settings", { app: shell("kandinskyShell.view('settings')"), browser: byPalette(">Settings") }],
     ["settings-area", { app: (page) => page.locator(".settings nav button").nth(2).click(), browser: (page) => page.locator(".settings nav button").nth(2).click() }],
     ["commands", { app: shell("kandinskyShell.view('commands')"), browser: null }],
@@ -127,9 +127,9 @@ function places(found) {
     ["library", { app: shell("kandinskyShell.view('library')"), browser: null }],
     // the Library tab (Catalog's kinds, Manga, Books, Audiobooks, Drawings…): each of its tabs judged on its own
     ["libraries", { app: shell("kandinskyShell.view('libraries')"), browser: byPalette(">Libraries"), tabs: ".libraries [role=tab]" }],
-    ["palette", { app: (page) => page.keyboard.press("Control+p"), browser: bar("Commands") }],
+    ["palette", { app: (page) => page.keyboard.press("Control+p"), browser: bar("Search") }],
     ["tabs-sheet", { app: null, browser: async (page) => { await page.keyboard.press("Escape"); await bar("Tabs")(page); } }],
-    ["capture", { app: null, browser: async (page) => { await page.keyboard.press("Escape"); await page.locator(".fab").click(); } }],
+    ["capture", { app: null, browser: async (page) => { await page.keyboard.press("Escape"); await bar("Search")(page); await page.getByRole("group", { name: "Search in" }).getByRole("button", { name: "Capture" }).click(); } }],
   ];
   for (const [k, p] of Object.entries(found.notes)) list.push([`note-${k}`, note(p)]);
   if (found.pdf) list.push(["pdf", note(found.pdf)]);

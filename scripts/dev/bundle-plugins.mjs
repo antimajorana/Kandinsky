@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The plugins the phone app carries (docs/guides/ANDROID.md, "Plugins bundled in the app"): every plugin of
-// plugins/stable and plugins/beta made for the phone, its run-time files only, packed by build-apk.sh as the APK's
+// the published tiers and selected Obsidian adapters made for the phone, its run-time files only, packed by build-apk.sh as the APK's
 // `plugins/<id>/…` assets. The app brings a folder vault's older copies up to them (plugin_install::sync_bundled).
 //   node scripts/dev/bundle-plugins.mjs list           → the ids it would pack, one per line
 //   node scripts/dev/bundle-plugins.mjs copy <dir>     → <dir>/plugins/<id>/… (the folder is emptied first)

@@ -12,16 +12,15 @@
   import { open, openPath, activeEditorId, lastEditorId, getDock } from "../lib/dock";
   import { recentFiles, recentCommands, rememberCommand } from "../lib/recent";
   import { createNote } from "../lib/notes-system";
-  import { editors } from "../lib/registry";
+  import { editors, searchRequest } from "../lib/registry";
   import { fuzzy, highlightMatch } from "../lib/fuzzy";
   import { chordLabel, keyText, superOf } from "../lib/keys";
   import { fileIcon, type IconName } from "../lib/panes";
   import { basename, dirOf, shownName } from "../lib/paths";
-  import { app, toast } from "../lib/state.svelte";
-  import { settings } from "../lib/settings.svelte";
+  import { folders, journalTitle, projectOf } from "../lib/research.svelte";
+  import { toast } from "../lib/state.svelte";
   import { tabs, activate, type TabItem } from "../lib/tabs.svelte";
   import { context } from "../lib/context.svelte";
-  import { frontmatterOf } from "../lib/property-model";
   import { listVault, resolveLink, resolveOrBeside } from "../lib/vault";
   import type { Backlink } from "../lib/types";
   import { complete } from "../lib/textarea-complete";
@@ -84,45 +83,11 @@
     palette.mode === "files" ? "Open file by name…" :
     palette.mode === "pick" ? palette.pick?.placeholder ?? "Pick one…" :
     palette.mode === "url" ? "URL to open in a web pane…" :
-    palette.mode === "capture" ? PROMPT : "Type a command or a file…",
+    palette.mode === "capture" ? PROMPT : "Search notes and commands…",
   );
 
   $effect(() => { if (palette.open) return closable(closePalette); }); // a phone's Back closes it (lib/back.ts)
   $effect(() => { if (palette.open) return holdFocus(); }); // closed, the focus goes back where it was
-
-  interface SpecialistEntry { handle: string; description: string; path: string }
-  let specialists = $state<SpecialistEntry[]>([]);
-  let specialistsLoadedAt = 0;
-  let specialistsWs = "";
-  let specialistsBusy = $state(false);
-
-  async function ensureSpecialists(): Promise<void> {
-    if (!settings.config?.developer_mode) { specialists = []; return; }
-    const ws = app.workspace?.root ?? "_";
-    if (specialistsBusy || (specialistsWs === ws && Date.now() - specialistsLoadedAt < 10_000)) return;
-    specialistsBusy = true;
-    try {
-      const exists = await api.exists(".agents/agents").catch(() => false);
-      if (!exists) { specialists = []; specialistsWs = ws; specialistsLoadedAt = Date.now(); return; }
-      const entries = await api.tree(".agents/agents", true).catch(() => []);
-      const mdEntries = entries.filter((e) => e.kind === "file" && /\.md$/i.test(e.name));
-      const docs = await Promise.all(mdEntries.map(async (e): Promise<SpecialistEntry | null> => {
-        try {
-          const doc = await api.file(e.path);
-          const data = frontmatterOf(doc.text)?.data ?? {};
-          const stem = e.name.replace(/\.md$/i, "");
-          const id = String(data.name || stem).trim().replace(/^@+/, "") || stem;
-          const description = String(data.description || data.title || "").replace(/\s+/g, " ").trim();
-          return { handle: `@${id}`, description, path: e.path };
-        } catch { return null; }
-      }));
-      specialists = docs.filter((d): d is SpecialistEntry => d !== null).sort((a, b) => a.handle.localeCompare(b.handle));
-      specialistsWs = ws;
-      specialistsLoadedAt = Date.now();
-    } finally {
-      specialistsBusy = false;
-    }
-  }
 
   const activeFilePath = $derived(context.active?.path || editors.get(activeEditorId() ?? lastEditorId() ?? "")?.path || "");
   let backlinkState = $state<{ forPath: string; links: Backlink[]; unlinked: Backlink[]; siblings: string[] }>({
@@ -140,13 +105,8 @@
     void tick().then(() => input?.focus());
     if (palette.mode === "all") {
       void loadKeymap().catch(() => {});
-      if (settings.config?.developer_mode) void ensureSpecialists();
     }
     if (req && !Array.isArray(req.items)) req.items().then((list) => (loaded = { req, list }), (err) => toast("Could not list the choices", errText(err), "error"));
-  });
-
-  $effect(() => {
-    if (palette.open && palette.mode === "all" && settings.config?.developer_mode && q.trim().startsWith("@")) void ensureSpecialists();
   });
 
   $effect(() => {
@@ -180,6 +140,36 @@
     if (palette.open && palette.mode === "files" && /^[>%@~]/.test(palette.q)) palette.mode = "all";
   });
   const isPrefixQuery = (s: string) => /^[>#%@~]/.test(s);
+  // Buttons and keyboard prefixes select exactly the same results. Keep the query when switching.
+  const scopes = [
+    { title: "All", key: "" }, { title: "Files", key: "files" }, { title: "Commands", key: ">" },
+    { title: "Tabs", key: "%" }, { title: "Headings", key: "#" }, { title: "Links", key: "@" },
+    { title: "Backlinks", key: "~" }, { title: "Capture", key: "+" },
+  ];
+  const searchable = $derived(["all", "files", "capture"].includes(palette.mode));
+  const scope = $derived(palette.mode === "files" ? "files" : palette.mode === "capture" ? "+" :
+    isPrefixQuery(q.trim()) ? q.trim()[0] : "");
+  const terms = $derived(palette.mode === "all" ? q.trimStart().replace(/^[>#%@~]\s*/, "") : q);
+  function filter(key: string) {
+    const text = terms;
+    enterPending = null;
+    palette.mode = key === "files" ? "files" : key === "+" ? "capture" : "all";
+    palette.q = palette.mode === "all" ? key + text : text;
+    palette.sel = 0;
+    void tick().then(() => { input?.focus(); input?.setSelectionRange(palette.q.length, palette.q.length); });
+  }
+  function searchWorkspace() {
+    searchRequest.q = terms.trim();
+    closePalette();
+    open({ kind: "search" });
+    window.dispatchEvent(new Event("kandinsky-search-replace"));
+  }
+  $effect(() => {
+    if (!palette.open) return;
+    void scope;
+    void q;
+    if (listEl) listEl.scrollTop = 0;
+  });
   // the capture row's words (the core's), asked only while a capture row can show
   const captureHintNow = captureHint(() => (palette.open && (palette.mode === "capture" || palette.mode === "all") && !isPrefixQuery(q.trim()) ? q.trim() : ""));
   const captureWhat = () => captureHintNow.current.says;
@@ -237,7 +227,18 @@
       .filter((x) => x.s > -Infinity)
       .sort((a, b) => (query ? b.s - a.s : 0))
       .slice(0, 40)
-      .map((x) => ({ key: `f:${x.p}`, section, title: shownName(x.p), path: x.p, detail: x.p.includes("/") ? x.p.slice(0, x.p.lastIndexOf("/")) : "", icon: fileIcon(x.p), score: x.s, hl: x.hl, run: () => openPath(x.p), beside: () => openPath(x.p, undefined, { beside: true }) }));
+      .map(({ p, base, s, hl }) => {
+        // Match the full filename, but lead with the title on narrow screens.
+        const name = shownName(p);
+        const title = p.startsWith(folders[0]) && p.endsWith(".md") ? journalTitle(p) || name : name;
+        const detail = title === name ? dirOf(p) :
+          `${base.slice(0, 10)} ${base.slice(11, 19).replaceAll("-", ":")} · ${projectOf(p)}`;
+        return {
+          key: `f:${p}`, section, title, path: p, detail, icon: fileIcon(p), score: s,
+          hl: title === name ? hl : fuzzy(query, title)?.indices ?? [],
+          run: () => openPath(p), beside: () => openPath(p, undefined, { beside: true }),
+        };
+      });
   }
 
   const items = $derived.by<Item[]>(() => {
@@ -288,12 +289,16 @@
         const cq = query.startsWith(">") ? query.slice(1).trim() : query;
         // the palette's own command is no use from inside it; with nothing typed, the ones run lately lead
         const ran = cq ? [] : recentCommands();
-        const cmds = score(allCommands().filter((c) => c.id !== "ui.palette"), (c) => c.title, cq)
-          .sort((a, b) => ranAt(ran, a.item.id) - ranAt(ran, b.item.id))
-          .slice(0, query ? 12 : 50)
-          .map(({ item: c, score: s, hl }) => ({ key: `c:${c.id}`, section: ran.includes(c.id) ? "Recent commands" : "Commands", title: c.title, detail: c.description ?? (c.source === "script" ? "script" : undefined), keys: c.keys, icon: "command" as IconName, score: s, hl, run: c.run }));
+        const suggested = ["ui.note.new", "ui.research", "ui.capture", "ui.customizeSidebar"];
+        const order = query ? ran : [...ran, ...suggested];
+        const cmds = score(allCommands().filter(c => c.id !== "ui.palette" && c.id !== "ui.quickSwitcher" && (query || order.includes(c.id))), (c) => c.title, cq)
+          .sort((a, b) => ranAt(order, a.item.id) - ranAt(order, b.item.id))
+          .slice(0, query.startsWith(">") ? undefined : query ? 12 : 6)
+          .map(({ item: c, score: s, hl }) => ({ key: `c:${c.id}`, section: ran.includes(c.id) ? "Recent commands" : query ? "Commands" : "Quick actions",
+            title: query || ran.includes(c.id) ? c.title : c.label ?? c.title, detail: c.description ?? (c.source === "script" ? "script" : undefined),
+            keys: c.keys, icon: typeof c.icon === "function" ? c.icon() : c.icon ?? ("command" as IconName), score: s, hl, run: c.run }));
         if (query.startsWith(">")) return cmds;
-        const files = query ? filesFor(query) : fileItems(recentFiles().slice(0, 6), "", "Recent files");
+        const files = query ? filesFor(query) : fileItems(recentFiles().slice(0, 4), "", "Recent files");
         const heads = query ? headingItems(query).slice(0, 5) : [];
         // the text of notes, after names: three letters at least, a few lines (the Search pane has them all)
         const lines: Item[] = query.length >= 3 && hitsFor === query
@@ -363,55 +368,7 @@
     return pq ? out.sort((a, b) => b.score - a.score) : out;
   }
 
-  function applySpecialist(handle: string, description: string): void {
-    try { localStorage.setItem("kandinsky.agy.specialist", handle); } catch { /* storage unavailable */ }
-    window.dispatchEvent(new CustomEvent("kandinsky:agy-config", { detail: { specialist: handle, source: "palette" } }));
-    toast(handle ? `Switched Antigravity specialist to ${handle}` : "Switched Antigravity to Coordinator", description || undefined, "success");
-  }
-
   function atItems(aq: string): Item[] {
-    const specItems: Item[] = [];
-    if (Boolean(settings.config?.developer_mode)) {
-      let curSpec = "";
-      try { curSpec = localStorage.getItem("kandinsky.agy.specialist") ?? ""; } catch { /* ignore */ }
-      for (const s of specialists) {
-        const mt = fuzzy(aq, s.handle);
-        const md = aq ? fuzzy(aq, `${s.handle} ${s.description}`) : mt;
-        if (aq && !mt && !md) continue;
-        const sc = mt ? mt.score + 50 : (md?.score ?? 0);
-        const detail = [curSpec === s.handle ? "(active)" : "", s.description || s.path].filter(Boolean).join(" · ");
-        specItems.push({
-          key: `ag:${s.handle}`,
-          section: "Vault @specialists",
-          title: s.handle,
-          path: s.path,
-          detail,
-          icon: "claude" as IconName,
-          score: sc,
-          hl: mt?.indices ?? [],
-          run: () => applySpecialist(s.handle, s.description),
-          beside: () => openPath(s.path, undefined, { beside: true }),
-        });
-      }
-      if (curSpec) {
-        const mc = fuzzy(aq, "@coordinator");
-        const md = aq ? fuzzy(aq, "@coordinator default reset") : mc;
-        if (!aq || mc || md) {
-          specItems.push({
-            key: "ag:@coordinator",
-            section: "Vault @specialists",
-            title: "@coordinator",
-            detail: `Clear ${curSpec} and return to default Coordinator`,
-            icon: "claude" as IconName,
-            score: mc ? mc.score : -1,
-            hl: mc?.indices ?? [],
-            run: () => applySpecialist("", "Default Antigravity coordinator"),
-          });
-        }
-      }
-      if (aq) specItems.sort((a, b) => b.score - a.score);
-    }
-
     const heads = headingItems(aq, "Headings & symbols");
 
     const edId = activeEditorId() ?? lastEditorId();
@@ -456,7 +413,7 @@
       if (aq) linkOut.sort((a, b) => b.score - a.score);
     }
 
-    return [...specItems, ...heads, ...linkOut];
+    return [...heads, ...linkOut];
   }
 
   function backlinkItems(bq: string): Item[] {
@@ -524,7 +481,7 @@
     return [...linkedOut, ...unlinkedOut, ...siblingOut];
   }
 
-  const anyBusy = $derived(busy || backlinksBusy || (q.trim().startsWith("@") && Boolean(settings.config?.developer_mode) && specialistsBusy));
+  const anyBusy = $derived(busy || backlinksBusy);
   const fieldIcon = $derived.by((): IconName => {
     if (palette.mode === "pick") return palette.pick?.icon ?? "command";
     if (palette.mode === "url") return "globe";
@@ -532,10 +489,10 @@
     if (palette.mode === "capture") return "plus";
     const qt = q.trim();
     if (qt.startsWith("%")) return "pages";
-    if (qt.startsWith("@")) return settings.config?.developer_mode ? "claude" : "link";
+    if (qt.startsWith("@")) return "link";
     if (qt.startsWith("~")) return "link";
     if (qt.startsWith("#")) return "hash";
-    return "command";
+    return qt.startsWith(">") ? "command" : "search";
   });
   const modeTag = $derived.by(() => {
     if (palette.mode === "files") return "Files";
@@ -544,7 +501,7 @@
     if (palette.mode === "url") return "Web";
     const qt = q.trim();
     if (qt.startsWith("%")) return "Open panes";
-    if (qt.startsWith("@")) return settings.config?.developer_mode ? "@Agents & links" : "@Links & headings";
+    if (qt.startsWith("@")) return "@Links & headings";
     if (qt.startsWith("~")) return "Backlinks";
     if (qt.startsWith("#")) return "Headings";
     return "Commands";
@@ -581,17 +538,26 @@
     <div class="palette" role="dialog" aria-modal="true" tabindex="-1" aria-label="Command palette" onclick={(e) => e.stopPropagation()} onkeydown={framekeys} data-testid="palette">
       <div class="field">
         <Icon name={fieldIcon} size={16} />
-        <input bind:this={input} bind:value={palette.q} {onkeydown} {placeholder} spellcheck="false" autocomplete="off" aria-label={placeholder}
+        <input bind:this={input} bind:value={palette.q} oninput={() => { palette.sel = 0; }} {onkeydown} {placeholder} spellcheck="false" autocomplete="off" aria-label={placeholder}
           use:complete={{ when: () => palette.mode === "capture" }} />
         {#if anyBusy}<span class="spin"></span>{/if}
-        <span class="mode-tag">{modeTag}</span>
+        <span class="mode-tag" class:sr-only={searchable && scope !== "+"}>{modeTag}</span>
+        <button class="dismiss" aria-label="Close palette" onclick={closePalette}><Icon name="close" size={16}/></button>
       </div>
+      {#if searchable}
+        <div class="scopes" role="group" aria-label="Search in">
+          {#each scopes as option}
+            <button type="button" aria-pressed={scope === option.key} title={option.key.length === 1 ? option.title + " · " + option.key : option.title}
+              onclick={() => filter(option.key)}>{option.title}</button>
+          {/each}
+        </div>
+      {/if}
       <div class="list" bind:this={listEl}>
         {#each items as it, i (it.key)}
           {#if i === 0 || items[i - 1].section !== it.section}
             {#if it.section}<div class="section">{it.section}</div>{/if}
           {/if}
-          <button class="item" class:sel={i === sel} onclick={() => choose(it)} onmousemove={() => (palette.sel = i)} data-testid="palette-item" data-path={it.path} title={it.path}>
+          <button class="item" class:sel={i === sel} onclick={() => choose(it)} onmousemove={(e) => { if (e.movementX || e.movementY) palette.sel = i; }} data-testid="palette-item" data-path={it.path} title={it.path}>
             <span class="ico"><Icon name={it.icon} size={15} /></span>
             <span class="title">{@html highlightMatch(it.title, it.hl)}</span>
             {#if it.detail}<span class="detail">{it.detail}</span>{/if}
@@ -604,7 +570,9 @@
       </div>
       <div class="foot">
         <span class="keys-only"><kbd>↑</kbd><kbd>↓</kbd> move</span><span class="keys-only"><kbd>Enter</kbd> run</span>{#if items[sel]?.beside}<span class="keys-only"><kbd>Ctrl</kbd><kbd>Enter</kbd> open beside</span>{/if}<span class="keys-only"><kbd>Esc</kbd> close</span>
-        {#if palette.mode === "all"}<span class="faint"><kbd>#</kbd> headings · <kbd>%</kbd> open panes · <kbd>@</kbd> {settings.config?.developer_mode ? "@agents & links" : "@links"} · <kbd>~</kbd> backlinks · <kbd>&gt;</kbd> commands · <kbd>+</kbd> capture</span>{/if}
+        {#if palette.mode === "all" || palette.mode === "files"}
+          <button class="search-all" onclick={searchWorkspace}><Icon name="search" size={13}/>Search in workspace</button>
+        {/if}
         {#if palette.mode === "capture"}<span class="faint">{#if !q.trim()}<CaptureGuides box={input} /> · {/if}<kbd>⌫</kbd> back to commands</span>{/if}
       </div>
     </div>
@@ -613,10 +581,18 @@
 
 <style>
   .scrim { position: fixed; inset: 0; z-index: 1000; background: var(--scrim); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; animation: fade-in .1s ease-out; }
-  .palette { width: min(640px, calc(100vw - 32px)); background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-xl);
+  .palette { width: min(690px, calc(100vw - 32px)); background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-xl);
     box-shadow: var(--shadow-pop); overflow: hidden; display: flex; flex-direction: column; max-height: 64vh; animation: pop-in .14s cubic-bezier(.2, .9, .3, 1.2); }
   .field { display: flex; align-items: center; gap: 10px; padding: 0 14px 0 16px; height: 52px; border-bottom: 1px solid var(--border); color: var(--text-faint); flex: none; }
   .field input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: calc(15px * var(--ui-scale, 1)); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dismiss { width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--radius); color: var(--text-muted); }
+  .dismiss:hover, .scopes button:hover { color: var(--heading); background: var(--bg-hover); }
+  .scopes { display: flex; padding: 5px 10px 0; gap: 2px; overflow: auto; scrollbar-width: thin; flex: none; border-bottom: 1px solid var(--border); }
+  .scopes button { color: var(--text-muted); padding: 8px 10px; font-size: calc(12.5px * var(--ui-scale, 1)); border-bottom: 2px solid transparent; }
+  .scopes button[aria-pressed=true] { color: var(--accent-strong); border-color: currentColor; font-weight: 600; }
+  .search-all { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; color: var(--accent-strong); padding: 2px; }
+  .search-all:hover { text-decoration: underline; }
   .field input::placeholder { color: var(--text-faint); }
   .mode-tag { font-size: calc(11px * var(--ui-scale, 1)); color: var(--text-faint); border: 1px solid var(--border); border-radius: 99px; padding: 1px 8px; }
   .list { overflow-y: auto; padding: 6px; flex: 1; min-height: 0; }
@@ -624,7 +600,15 @@
   .item { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 10px; border-radius: var(--radius); text-align: left; color: var(--text); font-size: calc(13.5px * var(--ui-scale, 1)); }
   /* a phone (lib/phone.svelte.ts): rows a finger can hit, the box near the top so the keyboard leaves room */
   :global(html.phone) .scrim { padding-top: 8px; }
-  :global(html.phone) .item { height: 44px; }
+  :global(html.phone) .item { min-height: 46px; }
+  :global(html.phone) .palette { width: calc(100vw - 16px); max-height: calc(100vh - var(--keyboard, 0px) - 24px); }
+  :global(html.phone) .field input { font-size: 16px; }
+  :global(html.phone) .scopes { scrollbar-width: none; flex-wrap: wrap; padding: 0 6px; }
+  :global(html.phone) .scopes button { min-height: 40px; padding: 4px; flex: 1 0 22%; font-size: 12px; }
+  :global(html.phone) .keys-only { display: none; }
+  :global(html.phone) .foot { padding: 0 14px; }
+  :global(html.phone) .search-all { min-height: 44px; }
+  :global(html.phone) .dismiss { width: 40px; height: 40px; }
   .item.sel { background: var(--bg-active); }
   .item.sel .ico { color: var(--accent); }
   .ico { color: var(--text-faint); display: inline-flex; }
@@ -636,7 +620,7 @@
   .detail { color: var(--text-faint); font-size: calc(12px * var(--ui-scale, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
   .item .kbd-group { margin-left: auto; flex: none; }
   .none { padding: 18px 12px; color: var(--text-faint); font-size: calc(13px * var(--ui-scale, 1)); text-align: center; }
-  .foot { display: flex; gap: 16px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: calc(11.5px * var(--ui-scale, 1)); color: var(--text-muted); flex: none; flex-wrap: wrap; }
+  .foot { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: calc(11.5px * var(--ui-scale, 1)); color: var(--text-muted); flex: none; flex-wrap: wrap; }
   .foot .faint { margin-left: auto; }
   .spin { width: 12px; height: 12px; border: 1.5px solid var(--text-faint); border-top-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
 </style>

@@ -36,6 +36,8 @@
   import { installDiagnostics } from "./lib/diagnostics";
   import { installNavInput } from "./lib/nav-input";
   import { invalidate, invalidateAll } from "./lib/raw";
+  import ShortcutDialog from "./components/sidebar/ShortcutDialog.svelte";
+  import { navigation } from "./lib/navigation.svelte";
   import NotionSidebar from "./components/NotionSidebar.svelte";
   import { attachTabs, tabs, whenNoTabs } from "./lib/tabs.svelte";
   import { attachPaneZoom } from "./lib/pane-zoom";
@@ -307,6 +309,7 @@
   {#if phone.on}<KeyboardBar />{/if}
   {#if phone.on && !nativeShell.on && !keyboardBar.on}<PhoneBar />{/if}
 </div>
+{#if navigation.customizing}<ShortcutDialog />{/if}
 <Palette />
 <QuickCapture />
 {#if voiceRecorder.open}<VoiceRecorderModal />{/if}

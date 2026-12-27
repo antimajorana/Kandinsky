@@ -1,0 +1,9 @@
+title = "QuickAdd"
+description = "Use saved Obsidian QuickAdd captures and Markdown templates, including choices inside groups. Confirm the destination before saving."
+version = "0.1.0"
+icon = "edit"
+api = 36
+phone = true
+
+[platforms]
+linux = "works"

@@ -52,7 +52,7 @@ for (const rate of [1, 4, 6]) {
     const keys = await keyLatency(page, " typed on a phone");
     await page.keyboard.press("Escape");
     const files = await timed(page, () => page.locator(".phone-bar").getByRole("button", { name: "Files" }).click(), () => expect(page.locator(".pf .row").first()).toBeVisible({ timeout: 60_000 }));
-    const search = await timed(page, () => page.locator(".phone-bar").getByRole("button", { name: "Search" }).click(), () => expect(page.getByRole("textbox", { name: "Search", exact: true }).first()).toBeVisible({ timeout: 60_000 }));
+    const search = await timed(page, () => page.locator(".phone-bar").getByRole("button", { name: "Search" }).click(), () => expect(page.getByTestId("palette").getByRole("textbox")).toBeVisible({ timeout: 60_000 }));
     console.log(`[perf] ${rate}× CPU: open the 1000-line note ${Math.round(open)} ms; a key median ${Math.round(median(keys))} ms, worst ${Math.round(worst(keys))} ms (${keys.length} keys); Files ${Math.round(files)} ms; Search ${Math.round(search)} ms`);
     expect(median(keys)).toBeLessThan(100 * rate);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });

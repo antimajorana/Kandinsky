@@ -6,6 +6,7 @@ pub(crate) use kandinsky_template::dates;
 pub mod automations;
 mod edit;
 mod expr;
+pub mod form;
 mod relations;
 mod summary;
 mod value;
@@ -24,6 +25,8 @@ use value::{from_yaml, Val};
 
 #[derive(Debug, Deserialize, Default)]
 struct BaseFile {
+    #[serde(default)]
+    form: Vec<crate::api::BaseField>,
     #[serde(default)]
     filters: Option<serde_yaml::Value>,
     #[serde(default)]
@@ -578,6 +581,7 @@ pub fn evaluate(root: &Path, cfg: &Config, base_src: &str, this: Option<&str>) -
                 kinds: BTreeMap::new(),
                 formula_exprs: BTreeMap::new(),
                 automations: Vec::new(),
+                form: Vec::new(),
                 recurring: Vec::new(),
             }
         }
@@ -798,6 +802,7 @@ pub fn evaluate(root: &Path, cfg: &Config, base_src: &str, this: Option<&str>) -
         kinds: kinds_map,
         formula_exprs: base.formulas,
         automations: base.automations,
+        form: base.form,
         recurring: base.recurring,
     }
 }

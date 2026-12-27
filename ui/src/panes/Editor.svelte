@@ -589,7 +589,7 @@
         "sep",
         ...(devMode && isMarkdown(path) && isResearchNote
           ? [
-              { label: "Run c_lint verification", icon: "check" as const, run: () => triggerOracleButton(0) },
+              { label: "Check computation note formatting", icon: "check" as const, run: () => triggerOracleButton(0) },
               { label: "File computation to Oracle Wiki…", icon: "bookmark" as const, run: () => triggerOracleButton(1) },
               "sep" as const,
             ]
@@ -870,7 +870,7 @@
         {/if}
       {/snippet}
       {#snippet actions()}
-        {#if devMode && upstream}
+        {#if upstream}
           <button type="button" class="upstream-chip" class:stale={upstream.state === "stale"} data-testid="upstream-health-pill"
             onclick={openUpstreamMenu}
             title={upstream.reasons.map((r) => `${r.target} (${r.relation}): ${r.detail}`).join("\n")}>
@@ -887,7 +887,7 @@
   {:else if isMarkdown(path) && status === "ready" && isResearchNote}
     <header class="topbar compact">
       <div class="top-actions" style="margin-left: auto;">
-        {#if devMode && upstream}
+        {#if upstream}
           <button type="button" class="upstream-chip" class:stale={upstream.state === "stale"} data-testid="upstream-health-pill"
             onclick={openUpstreamMenu}
             title={upstream.reasons.map((r) => `${r.target} (${r.relation}): ${r.detail}`).join("\n")}>

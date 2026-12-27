@@ -20,7 +20,7 @@ import type { EmbedRender } from "./embed-registry";
 import type { Live, LiveHandlers } from "./live";
 import type { Player } from "./player.svelte";
 
-export const PLUGIN_API_VERSION = 35;
+export const PLUGIN_API_VERSION = 36;
 
 /** What a plugin's view gets. Kept small and stable: plugins outlive app refactors. */
 export interface PluginApi {
@@ -67,6 +67,9 @@ export interface PluginApi {
    *  mail) sends its links here instead of letting the frame open them. */
   openLink(url: string, opts?: { outside?: boolean }): void;
   readText(path: string): Promise<string>;
+  /** (v36) Insert text into an existing Markdown note, only if it still matches the preview
+   *  (UTF-16 offset in expected). Rejects unsaved changes in any open editor. */
+  insertIntoNote(path: string, expected: string, offset: number, text: string): Promise<void>;
   /** A folder's entries, one level (hidden and ignored ones as the explorer marks them): `dir` for folders, `size`
    *  in bytes and `mtime` in seconds for files. A plugin with a library on disk (manga, books) walks it with this. */
   list(dir: string): Promise<{ name: string; path: string; dir: boolean; ignored: boolean; size?: number; mtime?: number }[]>;

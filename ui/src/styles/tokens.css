@@ -16,17 +16,11 @@
   --rail-w: 44px; --status-h: 26px;
   --editor-size: 16px; --prose-size: 16px; --prose-line-height: 1.68; --measure: 740px;
   --note-padding: clamp(22px, 6%, 56px);
-  --fab-room: 0px; /* the room the phone's floating capture button needs under scrolled content */
   --ease: cubic-bezier(.2, .8, .2, 1);
   /* scrollbars: the text colour, faint, so they show on any palette; brighter on hover */
   --scrollbar: color-mix(in srgb, var(--text) 30%, transparent);
   --scrollbar-hover: color-mix(in srgb, var(--text) 50%, transparent);
 }
-
-/* the button (PhoneTop.svelte): 56 px tall, 16 px above the bottom bar, and 8 px of air so the last line never touches
-   it (with 72 px exactly, a pane edge on a fractional pixel left it under the button by a hair); none in the phone app,
-   whose bars are native */
-html.phone:not(.native-shell) { --fab-room: 80px; }
 
 /* Default Dark — Kandinsky "Velvet Circles" (inspired by Wassily Kandinsky's Several Circles, 1926) */
 :root, [data-theme="dark"] {
@@ -153,4 +147,20 @@ html.phone:not(.native-shell) { --fab-room: 80px; }
   --syn-keyword: #000000; --syn-string: #2a2a2a; --syn-number: #000000; --syn-comment: #555555;
   --syn-function: #000000; --syn-type: #000000; --syn-property: #1f1f1f; --syn-variable: #000000;
   --syn-operator: #000000; --syn-meta: #2a2a2a; --syn-tag: #000000;
+}
+
+/* Daybook's cover inks stay the same on paper and in dark mode. */
+.daybook {
+  --journal-serif: Georgia, "Liberation Serif", serif;
+  --journal-binding: linear-gradient(90deg, rgb(0 0 0 / .2), transparent 3%,rgb(0 0 0 / .23) 4%, rgb(255 255 255 / .15) 5%,transparent 6.5%);
+  --journal-wash: #e4eee5; --journal-green: #23684f; --journal-ink: #20352e; --journal-faint: #52665c;
+  --k-cloth:#f8eaca; --k-red:#e24c28; --k-black:#202324; --k-sky:#3867bf;
+  --k-orange:#efb533; --k-green:#146254; --k-lime:#bacc7b;
+  --k-ink:var(--journal-ink); --k-wash:#fffaf1; --k-mint:#c1daca; --k-pine:#163d32;
+  --k-sage:#8bb29e; --k-spruce:#437a65; --k-sun:#da643c;
+}
+[data-theme="dark"] .daybook {
+  --journal-wash: #233832; --journal-green: #92daba; --journal-ink: #e5eee7; --journal-faint: #afc1b6;
+  --k-mint:#365d4d; --k-pine:#173128; --k-sage:#497865; --k-spruce:#295444;
+  --k-sun:#f68c60; --k-wash:#dfd2ac;
 }

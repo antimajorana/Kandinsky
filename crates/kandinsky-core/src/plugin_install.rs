@@ -376,6 +376,9 @@ pub fn install(root: &Path, source: &Source, id: Option<&str>, replace: bool) ->
         if !plugins::valid_id(&id) {
             return Err(Error::BadRequest(format!("{id:?} is not a plugin id (letters, digits, - and _): give one with --id")));
         }
+        if crate::config::RETIRED_PLUGINS.contains(&id.as_str()) {
+            return Err(Error::BadRequest(format!("{id} has been retired")));
+        }
         // the manifest must be one this Kandinsky reads, before anything in the vault changes
         let m = plugins::summary_of(&std::fs::read_to_string(from.join("plugin.toml"))?).map_err(|e| Error::BadRequest(format!("plugin.toml: {e}")))?;
         let dest = crate::state_dir::join(root, PLUGINS_DIR).join(&id);
@@ -1535,7 +1538,8 @@ mod tests {
         for ex in ["wordcount", "ttrpg", "helper-js", "freshrss", "immich", "paperless"] {
             assert!(!on_ids.contains(&ex.to_string()), "example plugin {ex} should stay excluded");
         }
-        for dev in ["solver", "antigravity", "oracle-runner", "claude", "ssh", "jellyfin", "zstd"] {
+        for &id in crate::config::RETIRED_PLUGINS { assert!(!on_ids.iter().any(|p| p == id)); }
+        for dev in ["oracle-runner", "ssh", "jellyfin", "zstd"] {
             assert!(on_ids.contains(&dev.to_string()), "dev-gated plugin {dev} should appear when developer_mode = true");
         }
         assert!(on_ids.contains(&"spelling".to_string()));

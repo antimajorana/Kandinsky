@@ -94,11 +94,13 @@ In short:
   under the caret), `path` (the file a pane was opened with); manifest `opens = ["*.tsv"]` makes the pane an
   "Open with…" choice. `.kandinsky/init.js` is a plugin without a manifest (`register(kandinsky)`, reloads on save).
 
-## Built-in plugins (the Library, LaTeX)
+## Built-in plugins
 
-Zotero moves to a plugin as well, and the leftmost panel separates the core icons from the plugins' icons. A plugin can execute code so that it is fast, and the papers Library is kept separate because it serves scientific work, not every way of using the app.
+Use **Settings → Extensions → Installed** to switch built-in plugins on or off for this vault. Their IDs live in `ui/src/lib/builtin-plugins.ts`. An ID in `[plugins] off` disables that plugin.
 
-**What was built.** A *built-in plugin* is a part of Kandinsky that is not for every vault. It is listed in `ui/src/lib/builtin-plugins.ts` (`BUILTINS`: `library`, `latex`) and switched exactly like a vault plugin: its id in `[plugins] off` of the vault's `.kandinsky/config.toml`, by the same switch in Settings → Plugins. While it is off, nothing of it exists in that vault:
+**Manuscripts & citations** (`manuscripts`) requires an explicit entry in `[plugins] opt_in`, which the switch manages. Enabling it adds two commands and a Manuscripts launcher. Opening either tool loads its component. Disabling it closes the panes and removes the commands. All source notes and saved drafts stay in the vault. See [Writing tools](RESEARCH.md#optional-writing-tools).
+
+**Library** adds the following features when enabled.
 
 | part of the Library | how it is gated |
 |---|---|

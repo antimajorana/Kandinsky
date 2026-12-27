@@ -10,7 +10,7 @@ test("Tab and Shift+Tab stay inside the command bar; Esc closes it", async ({ pa
   const inside = () => page.evaluate(() => !!document.activeElement?.closest('[data-testid="palette"]'));
   for (let i = 0; i < 70; i++) await page.keyboard.press("Tab"); // past the last row
   expect(await inside()).toBe(true);
-  await page.getByRole("textbox", { name: /Type a command/ }).focus();
+  await bar.getByRole("textbox").focus();
   await page.keyboard.press("Shift+Tab"); // from the first control: round to the last
   expect(await inside()).toBe(true);
   await page.keyboard.press("Escape");

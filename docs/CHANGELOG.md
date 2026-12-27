@@ -8,6 +8,17 @@ upstream Atlas releases and keep the names that release used.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-27
+
+- Added **[Daybook](https://github.com/antimajorana/Kandinsky/blob/v0.5.0/docs/guides/RESEARCH.md#open-a-notebook)** to Home. Select **Daybook** beside the Home title or find it with F1. Choose an illustrated notebook, browse dates with journal entries and save thoughts and next steps directly to Markdown. Switch back to **Dashboard** at any time. Existing projects keep their files and folders.
+- Simplified navigation with customizable shortcuts, one search palette, back and forward history, and a focus mode. Portable workspaces can include a preview of shortcut and layout preferences.
+
+- Put **Journal** in the sidebar and moved vault health, portable workspaces and imports into **More tools**. The optional **Manuscripts & citations** plugin adds draft assembly, revisions and on-demand citation networks.
+- Added a [QuickAdd adapter](https://github.com/antimajorana/Kandinsky/blob/v0.5.0/docs/guides/COMPATIBILITY.md#obsidian-adapters), packaged nine Obsidian adapters, and made JavaScript in DataviewJS and Templater opt-in. Plugin API 36 adds guarded insertion into a Markdown note.
+- Added Base entry forms, validation, bulk paste, change previews, guarded undo and a sample-row preview for automation rules.
+- Updated Notion imports to distinguish same-named pages and preserve identifiers, comma-containing text and date ranges. Added an Obsidian vault import that keeps attachments and structured files.
+- Removed the Solver, Antigravity (Gemini) and Claude plugins and their integrated controls. Existing vault files are preserved.
+
 ## [0.4.5] - 2026-12-07
 
 - External PDF folder scanning (`Scan external folders…` and `kandinsky scan-external-roots`) skips files already linked in the library, detects newly added or moved PDFs immediately in the References toolbar and scan dialog, and caches PDF inspections and metadata lookups so previewing then syncing applies without re-reading files or repeating network requests.

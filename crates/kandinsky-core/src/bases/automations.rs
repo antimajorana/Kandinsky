@@ -215,7 +215,7 @@ fn run(ws: &Workspace, rel_path: &str, created: bool, before: Option<&str>, held
             {
                 continue;
             }
-            execution.run_rule(&base_rel, auto);
+            execution.run_rule(&base_rel, &base.form, auto);
             after = Props::from_markdown(&execution.text);
         }
     }
@@ -239,7 +239,7 @@ struct Execution<'a> {
 }
 
 impl Execution<'_> {
-    fn run_rule(&mut self, base: &str, rule: &BaseAutomation) -> BaseAutomationRun {
+    fn run_rule(&mut self, base: &str, fields: &[crate::api::BaseField], rule: &BaseAutomation) -> BaseAutomationRun {
         let now = chrono::Local::now();
         let mut entry = BaseAutomationRun {
             rule: rule.name.clone(),
@@ -250,7 +250,7 @@ impl Execution<'_> {
             error: None,
         };
         for step in rule.steps() {
-            match self.step(base, &rule.name, step, now.naive_local(), &mut entry.files) {
+            match self.step(base, fields, &rule.name, step, now.naive_local(), &mut entry.files) {
                 Ok(()) => {}
                 Err(error) => {
                     entry.error = Some(error.to_string());
@@ -281,7 +281,7 @@ impl Execution<'_> {
         Ok(changed)
     }
 
-    fn step(&mut self, base: &str, rule: &str, step: &AutomationAction, now: NaiveDateTime, files: &mut Vec<String>) -> Result<()> {
+    fn step(&mut self, base: &str, fields: &[crate::api::BaseField], rule: &str, step: &AutomationAction, now: NaiveDateTime, files: &mut Vec<String>) -> Result<()> {
         let today = now.date().format("%Y-%m-%d").to_string();
         let title = super::stem(self.rel);
         let render = |template: &str| template.replace("{{title}}", &title).replace("{{path}}", self.rel).replace("{{date}}", &today);
@@ -289,6 +289,7 @@ impl Execution<'_> {
             AutomationAction::SetProperty { property, value } => {
                 let key = crate::frontmatter::plain_key(property)?;
                 let value = property_value(value, render(value));
+                super::form::validate(fields, key, &value)?;
                 if self.set_current(base, rule, key, &value)? {
                     record_file(files, self.rel.to_string());
                 }
@@ -337,6 +338,7 @@ impl Execution<'_> {
                 if let Some(error) = result.error {
                     return Err(Error::BadRequest(error));
                 }
+                super::form::validate(&result.form, key, &value)?;
                 let members: HashSet<_> = result.views.iter().flat_map(|view| view.rows.iter().map(|row| row.path.as_str())).collect();
                 let vault = links::vault(self.ws.root(), self.cfg);
                 let props = Props::from_markdown(&self.text);
@@ -420,7 +422,7 @@ pub fn run_manual(ws: &Workspace, req: &BaseAutomationRequest) -> Result<BaseAut
     }
     let text = crate::files::read_text(ws, &note)?.text;
     let mut execution = Execution { ws, cfg: &cfg, rel: &note, abs: &abs, text, held: None, ran: Ran::default() };
-    let entry = execution.run_rule(&base, rule);
+    let entry = execution.run_rule(&base, &parsed.form, rule);
     if !unreadable(&execution.text) {
         remember(&format!("{}::{note}", ws.root().display()), Props::from_markdown(&execution.text));
     }

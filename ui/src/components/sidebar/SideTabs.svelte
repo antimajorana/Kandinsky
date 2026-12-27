@@ -34,7 +34,7 @@
       ...(agents().length
         ? agents().map((a) => ({ label: `${a.title} session`, detail: `the ${a.plugin} plugin`, icon: "claude" as const, hint: a.id === "claude" ? keysOf("ui.claude.new") : undefined,
             run: () => { open({ kind: "terminal", preset: "claude", agent: a.ref, n: nextTerminalN(), title: a.title === "Claude" ? undefined : a.title }); } }))
-        : [{ label: "AI agent…", detail: "switch on an agent plugin (Claude) in Settings → Plugins", icon: "claude" as const, run: () => open({ kind: "settings" }) }]),
+        : [{ label: "AI agent…", detail: "switch on an agent plugin in Settings → Plugins", icon: "claude" as const, run: () => open({ kind: "settings" }) }]),
       ...pluginMenu("terminal", {}), // e.g. the SSH plugin: one row per host
     ], 4);
   }
@@ -103,7 +103,7 @@
       <button class="icon-btn small-btn" class:off={!visible} onclick={toggleTerminalPanel} aria-label="{visible ? 'Hide' : 'Show'} the terminal panel" title="{visible ? 'Hide' : 'Show'} the terminal panel · {keysOf('ui.panel') ?? keyText('Super+J')} (the shells keep running)"><Icon name={visible ? "minus" : "chevron-down"} size={13} /></button>
       <button class="icon-btn small-btn" onclick={() => dockTerminal(right ? "bottom" : "right")} aria-label={right ? "Dock terminal at the bottom" : "Dock terminal on the right"} title={right ? "Dock at the bottom" : "Dock on the right"}><Icon name={right ? "panel-bottom" : "panel-right"} size={13} /></button>
       {#if devMode}
-        <button class="icon-btn small-btn" onclick={newTerminalMenu} aria-haspopup="menu" aria-label="New terminal" title="New terminal: a shell or a Claude session"><Icon name="plus" size={13} /></button>
+        <button class="icon-btn small-btn" onclick={newTerminalMenu} aria-haspopup="menu" aria-label="New terminal" title="New terminal: a shell or a configured agent session"><Icon name="plus" size={13} /></button>
       {/if}
     {/if}
   </div>

@@ -429,9 +429,10 @@ pub fn permissions(root: &Path, id: &str) -> Result<Permissions> {
 /// with the way into its app); v34 `kandinsky.shell.popMenu` (an item's own right-click menu) and the helpers'
 /// `kandinsky.convert.unzstd` (a `.zst` read by the core's decoder: no `zstd` program, the phone too).
 /// v35 `kandinsky.pickNote` (the palette's note chooser) and `kandinsky.backlinks(path)` (the notes linking to a file).
+/// v36 `kandinsky.insertIntoNote` (insert at a position in the exact Markdown the user previewed).
 /// The page's number must be the same (a test holds it). A manifest with a key this Kandinsky does not know and an `api`
 /// above it is refused with "update Kandinsky", not with the parser's error (`read_manifest`).
-pub const API_VERSION: u32 = 35;
+pub const API_VERSION: u32 = 36;
 
 /// `"1.2.3"` → `[1, 2, 3]` (missing parts are 0; anything after a non-digit part is ignored).
 fn version_parts(v: &str) -> [u64; 3] {
@@ -930,7 +931,7 @@ pub fn list(root: &Path) -> Vec<Plugin> {
         .flatten()
         .filter(|e| e.path().join("plugin.toml").is_file())
         .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|id| valid_id(id))
+        .filter(|id| valid_id(id) && !crate::config::RETIRED_PLUGINS.contains(&id.as_str()))
         .collect();
     ids.sort();
     let stamps = crate::file_stamp::key(read_from(root, &ids));

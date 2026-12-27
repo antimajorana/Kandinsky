@@ -3,7 +3,7 @@
 /**
  * `PUT /api/property`: set one frontmatter property of a note (a Bases cell edit).
  */
-export type PropertyEdit = { path: string, key: string, 
+export type PropertyEdit = { base?: string, path: string, key: string, 
 /**
  * What the user typed; lists are comma-separated.
  */

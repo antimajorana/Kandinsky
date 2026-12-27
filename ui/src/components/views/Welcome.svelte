@@ -1,7 +1,11 @@
 <script lang="ts">
-  // The `welcome` block (Home.page's first row in a new vault): where the main functions are, each a button that runs
-  // the same command as its key (shown beside it, so the key is learnt by using the button), and the release's plugins
-  // one click from being installed. "Remove from Home" takes the block out of the home page's file, nothing else.
+  // Keep the guide available without fetching a plugin catalogue each time Home opens.
+  import { recentFiles } from "../../lib/recent";
+  import { tabs } from "../../lib/tabs.svelte";
+  import { openPath } from "../../lib/dock";
+  import { folders, journalTitle } from "../../lib/research.svelte";
+  import { shownName } from "../../lib/paths";
+  import { fileIcon } from "../../lib/panes";
   import Icon from "../Icon.svelte";
   import type { IconName } from "../../lib/panes";
   import { allCommands, keysOf } from "../../lib/keymap.svelte";
@@ -37,7 +41,17 @@
   let failed = $state("");
   let busy = $state<string | null>(null);
   const load = () => api.availablePlugins().then((a) => { offered = a.filter((p) => p.installed === undefined && p.runs_here).sort((x, y) => (x.tier === y.tier ? x.title.localeCompare(y.title) : x.tier === "stable" ? -1 : 1)); }, (e) => { failed = errText(e); });
-  void load();
+  let expanded = $state(false);
+  let requested = false;
+  function toggle() {
+    expanded = !expanded;
+    if (expanded && !requested) { requested = true; void load(); }
+  }
+  const recent = $derived.by(() => {
+    // The dock journals each open. Refresh the strip when returning to this page.
+    void tabs.active;
+    return recentFiles().filter(path => path !== doc && !path.startsWith(".")).slice(0, 3);
+  });
 
   async function install(p: Available) {
     busy = p.id;
@@ -58,10 +72,26 @@
 </script>
 
 <section class="welcome">
-  <header>
-    <h2>Getting started</h2>
-    <p>Each button does what its key does: use the button a few times and the key comes on its own.</p>
-  </header>
+  <div class="strip">
+    <div class="resume">
+      {#if recent.length}
+        <span class="caption">Recent</span>
+        {#each recent as path (path)}
+          <button class="quick" title={path} onclick={() => openPath(path)}>
+            <Icon name={fileIcon(path)} size={15}/><span>{path.startsWith(folders[0]) ? journalTitle(path) : shownName(path)}</span>
+          </button>
+        {/each}
+      {:else}
+        {#each tour.filter(t => ["ui.note.new", "ui.quickOpen", "ui.capture"].includes(t.id)) as t}
+          <button class="quick" title={t.what} onclick={() => run(t.id)}><Icon name={t.icon} size={15}/><span>{t.title}</span></button>
+        {/each}
+      {/if}
+    </div>
+    <h2><button class="guide" aria-expanded={expanded} onclick={toggle}>
+      Getting started <Icon name={expanded ? "chevron-down" : "chevron"} size={14}/>
+    </button></h2>
+  </div>
+  {#if expanded}
   <div class="tour">
     {#each tour as t (t.id)}
       <button class="stop" onclick={() => run(t.id)} data-command={t.id}>
@@ -92,12 +122,27 @@
     </ul>
   {/if}
   {#if doc}<footer><button class="link" onclick={removeFromHome}>Remove this guide from {doc}</button></footer>{/if}
+  {/if}
 </section>
 
 <style>
-  .welcome { display: flex; flex-direction: column; gap: 12px; }
-  header h2 { margin: 0; font-size: 1.15em; color: var(--heading); }
-  header p { margin: 4px 0 0; color: var(--text-muted); }
+  .welcome { container-type: inline-size; display: flex; flex-direction: column; gap: 12px; }
+  .strip, .resume, .quick, .guide { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .strip { padding: 6px 0; justify-content: space-between; border-block: 1px solid var(--border); }
+  .resume { flex: 1; }
+  h2 { flex: none; margin: 0; line-height: 1.4; font-weight: 500; font-size: 1em; }
+  .caption, .guide { color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale,1)); }
+  .quick, .guide { padding: 7px 8px; border-radius: var(--radius); }
+  .quick { color: var(--text); font-size: calc(13px * var(--ui-scale,1)); }
+  .quick span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .quick :global(svg) { color: var(--accent-strong); }
+  .guide:hover, .quick:hover { background: var(--bg-hover); color: var(--heading); }
+  @container (max-width: 620px) {
+    .quick:nth-of-type(n+3), .caption { display: none; }
+    .resume { gap: 0; }
+    .quick, .guide { min-height: 38px; padding: 5px 4px; gap: 4px; }
+  }
+  @container (max-width: 435px) { .quick:nth-of-type(n+2) { display: none; } }
   h3 { margin: 6px 0 0; font-size: .78em; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-faint); }
   .tour { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
   .stop { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "icon name key" "what what what"; align-items: center; gap: 4px 8px;

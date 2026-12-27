@@ -1,7 +1,7 @@
 title = "Templater & Folder Templates"
 description = "Obsidian Templater compatibility: folder-to-template rules, Alt+E insert template, and <% tp.* %> variable expansion"
 icon = "file-code"
-version = "0.1.0"
+version = "0.2.0"
 api = 28
 phone = true
 
@@ -25,6 +25,13 @@ label = "Custom folder rules"
 kind = "text"
 default = ""
 hint = "Optional folder=template.md rules (comma or semicolon separated)"
+
+[[setting]]
+key = "allow_scripts"
+label = "Run JavaScript in templates"
+kind = "toggle"
+default = false
+hint = "Basic dates, titles and file fields work without scripts. Only enable scripts if you trust every template."
 
 [platforms]
 windows = "works"

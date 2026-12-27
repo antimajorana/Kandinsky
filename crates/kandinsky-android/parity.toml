@@ -43,6 +43,8 @@
 "ui.forward" = "page"
 "ui.history" = "page"
 "ui.graph" = "page"
+"ui.daybook" = { page = true, note = "Home and the standalone Daybook use the WebView, with a collapsible calendar on narrow screens." }
+"ui.research*" = { page = true, note = "Journal, diagnostics, portable layouts and optional manuscripts use the WebView. Online citation lookup needs Catalog · Science on a connected server." }
 "ui.deadlines" = "page"
 "ui.home.addDeadlines" = "page"
 "ui.focusFile" = "page"
@@ -173,7 +175,6 @@
 "zstd" = { page = true, note = "decompressed by the core's decoder (convert.unzstd); the cache is not pruned there (no find/rm)" }
 "syncthing" = { page = true, note = "its helper is built into the APK; the API key is set in its settings (a phone's Syncthing config is not readable)" }
 # ---- not on the phone: their manifests say `no` for Android ----
-"claude" = { missing = "not made for the phone app" }
 "dav" = { missing = "not made for the phone app", note = "a vault on the phone runs no Calendar engine; a server's vault does, and its events reach the native Agenda (AgendaScreen) and the page's pane" }
 "downloader" = { missing = "not made for the phone app" }
 "email" = { missing = "not made for the phone app" }

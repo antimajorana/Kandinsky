@@ -138,14 +138,14 @@ impl Default for NotesConfig {
     }
 }
 
-/// The plugins built into Kandinsky (ui/src/lib/builtin-plugins.ts lists the same ids): each is on in a vault unless its
-/// id is in `[plugins] off`. The one way the core asks is [`PluginsConfig::is_on`]; a plugin's routes are refused as a
-/// group while it is off (server.rs `builtin_routes`).
+/// Built-in plugins are controlled by `[plugins] off`. Optional ones also require `[plugins] opt_in`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuiltinPlugin {
     /// The References page, \cite completion, the PDF reader's paper actions (the references themselves are the
     /// catalog-papers plugin's).
     Library,
+    /// Manuscript assembly, revision history and citation lookup.
+    Manuscripts,
     /// Snippets while typing math, LaTeX completions, `.tex` files.
     Latex,
 }
@@ -154,6 +154,7 @@ impl BuiltinPlugin {
     pub const fn id(self) -> &'static str {
         match self {
             Self::Library => "library",
+            Self::Manuscripts => "manuscripts",
             Self::Latex => "latex",
         }
     }
@@ -161,6 +162,7 @@ impl BuiltinPlugin {
     pub const fn title(self) -> &'static str {
         match self {
             Self::Library => "Library",
+            Self::Manuscripts => "Manuscripts & citations",
             Self::Latex => "LaTeX",
         }
     }
@@ -168,7 +170,7 @@ impl BuiltinPlugin {
 
 impl PluginsConfig {
     pub fn is_on(&self, b: BuiltinPlugin) -> bool {
-        !self.off.iter().any(|id| id == b.id())
+        !self.off.iter().any(|id| id == b.id()) && (b != BuiltinPlugin::Manuscripts || self.opt_in.iter().any(|id| id == b.id()))
     }
 }
 
@@ -180,6 +182,8 @@ pub struct PluginsConfig {
     /// Plugins switched off: listed in Settings but not loaded (no command, button or views). A
     /// built-in plugin goes here too: `library` removes the References page from this vault.
     pub off: Vec<String>,
+    /// Optional built-in plugins explicitly enabled for this vault (currently `manuscripts`).
+    pub opt_in: Vec<String>,
     /// The OpenID Connect provider plugins sign in with when they name none (`https://auth.example.org`: Authelia,
     /// Keycloak, …). Empty: each plugin names its own, or finds it from the service it talks to.
     pub oidc_issuer: String,
@@ -197,7 +201,7 @@ pub const RELEASE_INDEX: &str = "https://github.com/antimajorana/kandinsky/relea
 
 impl Default for PluginsConfig {
     fn default() -> Self {
-        Self { off: Vec::new(), oidc_issuer: String::new(), oidc_client_id: String::new(), oidc_redirect: String::new(), release_index: RELEASE_INDEX.into() }
+        Self { off: Vec::new(), opt_in: Vec::new(), oidc_issuer: String::new(), oidc_client_id: String::new(), oidc_redirect: String::new(), release_index: RELEASE_INDEX.into() }
     }
 }
 
@@ -1331,12 +1335,12 @@ impl Default for ActivityConfig {
     }
 }
 
+/// Legacy installations remain on disk but cannot start, including in Developer Mode.
+pub const RETIRED_PLUGINS: &[&str] = &["solver", "antigravity", "gemini", "claude"];
+
 /// Plugins gated behind `Config::developer_mode` (hidden from catalog and effectively off when `developer_mode == false`).
 pub const DEV_GATED_PLUGINS: &[&str] = &[
-    "solver",
-    "antigravity",
     "oracle-runner",
-    "claude",
     "ssh",
     "run-tools",
     "syncthing",
@@ -1396,18 +1400,28 @@ impl Config {
 
     /// Whether plugin `id` is an internal/example plugin excluded from the user catalog.
     pub fn is_example_plugin(id: &str) -> bool {
-        EXAMPLE_EXCLUDED_PLUGINS.contains(&id)
+        EXAMPLE_EXCLUDED_PLUGINS.contains(&id) || RETIRED_PLUGINS.contains(&id)
     }
 
     /// Whether plugin `id` is effectively switched off in this vault (`plugins.off`, or dev-gated while `!developer_mode`).
     /// Never write this back to `config.toml` (`set_off` mutates the raw `plugins.off` list only).
     pub fn is_plugin_effectively_off(&self, id: &str) -> bool {
-        self.plugins.off.iter().any(|x| x == id) || (!self.developer_mode && Self::is_dev_gated_plugin(id))
+        RETIRED_PLUGINS.contains(&id)
+            || (id == BuiltinPlugin::Manuscripts.id() && !self.plugins.is_on(BuiltinPlugin::Manuscripts))
+            || self.plugins.off.iter().any(|x| x == id)
+            || (!self.developer_mode && Self::is_dev_gated_plugin(id))
     }
 
     /// Effective `off` list combining `self.plugins.off` with `DEV_GATED_PLUGINS` when `!self.developer_mode`.
     pub fn effective_plugins_off(&self) -> Vec<String> {
         let mut out = self.plugins.off.clone();
+        let manuscripts = BuiltinPlugin::Manuscripts;
+        if !self.plugins.is_on(manuscripts) && !out.iter().any(|x| x == manuscripts.id()) {
+            out.push(manuscripts.id().into());
+        }
+        for &id in RETIRED_PLUGINS {
+            if !out.iter().any(|x| x == id) { out.push(id.into()); }
+        }
         if !self.developer_mode {
             for &id in DEV_GATED_PLUGINS {
                 if !out.iter().any(|x| x == id) {
@@ -1667,6 +1681,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn manuscripts_require_an_explicit_opt_in_in_existing_vaults() {
+        let mut plugins: PluginsConfig = toml::from_str("off = ['latex']").unwrap();
+        assert!(!plugins.is_on(BuiltinPlugin::Manuscripts));
+        assert!(plugins.is_on(BuiltinPlugin::Library));
+        plugins.opt_in.push("manuscripts".into());
+        assert!(plugins.is_on(BuiltinPlugin::Manuscripts));
+        plugins.off.push("manuscripts".into());
+        assert!(!plugins.is_on(BuiltinPlugin::Manuscripts));
+    }
+
+    #[test]
     fn the_palettes_old_name_reads_as_kandinsky() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join(".kandinsky")).unwrap();
@@ -1758,9 +1783,14 @@ mod tests {
         assert!(c.is_plugin_effectively_off("solver"));
         assert!(c.is_plugin_effectively_off("claude"));
         assert!(!c.is_plugin_effectively_off("dataview"));
+        assert!(c.is_plugin_effectively_off("manuscripts"));
+        assert!(c.effective_plugins_off().iter().any(|id| id == "manuscripts"));
+        c.plugins.opt_in.push("manuscripts".into());
+        assert!(!c.is_plugin_effectively_off("manuscripts"));
+        assert!(!c.effective_plugins_off().iter().any(|id| id == "manuscripts"));
         c.developer_mode = true;
-        assert!(!c.is_plugin_effectively_off("solver"));
-        assert!(!c.is_plugin_effectively_off("claude"));
+        for &id in RETIRED_PLUGINS { assert!(c.is_plugin_effectively_off(id)); }
+        assert!(!c.is_plugin_effectively_off("ssh"));
         c.plugins.off.push("solver".into());
         assert!(c.is_plugin_effectively_off("solver"));
     }

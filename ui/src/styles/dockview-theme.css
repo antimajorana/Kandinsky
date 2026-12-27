@@ -121,5 +121,4 @@
 /* `clip`, not `hidden`: a hidden box can still be scrolled by focus()/scrollIntoView, which shifted
    whole views sideways (glitched edges, the rail cut off). clip forbids any scrolling. */
 .dockview-theme-kandinsky .dv-view, .dockview-theme-kandinsky .dv-split-view-container, .dockview-theme-kandinsky .dv-grid-view { overflow: clip; }
-/* every pane ends above the phone's floating button, so the last of anything scrolled can come out from under it */
-.dv-content-container { padding-bottom: var(--fab-room); box-sizing: border-box; }
+.dv-content-container { box-sizing: border-box; }

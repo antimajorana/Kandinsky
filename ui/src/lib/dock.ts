@@ -296,6 +296,17 @@ export function migrateLayout<T>(layout: T): T {
   const l = layout as SavedLayout | null;
   if (!l?.panels) return layout;
   for (const p of Object.values(l.panels)) if (p.tabComponent === "atlas") p.tabComponent = "kandinsky";
+  // A saved Research Quad must never start a retired helper on restore.
+  for (const p of Object.values(l.panels)) {
+    const s = p.params as PaneSpec | undefined;
+    if ((s?.kind === "plugin" && ["solver","antigravity","claude","gemini"].includes(s.id)) ||
+        (s?.kind === "terminal" && (/^(?:antigravity|gemini|claude)(?:\/|$)/.test(s.agent??"") ||
+        /^agy\b/.test(s.command??"") || s.preset==="claude" && !s.agent && !s.command))) {
+      p.contentComponent="research";
+      p.params={kind:"research"};
+      p.title="Journal";
+    }
+  }
   keepOnlyTerminalsRendered(l.panels);
   librariesAsPluginPane(l);
   return layout;

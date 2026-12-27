@@ -36,7 +36,7 @@
   import PdfMarksList from "../components/PdfMarksList.svelte";
   import { settings } from "../lib/settings.svelte";
   import { chosenEngine, engine, otherEngine, type EngineName } from "../lib/pdf-engine";
-  import { extractArxivId, formatPdfPassagePrompt, sendPassageToAgent, type AgentTarget } from "../lib/editor-insert-bus";
+  import { extractArxivId, insertIntoActiveNote } from "../lib/editor-insert-bus";
   import { toast } from "../lib/state.svelte";
 
   let { spec, panel }: PaneProps<"pdf"> = $props();
@@ -55,9 +55,7 @@
     }, () => {});
     return () => { live = false; };
   });
-  const devMode = $derived(Boolean(settings.config?.developer_mode));
   let selPassage = $state(""), selPage = $state(1), selAt = $state<{ left: number; top: number } | null>(null);
-  let toolbarSendOpen = $state(false);
   let container: HTMLDivElement;
   let r = $state.raw<Reader | null>(null); // raw: the reader holds DOM and workers, not state
   let tools: Tools | null = null;
@@ -492,24 +490,12 @@
     if (!text) { selPassage = ""; selAt = null; return; }
     selPassage = text; selPage = parts[0]?.page ?? current ?? 1; placeSelPill();
   }
-  async function sendToAgent(target: AgentTarget) {
-    toolbarSendOpen = false;
-    let passage = selPassage, page = selPage || current || 1;
-    if (!passage && r) { const live = await r.selection(); if (live.length) { passage = live.map((s) => s.text).join("\n").trim(); page = live[0].page; } }
-    if (!passage) passage = `[Page ${page} of ${shownName(spec.path)}]`;
-    const { prompt, arxivId: detected } = formatPdfPassagePrompt({ path: spec.path, page, passage }), finalArxiv = arxivId ?? detected;
-    const ok = await sendPassageToAgent({ target, prompt, path: spec.path, page, arxivId: finalArxiv });
-    const label = target === "antigravity" ? "Antigravity" : target === "claude" ? "Claude" : "Solver";
-    if (ok) toast(`Sent passage (p. ${page}${finalArxiv ? ` · arXiv:${finalArxiv}` : ""}) to ${label}`, undefined, "success");
-  }
 
   onMount(() => {
     void openViewer();
     const offActive = panel.onDidActiveChange((e) => { if (e.isActive && r) requestAnimationFrame(takeFreeKeys); });
     const onSelChange = () => { clearTimeout(selTimer); selTimer = window.setTimeout(() => void syncSelection(), 60); };
-    const onWinClick = () => { if (toolbarSendOpen) toolbarSendOpen = false; };
     document.addEventListener("selectionchange", onSelChange);
-    window.addEventListener("click", onWinClick);
     // refit on a real width change only: a background tab leaves the page (width 0) and comes back at the same
     // width — refitting then re-laid out every page on each tab switch
     let fittedAt = 0;
@@ -528,7 +514,6 @@
     return () => {
       disposed = true;
       document.removeEventListener("selectionchange", onSelChange);
-      window.removeEventListener("click", onWinClick);
       marks?.stop(); offPan(); offActive.dispose(); pdfPages.delete(panel.id); ro.disconnect(); clearTimeout(posTimer); clearTimeout(exportTimer); clearTimeout(selTimer);
       if (noteTimer) flushPlace(); // closed while a page was being held: its place still goes to the note
       // closed within the export's wait: the note still follows the last marks, once they are saved
@@ -624,19 +609,7 @@
     <button class="icon-btn" title="This paper's note (its <citekey>.md), beside the PDF" aria-label="Paper's note" onclick={() => void notesBeside(spec.path)}><Icon name="file-text" size={14} /></button>
     <button class="icon-btn" title="Export a copy with the marks inside, as annotations any PDF reader shows — x (marked).pdf, beside this one. Shift+click: drawn into the pages, for printing — x (marked, flat).pdf" aria-label="Export with marks" onclick={(e) => void exportWithMarks(spec.path, e.shiftKey ? "flat" : "annotations")}><Icon name="pdf" size={14} /></button>
     <button class="icon-btn" title="Write the highlights and their comments into the paper's note — the same <citekey>.md the note button opens" aria-label="Highlights into the note" onclick={toNotes}><Icon name="quote" size={14} /></button>
-    {#if devMode}
-      <span class="sep"></span>
-      <button class="send-agent-btn" title="Send selected passage or equation to Antigravity, Claude, or Solver" onclick={(e) => { e.stopPropagation(); toolbarSendOpen = !toolbarSendOpen; }}>Send to Agent ▾</button>
-    {/if}
   </div>
-  {#if devMode && toolbarSendOpen}
-    <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <div class="agent-menu" tabindex="-1" onclick={(e) => e.stopPropagation()} role="menu">
-      <button role="menuitem" onclick={() => void sendToAgent("antigravity")}>Send to Antigravity</button>
-      <button role="menuitem" onclick={() => void sendToAgent("claude")}>Send to Claude</button>
-      <button role="menuitem" onclick={() => void sendToAgent("solver")}>Send to Solver</button>
-    </div>
-  {/if}
 
   {#if findOpen}
     <div class="findbar">
@@ -662,13 +635,15 @@
     <div class="viewer-wrap" bind:this={wrap}>
       {#if picked && barAt}
         <PdfMarkBar mark={picked} at={barAt} path={spec.path} onrecolor={(hex) => editPicked(recoloured(picked!, hex))} onreword={(t) => editPicked(reworded(picked!, t))} ondelete={deletePicked} onclose={unpick} />
-      {:else if devMode && selPassage && selAt}
-        <div class="sel-pill" style:left="{selAt.left}px" style:top="{selAt.top}px" role="toolbar" aria-label="Send selected PDF passage to agent" data-testid="pdf-selection-bar">
+      {:else if selPassage && selAt}
+        <div class="sel-pill" style:left="{selAt.left}px" style:top="{selAt.top}px" role="toolbar" aria-label="Selected PDF passage" data-testid="pdf-selection-bar">
           {#if arxivId}<span class="arxiv-tag">arXiv:{arxivId}</span>{/if}
-          <span class="sel-lbl">Send p.{selPage}:</span>
-          <button onclick={() => void sendToAgent("antigravity")}>Antigravity</button>
-          <button onclick={() => void sendToAgent("claude")}>Claude</button>
-          <button onclick={() => void sendToAgent("solver")}>Solver</button>
+          <button onmousedown={(e) => e.preventDefault()} onclick={() => {
+            const link = placeLink(spec.path, { page: selPage, quote: selPassage });
+            const result = insertIntoActiveNote("> " + selPassage.replaceAll("\n", "\n> ") + "\n\n" + link);
+            if (!result.ok) toast("Open a note beside the PDF", result.reason);
+          }}>Quote in note</button>
+          <button onmousedown={(e) => e.preventDefault()} onclick={() => void copyPlace({ page: selPage, quote: selPassage })}>Copy link</button>
         </div>
       {/if}
       <div class="viewer-container" tabindex="-1" onscroll={() => { if (picked) placeBar(); else if (selPassage) placeSelPill(); }} class:inking={tool === "ink"} class:noting={tool === "text" || tool === "postit" || tool === "clip" || tool === "stamp"} class:can-pan={tool === "select" && !erasing} class:erasing class:dark bind:this={container} onwheel={pinch} onclickcapture={eraseClick} oncontextmenu={pageMenu} ondblclick={columnZoom}>
@@ -752,13 +727,7 @@
   .status { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); background: var(--bg-elev); border: 1px solid var(--border); border-radius: 999px; padding: 5px 14px; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text); box-shadow: var(--shadow-pop); pointer-events: none; }
   .viewer-container.erasing :global(.page) { cursor: crosshair; }
   .arxiv-tag { font-family: var(--font-mono); font-size: 10.5px; padding: 1px 6px; border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent); flex: none; }
-  .send-agent-btn { padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 500; color: var(--accent); background: color-mix(in srgb, var(--accent) 11%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent); cursor: pointer; white-space: nowrap; }
-  .send-agent-btn:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
-  .agent-menu { position: absolute; right: 8px; top: 38px; z-index: 40; min-width: 155px; padding: 4px; border-radius: 6px; background: var(--bg-elev); border: 1px solid var(--border-strong); box-shadow: var(--shadow-pop); display: flex; flex-direction: column; font-size: 12px; }
-  .agent-menu button { text-align: left; padding: 5px 8px; border-radius: 4px; color: var(--text); cursor: pointer; }
-  .agent-menu button:hover { background: var(--bg-hover); color: var(--accent); }
   .sel-pill { position: absolute; z-index: 22; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px; border-radius: 6px; background: var(--bg-elev); border: 1px solid var(--border-strong); box-shadow: var(--shadow-pop); font-size: 11.5px; white-space: nowrap; }
-  .sel-lbl { color: var(--text-muted); padding: 0 2px; }
   .sel-pill button { padding: 2px 7px; border-radius: 4px; color: var(--accent); font-weight: 500; background: color-mix(in srgb, var(--accent) 11%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); cursor: pointer; }
   .sel-pill button:hover { background: color-mix(in srgb, var(--accent) 19%, transparent); }
 </style>

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The phone's top bar (lib/phone.svelte.ts): Back and the name of the pane on screen — what a phone app shows at the top
-  // (the vertical tabs layout has no tab strip there) — and the capture button, the one thing a phone is most for.
+  // Keep New in the header so the last line of a note or form is always reachable.
+  import { onDestroy } from "svelte";
   import { canNavigate, navigate } from "../lib/dock";
   import { openPalette } from "../lib/palette.svelte";
   import { activate, tabOrder, tabs } from "../lib/tabs.svelte";
@@ -9,6 +9,9 @@
 
   // an open app (Home, Library…) is not among the groups' tabs: named as its tile in the bar is
   const tab = $derived([...tabs.groups.flatMap((g) => g.tabs), ...tabs.apps].find((t) => t.active) ?? null);
+  const tools = $derived(tab && ["page", "editor", "base"].includes(tab.kind));
+  let toolsFor = $state("");
+  $effect(() => { if (toolsFor !== tabs.active) toolsFor = ""; });
   const shown = $derived(tab && { title: allApps().find((a) => a.ids.includes(tab.id))?.title ?? tab.title });
   // read again when the active tab changes, so Back is shown only when it goes somewhere
   const back = $derived(shown ? canNavigate(-1) : false);
@@ -31,16 +34,21 @@
   const newThing = () => void import("../lib/new-thing").then((m) => m.newThing());
   function press(): void { long = false; held = window.setTimeout(() => { long = true; openPalette("capture"); }, 500); }
   function release(): void { clearTimeout(held); }
+  onDestroy(release);
   function tap(): void { if (!long) newThing(); long = false; }
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -- the swipe is a touch shortcut; the tabs sheet does the same -->
-<header class="phone-top" ontouchstart={(e) => (from = { x: e.touches[0].clientX, y: e.touches[0].clientY })} ontouchend={swiped}>
+<header class="phone-top" class:quiet={tools && toolsFor !== tab?.id} ontouchstart={(e) => (from = { x: e.touches[0].clientX, y: e.touches[0].clientY })} ontouchend={swiped}>
   <button class="back" class:hidden={!back} aria-label="Back" onclick={() => navigate(-1)}><Icon name="chevron" size={20} /></button>
   <span class="title">{shown?.title ?? "Kandinsky"}</span>
+  {#if tools && tab}
+    <button class="tools" aria-label="Page tools" aria-expanded={toolsFor === tab.id}
+      onclick={() => { toolsFor = toolsFor ? "" : tab?.id ?? ""; }}><Icon name="more" size={19}/></button>
+  {/if}
+  <button class="new" aria-label="New…" title="New… · hold: capture" onpointerdown={press} onpointerup={release} onpointerleave={release} onpointercancel={release}
+  oncontextmenu={(e) => e.preventDefault()} onclick={tap}><Icon name="plus" size={21} /></button>
 </header>
-<button class="fab" aria-label="New…" title="New… · hold: capture" onpointerdown={press} onpointerup={release} onpointerleave={release} onpointercancel={release}
-  oncontextmenu={(e) => e.preventDefault()} onclick={tap}><Icon name="plus" size={24} /></button>
 
 <style>
   .phone-top { flex: none; display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 8px; background: var(--bg); border-bottom: 1px solid var(--border); }
@@ -48,8 +56,10 @@
   .back:active { background: var(--bg-hover); }
   .hidden { visibility: hidden; }
   .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(17px * var(--ui-scale, 1)); font-weight: 600; color: var(--text); }
-  /* Material's FAB: 56 px, 16 px from the edges, above the bottom bar */
-  .fab { position: fixed; right: 16px; bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 16px + var(--keyboard, 0px)); width: 56px; height: 56px; border-radius: 16px; z-index: 50;
-    display: grid; place-items: center; color: var(--accent-fg); background: var(--accent); box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 40%, transparent); }
-  .fab:active { transform: scale(.96); }
+  .new { width: 44px; height: 44px; display: grid; place-items: center; color: var(--accent-strong); border-radius: var(--radius); }
+  .tools { display: grid; place-items: center; width: 44px; height: 44px; transform: rotate(90deg); }
+  .tools[aria-expanded=true] { color: var(--accent-strong); }
+  .quiet ~ :global(.main .kandinsky-pane-topbar), .quiet ~ :global(.main .note-hero .hero-row) { display: none; }
+  .quiet ~ :global(.main .page-scroll .inner) { padding-top: 20px; }
+  .new:active { background: var(--accent-soft); }
 </style>

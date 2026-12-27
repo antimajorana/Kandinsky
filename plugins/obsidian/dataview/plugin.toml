@@ -1,7 +1,7 @@
 title = "Dataview & DataviewJS"
 description = "Live-renders Obsidian ```dataview (TABLE, LIST, TASK) and ```dataviewjs code blocks inside notes"
 icon = "table"
-version = "0.1.0"
+version = "0.2.0"
 api = 28
 phone = true
 
@@ -9,8 +9,8 @@ phone = true
 key = "enable_dataviewjs"
 label = "Enable DataviewJS"
 kind = "toggle"
-default = true
-hint = "Execute ```dataviewjs blocks inside notes with the dv API"
+default = false
+hint = "Only enable in a trusted vault. This runs JavaScript from notes with access to the app."
 
 [[setting]]
 key = "date_format"

@@ -201,6 +201,12 @@ fn main() {
         with_lib(&c, &p, |lib| enrich::enrich_entry(lib, &opts))
     });
     let c = core.clone();
+    m.add("citation_lookup", move |p| {
+        let query = text(&p, "query")?;
+        let kind = text(&p, "kind")?;
+        answer(kandinsky_papers::citations::check(&*c, &kind, &query, &c.settings(&p).email))
+    });
+    let c = core.clone();
     m.add("search_remote", move |p| {
         let query = text(&p, "query")?;
         let source = p["source"].as_str().unwrap_or("inspire");

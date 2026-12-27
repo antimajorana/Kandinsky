@@ -2,6 +2,24 @@
 
 For changes to Kandinsky's own source (this repo). To extend Kandinsky *from a vault* without touching the source, read [EXTENDING.md](EXTENDING.md) first — most needs end there. Its goal: the code can be maintained by anyone, without depending on whoever (or whichever agent) wrote it.
 
+## Navigation and portable preferences
+
+`ui/src/lib/navigation.svelte.ts` combines app tiles with Journal and Calendar. The sidebar, shortcut editor and browser phone bar read the same visible order from `ui.apps_order` and `ui.apps_hidden`. These choices change launchers only. Document panes still participate in tab history. Palette filters use the existing modes and keyboard prefixes. The Home page pairs its title and date when the greeting leads the page or follows the standalone guide. Layout editing preserves the original rows.
+
+`portable-workspace.ts` rebuilds the layout from supported panes. The optional profile in `workspace-profile.ts` is separate from the record saved to disk. The review matches IDs to local commands and installed extensions, checks for key conflicts again on apply and routes each requested switch through the same permission checks as Settings. Opening a layout never applies a profile. Regression tests live in `ui/tests/workspace-navigation.spec.ts`.
+
+## Journal and optional writing tools
+
+`Page.svelte` offers a local Daybook view of `Home.page`. The initial choice checks the stock Today layout and the vault file list. The Home switch and last notebook selection live in per-vault device preferences. The `daybook` block also works in a standalone tab and on custom pages.
+
+`ui/src/lib/daybook.ts` groups journal paths by project and local date. An optional `research/notebooks/<project>.md` holds the question and its source. Both entry forms call `writeEntry`, which uses create-only writes. Daybook loads the latest twelve entries on the selected date and the question note. Each preview carries the path and one-based task lines from that revision. The core checks the task text before completion. Reopening checks the original line and file revision. See `ui/tests/daybook.spec.ts`.
+
+[Journal](RESEARCH.md) retains the `research` pane ID for saved layouts. Vault health and portable workspaces have separate pane IDs. The [built-in writing plugin](PLUGINS.md#built-in-plugins) in `ui/src/plugins/manuscripts/` loads on demand after opt-in. Its manuscript outline is Markdown. The journal and drafts share a project filter. `research-audit.ts` reuses the link resolver, fence walk and anchor logic. An explicit citation lookup calls `citation_lookup` in Catalog · Science. Provider fixtures live in `engine/src/citations.rs`. Workspace portability rebuilds dock groups from an allowlist of pane kinds.
+
+New Obsidian adapters belong in `plugins/obsidian/<id>/`. Add the adapter to `scripts/dev/plugin-files.mjs` and map supported workflows in `ui/src/lib/obsidian-plugin-map.ts`. Keep `.obsidian` read-only. `ui/tests/quickadd.spec.ts` tests real settings files, preview and concurrent edits in a temporary vault.
+
+`bases/form.rs` validates ordered fields against the existing property checker. `POST /api/base/preview` reads current notes, builds prospective frontmatter and returns validation errors and changed text without writing. Confirmed edits use the ordinary file API with modification times. `ui/tests/research-workspace.spec.ts` covers the workflows against a disposable server.
+
 ## The five concepts
 
 Everything in Kandinsky is one of these. A change that needs a sixth is probably wrong.

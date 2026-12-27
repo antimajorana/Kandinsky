@@ -119,7 +119,7 @@ export const BUILTIN_FIELDS: Record<string, OptionField[]> = {
   notebook: [path("The Jupyter (.ipynb) notebook")],
   web: [{ key: "url", label: "Address", kind: "text", hint: "https://…" }],
   search: [{ key: "q", label: "Search for", kind: "text", hint: "the same words as in the Search pane, e.g. tag:run" }],
-  terminal: [{ key: "preset", label: "Runs", kind: "choice", choices: ["shell", "claude"] }],
+  terminal: [{ key: "preset", label: "Runs", kind: "choice", choices: ["shell", "agent"] }],
   "library.paper": [
     { key: "key", label: "Paper", kind: "text", hint: "its citekey (default: the note's citekey property, else the paper whose folder holds the note)" },
     { key: "hide_pdf", label: "Hide the PDF", kind: "toggle", hint: "only the details, no embedded PDF" },

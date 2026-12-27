@@ -1200,7 +1200,7 @@ fn strip_tags(x: &str) -> String {
 // --- arXiv -----------------------------------------------------------------------------------------------------
 
 /// Text of every `<tag>…</tag>` inside an XML fragment (enough for arXiv's Atom feed).
-fn xml_all<'a>(x: &'a str, tag: &str) -> Vec<&'a str> {
+pub(crate) fn xml_all<'a>(x: &'a str, tag: &str) -> Vec<&'a str> {
     let (open, close) = (format!("<{tag}"), format!("</{tag}>"));
     let mut out = Vec::new();
     let mut rest = x;
