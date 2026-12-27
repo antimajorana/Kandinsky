@@ -74,6 +74,7 @@ test("a new question is a linked Markdown note, and the calendar fits a narrow s
   await dialog.getByLabel("Next step").fill("Compare estimates");
   await dialog.getByRole("button",{name:"Create notebook"}).click();
   await expect(book.getByText("How does the speed change?")).toBeVisible();
+  await expect(book.getByRole("button", {name:"New notebook"}).getByText("New notebook")).toBeVisible();
   expect(await read(request,question)).toContain("[[FOCUS]]");
   await book.getByLabel("Choose date").click();
   await book.getByLabel("Previous month").click();

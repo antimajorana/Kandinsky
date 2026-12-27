@@ -32,7 +32,10 @@ test("a tile is moved and hidden from its right-click, and shown again from Sett
   const tile = apps.locator('[data-app-id="plugin:appdemo"]');
   await expect(tile).toBeVisible();
   await expect(apps.locator(".app").first()).toHaveAttribute("aria-label", "Home");
-  await expect(apps.locator('.app[aria-label="Home"] svg')).toBeVisible(); // Home has its own icon, not a calendar
+  // Only one of the illustrated or high-contrast variants is shown at a time.
+  const homeIcon = apps.locator('.app[aria-label="Home"] svg:visible');
+  await expect(homeIcon).toHaveCount(1);
+  await expect(homeIcon).toBeVisible();
 
   // Move earlier: one place towards Home, and the whole order is kept in the vault
   const before = await apps.locator(".app").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-app-id")));

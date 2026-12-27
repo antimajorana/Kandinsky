@@ -21,8 +21,10 @@
   import { copy, partMenu } from "../lib/app-menu";
 
   let { spec, panel }: PaneProps<"search"> = $props();
+  // Seed the input before focus, so the pane host appends any keys typed while this component loaded.
   // svelte-ignore state_referenced_locally -- a pane's spec is fixed for its lifetime
-  let q = $state(spec.q ?? "");
+  let q = $state(searchRequest.q ?? spec.q ?? "");
+  searchRequest.q = undefined;
   let res = $state<SearchResult | null>(null);
   /** what the plugins found (mail…): their own groups, after the files' */
   let others = $state<PluginHits[]>([]);

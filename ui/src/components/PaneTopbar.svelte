@@ -148,6 +148,7 @@
     .history, .focus, .folder-trail, .folder-trail + .sep { display: none; }
     .breadcrumbs .seg { max-width: 13ch; }
   }
+  :global(.shell.full:not(.phone)) .topbar { min-height: calc(38px * var(--ui-scale, 1)); }
   :global(html.phone) .topbar { min-height: 44px; padding: 0 8px; overflow-x: auto; }
   :global(html.phone) .top-actions { margin-left: auto; }
   :global(html.phone) .top-actions :global(button) { min-width: 40px; min-height: 42px; }

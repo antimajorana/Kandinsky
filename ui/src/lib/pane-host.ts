@@ -24,7 +24,7 @@ export const setOpening = (id: string | null): void => { opening = id; };
 
 /** Swallows plain characters typed until `release`, then types them into the given text box
  *  (dropped if it is not one: better lost than typed into another note). */
-function holdKeys(): { release(into: EventTarget | Element | null): void } {
+export function holdKeys(): { take(): string; release(into: EventTarget | Element | null): void } {
   let text = "";
   // the focus the shortcut was pressed in (Home's capture box): keys typed there now are the new pane's
   const before = document.activeElement;
@@ -40,11 +40,15 @@ function holdKeys(): { release(into: EventTarget | Element | null): void } {
   window.addEventListener("keydown", grab, true);
   const timer = setTimeout(() => window.removeEventListener("keydown", grab, true), 3000);
   return {
-    release(box) {
+    take() {
       clearTimeout(timer);
       window.removeEventListener("keydown", grab, true);
       const t = text;
       text = ""; // once: the first release wins
+      return t;
+    },
+    release(box) {
+      const t = this.take();
       if (!t || !(box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement)) return;
       box.setRangeText(t, box.selectionStart ?? box.value.length, box.selectionEnd ?? box.value.length, "end");
       box.dispatchEvent(new Event("input", { bubbles: true }));

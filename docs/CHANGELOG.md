@@ -15,6 +15,7 @@ upstream Atlas releases and keep the names that release used.
 - Simplified References to one search field and **Add paper**. Use **Library actions** for imports, sync and duplicate checks. Select a reference and open **More** for metadata, citations and exports.
 - Grouped secondary tools under **Calendar actions**, **Table actions** and **More PDF actions**. Settings now keeps shortcuts in **Quick actions** and includes a button to clear a search.
 - Updated the Android navigation and file picker and matched the quick capture windows to the workspace. Phone layouts now show the document title once and group PDF controls into two rows.
+- Select the current folder in Explorer’s path to type a new location. Search keeps the first letters of a query typed during startup.
 - Fixed a stray formula preview that could report a KaTeX error while typing below a completed display equation.
 - Windows now retries a save briefly when a reader blocks file replacement. A changed destination stops the retry and reports a conflict.
 

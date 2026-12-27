@@ -461,10 +461,14 @@
           onblur={() => (typing = false)} />
       {:else}
         <!-- svelte-ignore a11y_click_events_have_key_events (Ctrl+L, from the list) -->
-        <div class="crumbs" class:cut={crumbsCut} onscroll={(e) => (crumbsCut = e.currentTarget.scrollLeft > 0)} bind:this={crumbsEl} title="Click the empty space (or Ctrl+L) to type a path" onclick={() => (typing = true)}>
+        <div class="crumbs" class:cut={crumbsCut} onscroll={(e) => (crumbsCut = e.currentTarget.scrollLeft > 0)} bind:this={crumbsEl} title="Click the current folder or empty space to type a path (Ctrl+L)" onclick={() => (typing = true)}>
           {#each crumbs as c, i (c.path)}
             {#if i > 1 || (i === 1 && crumbs[0].path !== "/")}<span class="sep"><Icon name="chevron" size={11} /></span>{/if}
-            <button onclick={(e) => { e.stopPropagation(); go({ ...loc, path: c.path }); }}>{c.label}</button>
+            <button aria-current={i === crumbs.length - 1 ? "location" : undefined} onclick={(e) => {
+              e.stopPropagation();
+              if (i === crumbs.length - 1) typing = true;
+              else go({ ...loc, path: c.path });
+            }}>{c.label}</button>
           {/each}
         </div>
       {/if}
