@@ -92,12 +92,13 @@
 </ul>
 
 <style>
-  .rows { list-style: none; margin: 0; padding: 0 2px 4px; overflow: auto; min-height: 0; flex: 1; }
+  .rows { list-style: none; margin: 0; padding: 0 var(--base-gutter, 2px) 8px; overflow: auto; min-height: 0; flex: 1; }
   .rows > li { margin: 0; }
-  .row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 6px; font: inherit; color: var(--text); text-align: left; min-width: 0; }
+  .rows > li + li:not(.group-li) { border-top: 1px solid var(--border); }
+  .row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 5px; border-radius: var(--radius-sm); font: inherit; color: var(--text); text-align: left; min-width: 0; }
   .row:hover, .row.lit { background: var(--bg-hover); }
-  .row :global(.icon) { color: var(--text-faint); flex: none; }
-  .lead { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row :global(.icon) { color: var(--journal-green); flex: none; }
+  .lead { color: var(--journal-ink); font-weight: 550; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rest { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); font-size: .92em; }
   .status-slot { flex: none; margin-left: auto; }
   .status-slot + .when { margin-left: 0; }

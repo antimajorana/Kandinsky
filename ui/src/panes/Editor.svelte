@@ -564,47 +564,71 @@
     });
   }
 
+  // Reuse the editor's live outline so unsaved sections appear here too.
+  function openContents(e: MouseEvent): void {
+    const active = editors.get(panel.id);
+    const heads = active?.headings() ?? [];
+    popMenu(below(e, [
+      ...(heads.length ? heads.map(h => ({
+        label: h.text || "Untitled heading", hint: String(h.line),
+        run: () => { active?.gotoLine(h.line); active?.focus(); },
+      })) : [{ info: "No headings in this note" }]),
+      "sep",
+      { label: "Open outline", icon: "outline", run: () => open({ kind: "outline" }) },
+    ], 4));
+  }
+
   function openPageMenu(e: MouseEvent): void {
-    popMenu(
-      below(e, [
-        ...(isMarkdown(path)
-          ? [
-              { label: isPageLocked ? "Unlock page" : "Lock page", icon: "key" as const, run: () => void togglePageLock() },
-              { label: smallText ? "Standard text size" : "Small text", icon: "text" as const, run: () => { smallText = !smallText; } },
-              { label: isFullWidth ? "Standard reading width (740px)" : "Full width page", icon: "maximize" as const, run: () => void toggleFullWidth() },
-              { label: typewriterOn ? "Typewriter mode: On" : "Typewriter mode", icon: "rows" as const, run: () => { typewriterOn = !typewriterOn; applyTypewriter(); } },
-              { label: rawSource ? "Live preview mode" : "Raw Markdown (Ctrl+E)", hint: "Ctrl+E", icon: "code" as const, run: toggleSource },
-              { label: "Properties drawer", icon: "table" as const, run: handleToggleProperties },
-              { label: showBacklinks ? "Hide backlinks" : "Show backlinks", icon: "link" as const, run: () => { showBacklinks = !showBacklinks; } },
-              { label: "Add comment on selection", icon: "notes" as const, run: openCommentOnSelection },
-              { label: showComments ? "Hide comments" : `Comments${commentCount ? ` (${commentCount})` : ""}`, icon: "notes" as const, run: () => { showComments = !showComments; } },
-              { label: "Record voice note (/voice)…", icon: "headphones" as const, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:voice-record", { detail: { view: ed?.view ?? null, path } })); } },
-            ]
-          : []),
-        { label: "Split right", icon: "panel-right" as const, run: () => open({ kind: "editor", path }, { beside: true }) },
-        { label: "Outline", icon: "outline" as const, run: () => open({ kind: "outline" }) },
-        { label: "Local Graph", icon: "graph" as const, run: () => open({ kind: "graph" }) },
-        { label: "Zen mode (distraction-free)", hint: "F11", icon: "maximize" as const, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:toggle-zen")); } },
-        { label: "Toggle RTL / LTR text direction", hint: "Ctrl+Shift+X", icon: "text" as const, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:toggle-bidi", { detail: { view: ed?.view ?? null } })); } },
-        "sep",
-        ...(devMode && isMarkdown(path) && isResearchNote
-          ? [
-              { label: "Check computation note formatting", icon: "check" as const, run: () => triggerOracleButton(0) },
-              { label: "File computation to Oracle Wiki…", icon: "bookmark" as const, run: () => triggerOracleButton(1) },
-              "sep" as const,
-            ]
-          : []),
-        { label: "Page history & restore…", icon: "clock" as const, run: () => void showPageHistory() },
-        ...(devMode
-          ? [{ label: blameOn ? "Hide Git blame" : "Git blame (line history)", icon: "clock" as const, run: () => void editors.get(panel.id)?.toggleBlame() }]
-          : []),
-        "sep",
-        { label: isMarkdown(path) ? "Move to Trash" : "Move file to Trash", icon: "trash" as const, danger: true, run: () => void trashThisNote() },
-        ...(isMarkdown(path)
-          ? ["sep" as const, { label: `${wordCount.toLocaleString()} words · ${readMins} min read`, disabled: true, run: () => {} }]
-          : []),
-      ], 4),
-    );
+    const anchor = below(e, [], 4);
+    const direction = { label: "Toggle RTL / LTR text direction", hint: "Ctrl+Shift+X", icon: "text" as const, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:toggle-bidi", { detail: { view: ed?.view ?? null } })); } };
+    const layout = () => popMenu({ ...anchor, items: [
+      { label: "Back to page actions", icon: "arrow-left", run: main },
+      "sep",
+      { label: smallText ? "Standard text size" : "Small text", icon: "text", run: () => { smallText = !smallText; } },
+      { label: isFullWidth ? "Standard reading width (740px)" : "Full width page", icon: "maximize", run: () => void toggleFullWidth() },
+      { label: typewriterOn ? "Typewriter mode: On" : "Typewriter mode", icon: "rows", run: () => { typewriterOn = !typewriterOn; applyTypewriter(); } },
+      { label: showBacklinks ? "Hide backlinks" : "Show backlinks", icon: "link", run: () => { showBacklinks = !showBacklinks; } },
+      direction,
+    ] });
+    function main(): void {
+      popMenu(anchor);
+    }
+    anchor.items = [
+      ...(isMarkdown(path)
+        ? [
+            { label: isPageLocked ? "Unlock page" : "Lock page", icon: "key" as const, run: () => void togglePageLock() },
+            { label: "Reading layout…", icon: "sliders" as const, run: layout },
+            { label: rawSource ? "Live preview mode" : "Raw Markdown (Ctrl+E)", hint: "Ctrl+E", icon: "code" as const, run: toggleSource },
+            { label: "Properties drawer", icon: "table" as const, run: handleToggleProperties },
+            { label: "Add comment on selection", icon: "notes" as const, run: openCommentOnSelection },
+            { label: showComments ? "Hide comments" : `Comments${commentCount ? ` (${commentCount})` : ""}`, icon: "notes" as const, run: () => { showComments = !showComments; } },
+            { label: "Record voice note (/voice)…", icon: "headphones" as const, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:voice-record", { detail: { view: ed?.view ?? null, path } })); } },
+          ]
+        : []),
+      { label: "Split right", icon: "panel-right" as const, run: () => open({ kind: "editor", path }, { beside: true }) },
+      { label: "Outline", icon: "outline" as const, run: () => open({ kind: "outline" }) },
+      { label: "Local Graph", icon: "graph" as const, run: () => open({ kind: "graph" }) },
+      ...(!isMarkdown(path) ? [direction] : []),
+      { label: "Zen mode (distraction-free)", hint: "F11", icon: "maximize" as const, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:toggle-zen")); } },
+      "sep",
+      ...(devMode && isMarkdown(path) && isResearchNote
+        ? [
+            { label: "Check computation note formatting", icon: "check" as const, run: () => triggerOracleButton(0) },
+            { label: "File computation to Oracle Wiki…", icon: "bookmark" as const, run: () => triggerOracleButton(1) },
+            "sep" as const,
+          ]
+        : []),
+      { label: "Page history & restore…", icon: "clock" as const, run: () => void showPageHistory() },
+      ...(devMode
+        ? [{ label: blameOn ? "Hide Git blame" : "Git blame (line history)", icon: "clock" as const, run: () => void editors.get(panel.id)?.toggleBlame() }]
+        : []),
+      "sep",
+      { label: isMarkdown(path) ? "Move to Trash" : "Move file to Trash", icon: "trash" as const, danger: true, run: () => void trashThisNote() },
+      ...(isMarkdown(path)
+        ? ["sep" as const, { label: `${wordCount.toLocaleString()} words · ${readMins} min read`, disabled: true, run: () => {} }]
+        : []),
+    ];
+    main();
   }
 
   function openShareMenu(e: MouseEvent): void {
@@ -857,6 +881,7 @@
   {#if isNotionShell() || (settings.config?.editor.breadcrumbs ?? true)}
     <PaneTopbar {path} title={shownName(path)} ariaLabel="Path" showFileIcon={!isMarkdown(path)}
       {starred} {editedLabel} onStar={() => toggleFileStar(path, shownName(path))}
+      onContents={!drawn && (isMarkdown(path) || /\.tex$/i.test(path)) ? openContents : undefined}
       onShare={openShareMenu} onMore={openPageMenu} moreTestId="editor-more-btn" moreLabel="Page actions">
       {#snippet titleBadge()}
         {#if rawSource}

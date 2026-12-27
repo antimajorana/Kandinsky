@@ -45,7 +45,7 @@
     {@const acts = f.actions.filter((a) => applies(a, c.values, f.fields))}
     <section class="card" role="group" aria-label={title} data-card={c.id}>
       <header>
-        <b>{title}</b>
+        <h3>{title}</h3>
         {#if i === 0}<span class="badge">main</span>{/if}
         <span class="sp"></span>
         {#if i > 0}<button type="button" class="link" title="Move to the top: the main one, used when none is named" onclick={() => main(i)}>Make main</button>{/if}
@@ -77,15 +77,15 @@
 </div>
 
 <style>
-  .records { display: flex; flex-direction: column; gap: 10px; }
-  .card { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); }
-  header { display: flex; align-items: center; gap: 8px; }
-  header b { color: var(--text); font-weight: 600; font-size: calc(13.5px * var(--ui-scale, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .badge { font-size: calc(11px * var(--ui-scale, 1)); color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 0 7px; }
+  .records { display: flex; flex-direction: column; gap: 14px; }
+  .card { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg); }
+  header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  h3 { margin: 0; font: 500 calc(19px * var(--ui-scale, 1))/1.2 var(--journal-serif); letter-spacing: -.025em; color: var(--journal-ink); overflow-wrap: anywhere; min-width: 0; }
+  .badge { font-size: calc(11px * var(--ui-scale, 1)); color: var(--journal-green); background: var(--journal-wash); border-radius: 999px; padding: 0 7px; }
   .sp { flex: 1; }
   .link { color: var(--text-muted); font-size: calc(12px * var(--ui-scale, 1)); }
   .link:hover { color: var(--text); }
-  .x { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-sm); color: var(--text-muted); }
+  .x { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-sm); color: var(--text-muted); }
   .x:hover { background: var(--bg-active); color: var(--red); }
   .confirm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--text); font-size: calc(12.5px * var(--ui-scale, 1)); }
   .confirm span { flex: 1; min-width: 12em; }

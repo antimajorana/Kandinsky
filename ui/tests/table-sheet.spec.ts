@@ -292,7 +292,8 @@ test("a named view saved into the file's note, applied again after everything is
 
 test("a table saved as an Excel workbook beside it: a new file, its formulas Excel's, opened", async ({ page, request }) => {
   const pane = await open(page, request, "data/sums.csv", "item,qty\napples,3\npears,2\ntotal,=SUM(B1:B2)\n");
-  await pane.getByRole("button", { name: "Save as Excel" }).click();
+  await pane.getByRole("button", { name: "Table actions" }).click();
+  await page.getByRole("menuitem", { name: "Save as Excel" }).click();
   await expect(page.locator(".table-pane .name", { hasText: "sums.xlsx" })).toBeVisible();
   const bytes = new Uint8Array(await (await request.get("/api/raw?path=data/sums.xlsx", { headers: H })).body());
   const { readXlsx } = await import("../src/lib/csv/xlsx");

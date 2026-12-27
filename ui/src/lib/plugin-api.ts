@@ -495,8 +495,7 @@ export type LibraryAction = {
   icon?: string;
   title?: string;
   primary?: boolean;
-  /** (v34) Seldom used (a copy, a delete): behind the panel's "⋯" button and in the item's right-click menu, not a
-   *  button of its own. */
+  /** Seldom used: in the item's More disclosure and right-click menu, or the header's Library actions. */
   more?: boolean;
   danger?: boolean;
   disabled?: boolean;

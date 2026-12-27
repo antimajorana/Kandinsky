@@ -1,4 +1,4 @@
-//! Kandinsky's look in egui: the colours of ui/src/styles/tokens.css (dark and light), the UI font the
+//! Kandinsky's look in egui: the colours of the Plain palette in ui/src/styles/palettes.css (dark and light), the UI font the
 //! desktop has (Inter when installed, else Noto Sans), and the few pieces the box is made of — a
 //! list's card and rows (the web lists' `.ta-complete`), a key chip, the vault pill.
 use crate::icons::{self, Icon};
@@ -38,13 +38,13 @@ const fn rgba(c: u32, a: f32) -> Color32 {
 }
 
 pub const DARK: Palette = Palette {
-    bg: rgb(0x1f2229), pop: rgb(0x262a32), hover: rgba(0xffffff, 0.045), border: rgba(0xffffff, 0.07), border_strong: rgba(0xffffff, 0.12), shadow: rgba(0x000000, 0.35),
-    text: rgb(0xdcdfe5), muted: rgb(0x9aa1ad), faint: rgb(0x767e8b), accent: rgb(0x8aa4ff), accent_strong: rgb(0xaabdff), accent_soft: rgba(0x8aa4ff, 0.12),
+    bg: rgb(0x18221f), pop: rgb(0x26332e), hover: rgba(0xe3f7eb, 0.06), border: rgba(0xd1ebdc, 0.115), border_strong: rgba(0xd1ebdc, 0.21), shadow: rgba(0x000000, 0.35),
+    text: rgb(0xe0e9e3), muted: rgb(0xadbbb3), faint: rgb(0x96a79e), accent: rgb(0x92daba), accent_strong: rgb(0xb1e6ce), accent_soft: rgba(0x92daba, 0.14),
     purple: rgb(0xc4a7ff), green: rgb(0x86d1a0), red: rgb(0xf28b8f), dark: true,
 };
 pub const LIGHT: Palette = Palette {
-    bg: rgb(0xffffff), pop: rgb(0xffffff), hover: rgba(0x0f172a, 0.045), border: rgba(0x0f172a, 0.085), border_strong: rgba(0x0f172a, 0.14), shadow: rgba(0x0f172a, 0.10),
-    text: rgb(0x23272e), muted: rgb(0x5b6270), faint: rgb(0x767c89), accent: rgb(0x4864dd), accent_strong: rgb(0x3a52c4), accent_soft: rgba(0x4864dd, 0.1),
+    bg: rgb(0xfdfcf9), pop: rgb(0xfffefa), hover: rgba(0x203f31, 0.055), border: rgba(0x20352e, 0.115), border_strong: rgba(0x20352e, 0.22), shadow: rgba(0x0d1e17, 0.10),
+    text: rgb(0x2d3631), muted: rgb(0x58665f), faint: rgb(0x68736c), accent: rgb(0x23684f), accent_strong: rgb(0x194f3c), accent_soft: rgba(0x23684f, 0.1),
     purple: rgb(0x8150d6), green: rgb(0x2f9e5c), red: rgb(0xd4464f), dark: false,
 };
 

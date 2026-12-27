@@ -73,7 +73,7 @@
       style:transform="translate({view.x}px, {view.y}px) scale({view.s})"
       onload={(e) => { const i = e.currentTarget as HTMLImageElement; natural = { w: i.naturalWidth, h: i.naturalHeight }; fitView(); }} />
   {/if}
-  {#if natural.w}<div class="dims">{natural.w} × {natural.h} · {Math.round(view.s * 100)} % · Ctrl+wheel zooms · double-click: {view.fit ? "100 %" : "fit"}</div>{/if}
+  {#if natural.w}<div class="dims">{natural.w} × {natural.h} · {Math.round(view.s * 100)} %<span class="keys-only"> · Ctrl+wheel to zoom · Double-click for {view.fit ? "100 %" : "fit"}</span></div>{/if}
 </div>
 
 <style>
@@ -82,5 +82,5 @@
     background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0; }
   img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; image-rendering: auto; box-shadow: var(--shadow-sm); }
   img.grab { cursor: grabbing; }
-  .dims { position: absolute; bottom: 10px; right: 14px; font-size: calc(11.5px * var(--ui-scale, 1)); color: var(--text-faint); background: var(--bg-elev); padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border); pointer-events: none; }
+  .dims { position: absolute; bottom: 10px; right: 14px; font-size: calc(11.5px * var(--ui-scale, 1)); color: var(--text-muted); background: var(--bg-elev); padding: 4px 10px; border-radius: var(--radius); max-width: calc(100% - 28px); border: 1px solid var(--border); pointer-events: none; }
 </style>

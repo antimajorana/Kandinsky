@@ -325,7 +325,7 @@
   .daybook button :global(svg) {flex-shrink:0}
   .daybook button:disabled {opacity:.38; cursor:default}
   .daybook button:enabled:hover {background:var(--bg-hover)}
-  .daybook button.primary {padding:10px 15px; background:var(--journal-green); color:var(--bg); font-weight:600}
+  .daybook button.primary {padding:10px 15px; background:var(--journal-green); color:var(--accent-fg); font-weight:600}
   .daybook button.primary:enabled:hover {background:var(--journal-green); filter:brightness(.91)}
   .daybook button.current {background:var(--journal-wash);color:var(--journal-green)}
   .daybook :is(.quiet,.muted,.tools,.pagination) {color:var(--text-muted)}

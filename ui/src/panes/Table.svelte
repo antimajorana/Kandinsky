@@ -8,7 +8,7 @@
   import { onMount } from "svelte";
   import * as prefsStore from "../lib/prefs";
   import { errText } from "../lib/text";
-  import { shownPath } from "../lib/paths";
+  import { shownName, shownPath } from "../lib/paths";
   import { superOf } from "../lib/keys";
   import { on, touches } from "../lib/bus";
   import { open, setDirty } from "../lib/dock";
@@ -31,7 +31,7 @@
   import GroupPanel from "../components/csv/GroupPanel.svelte";
   import StatsBar from "../components/csv/StatsBar.svelte";
   import ContextMenu from "../components/ContextMenu.svelte";
-  import type { MenuItem } from "../lib/menu";
+  import { below, type MenuItem } from "../lib/menu";
   import InputDialog from "../components/InputDialog.svelte";
 
   let { spec, panel }: PaneProps<"table"> = $props();
@@ -212,7 +212,7 @@
       if (name) void changeViews(upsert(currentView(name)), `View “${name}” saved`).then(() => (viewName = name));
     });
     const mine = views.find((v) => v.name === viewName);
-    menu = { x: e.clientX, y: e.clientY, items: [
+    menu = below(e, [
       ...views.map((v) => ({ label: v.name, icon: v.name === viewName ? "check" : undefined, run: () => applyView(v) }) as MenuItem),
       ...(views.length ? ["sep" as const] : []),
       ...(mine ? [{ label: `Update “${mine.name}”`, detail: "with the filters, sort and columns shown now", run: () => void changeViews(upsert(currentView(mine.name)), `View “${mine.name}” updated`) } as MenuItem] : []),
@@ -223,7 +223,7 @@
       } } as MenuItem] : []),
       { label: "Everything", detail: "no filter, the file's order, every column", run: () => { quick = ""; filters = {}; sort = null; group = null; setHidden([]); viewName = ""; } },
       ...(mine ? [{ label: `Delete “${mine.name}”`, icon: "trash", danger: true, run: () => void changeViews((vs) => vs.filter((v) => v.name !== mine.name), `View “${mine.name}” deleted`).then(() => (viewName = "")) } as MenuItem] : []),
-    ] };
+    ]);
   }
 
   // --- reading and saving ------------------------------------------------------------------------------------------
@@ -425,36 +425,69 @@
 <svelte:window onkeydown={onKey} />
 <div class="table-pane" bind:this={pane}>
   <header>
-    <span class="name"><Icon name="table" size={14} /> {shownPath(spec.path)}{#if edit?.dirty && !xlsx}<span class="dirty" title="Unsaved changes (Ctrl+S saves)">●</span>{/if}</span>
-    {#if sheet}<span class="meta">{view.length === sheet.rows.length ? sheet.rows.length : `${view.length} / ${sheet.rows.length}`} rows · {sheet.header.length} columns · {sheet.delimiterName}</span>{/if}
-    <input class="filter" placeholder="Filter rows…" bind:value={quick} spellcheck="false" />
+    <div class="masthead">
+      <div class="identity">
+        <h1 class="name phone-duplicate" title={shownPath(spec.path)}>{shownName(spec.path)}</h1>
+        {#if sheet}
+          <div class="meta">
+            <span>{view.length === sheet.rows.length ? sheet.rows.length : `${view.length} / ${sheet.rows.length}`} rows · {sheet.header.length} columns · {sheet.delimiterName}</span>
+            {#if edit?.dirty && !xlsx}<span class="dirty">Unsaved</span>{/if}
+          </div>
+        {/if}
+      </div>
+      <div class="file-actions">
+        {#if xlsx && edit}
+          <button type="button" class="btn primary" onclick={() => void saveAsCsv()} title="Create an editable CSV beside this workbook">Save as CSV</button>
+        {:else if edit}
+          <button type="button" class="btn icon" onclick={() => edit?.undo()} disabled={!edit.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" size={15} /></button>
+          <button type="button" class="btn icon" onclick={() => edit?.redo()} disabled={!edit.canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><Icon name="redo" size={15} /></button>
+          <button type="button" class="btn" class:primary={edit.dirty} onclick={() => save()} disabled={!edit.dirty || saving} title="Save (Ctrl+S): only the rows you changed are rewritten">Save</button>
+        {/if}
+        {#if !xlsx}
+          <button type="button" class="btn icon" aria-label="Table actions" aria-haspopup="menu" title="Table actions" onclick={(e) => {
+            const items: MenuItem[] = [
+              { label: "Open as text", icon: "file-code", run: () => open({ kind: "editor", path: spec.path }) },
+              { label: "Save as Excel", disabled: !edit, run: () => void saveAsXlsx() },
+            ];
+            menu = below(e, items);
+          }}><Icon name="more" size={17} /></button>
+        {/if}
+      </div>
+    </div>
+
     {#if book && book.length > 1}
-      <span class="sheets" role="tablist" aria-label="Sheets">
-        {#each book as s, i (i)}<button class="sheet" class:on={i === sheetAt} role="tab" aria-selected={i === sheetAt} onclick={() => pickSheet(i)}>{s.name}</button>{/each}
-      </span>
+      <div class="sheets" role="tablist" aria-label="Sheets">
+        {#each book as s, i (i)}<button type="button" class="sheet" class:on={i === sheetAt} role="tab" aria-selected={i === sheetAt} onclick={() => pickSheet(i)}>{s.name}</button>{/each}
+      </div>
     {/if}
-    {#if xlsx && edit}
-      <button class="btn" onclick={() => void saveAsCsv()} title="This sheet as a CSV beside the workbook, which you can edit; the workbook is not changed">Save as CSV</button>
-    {:else if edit}
-      <button class="btn icon" onclick={() => edit?.undo()} disabled={!edit.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" size={14} /></button>
-      <button class="btn icon" onclick={() => edit?.redo()} disabled={!edit.canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><Icon name="redo" size={14} /></button>
-      <button class="btn" class:primary={edit.dirty} onclick={() => save()} disabled={!edit.dirty || saving} title="Save (Ctrl+S): only the rows you changed are rewritten">Save</button>
-      <label class="check" title="Whether the first row holds the column names">
-        <input type="checkbox" checked={sheet?.headerSource === "row"} disabled={sheet?.headerSource === "comment"}
-          onchange={(e) => edit?.do({ kind: "headerRow", on: (e.currentTarget as HTMLInputElement).checked })} /> header row</label>
-      {#if prefs.hidden.length}
-        <button class="btn" onclick={(e) => (menu = { x: e.clientX, y: e.clientY, items: [
-          ...prefs.hidden.map((k) => ({ label: `Show ${k.split("\u0000")[0]}`, icon: "eye", run: () => setHidden(prefs.hidden.filter((h) => h !== k)) }) as MenuItem),
-          "sep", { label: "Show all", run: () => setHidden([]) },
-        ] })}><Icon name="eye" size={14} /> {prefs.hidden.length} hidden</button>
-      {/if}
-    {/if}
-    {#if sheet}<button class="btn" class:on={!!viewName} onclick={viewsMenu} title="Named views — filters, sort, grouping and hidden columns — kept in the file's note"><Icon name="list" size={14} /> {viewName || (views.length ? `${views.length} view${views.length === 1 ? "" : "s"}` : "Views")}</button>{/if}
-    {#if sheet}<button class="btn" class:on={group !== null} onclick={() => (group = group !== null ? null : (cols[Math.min(cur.c, cols.length - 1)] ?? null))}
-      title={group !== null ? "Show the rows ungrouped" : "Group the rows by the cursor's column, with sub-totals"}><Icon name="rows" size={14} /> {group !== null ? `By ${sheet.header[group]}` : "Group"}</button>{/if}
-    <button class="btn" class:on={plotOn} onclick={() => (plotOn = !plotOn)} disabled={!sheet?.numeric.some(Boolean)} title="Plot columns, or a histogram"><Icon name="chart" size={14} /> Plot</button>
-    {#if !xlsx && edit}<button class="btn" onclick={() => void saveAsXlsx()} title="A copy of this table as an Excel workbook beside it (formulas kept); the table itself stays as it is">Save as Excel</button>{/if}
-    {#if !xlsx}<button class="btn" onclick={() => open({ kind: "editor", path: spec.path })} title="Open the raw file in the editor"><Icon name="file-code" size={14} /> Text</button>{/if}
+
+    <div class="view-bar">
+      <label class="filter">
+        <Icon name="search" size={15} />
+        <input aria-label="Filter rows" placeholder="Filter rows…" bind:value={quick} spellcheck="false" />
+      </label>
+      <div class="view-actions">
+        {#if sheet}
+          <button type="button" class="btn" class:on={!!viewName} onclick={viewsMenu} aria-haspopup="menu" title="Saved views"><Icon name="list" size={14} /> <span>{viewName || (views.length ? `${views.length} view${views.length === 1 ? "" : "s"}` : "Views")}</span></button>
+          <button type="button" class="btn" class:on={group !== null} aria-pressed={group !== null}
+            onclick={() => (group = group !== null ? null : (cols[Math.min(cur.c, cols.length - 1)] ?? null))}
+            title={group !== null ? "Show the rows ungrouped" : "Group by the selected column"}><Icon name="rows" size={14} /> <span>{group !== null ? `By ${sheet.header[group]}` : "Group"}</span></button>
+        {/if}
+        <button type="button" class="btn" class:on={plotOn} aria-pressed={plotOn} onclick={() => (plotOn = !plotOn)} disabled={!sheet?.numeric.some(Boolean)} title="Plot columns, or a histogram"><Icon name="chart" size={14} /> Plot</button>
+        {#if prefs.hidden.length}
+          <button type="button" class="btn" aria-haspopup="menu" onclick={(e) => (menu = below(e, [
+            ...prefs.hidden.map((k) => ({ label: `Show ${k.split("\u0000")[0]}`, icon: "eye", run: () => setHidden(prefs.hidden.filter((h) => h !== k)) }) as MenuItem),
+            "sep", { label: "Show all", run: () => setHidden([]) },
+          ]))}><Icon name="eye" size={14} /> {prefs.hidden.length} hidden</button>
+        {/if}
+        {#if !xlsx && edit}
+          <label class="check" title="Whether the first row holds the column names">
+            <input type="checkbox" checked={sheet?.headerSource === "row"} disabled={sheet?.headerSource === "comment"}
+              onchange={(e) => edit?.do({ kind: "headerRow", on: e.currentTarget.checked })} /> header row
+          </label>
+        {/if}
+      </div>
+    </div>
   </header>
   {#if conflict}
     <div class="banner" role="alert">
@@ -481,29 +514,44 @@
 {#if dialog}<InputDialog title={dialog.title} value={dialog.value} ok={dialog.ok} onsubmit={(v) => { const d = dialog!; dialog = null; d.submit(v); focusGrid(); }} oncancel={() => { dialog = null; focusGrid(); }} />{/if}
 
 <style>
-  .table-pane { height: 100%; display: flex; flex-direction: column; background: var(--bg); }
-  header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-  .name { display: inline-flex; gap: 6px; align-items: center; font-family: var(--font-mono); font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text); }
-  .dirty { color: var(--accent); font-size: 10px; }
-  .meta { color: var(--text-faint); font-size: calc(12px * var(--ui-scale, 1)); }
-  .filter { margin-left: auto; width: 180px; font: inherit; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text); background: var(--bg-elev);
-    border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 4px 8px; }
-  .filter:focus { outline: none; border-color: var(--accent); }
-  .btn { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--border-strong); font-size: calc(12.5px * var(--ui-scale, 1)); }
-  .btn.icon { padding: 4px 6px; }
-  .btn:hover:not(:disabled) { background: var(--bg-hover); }
-  .btn.on { border-color: var(--accent); color: var(--accent); }
-  .btn.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-fg, #fff); }
-  .btn.danger { border-color: var(--red); color: var(--red); }
-  .btn:disabled { opacity: .45; }
-  .sheets { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-elev); max-width: 40%; overflow-x: auto; scrollbar-width: none; }
-  .sheet { padding: 2px 10px; border-radius: calc(var(--radius-sm) - 2px); font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted); white-space: nowrap; }
-  .sheet:hover { background: var(--bg-hover); }
-  .sheet.on { background: var(--accent-soft, var(--bg-hover)); color: var(--text); font-weight: 500; }
-  .check { display: inline-flex; align-items: center; gap: 4px; font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted); }
-  .banner { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: color-mix(in srgb, var(--yellow) 14%, var(--bg)); border-bottom: 1px solid var(--border); font-size: calc(12.5px * var(--ui-scale, 1)); }
-  .loading { position: relative; height: 22px; margin: 8px 12px; border-radius: var(--radius-sm); background: var(--bg-alt); overflow: hidden; font-size: calc(12px * var(--ui-scale, 1)); }
+  .table-pane { --table-gutter: clamp(14px, 3.6cqw, 48px); height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--bg); container: sheet / inline-size; }
+  header { flex: none; padding: clamp(14px, 3cqw, 30px) var(--table-gutter) 8px; }
+  .masthead, .view-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+  .identity { flex: 1 1 16ch; min-width: 0; }
+  .name { margin: 0; font: 500 calc(clamp(30px, 4.7cqw, 46px) * var(--ui-scale, 1))/1.12 var(--journal-serif); letter-spacing: -.025em; color: var(--journal-ink); overflow-wrap: anywhere; }
+  .meta { display: flex; align-items: center; flex-wrap: wrap; color: var(--text-muted); font-size: calc(12px * var(--ui-scale, 1)); margin-top: 5px; gap: 5px 10px; }
+  .dirty { color: var(--journal-green); font-weight: 650; }
+  .dirty::before { content: ""; display: inline-block; vertical-align: .13em; width: 5px; height: 5px; margin-right: 5px; border-radius: 50%; background: currentColor; }
+  .file-actions, .view-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; min-width: 0; }
+  .view-bar { margin-top: clamp(8px, 2cqw, 18px); padding-top: 8px; border-top: 1px solid var(--border); }
+  .filter { display: flex; align-items: center; gap: 7px; flex: 0 1 230px; min-width: 0; box-sizing: border-box;
+    padding: 0 9px; color: var(--text-muted); border: 1px solid var(--border); border-radius: var(--radius); }
+  .filter :global(svg) { flex-shrink: 0; }
+  .filter input { width: 100%; min-width: 0; font: inherit; font-size: calc(12.5px * var(--ui-scale, 1)); line-height: 1.4; color: var(--text); background: transparent; padding: 7px 0; border: 0; }
+  .filter:focus-within { border-color: var(--journal-green); }
+  .filter input:focus { outline: none; }
+  .btn { display: inline-flex; gap: 5px; align-items: center; justify-content: center; min-height: 34px; padding: 4px 8px; border: 0; border-radius: var(--radius); color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); }
+  .btn.icon { width: 34px; padding: 0; }
+  .btn span { max-width: 20ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .btn:hover:enabled, .btn.on { background: var(--journal-wash); color: var(--journal-green); }
+  .btn.primary, .btn.primary:hover:enabled { background: var(--journal-green); color: var(--bg); }
+  .btn.primary:hover:enabled { box-shadow: inset 0 0 0 999px color-mix(in srgb, currentColor 12%, transparent); }
+  .btn.danger { color: var(--red); }
+  .btn:disabled { opacity: .50; }
+  .sheets { display: flex; gap: 14px; margin-top: 9px; overflow-x: auto; scrollbar-width: thin; }
+  .sheet { padding: 6px 1px; border-bottom: 2px solid transparent; font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted); white-space: nowrap; }
+  .sheet:hover, .sheet.on { color: var(--journal-green); }
+  .sheet.on { border-color: var(--journal-green); font-weight: 600; }
+  .check { display: inline-flex; align-items: center; gap: 4px; padding-inline: 5px; min-height: 34px; font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted); white-space: nowrap; }
+  .check input { accent-color: var(--journal-green); }
+  @container sheet (max-width: 660px) {
+    .filter { flex: 1 0 100%; }
+    .filter input { font-size: 16px; }
+    .btn, .check, .sheet { min-height: 36px; }
+  }
+  .banner { display: flex; align-items: center; gap: 10px; padding: 6px var(--table-gutter); flex-wrap: wrap; background: color-mix(in srgb, var(--yellow) 14%, var(--bg)); border-bottom: 1px solid var(--border); font-size: calc(12.5px * var(--ui-scale, 1)); }
+  .loading { position: relative; height: 22px; margin: 8px var(--table-gutter); border-radius: var(--radius-sm); background: var(--bg-alt); overflow: hidden; font-size: calc(12px * var(--ui-scale, 1)); }
   .loading i { position: absolute; inset: 0 auto 0 0; background: var(--accent-soft); transition: width .15s; }
   .loading span { position: relative; padding: 0 8px; line-height: 22px; color: var(--text-muted); }
-  .pad { padding: 12px; }
+  .pad { padding: 12px var(--table-gutter); }
 </style>

@@ -117,17 +117,17 @@ function style() {
     .kx { display: flex; flex-direction: column; height: 100%; min-height: 0; color: var(--text); }
     .kx-bar { display: flex; gap: 8px; padding: 12px 14px 8px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
     .kx-q { flex: 1 1 220px; min-width: 0; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm, 6px); background: var(--bg); color: var(--text); font: inherit; }
-    .kx-q:focus { outline: none; border-color: var(--accent); }
+    .kx-q:focus { outline: none; border-color: var(--journal-green, var(--accent)); }
     .kx-book { flex: 0 1 260px; min-width: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm, 6px); background: var(--bg); color: var(--text); font: inherit; }
     .kx-status { padding: 6px 16px; font-size: .86em; color: var(--text-faint); }
     .kx-hits { list-style: none; margin: 0; padding: 0 8px 24px; overflow: auto; flex: 1; min-height: 0; }
-    .kx-hit { padding: 8px 8px; border-radius: var(--radius-sm, 6px); }
+    .kx-hit { padding: 9px 8px; border-top: 1px solid var(--border); }
     .kx-hit:hover { background: var(--bg-hover); }
     .kx-head { display: flex; align-items: baseline; gap: 10px; }
-    .kx-title { flex: 1; min-width: 0; color: var(--accent); text-decoration: none; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .kx-title:hover { text-decoration: underline; }
+    .kx-title { flex: 1; min-width: 0; color: var(--journal-ink, var(--heading, var(--text))); text-decoration: none; font: 500 1.18em/1.25 var(--journal-serif, Georgia, serif); letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .kx-title:hover { text-decoration: underline; color: var(--journal-green, var(--accent)); }
     .kx-save { flex: none; padding: 2px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); font-size: .85em; background: transparent; }
-    .kx-save:hover { color: var(--text); border-color: var(--accent); }
+    .kx-save:hover { color: var(--text); border-color: var(--journal-green, var(--accent)); }
     .kx-snip { margin: 4px 0 0; color: var(--text-muted); font-size: .9em; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
     .kx-note { padding: 24px 16px; color: var(--text-muted); }
   `;

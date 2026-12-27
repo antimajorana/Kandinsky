@@ -64,13 +64,13 @@
 
 <style>
   .libraries { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-  .which { display: flex; gap: 4px; padding: 6px 10px 0; overflow-x: auto; flex: none; border-bottom: 1px solid var(--border); }
-  .which button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: none; background: none; color: var(--text-muted);
-    border-bottom: 2px solid transparent; white-space: nowrap; font: inherit; cursor: pointer; }
+  .which { display: flex; gap: 3px; padding: 3px clamp(8px, 3%, 40px) 0; overflow-x: auto; flex: none; border-bottom: 1px solid var(--border); }
+  .which button { display: inline-flex; align-items: center; gap: 7px; padding: 9px 10px 8px; border: 0; background: none; color: var(--text-muted);
+    border-bottom: 2px solid transparent; border-radius: 0; white-space: nowrap; font: inherit; cursor: pointer; }
   .which button:hover { color: var(--text); }
-  .which button.on { color: var(--text); border-bottom-color: var(--accent); }
+  .which button.on { color: var(--journal-green, var(--accent)); border-bottom-color: currentColor; }
   .which .apart { flex: none; width: 1px; margin: 6px 6px 8px; background: var(--border-strong); }
   .which .label { flex: none; align-self: center; padding: 0 4px 2px; color: var(--text-faint); font-size: calc(11px * var(--ui-scale, 1)); text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
   .libraries > :global(:last-child) { flex: 1; min-height: 0; }
-  .none { padding: 24px; color: var(--text-muted); }
+  .none { padding: 28px clamp(14px, 3.5%, 44px); color: var(--text-muted); }
 </style>

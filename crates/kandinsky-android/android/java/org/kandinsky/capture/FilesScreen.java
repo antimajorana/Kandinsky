@@ -79,13 +79,13 @@ final class FilesScreen {
         this.look = look;
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackgroundColor(look.app);
+        box.setBackgroundColor(look.paper);
         crumbs = new LinearLayout(a);
         crumbs.setGravity(Gravity.CENTER_VERTICAL);
         crumbs.setPadding(look.dp(8), 0, look.dp(8), 0);
         crumbsScroll = new HorizontalScrollView(a);
         crumbsScroll.setHorizontalScrollBarEnabled(false);
-        crumbsScroll.setBackgroundColor(look.bg);
+        crumbsScroll.setBackgroundColor(look.paper);
         crumbsScroll.addView(crumbs, new HorizontalScrollView.LayoutParams(-2, look.dp(48)));
         box.addView(crumbsScroll, new LinearLayout.LayoutParams(-1, look.dp(48)));
         View line = new View(a);

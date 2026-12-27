@@ -83,11 +83,12 @@
   .seg button { all: unset; cursor: pointer; padding: 6px 10px; font-size: 0.9em; color: var(--text-muted); }
   .seg button + button { border-left: 1px solid var(--border); }
   .seg button:hover { background: var(--bg-hover); color: var(--text); }
-  .seg button.on { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+  .seg button.on { background: var(--journal-wash, var(--accent-soft)); color: var(--journal-green, var(--accent)); font-weight: 600; }
   .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .chip { padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); font-size: 0.88em; font-weight: 600; }
-  h3 { margin: 0 0 8px; font-size: 0.78em; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 600; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-  .faint { color: var(--text-faint); text-transform: none; letter-spacing: 0; font-weight: 400; }
+  h3 { margin: 0 0 8px; font: 500 1.28em/1.2 var(--journal-serif, Georgia, serif); letter-spacing: -.025em; color: var(--journal-ink, var(--heading, var(--text))); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  h3 :is(.faint, .link) { font: 400 .72em/1.4 var(--font-ui, system-ui); letter-spacing: normal; }
+  .faint { color: var(--text-faint); font-weight: 400; }
   .link { all: unset; cursor: pointer; color: var(--accent); text-transform: none; letter-spacing: 0; font-weight: 400; }
   .link:focus-visible { outline: 2px solid var(--accent); }
   .cats { list-style: none; margin: 0; padding: 0; }

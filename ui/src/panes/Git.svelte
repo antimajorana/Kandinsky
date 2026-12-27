@@ -208,9 +208,9 @@
   textarea { font: inherit; font-size: calc(13px * var(--ui-scale, 1)); color: var(--text); background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
     padding: 6px 8px; resize: vertical; min-height: 2.6em; }
   textarea:focus { outline: none; border-color: var(--accent); }
-  .group-head { display: flex; align-items: center; gap: 6px; margin: 12px 0 2px; font-size: calc(11px * var(--ui-scale, 1)); font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
+  .group-head { display: flex; align-items: center; gap: 6px; margin: 14px 0 4px; font: var(--journal-label); color: var(--journal-ink); }
   .group-head > span:first-child { flex: 1; }
-  .count { background: var(--bg-hover); border-radius: 999px; padding: 0 7px; font-size: calc(10.5px * var(--ui-scale, 1)); }
+  .count { font-family: var(--font-ui); background: var(--journal-wash); border-radius: 999px; padding: 0 7px; font-size: calc(10.5px * var(--ui-scale, 1)); }
   ul { list-style: none; margin: 0; padding: 0; }
   .sync { display: inline-flex; gap: 2px; }
   .sync .n { font-size: calc(10.5px * var(--ui-scale, 1)); margin-left: 1px; font-variant-numeric: tabular-nums; }

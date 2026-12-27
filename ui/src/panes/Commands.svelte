@@ -97,7 +97,7 @@
 
 <div class="commands">
   <header>
-    <h1><Icon name="command" size={18} /> Commands</h1>
+    <h1>Commands</h1>
     <input class="filter" placeholder="Filter commands, ids, shortcuts…" bind:value={q} spellcheck="false" aria-label="Filter commands"
       onkeydown={(e) => { if (e.key === "Escape" && q) { e.preventDefault(); e.stopPropagation(); q = ""; } }} />
     <button class="btn primary" bind:this={newBtn} onclick={toggleForm}><Icon name="plus" size={14} /> New command</button>
@@ -125,17 +125,17 @@
 <style>
   .commands { height: 100%; display: flex; flex-direction: column; background: var(--bg); }
   header { display: flex; gap: 10px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-  h1 { display: inline-flex; gap: 8px; align-items: center; margin: 0 8px 0 0; font-size: calc(17px * var(--ui-scale, 1)); color: var(--heading); }
-  input { font: inherit; font-size: calc(13px * var(--ui-scale, 1)); color: var(--text); background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 5px 9px; }
+  h1 { margin: 0 8px 0 0; font: var(--journal-section); letter-spacing: -.02em; color: var(--heading); }
+  input { font: inherit; font-size: calc(13px * var(--ui-scale, 1)); color: var(--text); background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 5px 9px; }
   input:focus { outline: none; border-color: var(--accent); }
-  .filter { flex: 1; min-width: 220px; }
+  .filter { flex: 1 1 220px; min-width: 0; }
   .mono { font-family: var(--font-mono); }
   .btn { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--border-strong); }
-  .btn:hover:not(:disabled) { background: var(--bg-hover); }
+  .btn:not(.primary):hover:not(:disabled) { background: var(--bg-hover); }
   .btn:disabled { opacity: .45; }
   .body { flex: 1; overflow: auto; padding: 8px 16px 40px; }
-  h2 { margin: 18px 0 2px; font-size: calc(11px * var(--ui-scale, 1)); text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
-  .n { color: var(--text-faint); font-weight: 500; }
+  h2 { margin: 18px 0 2px; font: 500 calc(19px * var(--ui-scale, 1))/1.25 var(--journal-serif); letter-spacing: -.02em; color: var(--heading); }
+  .n { margin-inline-start: 4px; color: var(--text-faint); font: 500 calc(12px * var(--ui-scale, 1))/1.25 var(--font-ui); letter-spacing: 0; font-variant-numeric: tabular-nums; }
   .hint { margin: 2px 0 8px; color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); }
   ul { list-style: none; margin: 0; padding: 0; }
   .cmd { display: flex; gap: 12px; align-items: flex-start; padding: 8px 10px; border-radius: var(--radius-sm); border-bottom: 1px solid var(--border); }

@@ -137,7 +137,7 @@
   .title { display: flex; align-items: center; gap: 14px; }
   .tile { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 11px; color: var(--accent-fg); background: var(--accent); }
   .tile.off { filter: grayscale(1); opacity: .6; }
-  h2 { margin: 0; flex: 1; font-size: calc(22px * var(--ui-scale, 1)); color: var(--heading); letter-spacing: -.015em; }
+  h2 { margin: 0; flex: 1; min-width: 0; font: var(--journal-title); color: var(--heading); letter-spacing: -.025em; overflow-wrap: anywhere; }
   .meta { margin: 0; color: var(--text-faint); font-size: calc(12px * var(--ui-scale, 1)); font-family: var(--font-mono); overflow-wrap: anywhere; }
   code { font-size: .92em; }
   .desc { margin: 4px 0 0; color: var(--text-muted); line-height: 1.5; }

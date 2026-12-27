@@ -14,7 +14,7 @@ test.afterEach(async ({ request }) => {
   await request.put("/api/file", { headers: H, data: { path: ".kandinsky/cache/layout.json", text: "null" } });
 });
 
-test("References table shows metadata columns, green PDF / red no-PDF badges, 1-click toolbar actions, Open folder, and persists sort/tags", async ({ page }) => {
+test("References table shows metadata columns, PDF badges, toolbar and item actions, and persists sort/tags", async ({ page }) => {
   const sampleRefs = [
     {
       key: "anderson1972more",
@@ -88,28 +88,41 @@ test("References table shows metadata columns, green PDF / red no-PDF badges, 1-
   await expect(withPdfRow.locator(".c-pdf .flag.red")).toHaveCount(0);
   await expect(withoutPdfRow.locator(".c-pdf .flag.red")).toHaveText("no PDF");
 
-  // 1-click toolbar buttons open PaperWorkflowsModal and ZoteroImportModal
-  await lib.locator("header").getByRole("button", { name: "Add paper", exact: true }).click();
+  const header = lib.locator("header");
+  await expect(header.getByRole("textbox")).toHaveCount(1);
+  await header.getByRole("button", { name: "Add paper", exact: true }).click();
   await expect(page.getByTestId("paper-workflows-modal")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("paper-workflows-modal")).toHaveCount(0);
 
-  await lib.locator("header").getByRole("button", { name: "Import from Zotero", exact: true }).click();
+  const actions = header.locator('summary[aria-label="Library actions"]');
+  const importZotero = header.getByRole("button", { name: "Import from Zotero", exact: true });
+  await expect(importZotero).toBeHidden();
+  await actions.press("Enter");
+  await expect(importZotero).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(importZotero).toBeHidden();
+  await expect(actions).toBeFocused();
+  await actions.click();
+  await importZotero.click();
   await expect(page.getByTestId("zotero-import-modal")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("zotero-import-modal")).toHaveCount(0);
 
   // Item detail includes Open folder alongside Reveal in Explorer (for items with PDF)
   await withPdfRow.click();
-  await lib.locator(".detail").getByRole("button", { name: "More" }).click();
-  await expect(page.getByRole("menuitem", { name: "Open folder" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Reveal in Explorer" })).toBeVisible();
+  const detail = lib.locator(".detail");
+  const more = detail.locator('summary[aria-label="More"]');
+  await more.click();
+  await expect(detail.getByRole("button", { name: "Open folder" })).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Reveal in Explorer" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Edit form exposes extended fields (edition, series, URL, abstractNote)
   await withoutPdfRow.locator(".row-focus").click();
-  await expect(lib.locator(".detail")).toContainText("Condensed Matter Field Theory");
-  await lib.locator(".detail").getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(detail).toContainText("Condensed Matter Field Theory");
+  await more.click();
+  await detail.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(lib.getByLabel("Publisher", { exact: true })).toHaveValue("Cambridge University Press");
   await expect(lib.getByLabel("Edition", { exact: true })).toBeVisible();
   await expect(lib.getByLabel("Series", { exact: true })).toBeVisible();
@@ -128,7 +141,7 @@ test("References table shows metadata columns, green PDF / red no-PDF badges, 1-
   await expect(table.locator("thead th.col-title")).toHaveAttribute("aria-sort", "descending");
 });
 
-test("Empty References state renders Add paper and Import from Zotero buttons", async ({ page }) => {
+test("Empty References keeps Add paper and Zotero import available", async ({ page }) => {
   await page.route("**/api/plugins/catalog-papers/helper", async (route) => {
     const body = route.request().postDataJSON() as { method?: string } | null;
     if (body?.method === "list") {
@@ -142,9 +155,11 @@ test("Empty References state renders Add paper and Import from Zotero buttons", 
   await page.getByText("Finish the GW notes.").waitFor();
   await page.getByTestId("nav-library").click();
 
-  const emptyActions = page.locator(".library .empty-actions");
-  await expect(emptyActions.getByRole("button", { name: "Add paper" })).toBeVisible();
-  await expect(emptyActions.getByRole("button", { name: "Import from Zotero" })).toBeVisible();
+  const lib = page.locator(".library");
+  await expect(lib.getByText("Add your first paper, drop a PDF here, or import your Zotero library.")).toBeVisible();
+  await expect(lib.getByRole("button", { name: "Add paper" })).toBeVisible();
+  await lib.locator('summary[aria-label="Library actions"]').click();
+  await expect(lib.getByRole("button", { name: "Import from Zotero" })).toBeVisible();
 });
 
 test("DropFileChoiceModal shows external folder copy when configured without hardcoding proprietary names", async ({ page, request }) => {

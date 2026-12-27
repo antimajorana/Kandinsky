@@ -102,7 +102,7 @@
   .seg button { all: unset; cursor: pointer; padding: 6px 10px; font-size: 0.9em; color: var(--text-muted); }
   .seg button + button { border-left: 1px solid var(--border); }
   .seg button:hover { background: var(--bg-hover); color: var(--text); }
-  .seg button.on { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+  .seg button.on { background: var(--journal-wash, var(--accent-soft)); color: var(--journal-green, var(--accent)); font-weight: 600; }
   .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .count { margin: 10px 0 6px; color: var(--text-muted); font-size: 0.88em; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
   .count b { color: var(--text); font-variant-numeric: tabular-nums; }

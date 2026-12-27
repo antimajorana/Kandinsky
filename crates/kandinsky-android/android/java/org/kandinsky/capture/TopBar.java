@@ -1,6 +1,5 @@
 package org.kandinsky.capture;
 
-import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -27,8 +26,7 @@ public final class TopBar extends LinearLayout {
         LinearLayout names = new LinearLayout(getContext());
         names.setOrientation(VERTICAL);
         names.setPadding(look.dp(4), 0, look.dp(8), 0);
-        title = look.label(getContext(), "", 17, look.text);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title = look.title(getContext(), "", 22);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         sub = look.label(getContext(), "", 12.5f, look.muted);
@@ -52,26 +50,19 @@ public final class TopBar extends LinearLayout {
 
     /** An icon button, 48 dp for a finger; a long press says what it does. */
     public ImageView icon(String name, String what, Runnable run) {
-        ImageView b = new ImageView(getContext());
-        b.setImageDrawable(look.icon(getContext(), name, look.text));
-        b.setScaleType(ImageView.ScaleType.CENTER);
-        b.setContentDescription(what);
-        b.setBackground(look.pressable(0, 24, 0));
-        b.setOnClickListener(v -> run.run());
-        b.setOnLongClickListener(v -> { android.widget.Toast.makeText(getContext(), what, android.widget.Toast.LENGTH_SHORT).show(); return true; });
-        b.setLayoutParams(new LayoutParams(look.dp(48), look.dp(48)));
-        return b;
+        return look.iconButton(getContext(), name, what, v -> run.run());
     }
 
     /** An icon button's picture changed (a toggle). */
     public void icon(ImageView b, String name, String what) {
         b.setImageDrawable(look.icon(getContext(), name, look.text));
         b.setContentDescription(what);
+        b.setTooltipText(what);
     }
 
     private android.graphics.drawable.Drawable edge() {
         android.graphics.drawable.GradientDrawable fill = new android.graphics.drawable.GradientDrawable();
-        fill.setColor(look.bg);
+        fill.setColor(look.app);
         android.graphics.drawable.GradientDrawable line = new android.graphics.drawable.GradientDrawable();
         line.setColor(look.eink ? look.borderStrong : look.border);
         android.graphics.drawable.LayerDrawable l = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] { line, fill });
@@ -79,14 +70,15 @@ public final class TopBar extends LinearLayout {
         return l;
     }
 
-    /** A chip of a row of tabs: the chosen one filled with the accent's soft colour. */
+    /** A chip in a row of tabs, with a quiet fill on the chosen one. */
     public static TextView chip(Look look, android.content.Context c, String name, boolean on, Runnable pick) {
-        TextView t = look.label(c, name, 14, on ? look.text : look.muted);
+        TextView t = look.label(c, name, 14, on ? look.accent : look.muted);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(look.dp(14), 0, look.dp(14), 0);
         t.setMinHeight(look.dp(48));
-        if (on) t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setBackground(look.target(look.pressable(on ? look.accentSoft : 0, 16, on ? 0 : look.border), 32));
+        t.setSelected(on);
+        if (on) t.setTypeface(Look.MEDIUM);
+        t.setBackground(look.target(look.pressable(on ? look.accentSoft : 0, 9, look.eink && on ? look.borderStrong : 0), 34));
+        t.setPadding(look.dp(14), 0, look.dp(14), 0);
         t.setOnClickListener(v -> pick.run());
         return t;
     }

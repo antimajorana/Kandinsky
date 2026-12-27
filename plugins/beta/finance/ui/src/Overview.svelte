@@ -110,7 +110,7 @@
   .hero { display: flex; flex-wrap: wrap; gap: 12px 40px; align-items: flex-end; padding: 4px 2px 8px; }
   .big { display: flex; flex-direction: column; gap: 2px; margin-right: auto; }
   .k { font-size: 0.78em; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 600; }
-  .big .n { font-size: 2.3em; font-weight: 650; color: var(--heading); font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .big .n { font: 500 2.6em/1.1 var(--journal-serif, Georgia, serif); letter-spacing: -.035em; color: var(--journal-ink, var(--heading, var(--text))); font-variant-numeric: lining-nums tabular-nums; }
   .deltas { display: flex; gap: 14px; font-size: 0.9em; color: var(--text-muted); flex-wrap: wrap; }
   .stat { display: flex; flex-direction: column; gap: 2px; }
   .stat .n { font-size: 1.35em; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
@@ -127,13 +127,13 @@
   .attention .err { color: var(--red); }
   .attention span { font-size: 0.9em; align-self: center; }
   .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 14px 16px; min-width: 0; }
-  .panel header { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-  h3 { margin: 0; font-size: 0.78em; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 600; }
+  .panel header { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  h3 { margin: 0; font: 500 1.28em/1.2 var(--journal-serif, Georgia, serif); letter-spacing: -.025em; color: var(--journal-ink, var(--heading, var(--text))); }
   .seg { display: flex; flex-wrap: wrap; border: 1px solid var(--border-strong); border-radius: var(--radius); overflow: hidden; }
   .seg button { all: unset; cursor: pointer; padding: 4px 9px; font-size: 0.85em; color: var(--text-muted); }
   .seg button + button { border-left: 1px solid var(--border); }
   .seg button:hover { background: var(--bg-hover); color: var(--text); }
-  .seg button.on { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+  .seg button.on { background: var(--journal-wash, var(--accent-soft)); color: var(--journal-green, var(--accent)); font-weight: 600; }
   .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   select { font: inherit; font-size: 0.88em; color: var(--text); background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 3px 6px; }
   .two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }

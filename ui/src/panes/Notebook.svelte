@@ -348,11 +348,11 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="nb-pane" onkeydown={onPaneKeydown} data-testid="notebook-pane">
   <header class="nb-toolbar">
+    <span class="nb-title" title={spec.path}>{shownName(spec.path)}</span>
     <span class="nb-badge" class:wln={isWln}>
       <Icon name="sigma" size={12} />
       {isWln ? "Read-only .wln" : "Jupyter .ipynb"}
     </span>
-    <span class="nb-title" title={spec.path}>{shownName(spec.path)}</span>
 
     <span class="spacer"></span>
 
@@ -493,19 +493,20 @@
 <style>
   .nb-pane { height: 100%; display: flex; flex-direction: column; background: var(--bg); color: var(--text); outline: none; }
   .nb-toolbar { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 4px 12px; border-bottom: 1px solid var(--border); background: var(--bg); flex: none; flex-wrap: wrap; font-size: calc(12.5px * var(--ui-scale, 1)); }
-  .nb-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent); }
-  .nb-badge.wln { color: var(--yellow, #dfab2e); background: color-mix(in srgb, var(--yellow, #dfab2e) 14%, transparent); border-color: color-mix(in srgb, var(--yellow, #dfab2e) 35%, transparent); }
-  .nb-title { font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+  .nb-badge { display: inline-flex; align-items: center; gap: 5px; padding-inline: 5px; color: var(--text-muted); font-size: .92em; }
+  .nb-badge.wln { color: var(--accent); }
+  .nb-title { font: 500 calc(17px * var(--ui-scale, 1))/1.25 var(--journal-serif); letter-spacing: -.02em; color: var(--heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: min(240px, 100%); }
   .spacer { flex: 1; min-width: 6px; }
-  .kernel-wrap { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-elev); }
+  .kernel-wrap { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-elev); }
+  .kernel-wrap:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
   .kernel-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green, #3ca395); }
   .kernel-select { background: transparent; border: none; color: var(--text); font: inherit; font-size: 12px; outline: none; cursor: pointer; }
   .kernel-pill { font-family: var(--font-mono); font-size: 11px; padding: 2px 6px; border-radius: 999px; color: var(--text-muted); background: var(--bg-elev); border: 1px solid var(--border); }
-  .nb-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-elev); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .nb-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-elev); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
   .nb-btn:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--border-strong); }
   .nb-btn:disabled { opacity: 0.55; cursor: default; }
-  .nb-btn.primary { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 38%, var(--border)); background: color-mix(in srgb, var(--accent) 11%, transparent); font-weight: 500; }
-  .nb-btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  .nb-btn.primary { color: var(--accent-fg); border-color: transparent; background: var(--accent); font-weight: 500; }
+  .nb-btn.primary:hover:not(:disabled) { background: var(--accent-strong); }
   .nb-btn.dirty { border-color: var(--accent); color: var(--accent); }
   .nb-btn.subtle { color: var(--text-muted); background: transparent; }
 

@@ -48,7 +48,7 @@
 <style>
   .diff-pane { height: 100%; overflow-y: auto; padding: 20px max(20px, calc(50% - 520px)) 60px; }
   header { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-bottom: 14px; }
-  h1 { margin: 0; font-family: var(--font-mono); font-size: calc(15px * var(--ui-scale, 1)); color: var(--heading); }
+  h1 { margin: 0; font: var(--journal-section); color: var(--journal-ink); overflow-wrap: anywhere; }
   .btn { margin-left: auto; border: 1px solid var(--border-strong); }
   .btn:hover { background: var(--bg-hover); }
 </style>

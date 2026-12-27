@@ -67,8 +67,8 @@
 </section>
 
 <style>
-  .group-panel { border-bottom: 1px solid var(--border); background: var(--bg-alt); max-height: 45%; display: flex; flex-direction: column; flex: none; }
-  .controls { display: flex; align-items: center; gap: 10px; padding: 8px 12px; flex-wrap: wrap; }
+  .group-panel { border-bottom: 1px solid var(--border); background: var(--bg); max-height: 45%; margin-inline: var(--table-gutter, 0px); display: flex; flex-direction: column; flex: none; }
+  .controls { display: flex; align-items: center; gap: 10px; padding: 8px 0; flex-wrap: wrap; }
   .lbl, .muted { color: var(--text-muted); font-size: calc(12px * var(--ui-scale, 1)); }
   .muted { color: var(--text-faint); }
   .btn { margin-left: auto; border: 1px solid var(--border-strong); font-size: calc(12px * var(--ui-scale, 1)); }
@@ -76,16 +76,16 @@
   .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
   .seg button { padding: 3px 10px; font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted); border-radius: 0; }
   .seg button + button { border-left: 1px solid var(--border-strong); }
-  .seg button.on { background: var(--accent-soft); color: var(--text); }
-  .scroll { overflow: auto; padding: 0 12px 8px; }
+  .seg button.on { background: var(--journal-wash); color: var(--journal-green); }
+  .scroll { overflow: auto; padding: 0 0 8px; }
   table { border-collapse: collapse; font-size: calc(12.5px * var(--ui-scale, 1)); font-variant-numeric: tabular-nums; min-width: 50%; }
   th, td { padding: 3px 12px 3px 6px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
-  th { position: sticky; top: 0; background: var(--bg-alt); color: var(--text-muted); font-weight: 500; }
+  th { position: sticky; top: 0; background: var(--journal-wash); color: var(--journal-ink); font-weight: 500; }
   .n { text-align: right; }
   tbody tr { cursor: pointer; }
   tbody tr:hover { background: var(--bg-hover); }
-  tbody tr.on { background: var(--accent-soft); }
-  tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  tbody tr.on { background: var(--journal-wash); }
+  tbody tr:focus-visible { outline: 2px solid var(--journal-green); outline-offset: -2px; }
   .blank { color: var(--text-faint); font-style: italic; }
   tfoot td { font-weight: 600; color: var(--text); border-bottom: none; border-top: 1px solid var(--border-strong); }
 </style>

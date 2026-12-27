@@ -79,8 +79,8 @@
 
 <style>
   .month { display: grid; grid-template-rows: auto 1fr; height: 100%; min-height: 0; }
-  .wds { display: grid; grid-template-columns: repeat(7, 1fr); border-bottom: 1px solid var(--border); }
-  .wd { padding: 6px 8px; font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-faint); }
+  .wds { display: grid; grid-template-columns: repeat(7, 1fr); background: var(--journal-wash, var(--accent-soft)); border-bottom: 1px solid var(--border); }
+  .wd { padding: 7px 8px; font-size: 0.79em; font-weight: 600; color: var(--journal-ink, var(--heading, var(--text))); }
   .weeks { display: grid; grid-template-rows: repeat(var(--rows), minmax(96px, 1fr)); min-height: 0; overflow-y: auto; }
   .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: 26px repeat(4, 21px) 1fr; row-gap: 1px; border-bottom: 1px solid var(--border); position: relative; min-height: 0; }
   .cell { grid-row: 1 / -1; border-left: 1px solid var(--border); padding: 2px 4px; cursor: cell; min-width: 0; }
@@ -88,9 +88,9 @@
   .cell.weekend { background: color-mix(in srgb, var(--bg-alt) 70%, transparent); }
   .cell.other { background: color-mix(in srgb, var(--bg-alt) 90%, transparent); }
   .cell.other .num { color: var(--text-faint); }
-  .num { all: unset; cursor: pointer; font-size: 0.82em; font-weight: 600; color: var(--text-muted); padding: 1px 6px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+  .num { all: unset; cursor: pointer; font: 500 1.02em/1.2 var(--journal-serif, Georgia, serif); color: var(--journal-ink, var(--heading, var(--text))); padding: 1px 6px; border-radius: 999px; font-variant-numeric: tabular-nums; }
   .num:hover { background: var(--bg-hover); color: var(--text); }
-  .today .num { background: var(--accent); color: var(--accent-fg); }
+  .today .num { background: var(--journal-green, var(--accent)); color: var(--bg, var(--accent-fg)); }
   .num:focus-visible, .bar:focus-visible, .line:focus-visible, .more:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
   .bar, .line, .more { all: unset; box-sizing: border-box; cursor: pointer; z-index: 1; min-width: 0; font-size: 0.8em; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bar { margin: 0 3px; padding: 0 7px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--c) 26%, var(--bg)); border-left: 3px solid var(--c); color: var(--text); }

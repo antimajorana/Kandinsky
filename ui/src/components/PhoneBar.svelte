@@ -8,6 +8,7 @@
   import { phone } from "../lib/phone.svelte";
   import { activate, closeTab, tabs } from "../lib/tabs.svelte";
   import Icon from "./Icon.svelte";
+  import PlaceIcon from "./PlaceIcon.svelte";
 
   const nav = $derived(shortcuts());
   const top = $derived(nav.visible.slice(0, 2));
@@ -38,7 +39,7 @@
     {/each}
     <div class="other-tools">
       {#each nav.items.slice(top.length) as a (a.key)}
-        <button onclick={go(a.open)}><Icon name={a.icon} size={17}/><span class="title">{a.title}</span></button>
+        <button onclick={go(a.open)}><PlaceIcon place={a}/><span class="title">{a.title}</span></button>
       {/each}
       <button onclick={go(() => open({kind:"settings"}))}><Icon name="settings" size={17}/>Settings</button>
     </div>
@@ -48,7 +49,7 @@
   {#each top as a (a.key)}
     {@const active = a.ids.includes(tabs.active ?? "")}
     <button class:on={active} aria-current={active ? "page" : undefined} onclick={go(a.open)}>
-      <Icon name={a.icon} size={21} /><span>{a.title}</span>
+      <PlaceIcon place={a} size={22}/><span>{a.title}</span>
     </button>
   {/each}
   <button onclick={go(() => openPalette("all"))} aria-label="Search" title="Search notes and commands"><Icon name="search" size={21} /><span>Search</span></button>
@@ -58,7 +59,9 @@
 
 <style>
   .phone-bar { flex: none; display: flex; justify-content: space-around; height: calc(56px + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px);
-    background: var(--bg); border-top: 1px solid var(--border); }
+    background: var(--bg-side, var(--bg)); border-top: 1px solid var(--border); }
+  .phone-bar button.on { background: var(--bg-active); box-shadow: inset 0 2px var(--accent); font-weight: 600; }
+  .sheet-head strong { font: var(--journal-section); color: var(--journal-ink); letter-spacing: -.02em; }
   .phone-bar button span:not(.count) { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .sheet-head, .sheet-head button, .other-tools button { display: flex; align-items: center; gap: 8px; padding: 0 10px; min-height: 46px; }
   .sheet-head { justify-content: space-between; }

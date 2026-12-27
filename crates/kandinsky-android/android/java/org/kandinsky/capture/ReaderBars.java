@@ -50,8 +50,7 @@ public final class ReaderBars {
         LinearLayout names = new LinearLayout(c);
         names.setOrientation(LinearLayout.VERTICAL);
         names.setPadding(look.dp(4), 0, look.dp(8), 0);
-        title = look.label(c, "", 16, look.text);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title = look.title(c, "", 21);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         where = look.label(c, "", 12.5f, look.muted);
@@ -105,8 +104,7 @@ public final class ReaderBars {
         panelHead = new LinearLayout(c);
         panelHead.setGravity(Gravity.CENTER_VERTICAL);
         panelHead.setPadding(look.dp(18), look.dp(4), look.dp(4), 0);
-        panelTitle = look.label(c, "", 17, look.text);
-        panelTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        panelTitle = look.title(c, "", 20);
         panelHead.addView(panelTitle, new LinearLayout.LayoutParams(0, -2, 1));
         panelHead.addView(icon("close", "Close", this::closePanel));
         panelBox.addView(panelHead);
@@ -130,15 +128,7 @@ public final class ReaderBars {
 
     /** An icon button, 48 dp for a finger. */
     public ImageView icon(String name, String what, Runnable run) {
-        ImageView b = new ImageView(c);
-        b.setImageDrawable(look.icon(c, name, look.text));
-        b.setScaleType(ImageView.ScaleType.CENTER);
-        b.setContentDescription(what);
-        b.setBackground(look.pressable(0, 24, 0));
-        b.setOnClickListener(v -> run.run());
-        b.setLayoutParams(new LinearLayout.LayoutParams(look.dp(48), look.dp(48)));
-        b.setOnLongClickListener(v -> { android.widget.Toast.makeText(c, what, android.widget.Toast.LENGTH_SHORT).show(); return true; });
-        return b;
+        return look.iconButton(c, name, what, v -> run.run());
     }
 
     public void title(String t) { title.setText(t); }
@@ -160,9 +150,9 @@ public final class ReaderBars {
         t.setPadding(0, look.dp(6), 0, look.dp(4));
         t.setBackground(look.pressable(0, 12, 0));
         ImageView i = new ImageView(c);
-        i.setImageDrawable(look.icon(c, icon, look.text));
+        i.setImageDrawable(look.icon(c, icon, look.muted));
         t.addView(i, new LinearLayout.LayoutParams(look.dp(24), look.dp(24)));
-        TextView w = look.label(c, label, 11.5f, look.text);
+        TextView w = look.label(c, label, 11.5f, look.muted);
         w.setGravity(Gravity.CENTER);
         w.setPadding(0, look.dp(3), 0, 0);
         t.addView(w);
@@ -173,9 +163,15 @@ public final class ReaderBars {
     }
 
     private void mark(View tab) {
-        if (tabOn != null) tabOn.setBackground(look.pressable(0, 12, 0));
+        if (tabOn != null) {
+            tabOn.setSelected(false);
+            tabOn.setBackground(look.pressable(0, 12, 0));
+        }
         tabOn = tab;
-        if (tab != null) tab.setBackground(look.pressable(look.accentSoft, 12, look.eink ? look.borderStrong : 0));
+        if (tab != null) {
+            tab.setSelected(true);
+            tab.setBackground(look.pressable(look.accentSoft, 12, look.eink ? look.borderStrong : 0));
+        }
     }
 
     public boolean shown() { return top.getVisibility() == View.VISIBLE; }

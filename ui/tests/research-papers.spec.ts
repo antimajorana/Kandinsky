@@ -361,6 +361,7 @@ test("Library references filters Books (book and science_book) separately from P
   await typeBar.getByRole("button", { name: /^All\b/ }).click();
   await expect(lib.locator(".row")).toHaveCount(3);
 
+  await lib.locator('summary[aria-label="Library actions"]').click();
   await lib.getByRole("button", { name: "Scan external folders…" }).click();
   const pw = page.getByTestId("paper-workflows-modal");
   await expect(pw).toBeVisible();
@@ -763,6 +764,7 @@ test("Incremental external folder scan shows instant new-PDF counts, collapses u
   await runCommandPalette(page, "Library: references");
 
   const lib = page.locator(".library");
+  await lib.locator('summary[aria-label="Library actions"]').click();
   await expect(lib.locator("header").getByRole("button", { name: "Scan external folders… (2 new)", exact: true })).toBeVisible();
   await lib.getByRole("button", { name: "Scan external folders…" }).click();
 

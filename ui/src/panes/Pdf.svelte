@@ -74,6 +74,12 @@
   const ZOOM = { "page-width": "page-width", "page-fit": "page-fit", actual: 1 } as const;
   const openZoom = (): Zoom => ZOOM[pdfCfg()?.open_zoom ?? "page-width"];
   let status = $state("");
+  let annotateOpen = $state(false);
+  let readerMenu: HTMLDetailsElement;
+  function closeReaderMenu(focus = false) {
+    readerMenu.open = false;
+    if (focus) readerMenu.querySelector("summary")?.focus();
+  }
   let findOpen = $state(false);
   let spread = $state(false);
   // a link to this page, or to the selected passage by its words (lib/pdf-place.ts)
@@ -344,6 +350,12 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
+    if (e.key === "Escape" && readerMenu?.open) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeReaderMenu(true);
+      return;
+    }
     const mod = e.ctrlKey || superOf(e);
     if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); e.stopPropagation(); flash("Marks are saved as you make them"); return; }
     if (mod && e.key.toLowerCase() === "f") { e.preventDefault(); e.stopPropagation(); findOpen = true; flushSync(); findInput?.select(); return; } // focused at once: the next keys are the query's, not the pane's
@@ -413,6 +425,7 @@
   };
   const markUsed = (e: PointerEvent) => {
     lastUsed = paneEl;
+    if (readerMenu?.open && !readerMenu.contains(e.target as Node)) closeReaderMenu();
     // a press on the pages gives them the keys (PageDown scrolls them, Ctrl+= zooms them, not the tab's text), also
     // when a tool's press prevents the default focus move
     if (container.contains(e.target as Node) && !container.contains(document.activeElement)) container.focus({ preventScroll: true });
@@ -496,19 +509,22 @@
     const offActive = panel.onDidActiveChange((e) => { if (e.isActive && r) requestAnimationFrame(takeFreeKeys); });
     const onSelChange = () => { clearTimeout(selTimer); selTimer = window.setTimeout(() => void syncSelection(), 60); };
     document.addEventListener("selectionchange", onSelChange);
-    // refit on a real width change only: a background tab leaves the page (width 0) and comes back at the same
-    // width — refitting then re-laid out every page on each tab switch
-    let fittedAt = 0;
+    // Fit the whole page again if the toolbar changes the available height. A tab returning at the same size only
+    // needs to redraw the pages that were hidden.
+    let fittedWidth = 0, fittedHeight = 0;
     const offPan = attachPan(container, () => tool === "select" && !erasing);
     let hidden = false;
     const ro = new ResizeObserver(() => {
       const w = container.clientWidth;
       if (!w) { hidden = true; return; }
+      const h = container.clientHeight;
+      const refit = w !== fittedWidth || (r?.zoom === "page-fit" && h !== fittedHeight);
+      fittedWidth = w;
+      fittedHeight = h;
       // back from a background tab at the same width: its pages drawn again (they could come back white)
-      if (hidden) { hidden = false; if (w === fittedAt) { r?.shown(); return; } }
-      if (w === fittedAt) return;
-      fittedAt = w;
-      r?.refit();
+      if (hidden && !refit) r?.shown();
+      hidden = false;
+      if (refit) r?.refit();
     });
     ro.observe(container);
     return () => {
@@ -526,89 +542,108 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="pdf-pane" {onkeydown} onpointerdown={markUsed} bind:this={paneEl}>
-  <div class="toolbar">
-    <button class="icon-btn" class:on={outlineOpen && side === "outline"} title="Outline" aria-label="Outline" onclick={() => toggleSide("outline")} disabled={!outline.length}>
-      <Icon name="contents" size={15} />
-    </button>
-    <button class="icon-btn" class:on={outlineOpen && side === "pages"} title="Pages" aria-label="Pages" onclick={() => toggleSide("pages")} disabled={!pages}>
-      <Icon name="pages" size={15} />
-    </button>
-    <button class="icon-btn" class:on={outlineOpen && side === "marks"} title="Marks: every highlight, post-it, clip and bookmark, kept in the PDF's note" aria-label="Marks" onclick={() => toggleSide("marks")} disabled={!pages}>
-      <Icon name="notes" size={15} />{#if markList.length}<span class="count">{markList.length}</span>{/if}
-    </button>
-    <span class="title" title={spec.path}><Icon name="pdf" size={14} /><span class="name">{shownName(spec.path)}</span>{#if arxivId}<span class="arxiv-tag" title="Detected arXiv paper ID">arXiv:{arxivId}</span>{/if}{#if engineName !== "pdfium"}<span class="engine faint small" title="Read by {ENGINE_LABEL[engineName]} (Settings → PDF → engine)">{ENGINE_LABEL[engineName]}</span>{/if}</span>
-    <span class="spacer"></span>
-
-    <div class="tools" role="toolbar" aria-label="Annotation tools">
-      <button class="tool" class:on={tool === "select"} title="Select (V)" onclick={() => pick("select")}>
-        <Icon name="pointer" size={15} />
-      </button>
-      <button class="tool" class:on={tool === "highlight"} title="Highlight (H): select text to mark it; H over a selection marks it at once" onclick={() => pick("highlight")}>
-        <Icon name="highlighter" size={15} />
-      </button>
-      <button class="tool" class:on={tool === "underline"} title="Underline (U): select text to underline it" aria-label="Underline" onclick={() => pick("underline")}>
-        <Icon name="underline" size={15} />
-      </button>
-      <button class="tool" class:on={tool === "strike"} title="Strike through (X): select text to strike it" aria-label="Strike through" onclick={() => pick("strike")}>
-        <Icon name="strike" size={15} />
-      </button>
-      <button class="tool" class:on={tool === "ink"} title="Pen / stylus (P)" onclick={() => pick("ink")}>
-        <Icon name="pen" size={15} />
-      </button>
-      <button class="tool" class:on={tool === "text"} title="Text note (T)" onclick={() => pick("text")}>
-        <Icon name="text" size={15} />
-      </button>
-      <button class="tool" class:on={tool === "postit"} title="Post-it (N): click a place; over a highlight it is that passage's" aria-label="Post-it" onclick={() => pick("postit")}>
-        <Icon name="sticky" size={15} />
-      </button>
-      <button class="tool" class:on={tool === "clip"} title="Clip an area (C): drag a box around a figure or an equation" aria-label="Clip an area" onclick={() => pick("clip")}>
-        <Icon name="crop" size={15} />
-      </button>
-      <button class="tool" class:on={tool === "stamp"} title="Stamp (M): ✓ ? ! ★ where you click" aria-label="Stamp" onclick={() => pick("stamp")}>
-        <Icon name="stamp" size={15} />
-      </button>
-      <button class="tool fill" class:on={bookmarked} title="Bookmark this page (B)" aria-label="Bookmark this page" aria-pressed={bookmarked} onclick={() => void toggleBookmark()}>
-        <Icon name="bookmark" size={15} />
-      </button>
-      <button class="tool" class:on={erasing} title="Eraser (E): a saved mark taken out where you click" aria-label="Eraser" aria-pressed={erasing} onclick={() => erase()}>
-        <Icon name="eraser" size={15} />
-      </button>
-      {#if tool !== "select"}
-        <span class="sep"></span>
-        {#each Object.entries(COLORS) as [name, hex] (name)}
-          <button class="swatch" class:on={color === hex} style:background={hex} title={name} aria-label={name} onclick={() => pickColor(hex)}></button>
-        {/each}
-        {#if tool === "stamp"}
-          {#each Object.entries(STAMPS) as [name, glyph] (name)}
-            <button class="tool stamp" class:on={stamp === name} title={name} aria-label={`Stamp ${name}`} onclick={() => pickStamp(name as Stamp)}>{glyph}</button>
-          {/each}
+  <div class="reader-controls">
+    <header class="reader-head">
+      <div class="title" title={spec.path}>
+        <h1 class="name phone-duplicate">{shownName(spec.path)}</h1>
+        {#if arxivId}<span class="arxiv-tag" title="Detected arXiv paper ID">arXiv:{arxivId}</span>{/if}
+        {#if engineName !== "pdfium"}<span class="engine" title="Read by {ENGINE_LABEL[engineName]} (Settings → PDF → engine)">{ENGINE_LABEL[engineName]}</span>{/if}
+      </div>
+      <div class="document-actions" role="group" aria-label="Document actions">
+        <button class="note-action" title="Open this paper's companion note" aria-label="Paper's note" onclick={() => void notesBeside(spec.path)}><Icon name="file-text" size={15} /><span class="note-label">Paper's note</span></button>
+        <button class="icon-btn" title="Copy a link to this page or the selected text" aria-label="Copy link" onclick={copyLink}><Icon name="link" size={15} /></button>
+        <button class="icon-btn" title="Export with marks (Shift+click to flatten for printing)" aria-label="Export with marks" onclick={(e) => void exportWithMarks(spec.path, e.shiftKey ? "flat" : "annotations")}><Icon name="download" size={15} /></button>
+        <details class="reader-menu" bind:this={readerMenu}>
+          <summary class="icon-btn" title="More PDF actions" aria-label="More PDF actions"><Icon name="more" size={16} /></summary>
+          <div class="menu-items">
+            <button aria-pressed={spread} onclick={() => { toggleSpread(); closeReaderMenu(true); }}><Icon name="library" size={15} />Two pages</button>
+            <button aria-pressed={dark} onclick={() => { toggleDark(); closeReaderMenu(true); }}><Icon name="moon" size={15} />Dark pages</button>
+            <hr />
+            <button onclick={() => { void toNotes(); closeReaderMenu(true); }}><Icon name="quote" size={15} />Highlights into the note</button>
+            <button onclick={() => { void exportWithMarks(spec.path, "flat"); closeReaderMenu(true); }}><Icon name="download" size={15} />Export flattened PDF</button>
+          </div>
+        </details>
+      </div>
+    </header>
+    <div class="toolbar">
+      <div class="navigation" role="group" aria-label="Document navigation">
+        <button class="icon-btn" class:on={outlineOpen && side === "outline"} aria-pressed={outlineOpen && side === "outline"} title="Outline" aria-label="Outline" onclick={() => toggleSide("outline")} disabled={!outline.length}>
+          <Icon name="contents" size={15} />
+        </button>
+        <button class="icon-btn" class:on={outlineOpen && side === "pages"} aria-pressed={outlineOpen && side === "pages"} title="Pages" aria-label="Pages" onclick={() => toggleSide("pages")} disabled={!pages}>
+          <Icon name="pages" size={15} />
+        </button>
+        <button class="icon-btn" class:on={outlineOpen && side === "marks"} aria-pressed={outlineOpen && side === "marks"} title="Marks: every highlight, post-it, clip and bookmark, kept in the PDF's note" aria-label="Marks" onclick={() => toggleSide("marks")} disabled={!pages}>
+          <Icon name="notes" size={15} />{#if markList.length}<span class="count">{markList.length}</span>{/if}
+        </button>
+        <button class="icon-btn" class:on={findOpen} aria-pressed={findOpen} aria-label="Find" title="Find (Ctrl+F)" onclick={() => { if (findOpen) closeFind(); else { findOpen = true; requestAnimationFrame(() => findInput?.focus()); } }}><Icon name="search" size={14} /></button>
+      </div>
+      <div class="page-tools" role="group" aria-label="Page navigation">
+        {#if pages}
+          <span class="pager">
+            <input class="page-in" bind:value={pageInput} onkeydown={(e) => { if (e.key === "Enter") gotoTyped(); }} onblur={() => (pageInput = String(current))} inputmode="numeric" aria-label="Page" />
+            <span class="faint">/ {pages}</span>
+          </span>
+          <button class="icon-btn" title="Zoom out" onclick={() => zoom(1 / 1.15)}><Icon name="minus" size={14} /></button>
+          <button class="zoom-label" title="Fit the width; again: the whole page" onclick={fitWidth}>{scaleLabel}</button>
+          <button class="icon-btn" title="Zoom in" onclick={() => zoom(1.15)}><Icon name="plus" size={14} /></button>
         {/if}
-        {#if tool === "ink"}
-          <input class="thick" type="range" min="1" max="12" bind:value={thickness} oninput={() => tools?.setThickness(thickness)} title="Thickness" />
+        <button class="icon-btn" title="Rotate the pages" aria-label="Rotate" onclick={rotate}><Icon name="repeat" size={14} /></button>
+        <button class="annotate-toggle" aria-label="Annotate" class:on={annotateOpen || tool !== "select" || erasing} aria-expanded={annotateOpen} onclick={() => (annotateOpen = !annotateOpen)}><Icon name="pen" size={15} /><span>Annotate</span></button>
+      </div>
+      <div class="annotation" class:expanded={annotateOpen}>
+        <div class="tools" role="toolbar" aria-label="Annotation tools">
+          <button class="tool" class:on={tool === "select" && !erasing} aria-pressed={tool === "select" && !erasing} aria-label="Select" aria-keyshortcuts="V" title="Select (V)" onclick={() => pick("select")}>
+            <Icon name="pointer" size={15} />
+          </button>
+          <button class="tool" class:on={tool === "highlight"} aria-pressed={tool === "highlight" && !erasing} aria-label="Highlight" aria-keyshortcuts="H" title="Highlight (H): select text to mark it; H over a selection marks it at once" onclick={() => pick("highlight")}>
+            <Icon name="highlighter" size={15} />
+          </button>
+          <button class="tool" class:on={tool === "underline"} aria-pressed={tool === "underline" && !erasing} title="Underline (U): select text to underline it" aria-label="Underline" aria-keyshortcuts="U" onclick={() => pick("underline")}>
+            <Icon name="underline" size={15} />
+          </button>
+          <button class="tool" class:on={tool === "strike"} aria-pressed={tool === "strike" && !erasing} title="Strike through (X): select text to strike it" aria-label="Strike through" aria-keyshortcuts="X" onclick={() => pick("strike")}>
+            <Icon name="strike" size={15} />
+          </button>
+          <button class="tool" class:on={tool === "ink"} aria-pressed={tool === "ink" && !erasing} aria-label="Pen / stylus" aria-keyshortcuts="P" title="Pen / stylus (P)" onclick={() => pick("ink")}>
+            <Icon name="pen" size={15} />
+          </button>
+          <button class="tool" class:on={tool === "text"} aria-pressed={tool === "text" && !erasing} aria-label="Text note" aria-keyshortcuts="T" title="Text note (T)" onclick={() => pick("text")}>
+            <Icon name="text" size={15} />
+          </button>
+          <button class="tool" class:on={tool === "postit"} aria-pressed={tool === "postit" && !erasing} title="Post-it (N): click a place; over a highlight it is that passage's" aria-label="Post-it" aria-keyshortcuts="N" onclick={() => pick("postit")}>
+            <Icon name="sticky" size={15} />
+          </button>
+          <button class="tool" class:on={tool === "clip"} aria-pressed={tool === "clip" && !erasing} title="Clip an area (C): drag a box around a figure or an equation" aria-label="Clip an area" aria-keyshortcuts="C" onclick={() => pick("clip")}>
+            <Icon name="crop" size={15} />
+          </button>
+          <button class="tool" class:on={tool === "stamp"} aria-pressed={tool === "stamp" && !erasing} title="Stamp (M): ✓ ? ! ★ where you click" aria-label="Stamp" aria-keyshortcuts="M" onclick={() => pick("stamp")}>
+            <Icon name="stamp" size={15} />
+          </button>
+          <button class="tool fill" class:on={bookmarked} title="Bookmark this page (B)" aria-label="Bookmark this page" aria-keyshortcuts="B" aria-pressed={bookmarked} onclick={() => void toggleBookmark()}>
+            <Icon name="bookmark" size={15} />
+          </button>
+          <button class="tool" class:on={erasing} title="Eraser (E): a saved mark taken out where you click" aria-label="Eraser" aria-keyshortcuts="E" aria-pressed={erasing} onclick={() => erase()}>
+            <Icon name="eraser" size={15} />
+          </button>
+        </div>
+        {#if tool !== "select"}
+          <div class="tool-options" role="group" aria-label="Annotation settings">
+            {#each Object.entries(COLORS) as [name, hex] (name)}
+              <button class="swatch" class:on={color === hex} aria-pressed={color === hex} style:background={hex} title={name} aria-label={name} onclick={() => pickColor(hex)}></button>
+            {/each}
+            {#if tool === "stamp"}
+              {#each Object.entries(STAMPS) as [name, glyph] (name)}
+                <button class="tool stamp" class:on={stamp === name} aria-pressed={stamp === name} title={name} aria-label={`Stamp ${name}`} onclick={() => pickStamp(name as Stamp)}>{glyph}</button>
+              {/each}
+            {/if}
+            {#if tool === "ink"}
+              <input class="thick" type="range" min="1" max="12" bind:value={thickness} oninput={() => tools?.setThickness(thickness)} aria-label="Thickness" title="Thickness" />
+            {/if}
+          </div>
         {/if}
-      {/if}
+      </div>
     </div>
-
-    <span class="sep"></span>
-    {#if pages}
-      <span class="pager">
-        <input class="page-in" bind:value={pageInput} onkeydown={(e) => { if (e.key === "Enter") gotoTyped(); }} onblur={() => (pageInput = String(current))} aria-label="Page" />
-        <span class="faint">/ {pages}</span>
-      </span>
-      <button class="icon-btn" title="Zoom out" onclick={() => zoom(1 / 1.15)}><Icon name="minus" size={14} /></button>
-      <button class="zoom-label" title="Fit the width; again: the whole page" onclick={fitWidth}>{scaleLabel}</button>
-      <button class="icon-btn" title="Zoom in" onclick={() => zoom(1.15)}><Icon name="plus" size={14} /></button>
-    {/if}
-    <span class="sep"></span>
-    <button class="icon-btn" title="Rotate the pages" aria-label="Rotate" onclick={rotate}><Icon name="repeat" size={14} /></button>
-    <button class="icon-btn" class:on={spread} title="Two pages side by side" aria-label="Two pages" onclick={toggleSpread}><Icon name="library" size={14} /></button>
-    <button class="icon-btn" class:on={dark} title="Dark pages (D)" aria-label="Dark pages" onclick={toggleDark}><Icon name="moon" size={14} /></button>
-    <button class="icon-btn" title="Copy a link to this page — or to the selected text — to paste in a note ([[…#page=…]])" aria-label="Copy link" onclick={copyLink}><Icon name="link" size={14} /></button>
-    <button class="icon-btn" title="Find (Ctrl+F)" onclick={() => { if (findOpen) closeFind(); else { findOpen = true; requestAnimationFrame(() => findInput?.focus()); } }}><Icon name="search" size={14} /></button>
-    <span class="sep"></span>
-    <button class="icon-btn" title="This paper's note (its <citekey>.md), beside the PDF" aria-label="Paper's note" onclick={() => void notesBeside(spec.path)}><Icon name="file-text" size={14} /></button>
-    <button class="icon-btn" title="Export a copy with the marks inside, as annotations any PDF reader shows — x (marked).pdf, beside this one. Shift+click: drawn into the pages, for printing — x (marked, flat).pdf" aria-label="Export with marks" onclick={(e) => void exportWithMarks(spec.path, e.shiftKey ? "flat" : "annotations")}><Icon name="pdf" size={14} /></button>
-    <button class="icon-btn" title="Write the highlights and their comments into the paper's note — the same <citekey>.md the note button opens" aria-label="Highlights into the note" onclick={toNotes}><Icon name="quote" size={14} /></button>
   </div>
 
   {#if findOpen}
@@ -621,16 +656,21 @@
   {/if}
 
   <div class="body">
-    {#if outlineOpen && side === "outline" && outline.length}
-      <nav class="outline scroll">
-        {#each outline as o, i (i)}
-          <button class="ol-item" style:padding-left="{10 + o.depth * 12}px" onclick={() => jump(o)}>{o.title}</button>
-        {/each}
-      </nav>
-    {:else if outlineOpen && side === "pages" && pages}
-      <PdfThumbs {pages} path={spec.path} engine={engineName} {current} {dark} {rotation} sizeOf={(n) => r?.pageSize(n) ?? [612, 792]} onpick={goto} />
-    {:else if outlineOpen && side === "marks"}
-      <PdfMarksList marks={markList} {current} onpick={pickFromList} />
+    {#if outlineOpen}
+      <div class="side-panel">
+        <h2>{side === "outline" ? "Outline" : side === "pages" ? "Pages" : "Marks"}</h2>
+        {#if side === "outline" && outline.length}
+          <nav class="outline scroll" aria-label="Outline">
+            {#each outline as o, i (i)}
+              <button class="ol-item" style:padding-left="{10 + o.depth * 12}px" onclick={() => jump(o)}>{o.title}</button>
+            {/each}
+          </nav>
+        {:else if side === "pages" && pages}
+          <PdfThumbs {pages} path={spec.path} engine={engineName} {current} {dark} {rotation} sizeOf={(n) => r?.pageSize(n) ?? [612, 792]} onpick={goto} />
+        {:else if side === "marks"}
+          <PdfMarksList marks={markList} {current} onpick={pickFromList} />
+        {/if}
+      </div>
     {/if}
     <div class="viewer-wrap" bind:this={wrap}>
       {#if picked && barAt}
@@ -657,55 +697,131 @@
       {/if}
     </div>
   </div>
-  {#if status}<div class="status">{status}</div>{/if}
+  {#if status}<div class="status" role="status">{status}</div>{/if}
 </div>
 
 <style>
-  .pdf-pane { height: 100%; display: flex; flex-direction: column; background: var(--bg); position: relative; outline: none; }
-  .toolbar { display: flex; align-items: center; gap: 4px; height: 38px; padding: 0 8px 0 8px; border-bottom: 1px solid var(--border); font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text-muted); flex: none;
-    overflow-x: auto; scrollbar-width: none; }
-  /* the title gives way first; nothing else shrinks (the page counter wrapped to two lines); narrower than the tools, the bar scrolls */
-  .toolbar > :not(.title):not(.spacer) { flex: none; }
-  .pager { white-space: nowrap; }
-  .title { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 40px; white-space: nowrap; margin-left: 4px; }
-  .overlay button { margin-top: 8px; padding: 4px 12px; border: 1px solid var(--border-strong); border-radius: 6px; pointer-events: auto; }
-  .overlay button:hover { background: var(--bg-hover); }
-  .title .engine { border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
-  .title .name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .title :global(svg) { flex: none; }
-  .spacer { flex: 1; }
-  .sep { width: 1px; height: 16px; background: var(--border); margin: 0 4px; flex: none; }
-  .tools { display: inline-flex; align-items: center; gap: 2px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 2px; }
-  .tool { display: grid; place-items: center; width: 26px; height: 24px; border-radius: calc(var(--radius-sm) - 2px); color: var(--text-muted); }
-  .tool:hover { background: var(--bg-hover); color: var(--text); }
-  .tool.on, .icon-btn.on { background: var(--accent-soft, var(--bg-hover)); color: var(--accent); }
+  .pdf-pane {
+    --reader-green: var(--journal-green, var(--accent));
+    --reader-wash: var(--journal-wash, var(--accent-soft, var(--bg-hover)));
+    --reader-ink: var(--journal-ink, var(--heading));
+    --reader-serif: var(--journal-serif, Georgia, serif);
+    --reader-button: calc(28px * var(--ui-scale, 1));
+    display: flex; flex-direction: column; min-width: 0; height: 100%; position: relative; container: reader / inline-size;
+    background: var(--bg); outline: none; font-size: calc(12.5px * var(--ui-scale, 1));
+  }
+  .reader-controls { display: contents; }
+  .reader-head, .toolbar, .navigation, .page-tools, .document-actions, .title, .annotation, .tools, .tool-options {
+    display: flex; align-items: center;
+  }
+  .reader-head {
+    justify-content: space-between; gap: 5px 12px; padding: 8px clamp(8px, 2%, 22px) 5px;
+    position: relative; z-index: 31; flex: none;
+  }
+  .title { flex: 1 1 0; min-width: 0; gap: 4px 8px; flex-wrap: wrap; }
+  .name {
+    flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--reader-ink); margin: 0; padding: 0; border: 0;
+    font: 500 calc(22px * var(--ui-scale, 1))/1.18 var(--reader-serif); letter-spacing: -.025em;
+  }
+  .engine { color: var(--text-muted); font-size: .83em; }
+  .document-actions { flex: none; gap: 2px; }
+  .note-action, .annotate-toggle {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--reader-button); padding: 0 8px;
+    border-radius: var(--radius-lg); color: var(--reader-green); background: var(--reader-wash); white-space: nowrap;
+    font-weight: 550;
+  }
+  .note-action:hover, .annotate-toggle:hover { box-shadow: inset 0 0 0 1px var(--reader-green); }
+  .annotate-toggle:not(.on) { background: transparent; color: var(--text-muted); }
+  .reader-menu { position: relative; }
+  .reader-menu summary { list-style: none; cursor: pointer; }
+  .reader-menu summary::-webkit-details-marker { display: none; }
+  .reader-menu[open] summary { background: var(--reader-wash); color: var(--reader-green); }
+  .menu-items {
+    position: absolute; inset: calc(100% + 4px) 0 auto auto; width: max-content; max-width: min(250px, 85cqw);
+    display: grid; gap: 2px; padding: 5px; background: var(--bg-elev); border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg); box-shadow: var(--shadow-pop);
+  }
+  .menu-items button { display: flex; gap: 8px; align-items: center; text-align: left; padding: 7px 10px; border-radius: var(--radius-sm); }
+  .menu-items button:hover { background: var(--bg-hover); }
+  .menu-items button[aria-pressed="true"] { color: var(--reader-green); background: var(--reader-wash); }
+  .menu-items hr { margin: 3px 4px; background: var(--border); height: 1px; border: 0; }
+  .toolbar {
+    gap: 4px 8px; flex-wrap: wrap; padding: 4px clamp(8px, 2%, 22px) 6px;
+    border-bottom: 1px solid var(--border); color: var(--text-muted); flex: none;
+  }
+  .navigation, .page-tools, .annotation, .tools, .tool-options { gap: 2px; flex-wrap: wrap; }
+  .page-tools { margin-right: auto; }
+  .annotation { gap: 4px 6px; min-width: 0; }
+  .annotate-toggle { display: none; }
+  .tool, .pdf-pane .icon-btn {
+    display: inline-grid; place-items: center; min-width: var(--reader-button); width: auto; min-height: var(--reader-button);
+    height: auto; padding: 0 5px; border-radius: var(--radius-sm); color: var(--text-muted);
+  }
+  .tool:enabled:hover, .pdf-pane .icon-btn:not(:disabled):hover { background: var(--bg-hover); color: var(--text); }
+  .pdf-pane .icon-btn:disabled { opacity: .4; }
+  .tool.on, .pdf-pane .icon-btn.on { background: var(--reader-wash); color: var(--reader-green); }
   .tool.fill.on :global(path) { fill: currentColor; }
-  .swatch { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; margin: 0 1px; }
+  .tool.stamp { font-size: 1em; font-weight: 700; }
+  .tool-options { gap: 3px; margin-left: 2px; padding-left: 6px; border-left: 1px solid var(--border); }
+  .swatch { width: calc(16px * var(--ui-scale, 1)); aspect-ratio: 1; border-radius: 50%; border: 2px solid transparent; margin: 0 1px; }
   .swatch.on { border-color: var(--text); }
-  .thick { width: 70px; margin-left: 4px; accent-color: var(--accent); }
-  .pager { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
-  .page-in { width: 36px; text-align: center; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); font: inherit; padding: 2px 0; }
-  .zoom-label { min-width: 46px; padding: 3px 6px; border-radius: var(--radius-sm); color: var(--text); font-variant-numeric: tabular-nums; }
+  .thick { width: 70px; margin-left: 4px; accent-color: var(--reader-green); }
+  .pager { display: inline-flex; align-items: center; gap: 4px; margin-inline: 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .page-in { width: 3.2em; text-align: center; background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text); font: inherit; padding: 3px 0; }
+  .zoom-label { min-width: 3.3em; padding: 4px; border-radius: var(--radius-sm); color: var(--text); font-variant-numeric: tabular-nums; }
   .zoom-label:hover { background: var(--bg-hover); }
-  /* a phone: tools a finger can hit, the bar scrolling sideways rather than squeezed; the name is the top bar's */
-  :global(html.phone) .toolbar { height: 50px; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-  :global(html.phone) .toolbar > * { flex: none; }
-  :global(html.phone) .title, :global(html.phone) .toolbar .spacer { display: none; }
-  :global(html.phone) .tool { width: 40px; height: 38px; }
-  :global(html.phone) .swatch { width: 26px; height: 26px; }
-  :global(html.phone) .page-in { width: 44px; padding: 6px 0; font-size: 16px; }
-  :global(html.phone) .zoom-label { padding: 9px 10px; }
-  .findbar { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-bottom: 1px solid var(--border); background: var(--bg-elev); flex: none; }
-  .findbar input { flex: 0 1 280px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); font: inherit; padding: 3px 8px; }
-  .body { flex: 1; min-height: 0; display: flex; }
-  .outline { width: 240px; flex: none; border-right: 1px solid var(--border); overflow: auto; padding: 6px 0; background: var(--bg-elev); }
-  .ol-item { display: block; width: 100%; text-align: left; padding: 4px 10px; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ol-item:hover { background: var(--bg-hover); color: var(--text); }
+  .icon-btn .count { font-size: .8em; line-height: 1; color: var(--text-muted); }
+  .findbar { display: flex; align-items: center; gap: 6px; padding: 5px max(8px, 2%); border-bottom: 1px solid var(--border); background: var(--reader-wash); flex: none; }
+  .findbar input { flex: 0 1 280px; min-width: 0; background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text); font: inherit; padding: 5px 8px; }
+  .body { flex: 1; min-height: 0; display: flex; position: relative; }
+  .side-panel { display: flex; flex-direction: column; flex: none; width: clamp(165px, 34%, 260px); background: var(--bg); border-right: 1px solid var(--border); }
+  .side-panel h2 { margin: 0; padding: 12px 12px 6px; color: var(--reader-ink); font: 500 calc(21px * var(--ui-scale, 1))/1.2 var(--reader-serif); letter-spacing: -.02em; }
+  .outline { min-height: 0; overflow: auto; padding: 2px 6px 6px; }
+  .ol-item { display: block; width: 100%; text-align: left; padding: 6px 10px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: var(--radius-sm); }
+  .ol-item:hover { background: var(--reader-wash); color: var(--reader-green); }
   .viewer-wrap { position: relative; flex: 1; min-width: 0; }
   /* the reader scrolls this box (lib/pdf-reader.ts) */
   .viewer-container { position: absolute; inset: 0; overflow: auto; background: var(--pdf-bg); outline: none; }
-  .icon-btn .count { font-size: 10px; margin-left: 2px; color: var(--text-faint); }
-  .tool.stamp { font-size: 13px; font-weight: 700; min-width: 22px; }
+  .overlay button { margin-top: 8px; padding: 4px 12px; border: 1px solid var(--border-strong); border-radius: 6px; pointer-events: auto; }
+  .overlay button:hover { background: var(--bg-hover); }
+  @container reader (max-width: 510px) {
+    .name { font-size: calc(19px * var(--ui-scale, 1)); }
+    .note-label { display: none; }
+    .side-panel { position: absolute; inset: 0 auto 0 0; width: min(260px, 78%); z-index: 23; box-shadow: var(--shadow-pop); }
+  }
+  :global(html.phone) .pdf-pane { --reader-button: 40px; }
+  /* Two rows keep the page, zoom and annotation controls together, including at 320px. */
+  :global(html.phone) .reader-controls {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+    padding: 3px 8px; border-bottom: 1px solid var(--border); position: relative; z-index: 31;
+    color: var(--text-muted); flex: none;
+  }
+  :global(html.phone) .reader-head, :global(html.phone) .toolbar { display: contents; }
+  :global(html.phone) .title { grid-row: 1; grid-column: 1 / -1; }
+  :global(html.phone) .navigation { grid-row: 2; grid-column: 1; }
+  :global(html.phone) .document-actions { grid-row: 2; grid-column: 2; }
+  :global(html.phone) .page-tools, :global(html.phone) .annotation { grid-column: 1 / -1; }
+  :global(html.phone) .page-tools { margin: 0; justify-content: space-between; }
+  :global(html.phone) .note-label { display: none; }
+  :global(html.phone) .note-action { min-width: var(--reader-button); }
+  @container reader (max-width: 370px) {
+    :global(html.phone) .reader-controls { --reader-button: 36px; padding-inline: 5px; }
+    /* Override the shell's fixed 40px width while retaining its full-height targets. */
+    :global(html.phone) .reader-controls .icon-btn { width: var(--reader-button) !important; }
+    :global(html.phone) .page-in { width: 2.5em; }
+    :global(html.phone) .annotate-toggle { min-width: 40px; }
+    :global(html.phone) .annotate-toggle span { display: none; }
+  }
+  :global(html.phone) .annotate-toggle { display: inline-flex; order: 1; }
+  :global(html.phone) .annotation { display: none; order: 2; flex: 1 0 100%; }
+  :global(html.phone) .annotation.expanded { display: flex; }
+  :global(html.phone) .annotation.expanded .tools { row-gap: 0; }
+  :global(html.phone) .tool-options { min-height: 34px; }
+  :global(html.phone) .swatch { width: 25px; }
+  :global(html.phone) .pager { margin-inline: 2px; }
+  :global(html.phone) .page-in, :global(html.phone) .findbar input { font-size: 16px; }
+  :global(html.phone) .menu-items button { min-height: 40px; }
   .viewer-container.inking { touch-action: none; } /* stylus strokes are not scroll gestures */
   /* the pen and the text note take a press on text or a link too (lib/pdf-tools.ts) */
   .viewer-container.inking :global(.pageLayers > div), .viewer-container.noting :global(.pageLayers > div),
@@ -715,7 +831,8 @@
   .viewer-container.can-pan :global(.pdfViewer .page), .viewer-container.can-pan :global(.textLayer) { cursor: grab; }
   .viewer-container.can-pan :global(.textLayer span) { cursor: text; }
   .viewer-container:global(.panning), .viewer-container:global(.panning) :global(*) { cursor: grabbing !important; user-select: none; }
-  .viewer-container :global(.pdfViewer .page) { margin: 14px auto; border: none; box-shadow: 0 1px 3px rgba(0,0,0,.25), 0 8px 24px rgba(0,0,0,.18); border-radius: 2px; } /* literal: a sheet of paper */
+  .viewer-container :global(.pdfViewer .page) { margin: 14px auto; border: none; box-shadow: 0 1px 3px #0002, 0 6px 20px #0002; border-radius: 2px; } /* literal: a sheet of paper */
+  :global(html.eink) .viewer-container :global(.pdfViewer .page) { box-shadow: 0 0 0 1px var(--border); }
   /* dark reading: invert the rendered page (Zotero/Okular-style); annotation layers keep their colours */
   .viewer-container.dark :global(.pdfViewer .page .canvasWrapper) { filter: invert(.88) hue-rotate(180deg); }
   /* a link's annotation (#annotation=…), pointed at once it is drawn */
@@ -726,8 +843,11 @@
   .overlay { position: absolute; inset: 0; }
   .status { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); background: var(--bg-elev); border: 1px solid var(--border); border-radius: 999px; padding: 5px 14px; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text); box-shadow: var(--shadow-pop); pointer-events: none; }
   .viewer-container.erasing :global(.page) { cursor: crosshair; }
-  .arxiv-tag { font-family: var(--font-mono); font-size: 10.5px; padding: 1px 6px; border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent); flex: none; }
-  .sel-pill { position: absolute; z-index: 22; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px; border-radius: 6px; background: var(--bg-elev); border: 1px solid var(--border-strong); box-shadow: var(--shadow-pop); font-size: 11.5px; white-space: nowrap; }
-  .sel-pill button { padding: 2px 7px; border-radius: 4px; color: var(--accent); font-weight: 500; background: color-mix(in srgb, var(--accent) 11%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); cursor: pointer; }
-  .sel-pill button:hover { background: color-mix(in srgb, var(--accent) 19%, transparent); }
+  .arxiv-tag { font-family: var(--font-mono); font-size: calc(10.5px * var(--ui-scale, 1)); padding: 1px 6px; border-radius: 999px; color: var(--reader-green); background: color-mix(in srgb, var(--reader-green) 13%, transparent); border: 1px solid color-mix(in srgb, var(--reader-green) 32%, transparent); flex: none; }
+  .sel-pill { position: absolute; z-index: 22; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px; border-radius: var(--radius-lg); background: var(--bg-elev); border: 1px solid var(--border-strong); box-shadow: var(--shadow-pop); font-size: calc(11.5px * var(--ui-scale, 1)); white-space: nowrap; }
+  .sel-pill button { padding: 4px 7px; border-radius: var(--radius-sm); color: var(--reader-green); font-weight: 550; background: var(--reader-wash); cursor: pointer; }
+  .sel-pill button:hover { box-shadow: inset 0 0 0 1px var(--reader-green); }
+  @container reader (max-width: 510px) {
+    .sel-pill { left: 50% !important; width: max-content; max-width: calc(100% - 16px); flex-wrap: wrap; }
+  }
 </style>

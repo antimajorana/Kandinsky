@@ -236,7 +236,7 @@ html.phone .live-cm .cm-scroller:has(> .cm-note-hero-slot) > .cm-content { paddi
 .page-emblem:hover { transform: scale(1.05); background: color-mix(in srgb, var(--accent) 20%, transparent); }
 .inline-title-wrap { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 12px; padding: 0 0 .35em; }
 .inline-title-wrap .page-emblem { margin-right: 0; margin-top: 0.28em; }
-.markdown .inline-title { font-size: 2.32em; font-weight: 740; letter-spacing: -.035em; color: var(--heading, var(--text)); line-height: 1.15; margin: 0; padding: 0 0 .35em; overflow-wrap: anywhere; }
+.markdown .inline-title { font-family: var(--journal-serif); font-size: 2.4em; font-weight: 500; letter-spacing: -.03em; color: var(--heading, var(--text)); line-height: 1.15; margin: 0; padding: 0 0 .35em; overflow-wrap: anywhere; }
 .inline-title-wrap textarea.inline-title { padding-bottom: 0; min-width: 0; }
 /* the icon sits in the line's left padding: the line keeps its text flow (a grid made each run of text its own item,
    and CodeMirror's Home, clicks and arrows measure that flow) */

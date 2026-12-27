@@ -137,14 +137,14 @@
 
 <style>
   .side { display: flex; flex-direction: column; gap: 10px; padding: 10px 8px 16px; overflow-y: auto; height: 100%; box-sizing: border-box; font-size: 0.95em; }
-  .compose { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 9px 14px; border-radius: var(--radius); background: var(--accent); color: var(--accent-fg); font-weight: 600; box-shadow: var(--shadow-sm); }
+  .compose { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 9px 14px; border-radius: var(--radius); background: var(--journal-green, var(--accent)); color: var(--bg, var(--accent-fg)); font-weight: 600; }
   .compose:hover { filter: brightness(1.06); }
   .compose:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
   .rail .compose { justify-content: center; padding: 9px; }
   .group { display: flex; flex-direction: column; gap: 1px; }
   .row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 9px; cursor: pointer; padding: 5px 8px 5px calc(8px + var(--depth, 0) * 14px); border-radius: var(--radius-sm); color: var(--text-muted); min-height: 28px; flex: 1; min-width: 0; }
   .row:hover { background: var(--bg-hover); color: var(--text); }
-  .row.on { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+  .row.on { background: var(--journal-wash, var(--accent-soft)); color: var(--journal-green, var(--accent)); font-weight: 600; }
   .row.over { outline: 2px dashed var(--accent); background: var(--accent-soft); }
   .row:focus-visible, .head:focus-visible, .twist:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .rail .row { justify-content: center; padding: 6px; }

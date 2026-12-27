@@ -283,23 +283,22 @@
 <style>
   .calendar:focus { outline: none; }
   .calendar { position: relative; height: 100%; display: grid; grid-template-rows: auto auto 1fr; color: var(--text); background: var(--bg); font-size: calc(14px * var(--ui-scale, 1)); container-type: inline-size; overflow: hidden; }
-  .top { grid-row: 1; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); min-width: 0; }
-  h1 { margin: 0 0 0 4px; font-size: 1.2em; font-weight: 600; color: var(--heading); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 6em; flex: 0 1 auto; }
+  .top { grid-row: 1; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); min-width: 0; }
+  h1 { margin: 0 0 0 4px; font: 500 1.85em/1.15 var(--journal-serif, Georgia, serif); letter-spacing: -.025em; color: var(--journal-ink, var(--heading, var(--text))); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 6em; flex: 0 1 auto; }
   .nav { display: flex; }
   .grow { flex: 1; }
-  .today { flex: none; }
+  .today { flex: none; color: var(--journal-green, var(--accent)); border-color: var(--border); }
   .tool { all: unset; cursor: pointer; padding: 6px; border-radius: var(--radius-sm); color: var(--text-muted); display: grid; place-items: center; min-width: 24px; min-height: 24px; flex: none; }
-  .tool:hover { background: var(--bg-hover); color: var(--text); }
+  .tool:hover { background: var(--journal-wash, var(--accent-soft)); color: var(--journal-green, var(--accent)); }
   .tool:focus-visible, .seg button:focus-visible, .fab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .search { display: flex; align-items: center; gap: 6px; background: var(--bg-hover); border: 1px solid transparent; border-radius: var(--radius); padding: 0 8px; color: var(--text-faint); width: 200px; flex: 0 1 auto; min-width: 70px; }
-  .search:focus-within, .search.on { border-color: var(--accent); background: var(--bg); color: var(--text); }
+  .search { display: flex; align-items: center; gap: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 0 8px; color: var(--text-faint); width: 200px; flex: 0 1 auto; min-width: 70px; }
+  .search:focus-within, .search.on { border-color: var(--journal-green, var(--accent)); background: var(--bg); color: var(--text); }
   .search input { all: unset; flex: 1; min-width: 0; padding: 6px 0; color: var(--text); }
   .search input::placeholder { color: var(--text-faint); }
-  .seg { display: flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; flex: none; }
-  .seg button { all: unset; cursor: pointer; padding: 4px 10px; font-size: 0.86em; color: var(--text-muted); }
-  .seg button + button { border-left: 1px solid var(--border); }
-  .seg button:hover { background: var(--bg-hover); color: var(--text); }
-  .seg button.on { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+  .seg { display: flex; align-items: stretch; gap: 2px; flex: none; }
+  .seg button { all: unset; cursor: pointer; padding: 6px 8px; border-bottom: 2px solid transparent; font-size: 0.86em; color: var(--text-muted); }
+  .seg button:hover { color: var(--journal-green, var(--accent)); }
+  .seg button.on { color: var(--journal-green, var(--accent)); border-bottom-color: var(--journal-green, var(--accent)); font-weight: 600; }
   .vsel { appearance: none; -webkit-appearance: none; font: inherit; color: var(--text); background-color: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 4px 26px 4px 8px; flex: none;
     background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%), linear-gradient(135deg, var(--text-muted) 50%, transparent 50%); background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
   .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent); animation: spin 0.8s linear infinite; flex: none; }
@@ -319,9 +318,9 @@
   .view > :global(*) { flex: 1; min-height: 0; }
   .view > :global(.kandinsky-notice) { flex: none; margin: 10px 14px; }
   .popscrim { position: absolute; inset: 0; z-index: 49; }
-  .fab { all: unset; cursor: pointer; position: absolute; right: 18px; bottom: 22px; z-index: 40; width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--accent); color: var(--accent-fg); box-shadow: var(--shadow-md, 0 6px 18px rgba(0,0,0,.3)); }
+  .fab { all: unset; cursor: pointer; position: absolute; right: 18px; bottom: 22px; z-index: 40; width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--journal-green, var(--accent)); color: var(--bg, var(--accent-fg)); box-shadow: var(--shadow-md, 0 6px 18px rgba(0,0,0,.3)); }
   .narrow .top { flex-wrap: wrap; row-gap: 6px; padding: 8px; }
-  .narrow h1 { order: 10; flex-basis: 100%; margin: 0; font-size: 1.05em; }
+  .narrow h1 { order: 10; flex-basis: 100%; margin: 0; font-size: 1.55em; }
   .narrow .search { width: auto; flex: 1 1 60px; min-width: 60px; }
   @container (max-width: 1100px) { .seg button { padding: 4px 7px; } }
 </style>

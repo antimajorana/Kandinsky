@@ -300,7 +300,7 @@
 {/if}
 
 <style>
-  .search-box { display: flex; align-items: center; gap: 8px; margin: 10px 10px 6px; padding: 0 10px; height: 32px; border-radius: var(--radius);
+  .search-box { display: flex; align-items: center; gap: 8px; margin: 10px 10px 6px; padding: 0 9px; min-height: 36px; border-radius: var(--radius);
     background: var(--bg-elev); border: 1px solid var(--border-strong); color: var(--text-faint); transition: border-color .15s, box-shadow .15s; }
   .search-box:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 0 0 3px var(--accent-soft); }
   .search-box input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: calc(13px * var(--ui-scale, 1)); }
@@ -313,7 +313,7 @@
   .opt.pdf { font-size: calc(10px * var(--ui-scale, 1)); letter-spacing: 0.02em; }
   .opt:disabled { opacity: 0.4; pointer-events: none; }
   .results { flex: 1; min-height: 0; overflow: auto; padding: 0 6px 16px; }
-  .group-label { font-size: calc(11px * var(--ui-scale, 1)); text-transform: uppercase; letter-spacing: .07em; color: var(--text-faint); padding: 12px 8px 4px; font-weight: 600; }
+  .group-label { font: var(--journal-label); color: var(--journal-ink); padding: 14px 8px 6px; }
   .n { font-weight: 500; margin-left: 4px; }
   .hit { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; padding: 4px 8px; border-radius: var(--radius-sm); color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); }
   .hit.sel { background: var(--bg-active); color: var(--text); }
@@ -351,7 +351,7 @@
   :global(html.phone) .toggle, :global(html.phone) .opts { display: none; }
   :global(html.phone) .search-box input:focus-visible { outline: none; } /* the pill shows the focus; no box inside it (e-ink drew one) */
   :global(html.phone) .results { padding: 0 8px 96px; }
-  :global(html.phone) .group-label { font-size: calc(12px * var(--ui-scale, 1)); padding: 16px 10px 6px; }
+  :global(html.phone) .group-label { padding: 16px 10px 6px; }
   :global(html.phone) .file-hit { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; min-height: calc(56px * var(--ui-scale, 1)); padding: 6px 10px; border-radius: 12px; }
   /* every part placed: the icon is Icon's <span class="icon">, not the svg, so `svg { grid-row }` missed it and the
      folder fell under the icon, widening that column per row (seen on the Boox, 2026-10-17) */

@@ -151,11 +151,12 @@
 {/if}
 
 <style>
-  .backlinks { flex: none; border-top: 1px solid var(--border); background: var(--bg-alt); display: flex; flex-direction: column; max-height: 32%; }
-  .head { display: flex; align-items: center; gap: 6px; padding: 5px 14px; font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted); text-align: left; }
+  .backlinks { flex: none; border-top: 1px solid var(--border); background: var(--bg); display: flex; flex-direction: column; max-height: 32%; }
+  .head { display: flex; align-items: center; gap: 6px; padding: 8px 16px; flex-wrap: wrap; font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted); text-align: left; }
   /* a phone: a header a finger can hit (the phone audit: 31 px under a library's card) */
   :global(html.phone) .head { min-height: 44px; }
-  .head:hover { color: var(--text); }
+  .head:hover, .open .head { color: var(--heading); background: var(--card-bg); }
+  .head .n:not(.soft) { background: var(--accent-soft); padding-inline: 5px; border-radius: var(--radius-sm); }
   .n { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
   .from { color: var(--text-faint); }
   .list { overflow: auto; padding: 2px 10px 10px; display: flex; flex-direction: column; gap: 6px; }

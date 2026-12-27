@@ -154,20 +154,21 @@
   .finance { padding: 14px 18px 28px; color: var(--text); font-size: calc(14px * var(--ui-scale, 1)); container-type: inline-size; box-sizing: border-box; }
   .finance.full { height: 100%; display: flex; flex-direction: column; padding-bottom: 0; }
   .finance.full > :global(:last-child) { flex: 1; min-height: 0; }
-  .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
-  nav { display: flex; gap: 2px; background: var(--bg-hover); padding: 3px; border-radius: var(--radius); flex-wrap: wrap; }
-  nav button { all: unset; cursor: pointer; padding: 5px 12px; border-radius: var(--radius-sm); color: var(--text-muted); display: flex; gap: 6px; align-items: center; min-height: 24px; }
-  nav button:hover { color: var(--text); }
-  nav button.on { background: var(--bg); color: var(--text); box-shadow: var(--shadow-sm); font-weight: 500; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 5px 12px; margin-bottom: 18px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  nav { display: flex; gap: 3px 14px; flex-wrap: wrap; }
+  nav button { all: unset; cursor: pointer; padding: 5px 2px 6px; border-bottom: 2px solid transparent; color: var(--text-muted); display: flex; gap: 6px; align-items: center; min-height: 24px; }
+  nav button:hover { color: var(--journal-green, var(--accent)); }
+  nav button.on { color: var(--journal-green, var(--accent)); border-bottom-color: var(--journal-green, var(--accent)); font-weight: 600; }
   nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .badge { font-size: 0.8em; padding: 0 6px; border-radius: 999px; background: var(--yellow); color: var(--bg); font-weight: 600; }
-  h3 { margin: 0 0 10px; font-size: 0.78em; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 600; display: flex; gap: 10px; align-items: baseline; }
-  .faint { color: var(--text-faint); font-weight: 400; text-transform: none; letter-spacing: 0; }
+  h3 { margin: 0 0 10px; font: 500 1.28em/1.2 var(--journal-serif, Georgia, serif); letter-spacing: -.025em; color: var(--journal-ink, var(--heading, var(--text))); display: flex; gap: 10px; align-items: baseline; }
+  h3 :is(.faint, .link) { font: 400 .72em/1.4 var(--font-ui, system-ui); letter-spacing: normal; }
+  .faint { color: var(--text-faint); font-weight: 400; }
   .link { all: unset; cursor: pointer; color: var(--accent); text-transform: none; letter-spacing: 0; font-weight: 400; }
   .split { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 18px; align-items: start; max-width: 1180px; }
   aside { position: sticky; top: 0; display: grid; gap: 4px; }
   aside h3:not(:first-child) { margin-top: 14px; }
   .cat { all: unset; cursor: pointer; display: flex; justify-content: space-between; padding: 4px 8px; border-radius: var(--radius-sm); color: var(--text-muted); }
-  .cat:hover, .cat.on { background: var(--bg-hover); color: var(--text); }
+  .cat:hover, .cat.on { background: var(--journal-wash, var(--accent-soft)); color: var(--journal-green, var(--accent)); }
   @container (max-width: 700px) { .split { grid-template-columns: minmax(0, 1fr); } aside { position: static; } }
 </style>

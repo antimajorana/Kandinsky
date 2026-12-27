@@ -317,6 +317,12 @@ reviewed · wrote · asked). It answers `{path, made}`; `path` is null while the
   same call, on a server vault or the phone's own core. A reader that only needs the note of a file it has open keeps
   asking the core (`kandinsky.companion` / `Host.companionNote`): the claim rule makes that the same note.
 
+## Daybook and workspace controls
+
+Use the shared journal typography and colour tokens in `ui/src/styles/tokens.css` for pane and plugin headings. The shell and standalone capture window share `lib/palette-colors.ts` so palette and accent choices work without loading the editor in capture. `PlaceIcon.svelte` draws the illustrated navigation icons and supplies simpler variants for high contrast and e-ink.
+
+Pass `onContents` to `PaneTopbar` for documents with navigable headings. The editor reads its current outline when the menu opens so a heading is available before the next save. Keep commands for adjusting the page together under **Reading layout**. Test both opening that menu and returning to the main menu by keyboard.
+
 ## Dialogs: one frame, the focus kept and given back
 
 A modal dialog is its content inside `components/Dialog.svelte` (`<Dialog label onclose center? testid?>…</Dialog>`):

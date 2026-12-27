@@ -19,17 +19,17 @@
   <h3>This device</h3>
   <div class="row">
     <div class="what">
-      <label for="device-look-own">Its own look</label>
+      <label for="device-look-own">Use one look across vaults</label>
       <p class="desc">{deviceLook.own
-        ? "The theme, colour schemes, contrast, shapes, accent and text size below are this device's, the same in every vault it opens. Each vault's own look, and every other device, stay as they are."
-        : "This device draws each vault's own look, so two vaults may look different here. On: one look for every vault on this device."}</p>
+        ? "Appearance changes apply to all vaults on this device. Other devices keep their settings."
+        : "Each vault uses its own appearance settings."}</p>
     </div>
     <button id="device-look-own" class="switch" class:on={deviceLook.own} role="switch" aria-checked={deviceLook.own} aria-label="This device keeps its own look" onclick={() => setOwnLook(!deviceLook.own)}><span></span></button>
   </div>
   <div class="row">
     <div class="what">
       <label for="device-look-system">Follow the system's theme</label>
-      <p class="desc">Light by day and dark by night, as the system switches. Off: the theme chosen below{deviceLook.own ? ", on this device" : ", for the whole vault"}.</p>
+      <p class="desc">Switch between light and dark with your device.</p>
     </div>
     <button id="device-look-system" class="switch" class:on={follows} role="switch" aria-checked={follows} aria-label="Follow the system's theme" onclick={() => follow(!follows)}><span></span></button>
   </div>
@@ -37,7 +37,7 @@
     <div class="row">
       <div class="what">
         <label for="oracle-hide-plumbing">Hide agent plumbing in Explorer</label>
-        <p class="desc">Keeps AI agent and index scaffolding (<code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>zAI</code>, <code>zMeta</code>, <code>zAttachments</code>, <code>genkan</code>, <code>wiki/meta</code>, <code>wiki/hot.md</code>, <code>wiki/index.md</code>, <code>wiki/log.md</code>, <code>wiki/overview.md</code>) out of the file tree while keeping them linkable via <code>[[wikilinks]]</code> and Quick Open.</p>
+        <p class="desc">Hide agent files and index folders from the file tree. Search and links still work.</p>
       </div>
       <button id="oracle-hide-plumbing" class="switch" class:on={oracleExplorer.hidePlumbing} role="switch" aria-checked={oracleExplorer.hidePlumbing} aria-label="Hide agent plumbing in Explorer" onclick={() => setHidePlumbing(!oracleExplorer.hidePlumbing)}><span></span></button>
     </div>

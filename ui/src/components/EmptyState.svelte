@@ -37,10 +37,11 @@
   .empty-state.compact { padding: 24px 16px; gap: 6px; }
   .empty-ico {
     display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px;
-    background: var(--bg-alt); border: 1px solid var(--border); color: var(--text-faint); margin-bottom: 2px;
+    background: var(--journal-wash); border: 1px solid var(--card-border); color: var(--accent-strong); margin-bottom: 2px;
   }
   .empty-state.compact .empty-ico { width: 38px; height: 38px; border-radius: 10px; }
-  .empty-title { font-size: calc(14.5px * var(--ui-scale, 1)); font-weight: 600; color: var(--heading); }
+  .empty-title { font: var(--journal-section); color: var(--journal-ink); letter-spacing: -.02em; }
+  .compact .empty-title { font-size: calc(17px * var(--ui-scale, 1)); }
   .empty-reason { margin: 0; font-size: calc(13px * var(--ui-scale, 1)); line-height: 1.45; color: var(--text-muted); max-width: 40ch; }
   .empty-btn {
     margin-top: 6px; padding: 6px 14px; border-radius: var(--radius-sm);

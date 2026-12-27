@@ -8,6 +8,15 @@ upstream Atlas releases and keep the names that release used.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-27
+
+- Extended Daybook’s typography and light and dark palettes to the editor, Calendar, Bases, tables, Library, PDF reader, Settings, bundled plugin views and phone controls. Existing palette, contrast, e-ink and text settings still apply.
+- Select a note’s title in its path to jump to a heading. **Page actions → Reading layout** groups width, text size, typewriter mode, backlinks and text direction.
+- Simplified References to one search field and **Add paper**. Use **Library actions** for imports, sync and duplicate checks. Select a reference and open **More** for metadata, citations and exports.
+- Grouped secondary tools under **Calendar actions**, **Table actions** and **More PDF actions**. Settings now keeps shortcuts in **Quick actions** and includes a button to clear a search.
+- Updated the Android navigation and file picker and matched the quick capture windows to the workspace. Phone layouts now show the document title once and group PDF controls into two rows.
+- Fixed a stray formula preview that could report a KaTeX error while typing below a completed display equation.
+
 ## [0.5.0] - 2026-12-27
 
 - Added **[Daybook](https://github.com/antimajorana/Kandinsky/blob/v0.5.0/docs/guides/RESEARCH.md#open-a-notebook)** to Home. Select **Daybook** beside the Home title or find it with F1. Choose an illustrated notebook, browse dates with journal entries and save thoughts and next steps directly to Markdown. Switch back to **Dashboard** at any time. Existing projects keep their files and folders.

@@ -122,10 +122,10 @@
 </div>
 
 <style>
-  .board { display: flex; gap: 10px; align-items: flex-start; padding: 10px; overflow: auto; min-height: 0; flex: 1; }
-  .lane { flex: 0 0 240px; background: var(--bg-alt); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px; display: flex; flex-direction: column; gap: 6px; min-height: 80px; }
-  .lane.over { border-color: var(--accent); background: var(--accent-soft); }
-  .lane header { display: flex; gap: 6px; align-items: center; padding: 2px 4px 4px; font-weight: 600; color: var(--heading, var(--text)); min-width: 0; }
+  .board { display: flex; gap: 14px; align-items: flex-start; padding: 14px var(--base-gutter, 10px); overflow: auto; min-height: 0; flex: 1; }
+  .lane { flex: 0 0 240px; background: var(--bg-alt); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 10px; display: flex; flex-direction: column; gap: 6px; min-height: 80px; }
+  .lane.over { border-color: var(--journal-green); background: var(--journal-wash); }
+  .lane header { display: flex; gap: 6px; align-items: center; padding: 2px 4px 4px; font: 500 1.24em/1.2 var(--journal-serif); color: var(--journal-ink); min-width: 0; }
   .lane-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .lane-pill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 21px; padding: 0 8px 0 6px; border-radius: 999px; font-size: .88em; font-weight: 500; line-height: 1; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); min-width: 0; }
   .lane-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
@@ -137,12 +137,12 @@
   .lane-pill.tone-other { background: var(--accent-soft); color: var(--text); border-color: var(--border); }
   .lane-pill.tone-other .lane-dot { background: var(--accent); }
   .lane .n { flex: none; padding: 0 6px; line-height: 18px; border-radius: 99px; background: var(--bg-hover); color: var(--text-faint); font-weight: 500; font-size: .82em; font-variant-numeric: tabular-nums; }
-  .card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; cursor: grab; display: flex; flex-direction: column; gap: 3px; }
+  .card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); padding: 9px 10px; cursor: grab; display: flex; flex-direction: column; gap: 3px; }
   .card:hover { border-color: var(--border-strong); }
   .card:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
   .card.lit { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   /* a card's name reads as the cards view's title, not as a link among the values */
-  .card-title { font-weight: 600; color: var(--heading, var(--text)); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card-title { font: 500 1.19em/1.2 var(--journal-serif); letter-spacing: -.015em; color: var(--journal-ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card-title :global(.link) { color: inherit; }
   .card-prop { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: .88em; color: var(--text-muted); }
   .card-prop .k { flex: none; color: var(--text-faint); }

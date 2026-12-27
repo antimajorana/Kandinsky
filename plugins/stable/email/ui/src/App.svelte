@@ -414,13 +414,13 @@
   .grip.h { height: 5px; margin: -3px 0; cursor: row-resize; }
   .side .grip.v { position: absolute; top: 0; bottom: 0; right: -3px; margin: 0; }
   .grip:hover { background: var(--accent-soft); }
-  .lhead { flex: none; padding: 8px 10px 6px; display: grid; gap: 6px; border-bottom: 1px solid var(--border); }
+  .lhead { flex: none; padding: 10px 12px 6px; display: grid; gap: 8px; border-bottom: 1px solid var(--border); }
   .row1, .row2, .selbar, .chips { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; background: var(--bg-hover); border: 1px solid transparent; border-radius: var(--radius); padding: 0 6px 0 10px; color: var(--text-faint); }
-  .search:focus-within { border-color: var(--accent); background: var(--bg); color: var(--text); }
+  .search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 0 6px 0 10px; color: var(--text-faint); }
+  .search:focus-within { border-color: var(--journal-green, var(--accent)); background: var(--bg); color: var(--text); }
   .search input { all: unset; flex: 1; min-width: 0; padding: 7px 0; color: var(--text); }
   .search input::placeholder { color: var(--text-faint); }
-  h1 { margin: 0; font-size: 1.05em; font-weight: 650; color: var(--heading); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 4.5em; }
+  h1 { margin: 0; font: 500 1.7em/1.1 var(--journal-serif, Georgia, serif); letter-spacing: -.025em; color: var(--journal-ink, var(--heading, var(--text))); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 4.5em; }
   .row2 { flex-wrap: wrap; row-gap: 4px; }
   .faint { color: var(--text-faint); font-size: 0.86em; white-space: nowrap; }
   .grow { flex: 1; }
@@ -428,20 +428,20 @@
   .seg button { all: unset; cursor: pointer; padding: 3px 8px; font-size: 0.82em; color: var(--text-muted); }
   .seg button + button { border-left: 1px solid var(--border); }
   .seg button:hover { background: var(--bg-hover); color: var(--text); }
-  .seg button.on { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+  .seg button.on { background: var(--journal-wash, var(--accent-soft)); color: var(--journal-green, var(--accent)); font-weight: 600; }
   .seg button:focus-visible, .tabs button:focus-visible, .tool:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .tabs { display: flex; gap: 2px; margin-bottom: -7px; }
-  .tabs button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 6px 12px 7px; color: var(--text-muted); border-bottom: 2px solid transparent; font-size: 0.92em; }
+  .tabs { display: flex; gap: 4px; margin-bottom: -7px; overflow-x: auto; scrollbar-width: thin; }
+  .tabs button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 6px 7px 7px; color: var(--text-muted); border-bottom: 2px solid transparent; flex: none; white-space: nowrap; font-size: 0.92em; }
   .tabs button:hover { color: var(--text); }
-  .tabs button.on { color: var(--accent-strong); border-bottom-color: var(--accent); font-weight: 600; }
-  .n { font-size: 0.8em; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); }
+  .tabs button.on { color: var(--journal-green, var(--accent)); border-bottom-color: var(--journal-green, var(--accent)); font-weight: 600; }
+  .n { font-size: 0.8em; padding: 0 6px; border-radius: 999px; background: var(--journal-wash, var(--accent-soft)); color: var(--journal-green, var(--accent)); }
   .chips { flex-wrap: wrap; }
   .chip { font-size: 0.82em; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); }
   .chip b { font-weight: 600; margin-right: 2px; }
   .link { all: unset; cursor: pointer; color: var(--accent); font-size: 0.85em; }
   .selbar { background: var(--accent-soft); border-radius: var(--radius-sm); padding: 2px 4px; }
   .tool { all: unset; cursor: pointer; padding: 6px; border-radius: var(--radius-sm); color: var(--text-muted); display: grid; place-items: center; min-width: 24px; min-height: 24px; flex: none; }
-  .tool:hover { background: var(--bg-hover); color: var(--text); }
+  .tool:hover { background: var(--journal-wash, var(--accent-soft)); color: var(--journal-green, var(--accent)); }
   .empty { flex: 1; display: grid; align-content: center; justify-items: center; gap: 8px; padding: 30px; text-align: center; color: var(--text-muted); }
   .empty p { margin: 0; }
   .zero { font-size: 1.3em; font-weight: 600; color: var(--heading); }

@@ -611,29 +611,29 @@
   --tag-bg: rgba(236, 205, 121, .13); --tag-color: #f2dea6;
 }
 
-/* `plain`: a quiet document surface, a separate navigation surface, and one accent for actions. */
+/* Plain shares the Daybook's warm pages, quiet navigation paper and forest ink. */
 :root:not(.eink)[data-theme="light"][data-palette="plain"], .pal-sample[data-theme="light"][data-palette="plain"] {
-  --bg-app: #f2f1ed; --bg: #fdfcf9; --bg-alt: #f2f1ed; --card-bg: #f7f6f1; --bg-elev: #fffefa;
-  --bg-hover: rgba(55, 53, 47, .06); --bg-active: rgba(55, 53, 47, .09); --border: rgba(55, 53, 47, .09); --border-strong: rgba(55, 53, 47, .16);
-  --text: #31312c; --text-muted: #64655d; --text-faint: #6b6d62; --heading: #272821;
-  --code-bg: #f7f6f3; --inline-code: #c4443f; --scrim: rgba(15, 15, 15, .4);
-  --term-bg: #ffffff; --pdf-bg: #edece9; --paper-line: #e3e2de;
-  --accent: #3659b8; --accent-fg: #ffffff; --accent-hover: #2c4ba0; --accent-strong: #29499d;
-  --accent-dim: rgba(54, 89, 184, .12); --accent-soft: rgba(54, 89, 184, .10); --accent-sel: rgba(54, 89, 184, .20); --link: #3153ae;
-  --tag-bg: rgba(55, 53, 47, .07); --tag-color: #50504a;
+  --bg-app: #f1f3ed; --bg-side: #f1f3ed; --bg: #fdfcf9; --bg-alt: #f2f4ee; --card-bg: #f6f7f1; --bg-elev: #fffefa;
+  --bg-hover: rgba(32, 63, 49, .055); --bg-active: rgba(35, 104, 79, .115); --border: rgba(32, 53, 46, .115); --border-strong: rgba(32, 53, 46, .22);
+  --text: #2d3631; --text-muted: #58665f; --text-faint: #68736c; --heading: #20352e;
+  --code-bg: #f2f3ed; --inline-code: #a83e29; --scrim: rgba(13, 30, 23, .36);
+  --term-bg: #fffefa; --pdf-bg: #e9ece5; --paper-line: #dde4db;
+  --accent: #23684f; --accent-fg: #ffffff; --accent-hover: #194f3c; --accent-strong: #194f3c;
+  --accent-dim: rgba(35, 104, 79, .12); --accent-soft: rgba(35, 104, 79, .10); --accent-sel: rgba(35, 104, 79, .21); --link: #1c694c;
+  --tag-bg: #e4eee5; --tag-color: #235540;
+  --journal-wash: #e4eee5;
 }
 :root:not(.eink):not([data-theme="light"])[data-palette="plain"], .pal-sample[data-theme="dark"][data-palette="plain"] {
-  --bg-app: #22262e; --bg: #191c22; --bg-alt: #22262e; --card-bg: #20242b; --bg-elev: #282d36;
-  --bg-hover: rgba(255, 255, 255, .055); --bg-active: rgba(255, 255, 255, .085); --border: rgba(255, 255, 255, .08); --border-strong: rgba(255, 255, 255, .14);
-  --text: #d9dce3; --text-muted: #a6abb7; --text-faint: #9097a6; --heading: #f1f2f5;
-  --code-bg: #232832; --inline-code: #f0706d; --scrim: rgba(0, 0, 0, .6);
-  --term-bg: #191919; --term-black: #2f2f2f; --ansi-black: #2f2f2f; --pdf-bg: #141414; --paper-line: #373737;
-  --accent: #8da5fa; --accent-fg: #151a2a; --accent-hover: #a5b7ff; --accent-strong: #aebfff;
-  --accent-dim: rgba(141, 165, 250, .20); --accent-soft: rgba(141, 165, 250, .14); --accent-sel: rgba(141, 165, 250, .29); --link: #a5b7ff;
-  --tag-bg: rgba(255, 255, 255, .08); --tag-color: #c8c8c8;
+  --bg-app: #131c19; --bg-side: #131c19; --bg: #18221f; --bg-alt: #202c27; --card-bg: #202d28; --bg-elev: #26332e;
+  --bg-hover: rgba(227, 247, 235, .06); --bg-active: rgba(146, 218, 186, .135); --border: rgba(209, 235, 220, .115); --border-strong: rgba(209, 235, 220, .21);
+  --text: #e0e9e3; --text-muted: #adbbb3; --text-faint: #96a79e; --heading: #eff5ef;
+  --code-bg: #22302a; --inline-code: #f89978; --scrim: rgba(0, 0, 0, .56);
+  --term-bg: #101915; --term-black: #28332e; --ansi-black: #28332e; --pdf-bg: #101915; --paper-line: #384940;
+  --accent: #92daba; --accent-fg: #132d23; --accent-hover: #b1e6ce; --accent-strong: #b1e6ce;
+  --accent-dim: rgba(146, 218, 186, .20); --accent-soft: rgba(146, 218, 186, .14); --accent-sel: rgba(146, 218, 186, .29); --link: #a6e1c4;
+  --tag-bg: #263e34; --tag-color: #b4e5cf;
+  --journal-wash: #233832;
 }
-/* the side column under `plain`: the open row is grey, not accent-tinted, and section labels are quiet words, not
-   small capitals */
 :root[data-palette="plain"] .notion-sidebar :is(.nav-row.active, .pane-row.active, .pin-row:has(.pin.active)) { background: var(--bg-active); }
 :root[data-palette="plain"] .notion-sidebar .pin.active { color: var(--heading); }
 :root[data-palette="plain"] .notion-sidebar .pane-mini-btn.active { background: var(--bg-active); color: var(--heading); }

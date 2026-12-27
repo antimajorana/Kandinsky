@@ -2,25 +2,11 @@
 
 ## Sidebar shortcuts
 
-Open **Customize sidebar** beside **More tools**, from F1 or in **Settings → Appearance**. The same list is in **Settings → Extensions → Additional workspace options**. Use the arrows to move visible tools. Turning a tool off moves it to **More tools** and keeps its command available. The first two visible shortcuts appear on the mobile web bar. **Restore default shortcuts** resets these choices. Keyboard bindings are under **Keyboard**. See [Moving a workspace](RESEARCH.md#move-a-workspace) for optional export and review.
+Open **Customize sidebar** beside **More tools**, from F1 or in **Settings → Appearance → Quick actions**. The same list is in **Settings → Extensions → Additional workspace options**. Use the arrows to move visible tools. Turning a tool off moves it to **More tools** and keeps its command available. The first two visible shortcuts appear on the mobile web bar. **Restore default shortcuts** resets these choices. Keyboard bindings are under **Keyboard**. See [Moving a workspace](RESEARCH.md#move-a-workspace) for optional export and review.
 
 ## Settings design
 
-Settings was rebuilt. Before it, it was one long scrolling form generated from the config
-schema with a filter on top. Settings badly needed improving.
-What hurt most:
-- **Not enough control**, in all four of: look, keybindings, pane and feature behaviour, plugins and automation.
-- Settings were opened mostly to **understand what is possible**.
-
-They chose:
-- a **sidebar + pages** layout;
-- Settings **doubling as the "what can Kandinsky do" map**: each page shows its area's features, their shortcuts and
-  a Try button.
-
-It fits the dynamic-documents rework by following docs/guides/MALLEABLE.md:
-- a page is also a **block** (R4, everything is a document);
-- every page ends with the **next rung** up the ladder (R1, gentle slope);
-- the toolsmith's drafts appear there and on Home (R5).
+Select a page in the sidebar to see its settings. **Quick actions** lists commands and their keyboard shortcuts. Open it to try a command. Less common options live under **Additional workspace options**, called **Advanced & Server settings** in developer mode. Searching also finds commands when Quick actions is closed. **Clear settings search** returns to the current page and keeps the cursor in the search field.
 
 ## Optional writing tools
 
@@ -36,7 +22,7 @@ Settings pane (panes/Settings.svelte)
 └── main: the current page, or search results across all pages
      SettingsPage (components/settings/SettingsPage.svelte)
      ├── header: title + one-line blurb
-     ├── features: action chips (title, shortcut, Try)         ← PAGES[].features (action ids)
+     ├── Quick actions (title and shortcut)                  ← PAGES[].features (action ids)
      ├── panels: overview cards, preview, CSS snippets, keys,  ← PAGES[].panels
      │           plugins, workspace commands, toolsmith drafts
      ├── options: one SettingField per config leaf             ← placed by placeFields()

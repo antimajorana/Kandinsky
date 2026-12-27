@@ -541,14 +541,14 @@
 {/if}
 
 <style>
-  .scroll { overflow: auto; min-height: 0; flex: 1; }
+  .scroll { overflow: auto; min-height: 0; flex: 1; margin-inline: var(--base-gutter, 0px); }
   table { border-collapse: separate; border-spacing: 0; table-layout: fixed; }
   th, td { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
-  th + th, td + td { border-left: 1px solid var(--border); }
-  th { position: sticky; top: 0; z-index: 1; background: var(--bg-alt); padding: 0; user-select: none; }
+  th + th, td + td { border-left: 1px solid color-mix(in srgb, var(--border) 65%, transparent); }
+  th { position: sticky; top: 0; z-index: 1; background: var(--journal-wash); padding: 0; user-select: none; }
   th.over { box-shadow: inset 2px 0 0 var(--accent); }
   th.dragging { opacity: .5; }
-  .head { display: flex; align-items: center; gap: 4px; width: 100%; height: 30px; padding: 0 10px; color: var(--text-muted); font: inherit; font-weight: 600; font-size: .9em; text-align: left; }
+  .head { display: flex; align-items: center; gap: 4px; width: 100%; height: 30px; padding: 0 10px; color: var(--journal-ink); font: inherit; font-weight: 600; font-size: .9em; text-align: left; }
   .head:hover { color: var(--text); background: var(--bg-hover); }
   .head .label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   /* the header and the footer clip their cells: their focus rings go inside */

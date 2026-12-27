@@ -68,7 +68,7 @@ export function style() {
 .abs-status { color: var(--text-muted); min-height: 1.2em; text-align: center; }
 .abs-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
 .abs-tabs button { border: none; background: none; color: var(--text-muted); padding: 8px 12px; border-bottom: 2px solid transparent; }
-.abs-tabs button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.abs-tabs button.on { color: var(--journal-green, var(--accent)); border-bottom-color: var(--journal-green, var(--accent)); font-weight: 600; }
 .abs-chapters, .abs-marks, .abs-episodes { list-style: none; margin: 0; padding: 0; }
 .abs-chapters li button, .abs-episodes li button.abs-ep { width: 100%; text-align: left; padding: 8px 4px; border: none; border-bottom: 1px solid var(--border); background: none; color: var(--text); display: flex; justify-content: space-between; gap: 8px; }
 .abs-chapters li.on button { color: var(--accent); font-weight: 600; }
@@ -84,8 +84,8 @@ export function style() {
 .abs-empty { color: var(--text-muted); padding: 8px 0; }
 .abs-home { padding: 16px 20px 32px; display: flex; flex-direction: column; gap: 18px; color: var(--text); }
 .abs-home-bar { display: flex; gap: 8px; align-items: center; }
-.abs-lib-title { margin: 8px 0 0; font-size: 1.1em; color: var(--text-muted); font-weight: 600; }
-.abs-row-title { margin: 0 0 8px; font-size: 1em; font-weight: 600; }
+.abs-lib-title { margin: 8px 0 0; font: 500 1.55em/1.2 var(--journal-serif, Georgia, serif); letter-spacing: -.025em; color: var(--journal-ink, var(--heading, var(--text))); }
+.abs-row-title { margin: 0 0 8px; font: 500 1.26em/1.2 var(--journal-serif, Georgia, serif); color: var(--journal-ink, var(--heading, var(--text))); }
 .abs-row-cards { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
 .abs-grid { display: flex; flex-wrap: wrap; gap: 12px; }
 .abs-card { flex: none; width: 128px; display: flex; flex-direction: column; gap: 4px; padding: 0; border: none; background: none; color: var(--text); text-align: left; cursor: pointer; }

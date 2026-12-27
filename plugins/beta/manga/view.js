@@ -713,6 +713,7 @@ function style() {
   .manga { position: relative; height: 100%; overflow: auto; outline: none; background: var(--bg); color: var(--text); font-size: calc(13px * var(--ui-scale, 1)); }
   .manga .m-bar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); z-index: 2; }
   .manga .m-title { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .manga .m-bar:not(.m-over) .m-title { font: 500 1.5em/1.2 var(--journal-serif, Georgia, serif); letter-spacing: -.025em; color: var(--journal-ink, var(--heading, var(--text))); }
   .manga .m-cover { position: relative; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; background: var(--bg-elev); box-shadow: 0 0 0 1px var(--border); }
   .manga .m-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .manga .m-cover img:not([src]) { visibility: hidden; }
@@ -720,7 +721,7 @@ function style() {
   .manga .m-cover.big { width: 140px; flex: none; }
   .manga .m-side { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .manga .m-side > :is(h2, .m-count, .m-offline) { flex-basis: 100%; }
-  .manga .m-side h2 { margin: 0 0 6px; font-size: 1.35em; }
+  .manga .m-side h2 { margin: 0 0 6px; font: 500 1.7em/1.2 var(--journal-serif, Georgia, serif); letter-spacing: -.025em; color: var(--journal-ink, var(--heading, var(--text))); }
   .manga .m-count { color: var(--text-muted); margin-bottom: 12px; }
   .manga .m-chapters { display: flex; flex-direction: column; padding: 0 10px 20px; }
   .manga .m-ch { display: flex; justify-content: space-between; gap: 12px; padding: 10px 8px; border: 0; border-bottom: 1px solid var(--border); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
@@ -736,7 +737,7 @@ function style() {
   .manga .m-source img:not([src]) { visibility: hidden; }
   .manga .m-source .m-ch-name { flex: 1; }
   .manga .m-tabs { display: flex; gap: 6px; padding: 10px 14px; align-items: center; flex-wrap: wrap; }
-  .manga .m-tabs .on { background: var(--accent-soft); border-color: var(--accent); }
+  .manga .m-tabs .on { background: var(--journal-wash, var(--accent-soft)); border-color: var(--journal-green, var(--accent)); color: var(--journal-green, var(--accent)); }
   .manga .m-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px; padding: 4px 14px 14px; }
   .manga .m-found { display: flex; flex-direction: column; gap: 6px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
   .manga .m-found-title { font-size: 0.92em; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

@@ -20,6 +20,7 @@ export type LibraryItemExt = LibraryItem & {
 export type LibrarySourceExt = LibrarySource & {
   tableColumns?: TableColumnSpec[];
   emptyActions?: LibraryAction[];
+  initialTools?: LibraryAction[];
 };
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -146,6 +147,7 @@ export function mergeSources(id: string, title: string, icon: string, parts: Lib
     search: parts[0].search,
     empty: parts.map((p) => p.empty).join(" "),
     emptyActions: with_("emptyActions")?.emptyActions,
+    initialTools: parts.flatMap((p) => (p as LibrarySourceExt).initialTools ?? []),
     detail: (item) => { const o = owner(item); return o ? o.part.detail(o.item) : { title: item.title, actions: [] }; },
     add: with_("add")?.add,
     drop: dropSource ? { hint: dropSource.hint, accept: dropSource.accept, run: (files, group) => dropSource.run(files, group) } : undefined,

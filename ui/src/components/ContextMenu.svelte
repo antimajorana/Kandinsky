@@ -65,10 +65,10 @@
 </div>
 
 <style>
-  .menu { position: fixed; z-index: 90; min-width: 200px; max-width: min(360px, calc(100vw - 12px)); max-height: calc(100vh - 12px); overflow-y: auto; padding: 4px; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--shadow-pop); opacity: 0; }
+  .menu { position: fixed; z-index: 90; min-width: 200px; max-width: min(360px, calc(100vw - 12px)); max-height: calc(100vh - 12px); overflow-y: auto; padding: 4px; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); opacity: 0; }
   .menu.placed { opacity: 1; } /* opacity, not visibility: a hidden row cannot take the focus */
   button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 5px 10px; border-radius: 5px; text-align: left; color: var(--text); font-size: calc(13px * var(--ui-scale, 1)); }
-  button:focus, button:focus-visible { background: var(--bg-hover); outline: none; }
+  button:focus, button:focus-visible { background: var(--bg-active); box-shadow: inset 2px 0 var(--accent); outline: none; }
   button:disabled { color: var(--text-faint); }
   .ic { width: 14px; height: 14px; flex: none; display: grid; place-items: center; color: var(--text-muted); }
   .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

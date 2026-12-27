@@ -22,7 +22,7 @@ export default function mount(host, kandinsky) {
     .pr { display: flex; height: 100%; min-height: 0; background: var(--bg); color: var(--text); }
     .pr-preview { flex: 1; min-width: 0; overflow: auto; padding: 16px; border-right: 1px solid var(--border); background: var(--bg-alt, var(--bg)); }
     .pr-side { width: 300px; max-width: 45%; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-    .pr-side h2 { margin: 0 0 4px; font-size: 1.05em; overflow-wrap: anywhere; }
+    .pr-side h2 { margin: 0 0 4px; font: 500 1.45em/1.2 var(--journal-serif, Georgia, serif); letter-spacing: -.025em; color: var(--journal-ink, var(--heading, var(--text))); overflow-wrap: anywhere; }
     .pr-field { display: flex; flex-direction: column; gap: 3px; font-size: .9em; color: var(--text-muted); }
     .pr-field input:not([type=checkbox]), .pr-field select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 5px 7px; }
     .pr-check { flex-direction: row; align-items: center; gap: 8px; }
@@ -30,7 +30,7 @@ export default function mount(host, kandinsky) {
     .pr-status.err { color: var(--danger, #c33); }
     .pr-go { display: flex; gap: 8px; margin-top: 6px; }
     .pr-go button { padding: 6px 14px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; }
-    .pr-go button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text, #fff); }
+    .pr-go button.primary { background: var(--journal-green, var(--accent)); border-color: var(--journal-green, var(--accent)); color: var(--bg, var(--accent-text, #fff)); }
     .pr-go button:disabled { opacity: .5; cursor: default; }
     @media (max-width: 700px) { .pr { flex-direction: column; } .pr-preview { border-right: 0; border-bottom: 1px solid var(--border); } .pr-side { width: auto; max-width: none; } }
   ` });

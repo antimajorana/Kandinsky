@@ -225,8 +225,9 @@
 <style>
   .grid { display: grid; gap: 14px; }
   .card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
-  h3 { margin: 0 0 10px; font-size: 0.82em; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 600; }
-  .faint { color: var(--text-faint); font-weight: 400; text-transform: none; letter-spacing: 0; }
+  h3 { margin: 0 0 10px; font: 500 1.28em/1.2 var(--journal-serif, Georgia, serif); letter-spacing: -.025em; color: var(--journal-ink, var(--heading, var(--text))); }
+  h3 .faint { font: 400 .72em/1.4 var(--font-ui, system-ui); letter-spacing: normal; }
+  .faint { color: var(--text-faint); font-weight: 400; }
   .bad { color: var(--red); }
   .src { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--border); }
   .src .name { all: unset; cursor: pointer; font-weight: 600; }

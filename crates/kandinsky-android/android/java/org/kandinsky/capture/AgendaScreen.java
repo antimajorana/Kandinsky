@@ -75,11 +75,11 @@ final class AgendaScreen {
         this.look = look;
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackgroundColor(look.app);
+        box.setBackgroundColor(look.paper);
 
-        // Material 3's segmented buttons: Day · 3 days · Week
+        // The span selector shares one quiet surface.
         LinearLayout seg = new LinearLayout(a);
-        seg.setBackground(look.round(look.app, 20, look.borderStrong));
+        seg.setBackground(look.round(look.bg, 12, look.eink ? look.borderStrong : look.border));
         seg.setPadding(look.dp(2), look.dp(2), look.dp(2), look.dp(2));
         chips.clear();
         for (AgendaRows.Span s : AgendaRows.Span.values()) {
@@ -89,7 +89,8 @@ final class AgendaScreen {
             c.setContentDescription("Show " + s.label.toLowerCase(Locale.ROOT));
             c.setOnClickListener(v -> { span = s; prefs.edit().putString("span", s.name()).apply(); paintChips(); load(); });
             chips.add(c);
-            seg.addView(c, new LinearLayout.LayoutParams(0, look.dp(36), 1f));
+            c.setMinimumHeight(look.dp(48));
+            seg.addView(c, new LinearLayout.LayoutParams(0, -2, 1f));
         }
         paintChips();
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
@@ -101,20 +102,21 @@ final class AgendaScreen {
         nav.setGravity(Gravity.CENTER_VERTICAL);
         nav.setPadding(look.dp(4), 0, look.dp(8), 0);
         nav.addView(button("chevron_left", "Earlier", v -> { cursor = AgendaRows.step(span, cursor, -1); load(); }));
-        title = look.label(a, "", 16, look.text);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title = look.title(a, "", 20);
         title.setGravity(Gravity.CENTER);
-        title.setSingleLine(true);
+        title.setMaxLines(2);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         nav.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
         nav.addView(button("chevron", "Later", v -> { cursor = AgendaRows.step(span, cursor, 1); load(); }));
         TextView today = look.label(a, "Today", 14, look.accent);
-        today.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        today.setTypeface(Look.MEDIUM);
         today.setGravity(Gravity.CENTER);
         today.setPadding(look.dp(12), 0, look.dp(12), 0);
-        today.setBackground(look.pressable(0x00000000, 18, look.border));
+        today.setBackground(look.pressable(0, 10, 0));
+        today.setMinimumHeight(look.dp(48));
         today.setOnClickListener(v -> { cursor = LocalDate.now(); load(); });
-        nav.addView(today, new LinearLayout.LayoutParams(-2, look.dp(36)));
-        box.addView(nav, new LinearLayout.LayoutParams(-1, look.dp(48)));
+        nav.addView(today, new LinearLayout.LayoutParams(-2, -2));
+        box.addView(nav, new LinearLayout.LayoutParams(-1, -2));
 
         list = new PlaceList(a, look, new PlaceList.On() {
             public void open(PlaceItem it) { AgendaScreen.this.open(it); }
@@ -128,23 +130,16 @@ final class AgendaScreen {
     }
 
     private ImageView button(String icon, String what, View.OnClickListener on) {
-        ImageView b = new ImageView(a);
-        b.setImageDrawable(look.icon(a, icon, look.muted));
-        b.setScaleType(ImageView.ScaleType.CENTER);
-        b.setBackground(look.pressable(0x00000000, 24, 0));
-        b.setContentDescription(what);
-        b.setOnClickListener(on);
-        b.setLayoutParams(new LinearLayout.LayoutParams(look.dp(48), look.dp(48)));
-        return b;
+        return look.iconButton(a, icon, what, on);
     }
 
     private void paintChips() {
         for (int i = 0; i < chips.size(); i++) {
             boolean on = AgendaRows.Span.values()[i] == span;
             TextView c = chips.get(i);
-            c.setBackground(on ? look.round(look.accentSoft, 18, 0) : look.pressable(0x00000000, 18, 0));
-            c.setTextColor(on ? look.text : look.muted);
-            c.setTypeface(on ? Typeface.create("sans-serif-medium", Typeface.NORMAL) : Typeface.DEFAULT);
+            c.setBackground(look.target(look.pressable(on ? look.accentSoft : 0, 9, look.eink && on ? look.borderStrong : 0), 36));
+            c.setTextColor(on ? look.accent : look.muted);
+            c.setTypeface(on ? Look.MEDIUM : Typeface.DEFAULT);
             c.setSelected(on);
         }
     }

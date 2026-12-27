@@ -108,7 +108,7 @@
 
 <style>
   .tb { display: flex; flex-direction: column; gap: 18px; height: 100%; min-height: 0; overflow: auto; padding: 16px; box-sizing: border-box; background: var(--bg); color: var(--text); }
-  h3 { margin: 0 0 2px; font-size: 1em; }
+  h3 { margin: 0 0 2px; font: 500 1.3em/1.2 var(--journal-serif, Georgia, serif); letter-spacing: -.02em; color: var(--journal-ink, var(--heading, var(--text))); }
   p { margin: 4px 0; }
   .hint, small { color: var(--text-muted); font-size: .9em; }
   .err { color: var(--danger, #c33); }
@@ -119,7 +119,7 @@
   .row { display: flex; gap: 8px; margin-top: 6px; }
   select { flex: 1; min-width: 0; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 5px 7px; }
   button { padding: 5px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; white-space: nowrap; font: inherit; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text, #fff); }
+  button.primary { background: var(--journal-green, var(--accent)); border-color: var(--journal-green, var(--accent)); color: var(--bg, var(--accent-text, #fff)); }
   button:disabled { opacity: .5; cursor: default; }
   .go { display: flex; justify-content: flex-end; margin-top: auto; }
 </style>

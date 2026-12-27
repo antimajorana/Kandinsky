@@ -94,7 +94,7 @@
   .journal-editor .writing .entry-title, .journal-editor .writing textarea, .journal-editor .tasks textarea {
     padding: 6px 0; width: 100%; background: transparent; border: 0; border-radius: 0; box-shadow: none; outline: none;
   }
-  .journal-editor .writing .entry-title { font-weight: 630; font-size: calc(22px * var(--ui-scale,1)); letter-spacing: -.025em; color: var(--heading); }
+  .journal-editor .writing .entry-title { font: 500 calc(26px * var(--ui-scale,1))/1.3 var(--journal-serif); letter-spacing: -.025em; color: var(--heading); }
   .journal-editor .writing textarea, .journal-editor .tasks textarea { font-size: calc(15px * var(--ui-scale,1)); line-height: 1.65; }
   .journal-editor .writing :is(input,textarea):focus, .journal-editor .tasks textarea:focus { box-shadow: 0 1px var(--accent); }
   @supports (field-sizing: content) {
@@ -111,7 +111,11 @@
   .find { position: relative; display: flex; align-items: center; color: var(--text-muted); }
   .find :global(.icon) { position: absolute; left: 10px; }
   .journal .archive .find input { width: 100%; padding-left: 32px; }
-  .archive .entry { display: grid; width: 100%; text-align: left; padding: 13px 10px; gap: 3px; border-bottom: 1px solid var(--border); }
+  .archive .entry { display: grid; position: relative; width: 100%; text-align: left; padding: 12px 8px 14px 22px; gap: 3px; }
+  .archive .entry::before { content: ""; position: absolute; inset: 0 auto 0 7px; width: 1px; background: var(--border-strong); }
+  .archive .entry:first-of-type::before { top: 20px; }
+  .archive .entry:last-of-type::before { bottom: calc(100% - 20px); }
+  .archive .entry::after { content: ""; position: absolute; left: 3px; top: 18px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--bg); }
   .entry span { font-weight: 560; font-size: calc(14px * var(--ui-scale,1)); color: var(--heading); }
   @container (max-width: 700px) {
     .journal-switch { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 16px; }

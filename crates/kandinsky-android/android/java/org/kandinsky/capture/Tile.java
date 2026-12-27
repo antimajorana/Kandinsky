@@ -30,6 +30,7 @@ public final class Tile extends LinearLayout {
         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
         cover.setBackground(look.round(look.hover, 8, look.border));
         cover.setClipToOutline(true);
+        if (grid) cover.setElevation(look.elevation(1));
         FrameLayout frame = new FrameLayout(c);
         frame.addView(cover, new FrameLayout.LayoutParams(-1, grid ? -2 : -1));
         badge = look.label(c, "", 12, look.accentFg);
@@ -37,9 +38,12 @@ public final class Tile extends LinearLayout {
         badge.setPadding(look.dp(7), look.dp(1), look.dp(7), look.dp(1));
         badge.setBackground(look.round(look.accent, 9, 0));
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
-        bp.setMargins(look.dp(6), look.dp(6), 0, 0);
+        bp.setMarginStart(look.dp(6));
+        bp.topMargin = look.dp(6);
         frame.addView(badge, bp);
-        title = look.label(c, "", grid ? 13.5f : 15.5f, look.text);
+        badge.setElevation(cover.getElevation());
+        title = look.label(c, "", grid ? 15 : 15.5f, look.text);
+        if (grid && !look.eink) title.setTypeface(Typeface.SERIF);
         title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setGravity(Gravity.START | Gravity.TOP);
@@ -57,7 +61,7 @@ public final class Tile extends LinearLayout {
             addView(frame, new LayoutParams(look.dp(48), look.dp(72)));
             LinearLayout names = new LinearLayout(c);
             names.setOrientation(VERTICAL);
-            names.setPadding(look.dp(14), 0, 0, 0);
+            names.setPaddingRelative(look.dp(14), 0, 0, 0);
             names.addView(title);
             names.addView(detail);
             addView(names, new LayoutParams(0, -2, 1));

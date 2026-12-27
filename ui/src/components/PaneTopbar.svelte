@@ -18,6 +18,7 @@
     starred = false,
     onStar,
     onShare,
+    onContents,
     onMore,
     moreTestId,
     moreLabel = "More actions",
@@ -32,6 +33,7 @@
     starred?: boolean;
     onStar?: () => void;
     onShare?: (e: MouseEvent) => void;
+    onContents?: (e: MouseEvent) => void;
     onMore?: (e: MouseEvent) => void;
     moreTestId?: string;
     moreLabel?: string;
@@ -45,6 +47,7 @@
     void tabs.active;
     return { back: canNavigate(-1), forward: canNavigate(1) };
   });
+  const tooltip = $derived(editedLabel ? title + " · " + editedLabel : title);
   const pathSegments = $derived(path.split("/"));
   const folderSegments = $derived(path.startsWith(".kandinsky/") ? [] : pathSegments.slice(0, -1));
 </script>
@@ -74,10 +77,17 @@
       </span>
       <span class="sep" aria-hidden="true">/</span>
     {/if}
-    <strong class="doc-crumb" aria-current="page" title={editedLabel ? title + " · " + editedLabel : title}>
+    {#snippet crumb()}
       {#if showFileIcon}<Icon name={fileIcon(path)} size={13} />{/if}
       <span dir="auto">{title}</span>
-    </strong>
+    {/snippet}
+    {#if onContents}
+      <button class="doc-crumb" aria-current="page" aria-label="Contents of {title}" aria-haspopup="menu" title="{tooltip} · Jump to heading" onclick={onContents}>
+        {@render crumb()}<Icon name="chevron-down" size={13}/>
+      </button>
+    {:else}
+      <strong class="doc-crumb" aria-current="page" title={tooltip}>{@render crumb()}</strong>
+    {/if}
     {#if titleBadge}{@render titleBadge()}{/if}
   </div>
   <div class="top-actions">
@@ -113,6 +123,8 @@
   .breadcrumbs .seg { min-width: 0; max-width: 20ch; min-height: 28px; padding: 2px 5px; border-radius: var(--radius-sm); overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font: inherit; }
   .breadcrumbs .folder-trail { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
   .breadcrumbs .sep { color: var(--text-faint); }
+  button.doc-crumb { border-radius: var(--radius); min-height: 30px; text-align: left; }
+  .breadcrumbs button.doc-crumb:hover { background: var(--accent-soft); color: var(--accent-strong); }
   .breadcrumbs .doc-crumb { display: inline-flex; align-items: center; gap: 5px; color: var(--heading); font-weight: 600; min-width: 0; padding: 0 3px; }
   .doc-crumb > span { overflow: hidden; text-overflow: ellipsis; }
   .doc-crumb :global(.icon) { flex: none; }
@@ -126,10 +138,12 @@
   .star-icon, .top-more { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--radius-sm); color: var(--text-muted); }
   .star-icon { font-size: calc(16px * var(--ui-scale, 1)); line-height: 1; }
   .star-icon.starred { color: var(--yellow); }
-  .top-share { min-height: 28px; padding: 2px 9px; border-radius: var(--radius-sm); color: var(--text); font: inherit; font-weight: 500; }
-  .top-more :global(.icon) { transform: rotate(90deg); }
+  .top-share { min-height: 30px; padding: 3px 12px; border-radius: var(--radius); color: var(--accent-strong); background: var(--accent-soft); font: inherit; font-weight: 550; }
   :is(.expand-sb, .seg, .star-icon, .top-more, .top-share):hover { background: var(--bg-hover); color: var(--heading); }
 
+  @container (max-width: 720px) {
+    .vault,.vault + .sep { display: none; }
+  }
   @container (max-width: 520px) {
     .history, .focus, .folder-trail, .folder-trail + .sep { display: none; }
     .breadcrumbs .seg { max-width: 13ch; }

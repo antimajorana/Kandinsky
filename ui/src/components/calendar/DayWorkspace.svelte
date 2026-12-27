@@ -8,6 +8,7 @@
   // Unified Day Workspace: pairs chronological Day Events & Tasks with that day's lazy Daily Note editor (`@container` responsive).
   import { onDestroy, onMount } from "svelte";
   import Icon from "../Icon.svelte";
+  import ShelfArt from "../research/ShelfArt.svelte";
   import EventPopover, { type AnchorRect } from "./EventPopover.svelte";
   import { api, ApiError } from "../../lib/api";
   import { diff } from "../../lib/frontmatter-edit";
@@ -420,11 +421,8 @@
 <div class="day-workspace" data-testid="day-workspace">
   <header class="day-head">
     <div class="day-nav">
-      <button type="button" class="nav-btn" aria-label="Previous day" onclick={() => ondatechange(addDays(date, -1))}><Icon name="arrow-left" size={14} /></button>
-      <button type="button" class="today-btn" class:is-today={date === today} onclick={() => ondatechange(today)}>Today</button>
-      <button type="button" class="nav-btn" aria-label="Next day" onclick={() => ondatechange(addDays(date, 1))}><Icon name="arrow-right" size={14} /></button>
       <div class="picker-wrap">
-        <button type="button" class="day-title-btn" onclick={() => {
+        <button type="button" class="day-title-btn" aria-expanded={pickerOpen} onclick={() => {
           const d = parseIso(date);
           pickYear = d.getFullYear();
           pickMonth0 = d.getMonth();
@@ -456,9 +454,14 @@
           </div>
         {/if}
       </div>
+      <div class="nav-steps">
+        <button type="button" class="nav-btn" aria-label="Previous day" onclick={() => ondatechange(addDays(date, -1))}><Icon name="arrow-left" size={14} /></button>
+        <button type="button" class="today-btn" class:is-today={date === today} onclick={() => ondatechange(today)}>Today</button>
+        <button type="button" class="nav-btn" aria-label="Next day" onclick={() => ondatechange(addDays(date, 1))}><Icon name="arrow-right" size={14} /></button>
+      </div>
     </div>
     <div class="day-actions">
-      <button type="button" class="schedule-toggle" onclick={() => (scheduleOpen = !scheduleOpen)}>
+      <button type="button" class="schedule-toggle" aria-expanded={scheduleOpen} onclick={() => (scheduleOpen = !scheduleOpen)}>
         {scheduleOpen ? "Hide schedule" : `Schedule (${dayEvents.length})`}
       </button>
       <button type="button" class="new-ev-btn" data-testid="day-new-event" onclick={(e) => { anchorRect = rectOf(e.currentTarget as HTMLElement); editingEvent = "new"; }}>
@@ -474,11 +477,12 @@
     {#if scheduleOpen}
       <aside class="sched-col">
         <div class="sched-head">
-          <span class="sec-label">Schedule & due items</span>
+          <h3>Schedule & due items</h3>
           <span class="count">{dayEvents.length}</span>
         </div>
         {#if dayEvents.length === 0}
-          <p class="empty-sched">Nothing scheduled for {date}.</p>
+          <p class="empty-sched">Nothing scheduled.</p>
+          <div class="landscape"><ShelfArt /></div>
         {:else}
           <ul class="sched-list">
             {#each dayEvents as ev (ev.occurrence_id)}
@@ -549,56 +553,64 @@
 
 <style>
   .day-workspace { container-type: inline-size; display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--bg); }
-  .day-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-  .day-nav { display: flex; align-items: center; gap: 6px; position: relative; }
-  .nav-btn { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--radius-sm); border: 1px solid var(--border); color: var(--text-muted); }
+  .day-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px var(--calendar-gutter, 16px); flex-wrap: wrap; }
+  .day-nav, .nav-steps { display: flex; align-items: center; gap: 6px; }
+  .day-nav { flex-wrap: wrap; min-width: 0; }
+  .nav-btn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--radius-sm); color: var(--text-muted); }
   .nav-btn:hover, .today-btn:hover, .ghost-btn:hover, .schedule-toggle:hover { background: var(--bg-hover); color: var(--text); }
-  .today-btn, .ghost-btn, .schedule-toggle { padding: 4px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border); font-size: 12px; color: var(--text-muted); display: inline-flex; align-items: center; gap: 5px; }
-  .today-btn.is-today { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .today-btn, .ghost-btn, .schedule-toggle { padding: 5px 8px; border-radius: var(--radius-sm); font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted); display: inline-flex; align-items: center; gap: 5px; }
+  .today-btn.is-today { color: var(--journal-green); background: var(--journal-wash); }
   .picker-wrap { position: relative; }
-  .day-title-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--heading); padding: 4px 8px; border-radius: var(--radius-sm); }
-  .day-title-btn:hover { background: var(--bg-hover); }
+  .day-title-btn { display: inline-flex; align-items: center; gap: 6px; font: 500 calc(clamp(20px, 3cqw, 30px) * var(--ui-scale, 1))/1.2 var(--journal-serif); letter-spacing: -.025em; color: var(--journal-ink); padding: 4px 0; text-align: left; }
+  .day-title-btn:hover { color: var(--journal-green); }
+  .day-title-btn :global(svg) { flex: none; }
   .mini-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; width: 236px; padding: 10px; border-radius: var(--radius-lg); background: var(--bg-elev); border: 1px solid var(--border-strong); box-shadow: var(--shadow-pop); }
-  .mini-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 12px; font-weight: 600; color: var(--heading); }
+  .mini-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: calc(12px * var(--ui-scale, 1)); font-weight: 600; color: var(--heading); }
   .mini-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
-  .mini-dow { font-size: 10px; color: var(--text-faint); padding: 2px 0; }
-  .mini-cell { height: 26px; border-radius: 5px; font-size: 11.5px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .mini-dow { font-size: calc(10px * var(--ui-scale, 1)); color: var(--text-faint); padding: 2px 0; }
+  .mini-cell { height: 26px; border-radius: 5px; font-size: calc(11.5px * var(--ui-scale, 1)); color: var(--text); font-variant-numeric: tabular-nums; }
   .mini-cell.out { color: var(--text-faint); opacity: .5; }
   .mini-cell:hover { background: var(--bg-hover); }
-  .mini-cell.today { border: 1px solid var(--accent); color: var(--accent); }
-  .mini-cell.sel { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+  .mini-cell.today { border: 1px solid var(--journal-green); color: var(--journal-green); }
+  .mini-cell.sel { background: var(--journal-green); color: var(--bg); font-weight: 600; }
   .day-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .new-ev-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-fg); font-size: 12px; font-weight: 600; }
-  .workspace-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); }
+  .new-ev-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 5px 11px; border-radius: var(--radius); background: var(--journal-green); color: var(--bg); font-size: calc(12px * var(--ui-scale, 1)); font-weight: 600; }
+  .new-ev-btn:hover { box-shadow: inset 0 0 0 999px color-mix(in srgb, currentColor 12%, transparent); }
+  .workspace-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(210px, 28%) minmax(0, 1fr); gap: clamp(14px, 3cqw, 34px); margin-inline: var(--calendar-gutter, 16px); }
   .workspace-body.no-sched { grid-template-columns: minmax(0, 1fr); }
-  .sched-col { border-right: 1px solid var(--border); padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; background: var(--bg-side); }
+  .sched-col { align-self: start; max-height: 100%; box-sizing: border-box; padding: 16px; overflow: auto; display: flex; flex-direction: column; gap: 8px; background: var(--journal-wash); border: 1px solid var(--border); border-radius: 12px; }
   .sched-head { display: flex; align-items: center; justify-content: space-between; }
-  .sec-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--text-faint); }
-  .count { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--bg-hover); color: var(--text-muted); }
-  .empty-sched { margin: 8px 0; font-size: 12.5px; color: var(--text-faint); }
+  .sched-head h3 { margin: 0; font: 500 calc(19px * var(--ui-scale, 1))/1.2 var(--journal-serif); letter-spacing: -.025em; color: var(--journal-ink); }
+  .landscape { margin: 0 -16px -16px; }
+  :global(html.eink) .landscape { display: none; }
+  .count { font-size: calc(11px * var(--ui-scale, 1)); padding: 1px 7px; border-radius: 999px; color: var(--journal-green); font-variant-numeric: tabular-nums; }
+  .empty-sched { margin: 8px 0; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text-faint); }
   .sched-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
-  .ev-item { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: var(--radius); background: var(--card-bg); border: 1px solid var(--border); }
+  .ev-item { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border); }
   .ev-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
   .ev-tick { flex: none; cursor: pointer; }
   .ev-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
-  .ev-time { font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
-  .ev-title { font-size: 13px; font-weight: 500; color: var(--heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .ev-time { font-size: calc(11px * var(--ui-scale, 1)); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+  .ev-title { font-size: calc(13px * var(--ui-scale, 1)); font-weight: 500; color: var(--heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .ev-main:hover .ev-title { color: var(--journal-green); text-decoration: underline; }
   .ev-title.done { text-decoration: line-through; opacity: .6; }
-  .ev-loc { font-size: 11px; color: var(--text-muted); }
-  .join-link { padding: 3px 8px; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-fg); font-size: 11px; font-weight: 600; text-decoration: none; flex: none; }
+  .ev-loc { font-size: calc(11px * var(--ui-scale, 1)); color: var(--text-muted); }
+  .join-link { padding: 3px 8px; border-radius: var(--radius-sm); background: var(--journal-green); color: var(--bg); font-size: calc(11px * var(--ui-scale, 1)); font-weight: 600; text-decoration: none; flex: none; }
   .note-col { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-  .note-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 18px; border-bottom: 1px solid var(--border); font-size: 11.5px; color: var(--text-faint); }
+  .note-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: calc(11.5px * var(--ui-scale, 1)); color: var(--text-faint); }
   .note-path { font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .draft-pill { padding: 1px 8px; border-radius: 999px; background: var(--bg-alt); color: var(--text-muted); flex: none; }
-  .draft-pill.saved { color: var(--green); background: var(--green-soft); }
-  .conflict-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 18px; font-size: 12.5px; color: var(--text); background: color-mix(in srgb, var(--yellow) 14%, var(--bg)); border-bottom: 1px solid var(--border); }
+  .draft-pill { color: var(--text-muted); text-align: right; }
+  .draft-pill.saved { color: var(--journal-green); }
+  .conflict-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 18px; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text); background: color-mix(in srgb, var(--yellow) 14%, var(--bg)); border-bottom: 1px solid var(--border); }
   .conflict-actions { display: inline-flex; gap: 8px; }
-  .editor-host { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 18px 24px; }
-  .loading, .err { padding: 14px 18px; margin: 0; font-size: 12.5px; color: var(--text-faint); }
+  .editor-host { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 0 24px; }
+  .loading, .err { padding: 14px 18px; margin: 0; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text-faint); }
   .err { color: var(--red); }
 
   @container (max-width: 759px) {
     .workspace-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-    .sched-col { border-right: 0; border-bottom: 1px solid var(--border); max-height: 220px; }
+    .sched-col { max-height: 150px; padding: 12px; }
+    .landscape { display: none; }
+    .day-actions button, .nav-steps button { min-height: 36px; }
   }
 </style>

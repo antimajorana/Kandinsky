@@ -3,6 +3,8 @@
 The UI matters, and its rules come from reading on style. What was read: Anthropic's design fundamentals for pages (the `artifact-design` skill), Vercel's *Web Interface Guidelines* (vercel.com/design/guidelines), Butterick's *Practical Typography* ("Typography in ten minutes"), and the desktop human interface guidelines of GNOME (developer.gnome.org/hig) and KDE (develop.kde.org/hig), the two desktops Kandinsky mostly runs on (§9). This file keeps the parts that apply to a desktop workspace app, phrased as checks. Every visible change is judged against them **from a screenshot**, in both themes.
 
 ## 1. Use the system that exists
+- Use Daybook’s `--journal-title` for a page heading and `--journal-section` for a section heading. Keep controls in the interface font and respect the reader’s prose and code fonts. Use `--journal-wash` for quiet backgrounds. The default Plain palette pairs warm paper with dark green by day and deep green with mint by night.
+- Keep the main action beside the title. Group less frequent operations in a labelled menu. In References, for example, **Add paper** stays visible and **Library actions** contains import and maintenance tools. Check that the menu works with a keyboard and fits a phone screen.
 - Colors, radii, shadows, fonts and sizes come from `ui/src/styles/tokens.css`. No literal colors in components; a new need becomes a token.
   `scripts/dev/check-styles.mjs` (the gate's `tidy` stage) fails on a literal colour in a component's `<style>` or a
   stylesheet; a line that must keep one (paper is white, a highlighter yellow, e-ink pure black) says why with a

@@ -13,9 +13,9 @@
 </section>
 
 <style>
-  .preview { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px !important; }
+  .preview { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-lg); }
   .note { font-family: var(--prose-font, var(--font-ui)); font-size: var(--prose-size, 15px); line-height: var(--prose-line-height, 1.68); max-width: var(--prose-width, none); color: var(--text); }
-  .note h4 { margin: 0 0 4px; color: var(--heading); font-size: 1.3em; }
+  .note h4 { margin: 0 0 4px; color: var(--heading); font: 500 1.4em/1.2 var(--journal-serif); letter-spacing: -.02em; }
   .note p { margin: 0; }
   .note a { color: var(--link); }
   mark { background: var(--highlight-bg); color: inherit; border-radius: 3px; padding: 0 2px; }

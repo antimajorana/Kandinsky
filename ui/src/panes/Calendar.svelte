@@ -15,6 +15,7 @@
   import { calendarGo } from "../lib/registry";
   import { reloadOnChange } from "../lib/reload-on-change";
   import { settings } from "../lib/settings.svelte";
+  import { below, popMenu } from "../lib/menu";
   import { toast } from "../lib/state.svelte";
   import { errText } from "../lib/text";
   import type { CalendarDefaultView, CalendarEvent, CalendarRangeResponse, WeekStart } from "../lib/types";
@@ -32,6 +33,7 @@
   let loading = $state(false);
   let error = $state("");
   let host: HTMLElement;
+  let paneWidth = $state(0);
   let editingEvent = $state<CalendarEvent | null | "new">(null);
   let anchorRect = $state<AnchorRect | null>(null);
   let baseChoices = $state<string[]>([]);
@@ -67,6 +69,11 @@
     }
     return { from: addDays(selectedDate, -7), to: addDays(selectedDate, 7) };
   });
+
+  const dateRange = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
+  const periodHeading = $derived(mode === "month"
+    ? formatMonthHeading(viewYear, viewMonth0)
+    : dateRange.formatRange(parseIso(queryWindow.from), parseIso(queryWindow.to)));
 
   // only the latest request is shown: an older period's answer arriving late must not replace the current one
   let loadSeq = 0;
@@ -261,69 +268,82 @@
 <svelte:window onpointerdown={onWindowPointerDown} />
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="cal-pane" bind:this={host} onkeydown={onKeydown} role="region" aria-label="Calendar" tabindex="-1" data-testid="calendar-pane">
+<div class="cal-pane" bind:this={host} bind:clientWidth={paneWidth} onkeydown={onKeydown} role="region" aria-label="Calendar" tabindex="-1" data-testid="calendar-pane">
   <header class="cal-bar">
-    <div class="bar-left">
-      <div class="seg" role="tablist" aria-label="Calendar view">
-        {#each [["month", "Month"], ["week", "Week"], ["agenda", "Agenda"], ["day", "Day"]] as [id, label] (id)}
-          <button type="button" class:active={mode === id} onclick={() => (mode = id as CalendarDefaultView | "day")} data-testid="cal-mode-{id}">{label}</button>
-        {/each}
-      </div>
-      {#if mode !== "day"}
-        <div class="nav-group">
-          <button type="button" class="icon-btn" aria-label="Previous period" onclick={() => stepPeriod(-1)}><Icon name="arrow-left" size={14} /></button>
-          <button type="button" class="pill-btn" onclick={() => (selectedDate = todayIso())}>Today</button>
-          <button type="button" class="icon-btn" aria-label="Next period" onclick={() => stepPeriod(1)}><Icon name="arrow-right" size={14} /></button>
-        </div>
-        <div class="jumper-wrap">
-          <button type="button" class="month-title" onclick={() => (jumperOpen = !jumperOpen)}>
-            <span>{formatMonthHeading(viewYear, viewMonth0)}</span>
-            <Icon name="chevron-down" size={13} />
-          </button>
-          {#if jumperOpen}
-            <div class="jumper-pop">
-              <div class="yr-row">
-                <button type="button" onclick={() => (selectedDate = addMonths(selectedDate, -12))}><Icon name="arrow-left" size={12} /></button>
-                <strong>{viewYear}</strong>
-                <button type="button" onclick={() => (selectedDate = addMonths(selectedDate, 12))}><Icon name="arrow-right" size={12} /></button>
-              </div>
-              <div class="mo-grid">
-                {#each months as m, idx (m)}
-                  <button type="button" class:cur={idx === viewMonth0} onclick={() => {
-                    selectedDate = `${viewYear}-${String(idx + 1).padStart(2, "0")}-01`;
-                    jumperOpen = false;
-                  }}>{m}</button>
+    <div class="masthead">
+      <h1 class="phone-duplicate">Calendar</h1>
+      <div class="bar-right">
+        {#if baseChoices.length > 0}
+          <div class="sources-wrap">
+            <button type="button" class="quiet-btn" aria-expanded={baseMenuOpen} onclick={() => (baseMenuOpen = !baseMenuOpen)}>
+              <Icon name="table" size={14} /> Sources{selectedBases.length ? ` (${selectedBases.length})` : ""}
+            </button>
+            {#if baseMenuOpen}
+              <div class="sources-pop">
+                {#each baseChoices as b (b)}
+                  <label class="src-item"><input type="checkbox" checked={selectedBases.includes(b)} onchange={() => toggleBaseSource(b)} /> <span>{b}</span></label>
                 {/each}
               </div>
-            </div>
-          {/if}
-        </div>
-      {/if}
+            {/if}
+          </div>
+        {/if}
+        <input type="file" accept=".ics,text/calendar" bind:this={icsInput} onchange={(e) => void handleIcsFile(e)} hidden />
+        <button type="button" class="icon-btn" aria-label="Calendar actions" aria-haspopup="menu" title="Calendar actions"
+          onclick={(e) => popMenu(below(e, [
+            { label: "Import .ics", run: () => icsInput?.click() },
+            { label: "Export .ics", disabled: exporting, run: () => void exportIcs() },
+          ]))}><Icon name="more" size={17} /></button>
+        {#if mode !== "day"}
+          <button type="button" class="primary-btn" aria-label="Add event" data-testid="cal-new-event"
+            onclick={(e) => { anchorRect = rectOf(e.currentTarget as HTMLElement); editingEvent = "new"; }}>
+            <Icon name="plus" size={15} /> <span>Add event</span>
+          </button>
+        {/if}
+      </div>
     </div>
 
-    <div class="bar-right">
-      {#if baseChoices.length > 0}
-        <div class="sources-wrap">
-          <button type="button" class="pill-btn" onclick={() => (baseMenuOpen = !baseMenuOpen)}>
-            <Icon name="table" size={13} /> Sources{selectedBases.length ? ` (${selectedBases.length})` : ""}
-          </button>
-          {#if baseMenuOpen}
-            <div class="sources-pop">
-              {#each baseChoices as b (b)}
-                <label class="src-item"><input type="checkbox" checked={selectedBases.includes(b)} onchange={() => toggleBaseSource(b)} /> <span>{b}</span></label>
-              {/each}
-            </div>
-          {/if}
-        </div>
-      {/if}
-      <input type="file" accept=".ics,text/calendar" bind:this={icsInput} onchange={(e) => void handleIcsFile(e)} hidden />
-      <button type="button" class="pill-btn" onclick={() => icsInput?.click()} title="Import .ics calendar file">Import .ics</button>
-      <button type="button" class="pill-btn" disabled={exporting} onclick={() => void exportIcs()} title="Export local events as .ics">Export .ics</button>
-      <button type="button" class="primary-btn" onclick={(e) => { anchorRect = rectOf(e.currentTarget as HTMLElement); editingEvent = "new"; }} data-testid="cal-new-event">
-        <Icon name="plus" size={13} /> Add event
-      </button>
+    <div class="view-bar">
+      <div class="seg" role="group" aria-label="Calendar view">
+        {#each [["month", "Month"], ["week", "Week"], ["agenda", "Agenda"], ["day", "Day"]] as [id, label] (id)}
+          <button type="button" aria-pressed={mode === id} onclick={() => (mode = id as CalendarDefaultView | "day")} data-testid="cal-mode-{id}">{label}</button>
+        {/each}
+      </div>
     </div>
   </header>
+
+  {#if mode !== "day"}
+    <div class="period">
+      <div class="jumper-wrap">
+        <h2>
+          <button type="button" class="month-title" aria-expanded={jumperOpen} onclick={() => (jumperOpen = !jumperOpen)}>
+            {periodHeading} <Icon name="chevron-down" size={13} />
+          </button>
+        </h2>
+        {#if jumperOpen}
+          <div class="jumper-pop">
+            <div class="yr-row">
+              <button type="button" class="icon-btn" aria-label="Previous year" onclick={() => (selectedDate = addMonths(selectedDate, -12))}><Icon name="arrow-left" size={13} /></button>
+              <strong>{viewYear}</strong>
+              <button type="button" class="icon-btn" aria-label="Next year" onclick={() => (selectedDate = addMonths(selectedDate, 12))}><Icon name="arrow-right" size={13} /></button>
+            </div>
+            <div class="mo-grid">
+              {#each months as m, idx (m)}
+                <button type="button" aria-pressed={idx === viewMonth0} onclick={() => {
+                  selectedDate = `${viewYear}-${String(idx + 1).padStart(2, "0")}-01`;
+                  jumperOpen = false;
+                }}>{m}</button>
+              {/each}
+            </div>
+          </div>
+        {/if}
+      </div>
+      <div class="nav-group">
+        <button type="button" class="icon-btn" aria-label="Previous period" onclick={() => stepPeriod(-1)}><Icon name="arrow-left" size={14} /></button>
+        <button type="button" class="quiet-btn" onclick={() => (selectedDate = todayIso())}>Today</button>
+        <button type="button" class="icon-btn" aria-label="Next period" onclick={() => stepPeriod(1)}><Icon name="arrow-right" size={14} /></button>
+      </div>
+    </div>
+  {/if}
 
   {#if error}<p class="err-bar">{error}</p>{/if}
 
@@ -331,6 +351,7 @@
     <MonthGrid
       year={viewYear}
       month0={viewMonth0}
+      compact={paneWidth > 0 && paneWidth < 480}
       {selectedDate}
       {weekStart}
       days={rangeData?.days ?? []}
@@ -392,26 +413,66 @@
 {/if}
 
 <style>
-  .cal-pane { height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--bg); color: var(--text); container-type: inline-size; outline: none; }
-  .cal-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-  .bar-left, .bar-right, .nav-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .seg { display: inline-flex; background: var(--bg-side); border: 1px solid var(--border); border-radius: var(--radius); padding: 2px; }
-  .seg button { padding: 4px 10px; border-radius: var(--radius-sm); font-size: 12px; color: var(--text-muted); font-weight: 500; }
-  .seg button.active { background: var(--bg-elev); color: var(--heading); box-shadow: var(--shadow-sm); }
-  .icon-btn { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--radius-sm); border: 1px solid var(--border); color: var(--text-muted); }
-  .icon-btn:hover, .pill-btn:hover { background: var(--bg-hover); color: var(--text); }
-  .pill-btn { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border); font-size: 12px; color: var(--text-muted); text-decoration: none; }
-  .primary-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-fg); font-size: 12px; font-weight: 600; }
+  .cal-pane {
+    --calendar-gutter: clamp(14px, 3.6cqw, 48px);
+    --calendar-bottom: clamp(10px, 2.6cqw, 30px);
+    height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--bg); color: var(--text);
+    container: calendar / inline-size; outline: none;
+  }
+  .cal-bar { flex: none; padding: clamp(14px, 3cqw, 30px) var(--calendar-gutter) 0; }
+  .masthead, .period { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  h1, h2 { margin: 0; font-family: var(--journal-serif); font-weight: 500; color: var(--journal-ink); letter-spacing: -.025em; }
+  h1 { font-size: calc(clamp(30px, 4.7cqw, 46px) * var(--ui-scale, 1)); line-height: 1.15; }
+  h2 { font-size: calc(clamp(20px, 3.1cqw, 30px) * var(--ui-scale, 1)); line-height: 1.25; }
+  .bar-right, .nav-group { display: flex; align-items: center; gap: 4px; flex: none; }
+  .view-bar { display: flex; border-bottom: 1px solid var(--border); margin-top: clamp(8px, 2cqw, 19px); }
+  .seg { display: inline-flex; gap: clamp(8px, 3cqw, 28px); }
+  .seg button { padding: 8px 1px 9px; border-bottom: 2px solid transparent; color: var(--text-muted); font-weight: 550; font-size: calc(13px * var(--ui-scale, 1)); }
+  .seg button[aria-pressed="true"] { border-color: var(--journal-green); color: var(--journal-green); }
+  .seg button:hover { color: var(--journal-green); }
+  .period { flex: none; margin: 0 var(--calendar-gutter); padding: clamp(8px, 1.7cqw, 16px) 0; }
+  .icon-btn, .quiet-btn, .primary-btn {
+    display: inline-flex; justify-content: center; align-items: center; gap: 6px; min-height: 34px;
+    padding: 5px 9px; border-radius: var(--radius); font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text-muted);
+  }
+  .icon-btn { width: 34px; padding: 0; }
+  .icon-btn:hover, .quiet-btn:hover, .quiet-btn[aria-expanded="true"] { background: var(--journal-wash); color: var(--journal-green); }
+  .primary-btn { background: var(--journal-green); color: var(--bg); font-weight: 600; padding-inline: 12px; }
+  .primary-btn:hover { box-shadow: inset 0 0 0 999px color-mix(in srgb, currentColor 12%, transparent); }
   .jumper-wrap, .sources-wrap { position: relative; }
-  .month-title { display: inline-flex; align-items: center; gap: 5px; font-size: 15px; font-weight: 600; color: var(--heading); padding: 4px 8px; border-radius: var(--radius-sm); }
-  .month-title:hover { background: var(--bg-hover); }
-  .jumper-pop, .sources-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; padding: 10px; border-radius: var(--radius-lg); background: var(--bg-elev); border: 1px solid var(--border-strong); box-shadow: var(--shadow-pop); min-width: 210px; }
-  .yr-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
+  .jumper-wrap { min-width: 0; }
+  .month-title { display: inline-flex; align-items: center; gap: 7px; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; }
+  .month-title:hover { color: var(--journal-green); }
+  .month-title :global(svg) { flex: none; color: var(--text-muted); }
+  .jumper-pop, .sources-pop { position: absolute; top: calc(100% + 6px); z-index: 40; padding: 10px; border-radius: var(--radius-lg); background: var(--bg-elev); border: 1px solid var(--border-strong); box-shadow: var(--shadow-pop); min-width: 210px; }
+  .jumper-pop { left: 0; }
+  .sources-pop { right: 0; max-width: min(340px, 85cqw); max-height: 45vh; overflow: auto; }
+  .yr-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: calc(14px * var(--ui-scale, 1)); }
   .mo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-  .mo-grid button { padding: 5px 6px; border-radius: var(--radius-sm); font-size: 12px; color: var(--text-muted); }
-  .mo-grid button:hover { background: var(--bg-hover); color: var(--text); }
-  .mo-grid button.cur { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-  .src-item { display: flex; align-items: center; gap: 6px; padding: 4px 2px; font-size: 12px; cursor: pointer; }
-  .err-bar { margin: 0; padding: 6px 14px; font-size: 12px; color: var(--red); background: var(--red-soft); }
-  .loading-bar { padding: 14px; text-align: center; font-size: 12.5px; color: var(--text-faint); }
+  .mo-grid button { min-height: 32px; border-radius: var(--radius-sm); font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted); }
+  .mo-grid button:hover, .mo-grid button[aria-pressed="true"] { background: var(--journal-wash); color: var(--journal-green); }
+  .mo-grid button[aria-pressed="true"] { font-weight: 600; }
+  .src-item { display: flex; align-items: start; gap: 6px; padding: 6px 2px; font-size: calc(12px * var(--ui-scale, 1)); cursor: pointer; overflow-wrap: anywhere; }
+  .src-item input { accent-color: var(--journal-green); }
+  .err-bar { margin: 0; padding: 6px var(--calendar-gutter); color: var(--red); background: var(--red-soft); }
+  .loading-bar { padding: 14px; text-align: center; color: var(--text-muted); }
+
+  @container calendar (max-width: 560px) {
+    .bar-right .icon-btn, .bar-right .quiet-btn, .primary-btn, .nav-group button { min-height: 40px; }
+    .primary-btn { min-width: 40px; padding-inline: 8px; }
+    .primary-btn span { display: none; }
+  }
+  @container calendar (max-width: 380px) {
+    .sources-pop { right: auto; left: 50%; transform: translateX(-50%); }
+  }
+  :global(html.phone:has(.phone-top)) .bar-right { width: 100%; }
+  :global(html.phone:has(.phone-top)) .sources-pop { inset-inline: 0 auto; transform: none; }
+  :global(html.phone:has(.phone-top)) .primary-btn { margin-inline-start: auto; }
+  @container calendar (min-width: 310px) {
+    :global(html.phone:has(.phone-top)) .primary-btn span { display: inline; }
+  }
+  @container calendar (max-width: 290px) {
+    .masthead { flex-wrap: wrap; }
+    .sources-pop { left: 0; transform: none; }
+  }
 </style>

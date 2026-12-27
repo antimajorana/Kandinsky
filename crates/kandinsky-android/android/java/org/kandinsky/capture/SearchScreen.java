@@ -73,12 +73,12 @@ final class SearchScreen {
         String typed = field == null ? "" : field.getText().toString();
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackgroundColor(look.app);
+        box.setBackgroundColor(look.paper);
 
-        // Material 3's search bar: a 56 dp pill, the search icon, the field, a clear button while there is text
+        // A search field with a clear button while there is text.
         LinearLayout bar = new LinearLayout(a);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackground(look.round(look.pop, 28, look.border));
+        bar.setBackground(look.round(look.bg, 12, look.border));
         bar.setPadding(look.dp(16), 0, look.dp(4), 0);
         ImageView icon = new ImageView(a);
         icon.setImageDrawable(look.icon(a, "search", look.muted));

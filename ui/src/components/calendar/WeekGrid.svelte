@@ -304,34 +304,35 @@
 </div>
 
 <style>
-  .week-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-  .week-header, .allday-row { display: grid; grid-template-columns: 54px repeat(7, minmax(0, 1fr)); border-bottom: 1px solid var(--border); }
-  .gutter-head, .gutter-spacer { font-size: 10.5px; color: var(--text-faint); padding: 6px; text-align: right; border-right: 1px solid var(--border); }
-  .day-head { padding: 7px 6px; font-size: 12px; font-weight: 600; color: var(--text-muted); border-right: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+  .week-wrap { --week-min: 510px; display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; margin: 0 var(--calendar-gutter, 0px) var(--calendar-bottom, 0px); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+  .week-header, .allday-row { flex: none; min-width: var(--week-min); display: grid; grid-template-columns: 54px repeat(7, minmax(0, 1fr)); border-bottom: 1px solid var(--border); }
+  .week-header { background: var(--journal-wash); }
+  .gutter-head, .gutter-spacer { font-size: calc(10.5px * var(--ui-scale, 1)); color: var(--text-faint); padding: 6px; text-align: right; border-right: 1px solid var(--border); }
+  .day-head { padding: 7px 6px; font-size: calc(12px * var(--ui-scale, 1)); font-weight: 600; color: var(--text-muted); border-right: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
   .day-head:last-child { border-right: 0; }
   .day-head:hover { background: var(--bg-hover); color: var(--heading); }
-  .day-head.today { color: var(--accent); }
+  .day-head.today { color: var(--journal-green); background: color-mix(in srgb, var(--journal-green) 10%, var(--journal-wash)); }
   .day-head.drop-over, .allday-cell.drop-over { outline: 2px solid var(--accent); outline-offset: -2px; }
   .day-head .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--green); }
   .day-head .dot.faint { background: var(--border-strong); }
   .allday-cell { border-right: 1px solid var(--border); padding: 3px; display: flex; flex-direction: column; gap: 2px; min-height: 26px; min-width: 0; }
   .allday-cell:last-child { border-right: 0; }
   .ad-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
-  .ad-tick { font-size: 11px; flex: none; cursor: pointer; }
-  .ad-pill { flex: 1; min-width: 0; font-size: 11px; padding: 1px 6px; border-radius: 4px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ad-tick { font-size: calc(11px * var(--ui-scale, 1)); flex: none; cursor: pointer; }
+  .ad-pill { flex: 1; min-width: 0; font-size: calc(11px * var(--ui-scale, 1)); padding: 1px 6px; border-radius: 4px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ad-pill.done { text-decoration: line-through; opacity: .65; }
-  .hours-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  .hours-scroll { min-width: var(--week-min); flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   .hours-inner { display: grid; grid-template-columns: 54px repeat(7, minmax(0, 1fr)); position: relative; }
   .time-axis { border-right: 1px solid var(--border); }
-  .hour-mark { font-size: 10.5px; color: var(--text-faint); padding: 2px 6px 0 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .hour-mark { font-size: calc(10.5px * var(--ui-scale, 1)); color: var(--text-faint); padding: 2px 6px 0 0; text-align: right; font-variant-numeric: tabular-nums; }
   .day-col { position: relative; border-right: 1px solid var(--border); cursor: crosshair; }
   .day-col:last-child { border-right: 0; }
   .hour-slot { border-bottom: 1px solid var(--border); pointer-events: none; }
   .now-line { position: absolute; left: 0; right: 0; height: 1.5px; background: var(--red); z-index: 4; pointer-events: none; }
   .now-dot { position: absolute; left: -3px; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--red); }
-  .timed-card { position: absolute; left: 2px; right: 2px; border-radius: 5px; padding: 2px 6px; font-size: 11px; color: var(--heading); overflow: hidden; display: flex; flex-direction: column; cursor: pointer; z-index: 2; box-shadow: var(--shadow-sm); }
+  .timed-card { position: absolute; left: 2px; right: 2px; border-radius: 5px; padding: 2px 6px; font-size: calc(11px * var(--ui-scale, 1)); color: var(--heading); overflow: hidden; display: flex; flex-direction: column; cursor: pointer; z-index: 2; box-shadow: var(--shadow-sm); }
   .timed-card.done .t-title { text-decoration: line-through; opacity: .65; }
   .t-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .t-time { font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .t-time { font-size: calc(10px * var(--ui-scale, 1)); color: var(--text-muted); font-variant-numeric: tabular-nums; }
   .resize-edge { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize; }
 </style>

@@ -55,11 +55,11 @@
   .back { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 22px; color: var(--text); transform: rotate(180deg); }
   .back:active { background: var(--bg-hover); }
   .hidden { visibility: hidden; }
-  .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(17px * var(--ui-scale, 1)); font-weight: 600; color: var(--text); }
-  .new { width: 44px; height: 44px; display: grid; place-items: center; color: var(--accent-strong); border-radius: var(--radius); }
+  .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 calc(19px * var(--ui-scale, 1))/1.25 var(--journal-serif); letter-spacing: -.02em; color: var(--heading); }
+  .new { width: 44px; height: 44px; display: grid; place-items: center; color: var(--accent-strong); background: var(--accent-soft); border-radius: var(--radius-lg); }
   .tools { display: grid; place-items: center; width: 44px; height: 44px; transform: rotate(90deg); }
   .tools[aria-expanded=true] { color: var(--accent-strong); }
   .quiet ~ :global(.main .kandinsky-pane-topbar), .quiet ~ :global(.main .note-hero .hero-row) { display: none; }
   .quiet ~ :global(.main .page-scroll .inner) { padding-top: 20px; }
-  .new:active { background: var(--accent-soft); }
+  .new:active { background: var(--accent-sel); }
 </style>

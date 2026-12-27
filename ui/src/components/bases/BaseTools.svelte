@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../Icon.svelte";
   import Dialog from "../Dialog.svelte";
   import { api } from "../../lib/api";
   import { openPath } from "../../lib/dock";
@@ -84,7 +85,7 @@
   }
 </script>
 
-<button class="btn tools" title="Bulk edit, forms and validation" onclick={show}>Data tools</button>
+<button type="button" class="tools" aria-label="Data tools" title="Data tools · Bulk edit, forms and validation" aria-haspopup="dialog" onclick={show}><Icon name="sliders" size={13} /><span>Data tools</span></button>
 {#if active}
   <Dialog label="Data tools" onclose={()=>{if(!busy) active=false;}}>
     <div class="tools-body">
@@ -149,11 +150,20 @@
   </Dialog>
 {/if}
 <style>
-  .tools { margin-inline: 5px; flex:none; }
-  .tools-body { width:min(720px,94vw); max-height:85vh; overflow:auto; background:var(--bg-elev); padding:20px; border:1px solid var(--border-strong); border-radius:var(--radius); display:flex; flex-direction:column; gap:12px; box-shadow:var(--shadow-pop); font-size:13px; }
+  .tools { flex:none; min-height: 34px; display: inline-flex; align-items: center; gap: 5px; padding: 0 7px; color: var(--text-muted); border-radius: var(--radius); }
+  .tools:hover { color: var(--journal-green); background: var(--journal-wash); }
+  @container base (max-width: 550px) {
+    .tools { min-height: 38px; }
+  }
+  @container base (max-width: 350px) {
+    .tools span { display: none; }
+    .tools { min-width: 34px; justify-content: center; }
+  }
+  .tools-body { width:min(720px,94vw); max-height:85vh; overflow:auto; background:var(--bg-elev); padding:20px; border:1px solid var(--border-strong); border-radius:var(--radius); display:flex; flex-direction:column; gap:12px; box-shadow:var(--shadow-pop); font-size:calc(13px * var(--ui-scale, 1)); }
   header,.row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   header {justify-content:space-between}
   h2,p {margin:0} p {color:var(--text-muted);line-height:1.55}
+  h2 { font: 500 calc(26px * var(--ui-scale, 1))/1.2 var(--journal-serif); letter-spacing: -.025em; color: var(--journal-ink); }
   [role="alert"] {white-space:pre-wrap;color:var(--red)}
   .file {color:var(--link)}
   fieldset,.field {display:grid;gap:10px;border:none;padding:0;min-width:0;margin:0}
