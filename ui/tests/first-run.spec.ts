@@ -30,12 +30,15 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => { core?.kill(); rmSync(BASE, { recursive: true, force: true }); });
 
-test("a first start: the Today screen with nothing configured, no error, no vim, Settings and the plugins list readable", async ({ page }) => {
+test("a first start opens Daybook with the Today dashboard, Settings and plugins available", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("response", (r) => { if (r.status() >= 500) errors.push(`HTTP ${r.status()} ${r.url()}`); });
   await page.goto(`http://127.0.0.1:${PORT}/`);
-  await expect(page.getByText("Click to write your priorities for today…")).toBeVisible({ timeout: 20_000 });
+  const shelf = page.getByTestId("daybook");
+  await expect(shelf.getByRole("button", { name: "New notebook" })).toBeVisible({ timeout: 20_000 });
+  await shelf.getByRole("button", { name: "Dashboard" }).click();
+  await expect(page.getByRole("button", { name: "Add today’s priorities…" })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Nothing captured yet today.")).toBeVisible();
   await page.waitForTimeout(1500);
   await expect(page.locator("body")).not.toContainText(/invalid date|\bundefined\b|\bNaN\b/i);

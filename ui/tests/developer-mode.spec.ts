@@ -57,11 +57,8 @@ test("calm default (developer_mode = false) hides developer chrome and reveals i
     ).toBeTruthy();
 
     await page.route("**/api/plugins/available", async (route) => {
-      const res = await route.fetch();
-      const list = await res.json();
-      if (Array.isArray(list) && list.length > 0) {
-        return route.fulfill({ response: res, json: list });
-      }
+      // Local and remote catalogs can contain different plugins. Exercise both
+      // permission states regardless of which catalog the runner can reach.
       return route.fulfill({
         status: 200,
         contentType: "application/json",

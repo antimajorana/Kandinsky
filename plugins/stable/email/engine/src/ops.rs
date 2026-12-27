@@ -342,6 +342,54 @@ pub fn keyword(l: &str) -> String {
     l.chars().map(|c| if c.is_ascii_graphic() && !"(){%*\"\\]".contains(c) { c } else { '_' }).collect()
 }
 
+/// The importance mark (DESIGN-mail-ui §7): important = starred (the server's \Flagged: Gmail's star, Outlook's flag)
+/// and, with `save_important` (on by default), saved as a note at once; not important = unstarred and moved to "Not
+/// important"; cleared = unstarred, back in the inbox.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Importance {
+    Important,
+    NotImportant,
+    Clear,
+}
+
+pub async fn importance(m: &Mail, ids: &[i64], to: Importance) -> Result<(), String> {
+    let away: Vec<i64> = ids.iter().copied().filter(|id| m.index.msg(*id).and_then(|x| m.index.folder(&x.account, &x.folder)).and_then(|f| f.role).as_deref() == Some("unimportant")).collect();
+    match to {
+        Importance::Important | Importance::Clear => {
+            flag(m, ids, "\\Flagged", to == Importance::Important).await?;
+            if !away.is_empty() {
+                move_role(m, &away, "inbox").await?;
+            }
+            if to == Importance::Important {
+                save_important(m, ids).await;
+            }
+        }
+        Importance::NotImportant => {
+            flag(m, ids, "\\Flagged", false).await?;
+            let here: Vec<i64> = ids.iter().copied().filter(|i| !away.contains(i)).collect();
+            if !here.is_empty() {
+                move_role(m, &here, "unimportant").await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Important mail is kept in the vault at once: each conversation as its note, with its files — where the Calendar plugin finds its invitations.
+pub async fn save_important(m: &Mail, ids: &[i64]) {
+    if !m.setting_bool("save_important", true) {
+        return;
+    }
+    let mut threads: Vec<i64> = ids.iter().filter_map(|i| m.index.msg(*i)).map(|x| x.thread).collect();
+    threads.sort();
+    threads.dedup();
+    for t in threads {
+        if let Err(e) = crate::notes::save(m, t).await {
+            m.event("status", serde_json::json!({ "state": "error", "error": format!("could not keep an important conversation: {e}") }));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -447,53 +495,5 @@ mod tests {
         m.rt.block_on(label(&m, &[id], &["Work Stuff".into()], &[])).unwrap();
         assert_eq!(m.index.msg(id).unwrap().labels, vec!["Work_Stuff"]);
         assert!(s.store.lock().unwrap().folders["INBOX"].msgs.iter().any(|x| x.flags.contains("Work_Stuff")));
-    }
-}
-
-/// The importance mark (DESIGN-mail-ui §7): important = starred (the server's \Flagged: Gmail's star, Outlook's flag)
-/// and, with `save_important` (on by default), saved as a note at once; not important = unstarred and moved to "Not
-/// important"; cleared = unstarred, back in the inbox.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Importance {
-    Important,
-    NotImportant,
-    Clear,
-}
-
-pub async fn importance(m: &Mail, ids: &[i64], to: Importance) -> Result<(), String> {
-    let away: Vec<i64> = ids.iter().copied().filter(|id| m.index.msg(*id).and_then(|x| m.index.folder(&x.account, &x.folder)).and_then(|f| f.role).as_deref() == Some("unimportant")).collect();
-    match to {
-        Importance::Important | Importance::Clear => {
-            flag(m, ids, "\\Flagged", to == Importance::Important).await?;
-            if !away.is_empty() {
-                move_role(m, &away, "inbox").await?;
-            }
-            if to == Importance::Important {
-                save_important(m, ids).await;
-            }
-        }
-        Importance::NotImportant => {
-            flag(m, ids, "\\Flagged", false).await?;
-            let here: Vec<i64> = ids.iter().copied().filter(|i| !away.contains(i)).collect();
-            if !here.is_empty() {
-                move_role(m, &here, "unimportant").await?;
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Important mail is kept in the vault at once: each conversation as its note, with its files — where the Calendar plugin finds its invitations.
-pub async fn save_important(m: &Mail, ids: &[i64]) {
-    if !m.setting_bool("save_important", true) {
-        return;
-    }
-    let mut threads: Vec<i64> = ids.iter().filter_map(|i| m.index.msg(*i)).map(|x| x.thread).collect();
-    threads.sort();
-    threads.dedup();
-    for t in threads {
-        if let Err(e) = crate::notes::save(m, t).await {
-            m.event("status", serde_json::json!({ "state": "error", "error": format!("could not keep an important conversation: {e}") }));
-        }
     }
 }

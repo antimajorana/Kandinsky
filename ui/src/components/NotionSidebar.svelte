@@ -224,7 +224,12 @@
     dialog = { title: dir ? `New note in ${dir}/` : "New note", hint: "No extension → Markdown note (.md)", ok: "Create", submit: async (name) => {
       const path = join(dir, /\.[a-z0-9]+$/i.test(name) ? name : `${name}.md`);
       try {
-        if (/\.md$/i.test(path) && !name.includes("/")) return createNote(name.replace(/\.md$/i, ""), undefined, dir);
+        // A root-level blank note has a literal destination. Passing an empty dir to
+        // newNote would silently route it beside the active note or into notes/.
+        const templates = settings.config?.notes;
+        if ((dir || templates?.template_rules.length || templates?.default_template) && /\.md$/i.test(path) && !name.includes("/")) {
+          return createNote(name.replace(/\.md$/i, ""), undefined, dir);
+        }
         const { written } = await api.createFile(path, "");
         if (written) openPath(path);
         else toast("Could not create the file", "Something with that name already exists.", "error");
@@ -427,7 +432,7 @@
       <div class="nav-apps" data-testid="apps">
         {#each nav.visible as a (a.key)}
           {@const active = isAppActive(a)}
-          <button class="nav-row app" class:active aria-current={active ? "page" : undefined}
+          <button class="nav-row app" class:active class:open={Boolean(openAppId(a))} aria-current={active ? "page" : undefined}
             aria-label={a.title} title={a.command ? tipFor(a.title, a.command) : a.title}
             data-app-id={a.key === "home" ? "today" : a.ids[0] ?? a.key} data-testid={`nav-${a.key}`}
             onclick={() => launchApp(a)} oncontextmenu={e => onAppMenu(e, a)}>
@@ -580,7 +585,7 @@
     <div class="tree-scroll wide-only" hidden={!pagesOpen} bind:this={treeScroller} class:drop-root={dropDir === ""} oncontextmenu={onContext} onkeydown={onTreeKey}
       ondragstart={onDragStart} ondragover={onDragOver} ondragleave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) dropDir = null; }} ondrop={onDrop} ondragend={() => (dropDir = null)}>
       {#if error}<p class="err-msg">{error}</p>{/if}
-      <FileTree highlight={!!context.active?.path && !navAppIds.has(tabs.active ?? "")} bind:this={tree} {roots} {version} scroller={treeScroller} />
+      <FileTree highlight={context.active?.kind === "explorer" || (!!context.active?.path && !navAppIds.has(tabs.active ?? ""))} bind:this={tree} {roots} {version} scroller={treeScroller} />
     </div>
 
     <footer class="side-foot">
