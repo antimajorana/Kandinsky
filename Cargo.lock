@@ -5300,7 +5300,7 @@ dependencies = [
 
 [[package]]
 name = "kandinsky"
-version = "0.4.5"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -5315,7 +5315,7 @@ dependencies = [
 
 [[package]]
 name = "kandinsky-android"
-version = "0.4.5"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -5340,7 +5340,7 @@ dependencies = [
 
 [[package]]
 name = "kandinsky-app"
-version = "0.4.5"
+version = "0.5.0"
 dependencies = [
  "adblock",
  "anyhow",
@@ -5373,7 +5373,7 @@ dependencies = [
 
 [[package]]
 name = "kandinsky-capture"
-version = "0.4.5"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -5410,18 +5410,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "kandinsky-claude"
-version = "0.1.0"
-dependencies = [
- "kandinsky-plugin",
- "serde_json",
- "tempfile",
- "toml 0.9.12+spec-1.1.0",
-]
-
-[[package]]
 name = "kandinsky-core"
-version = "0.4.5"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -5581,21 +5571,21 @@ dependencies = [
 
 [[package]]
 name = "kandinsky-pen"
-version = "0.4.5"
+version = "0.5.0"
 dependencies = [
  "openink-shape",
 ]
 
 [[package]]
 name = "kandinsky-plugin"
-version = "0.4.5"
+version = "0.5.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "kandinsky-rar"
-version = "0.4.5"
+version = "0.5.0"
 dependencies = [
  "cmake",
  "flate2",
@@ -5627,7 +5617,7 @@ dependencies = [
 
 [[package]]
 name = "kandinsky-template"
-version = "0.4.5"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "serde_json",

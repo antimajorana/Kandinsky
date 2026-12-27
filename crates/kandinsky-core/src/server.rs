@@ -1593,6 +1593,64 @@ fn apply_note_property(
     Ok((changed, synced, before_buf))
 }
 
+/// Validate the visible rows or prepare a batch for explicit review. Never writes.
+#[derive(serde::Deserialize)]
+struct BasePreview {
+    path: String,
+    rows: Vec<BasePreviewRow>,
+}
+
+#[derive(serde::Deserialize)]
+struct BasePreviewRow {
+    path: String,
+    #[serde(default)]
+    values: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+async fn base_preview(State(st): S, Json(req): Json<BasePreview>) -> Result<Json<Vec<serde_json::Value>>> {
+    Ok(Json(with_ws(&st, move |ws| {
+        let fields = crate::bases::form::read(&files::read_text(&ws, &req.path)?.text)?;
+        let cfg = ws.config()?;
+        let specs = crate::property_spec::load(ws.root(), &cfg.editor.properties_spec);
+        let mut results = Vec::new();
+        for row in req.rows {
+            if !row.path.to_ascii_lowercase().ends_with(".md") {
+                return Err(Error::BadRequest("Select Markdown rows only".into()));
+            }
+            let doc = files::read_text(&ws, &row.path)?;
+            let mut next = doc.text.clone();
+            let mut issues = Vec::new();
+            let mut before = serde_json::Map::new();
+            let old = crate::links::frontmatter(&doc.text);
+            for (key, value) in &row.values {
+                let plain = crate::frontmatter::plain_key(key)?;
+                if plain != key || key.starts_with("file.") || key.starts_with("formula.") || key == "locked" {
+                    return Err(Error::BadRequest(format!("Cannot edit {key}")));
+                }
+                before.insert(key.clone(), serde_json::to_value(old.get(key)).map_err(|e| Error::BadRequest(e.to_string()))?);
+                if let Some(spec) = specs.properties.get(key) {
+                    if let Err(e) = crate::properties_audit::validate_property_json_value(spec, value) {
+                        issues.push(format!("{key} · {e}"));
+                    }
+                }
+                next = crate::frontmatter::apply(&next, &FrontmatterEdit::Set { key: key.clone(), value: value.clone() })?;
+            }
+            let props = crate::links::frontmatter(&next);
+            for f in &fields {
+                if let Err(e) = crate::bases::form::validate(&fields, &f.key, props.get(&f.key).unwrap_or(&serde_yaml::Value::Null)) {
+                    issues.push(e.to_string());
+                }
+            }
+            let mut result = serde_json::json!({"path":row.path,"issues":issues});
+            if !row.values.is_empty() && next != doc.text {
+                result["edit"] = serde_json::json!({"mtime":doc.mtime,"original":doc.text,"next":next,"before":before,"after":row.values});
+            }
+            results.push(result);
+        }
+        Ok(results)
+    }).await?))
+}
+
 async fn property_put(State(st): S, Json(e): Json<PropertyEdit>) -> Result<StatusCode> {
     let touched = with_ws(&st, move |ws| {
         // the properties panel's rule (frontmatter::plain_key): `#x` would be a YAML comment, `- x` a list item
@@ -1605,6 +1663,10 @@ async fn property_put(State(st): S, Json(e): Json<PropertyEdit>) -> Result<Statu
             None => crate::frontmatter::parse_cell(&e.text, e.list),
         };
         let key = e.key.trim().to_string();
+        if let Some(base) = &e.base {
+            let fields = crate::bases::form::read(&files::read_text(&ws, base)?.text)?;
+            crate::bases::form::validate(&fields, &key, &value)?;
+        }
         let (changed, synced, before) = apply_note_property(&ws, None, &e.path, &path, |text| Ok(crate::frontmatter::set_property(text, &key, &value)))?;
         if !changed {
             return Ok(Vec::new());
@@ -3727,6 +3789,7 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/api/open-outside", post(open_outside_post))
         .route("/api/desktop/capture-key", get(capture_key_get).post(capture_key_post))
         .route("/api/link-mention", post(link_mention_post))
+        .route("/api/base/preview", post(base_preview))
         .route("/api/property", put(property_put).post(property_set_post))
         .route("/api/frontmatter/edit", post(frontmatter_edit_post))
         .route("/api/note/merge-template", post(merge_template_post))
@@ -4605,7 +4668,7 @@ fn main() {
         use tower::ServiceExt;
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("vault");
-        for (id, title) in [("solver", "Solver"), ("hello", "Hello")] {
+        for (id, title) in [("solver", "Solver"), ("gemini", "Gemini"), ("antigravity", "Antigravity"), ("claude", "Claude"), ("oracle-runner", "Oracle"), ("hello", "Hello")] {
             let p = root.join(".kandinsky/plugins").join(id);
             std::fs::create_dir_all(&p).unwrap();
             std::fs::write(p.join("plugin.toml"), format!("title = \"{title}\"\n")).unwrap();
@@ -4641,7 +4704,7 @@ fn main() {
         let list_bytes = axum::body::to_bytes(list_res.into_body(), 65536).await.unwrap();
         let list_json: serde_json::Value = serde_json::from_slice(&list_bytes).unwrap();
         let ids: Vec<&str> = list_json.as_array().unwrap().iter().filter_map(|p| p["id"].as_str()).collect();
-        assert!(!ids.contains(&"solver") && ids.contains(&"hello"), "{ids:?}");
+        assert!(ids == ["hello"], "{ids:?}");
 
         let mut dev_cfg = state.ws.config().unwrap();
         dev_cfg.developer_mode = true;
@@ -4652,7 +4715,7 @@ fn main() {
         let dev_bytes = axum::body::to_bytes(list_dev.into_body(), 65536).await.unwrap();
         let dev_json: serde_json::Value = serde_json::from_slice(&dev_bytes).unwrap();
         let dev_ids: Vec<&str> = dev_json.as_array().unwrap().iter().filter_map(|p| p["id"].as_str()).collect();
-        assert!(dev_ids.contains(&"solver") && dev_ids.contains(&"hello"), "{dev_ids:?}");
+        assert!(dev_ids.len()==2 && dev_ids.contains(&"oracle-runner") && dev_ids.contains(&"hello"), "{dev_ids:?}");
     }
 
     #[test]

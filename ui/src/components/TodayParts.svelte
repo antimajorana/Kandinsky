@@ -337,7 +337,10 @@
             {#if !text.trim()}<CaptureGuides {box} />
             {:else}{hint.current.says}{/if}
           </span>
-          <span class="hint keys-only"><kbd>Enter</kbd> to save · <kbd>Shift</kbd><kbd>Enter</kbd> new line</span>
+          <span class="hint keys-only"><kbd>Enter</kbd> save · <kbd>Shift</kbd><kbd>Enter</kbd> new line</span>
+        {/if}
+        {#if text.trim()}
+          <button class="save-capture" onclick={send} disabled={sending} aria-label="Save capture"><Icon name="arrow-up" size={16}/>Save</button>
         {/if}
       </div>
     </section>
@@ -360,7 +363,7 @@
           {#if focusText}
             <Markdown text={focusText} path={today!.focus.path} class="focus-md" />
           {:else if today}
-            <p class="empty"><button class="link placeholder-btn" onclick={() => openPath(today!.focus.path)}>Click to write your priorities for today…</button></p>
+            <p class="empty"><button class="link placeholder-btn" onclick={() => openPath(today!.focus.path)}>Add today’s priorities…</button></p>
           {/if}
         </section>
         {/if}
@@ -414,7 +417,7 @@
               <button class="link more" onclick={() => (showAllTasks = !showAllTasks)}>{showAllTasks ? "Show fewer" : `Show all ${today.tasks.length}`}</button>
             {/if}
           {:else if today}
-            <p class="empty">All clear — no open tasks right now.</p>
+            <p class="empty">No open tasks.</p>
           {/if}
         </section>
         {/if}
@@ -502,11 +505,14 @@
   .day-nav .icon-btn:disabled { opacity: .35; }
   .today-btn { font-size: calc(12px * var(--ui-scale, 1)); padding: 0 6px; }
   .card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; min-height: 26px; }
-  .card-head h2 { font-size: calc(12px * var(--ui-scale, 1)); font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); margin: 0; }
+  .card-head h2 { font-size: calc(15px * var(--ui-scale, 1)); font-weight: 620; letter-spacing: -.012em; color: var(--heading); margin: 0; }
   /* a phone's width: the pill and the day arrows keep one line each, the title gives way (an ellipsis) */
   .card-head { gap: 6px; min-width: 0; }
   .card-head h2 { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .card-head .triage-pill, .card-head .day-nav { flex-shrink: 0; white-space: nowrap; }
+  :global(html.phone) .card-head { flex-wrap: wrap; }
+  :global(html.phone) .card-head h2 { overflow: visible; }
+  :global(html.phone) .card-head .day-nav { margin-left: auto; }
   :global(html.phone) .card-head .pill-words { display: none; } /* the count alone, beside the inbox icon */
   .count { font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-faint); font-variant-numeric: tabular-nums; background: var(--bg-hover); padding: 1px 8px; border-radius: 99px; }
   .empty { color: var(--text-faint); margin: 4px 0; font-size: calc(13.5px * var(--ui-scale, 1)); }
@@ -519,6 +525,10 @@
   .capture-foot .what { margin-right: auto; color: var(--text-faint); }
   .capture-foot { display: flex; justify-content: flex-end; padding: 2px 12px 9px; min-height: 30px; align-items: center; font-size: calc(12px * var(--ui-scale, 1)); }
   .hint { color: var(--text-faint); }
+  .save-capture { display: inline-flex; gap: 5px; align-items: center; margin-left: 12px; padding: 6px 12px; border-radius: var(--radius); font-weight: 600; background: var(--accent); color: var(--accent-fg); }
+  .capture-foot:has(.save-capture) .hint { display: none; }
+  :global(html.phone) .save-capture { min-height: 42px; }
+  .capture-foot .what { min-width: 0; overflow-wrap: anywhere; }
   .capture-ok { color: var(--green); display: inline-flex; align-items: center; gap: 5px; animation: fade-in .18s ease-out; }
   .is-sending { opacity: .85; }
   .error-card { display: flex; flex-direction: column; gap: 4px; border-color: color-mix(in srgb, var(--red) 40%, var(--border)); }

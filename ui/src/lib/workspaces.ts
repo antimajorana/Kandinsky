@@ -3,7 +3,7 @@
 //   .kandinsky/workspaces/<name>.json   named multi-pane workspace arrangement + shell visibility
 //   .kandinsky/workspaces.json          per-vault index of saved workspaces & active layout metadata
 // Plus 3 built-in 1-click Bauhaus Research Workspace Presets:
-//   1. Research Quad     (● Cobalt)   — PDF + Markdown Note + Solver + Antigravity (2×2)
+//   1. Research Quad     (● Cobalt)   — PDF + Markdown Note + Notebook + Journal (2×2)
 //   2. Derivation Studio (● Ochre)    — Markdown Note + Jupyter Notebook + Terminal below
 //   3. Focus Sheet       (◎ Viridian) — Distraction-free centered sheet (folds sidebars & terminal)
 import { errText } from "./text";
@@ -14,7 +14,6 @@ import { applyLayout, currentLayout, focusPanel, getDock, migrateLayout, nextTer
 import { panelZone, zoneGroup } from "./dock-instance";
 import { hidePanel, placeTerminalPanel, reveal } from "./dock-panels";
 import { findTargetMarkdownEditor } from "./editor-insert-bus";
-import { agentsOn } from "./agents";
 import { fullscreen } from "./fullscreen.svelte";
 import { keysOf, setCommands } from "./keymap.svelte";
 import { popMenu } from "./menu";
@@ -26,7 +25,8 @@ import { parkAll } from "./registry";
 import { settings } from "./settings.svelte";
 import { showSide, sideInBar, sidePanel, SIDE_KINDS, type SideId } from "./side-panel.svelte";
 import { toast } from "./state.svelte";
-import { isPinned, setSidebarWidth, tabs, toggleSidebar, unsplit } from "./tabs.svelte";
+import type { SidebarSection } from "./sidebar-layout";
+import { isPinned, setFoldedSections, setSidebarWidth, tabs, toggleSidebar, unsplit } from "./tabs.svelte";
 import { exists, readText } from "./vault-files";
 import type { MenuItem } from "./menu";
 
@@ -48,6 +48,7 @@ export type WorkspacePresetId = "research-quad" | "derivation-studio" | "focus-s
 export interface WorkspaceShellState {
   sidebarCollapsed?: boolean;
   sidebarWidth?: number;
+  foldedSections?: SidebarSection[];
   sidePanelVisible?: boolean;
   sidePanelKind?: SideId;
   terminalVisible?: boolean;
@@ -73,13 +74,13 @@ import { workspaceState } from "./workspace-state.svelte";
 export { workspaceState };
 
 const PRESETS: { id: WorkspacePresetId; cmd: string; label: string; detail: string; icon: IconName }[] = [
-  { id: "research-quad", cmd: "ui.workspace.preset.quad", label: "● Research Quad", detail: "PDF + Note + Solver + Antigravity", icon: "grid" },
-  { id: "derivation-studio", cmd: "ui.workspace.preset.derivation", label: "● Derivation Studio", detail: "Note + Notebook + Terminal", icon: "sigma" },
+  { id: "research-quad", cmd: "ui.workspace.preset.quad", label: "● Research Quad", detail: "PDF + Note + Notebook + Journal", icon: "grid" },
+  { id: "derivation-studio", cmd: "ui.workspace.preset.derivation", label: "● Derivation Studio", detail: "Note + Notebook · optional terminal", icon: "sigma" },
   { id: "focus-sheet", cmd: "ui.workspace.preset.focus", label: "◎ Focus Sheet", detail: "Distraction-free centered writing", icon: "file-text" },
 ];
 
-export function visiblePresets(developerMode: boolean): typeof PRESETS {
-  return developerMode ? PRESETS : PRESETS.filter((p) => p.id !== "research-quad" && p.id !== "derivation-studio");
+export function visiblePresets(_developerMode: boolean): typeof PRESETS {
+  return PRESETS;
 }
 
 const STARTER_IPYNB = JSON.stringify({
@@ -132,7 +133,7 @@ export function autosaveLayout(): () => void {
   return () => { off(); clearTimeout(t); window.removeEventListener("pagehide", leave); };
 }
 
-function captureShellState(): WorkspaceShellState {
+export function captureShellState(): WorkspaceShellState {
   const dock = getDock(), bottom = zoneGroup("bottom"), sideGrp = zoneGroup("side"), inBar = sideInBar();
   const rightTerm = settings.config?.terminal.position === "right";
   const preserveTerminalSplit = Boolean(
@@ -141,6 +142,7 @@ function captureShellState(): WorkspaceShellState {
   return {
     sidebarCollapsed: tabs.sidebar.collapsed,
     sidebarWidth: tabs.sidebar.width,
+    foldedSections: [...tabs.sidebar.folded],
     sidePanelVisible: inBar ? sidePanel.visible : Boolean(sideGrp?.api.isVisible),
     sidePanelKind: sidePanel.kind,
     terminalVisible: Boolean(bottom?.api.isVisible),
@@ -150,6 +152,7 @@ function captureShellState(): WorkspaceShellState {
 
 function applyShellState(shell?: WorkspaceShellState): void {
   if (!shell) return;
+  if (Array.isArray(shell.foldedSections)) setFoldedSections(shell.foldedSections);
   if (typeof shell.sidebarWidth === "number") setSidebarWidth(shell.sidebarWidth);
   if (typeof shell.sidebarCollapsed === "boolean" && tabs.sidebar.collapsed !== shell.sidebarCollapsed) toggleSidebar();
   if (typeof shell.sidePanelVisible === "boolean") {
@@ -283,6 +286,18 @@ export async function deleteWorkspace(name: string): Promise<void> {
   } catch (e) { toast("Could not delete workspace", errText(e), "error"); }
 }
 
+export async function readNamedWorkspace(name:string) {
+  return unwrapWorkspaceRecord(name, (await readJson(fileOf(name))) ?? (await readIndex()).workspaces[name] ?? null);
+}
+
+export async function importWorkspace(record:SavedWorkspaceRecord) {
+  const name=cleanName(record.name);
+  if (!name || name in Object.prototype || (await listWorkspaces()).includes(name)) throw Error("Choose a new workspace name");
+  const saved=await api.createFile(fileOf(name),JSON.stringify({...record,name},null,2));
+  if(!saved.written) throw Error("A workspace with this name exists");
+  await syncCommands();
+}
+
 export async function switchWorkspace(name: string): Promise<void> {
   const raw = (await readJson(fileOf(name))) ?? (await readIndex()).workspaces[name] ?? null;
   const record = unwrapWorkspaceRecord(name, raw);
@@ -370,18 +385,6 @@ async function clearMainExcept(keepIds: Set<string>): Promise<void> {
   for (const p of [...dock.panels]) if (panelZone(p) === "main" && !isPinned(p.id) && !keepIds.has(p.id)) p.api.close();
 }
 
-function resolveAgyModelSlug(): string {
-  try {
-    const stored = localStorage.getItem("kandinsky.agy.modelSlug")?.trim();
-    if (stored) return stored;
-    const m = localStorage.getItem("kandinsky.agy.model")?.trim();
-    if (m === "argon") return "gemini-4-argon-high";
-    if (m === "hydrogen") return "gemini-4-hydrogen-high";
-    if (m === "flash") return "gemini-3.8-flash-high";
-  } catch { /* ignore */ }
-  return "gemini-4-carbon-high";
-}
-
 export async function applyWorkspacePreset(preset: WorkspacePresetId): Promise<void> {
   const dock = getDock();
   if (!dock) return;
@@ -419,42 +422,32 @@ export async function applyWorkspacePreset(preset: WorkspacePresetId): Promise<v
     open(nbSpec);
     const leftP = dock.getPanel(paneId(noteSpec)), rightP = dock.getPanel(paneId(nbSpec));
     if (leftP && rightP && leftP.id !== rightP.id) rightP.api.moveTo({ group: leftP.group, position: "right" });
-    open(shellSpec);
+    if (settings.config?.developer_mode) open(shellSpec);
     const termP = dock.getPanel(paneId(shellSpec));
-    if (termP) {
+    if (termP && settings.config?.developer_mode) {
       reveal(termP.group);
       placeTerminalPanel("bottom", Math.round(Math.max(230, (dock.height || 820) * 0.3)));
     }
     focusPanel(paneId(noteSpec));
     workspaceState.active = "Derivation Studio";
     window.dispatchEvent(new Event("kandinsky-layout"));
-    toast("● Derivation Studio", "Markdown Note + Computational Notebook + Terminal docked below.", "success");
+    toast("● Derivation Studio", "Markdown note and computational notebook.", "success");
     return;
   }
 
   // preset === "research-quad"
   const [pdfSpec, noteSpec] = await Promise.all([pickBestPdfSpec(), pickBestMarkdownSpec()]);
-  const solverSpec: PaneSpec = { kind: "plugin", id: "solver", title: "Solver", icon: "sigma" };
-  const existingAgy = dock.panels.find((p) => {
-    const s = p.params as PaneSpec | undefined;
-    return s?.kind === "terminal" && (Boolean(s.agent?.startsWith("antigravity")) || /antigravity|^agy\b/i.test(s.title ?? "") || /^agy\b/i.test(s.command ?? ""));
-  });
-  const agyDecl = agentsOn().find((a) => a.plugin === "antigravity" || a.id === "agy" || a.ref.startsWith("antigravity/"));
-  const agySpec: PaneSpec = existingAgy
-    ? (existingAgy.params as PaneSpec)
-    : agyDecl
-      ? { kind: "terminal", preset: "shell", n: nextTerminalN(), title: "Antigravity", agent: agyDecl.ref }
-      : { kind: "terminal", preset: "shell", n: nextTerminalN(), title: "Antigravity", command: `agy --model ${resolveAgyModelSlug()}` };
-
-  const agyId = existingAgy?.id ?? paneId(agySpec);
-  await clearMainExcept(new Set([paneId(pdfSpec), paneId(noteSpec), paneId(solverSpec), agyId]));
+  const notebookSpec = await pickBestNotebookSpec();
+  const researchSpec: PaneSpec = { kind: "research" };
+  const researchId = paneId(researchSpec);
+  await clearMainExcept(new Set([paneId(pdfSpec), paneId(noteSpec), paneId(notebookSpec), researchId]));
   open(pdfSpec);
   open(noteSpec);
-  open(solverSpec);
-  open(agySpec);
+  open(notebookSpec);
+  open(researchSpec);
 
   const tl = dock.getPanel(paneId(pdfSpec)), tr = dock.getPanel(paneId(noteSpec));
-  const bl = dock.getPanel(paneId(solverSpec)), br = dock.getPanel(agyId);
+  const bl = dock.getPanel(paneId(notebookSpec)), br = dock.getPanel(researchId);
   if (br) reveal(br.group);
   if (tl && tr && tl.id !== tr.id) tr.api.moveTo({ group: tl.group, position: "right" });
   if (tl && bl && tl.id !== bl.id) bl.api.moveTo({ group: tl.group, position: "bottom" });
@@ -463,7 +456,7 @@ export async function applyWorkspacePreset(preset: WorkspacePresetId): Promise<v
   focusPanel(paneId(noteSpec));
   workspaceState.active = "Research Quad";
   window.dispatchEvent(new Event("kandinsky-layout"));
-  toast("● Research Quad", "PDF (top-left) · Note (top-right) · Solver (bottom-left) · Antigravity (bottom-right)", "success");
+  toast("● Research Quad", "PDF (top-left) · Note (top-right) · Notebook (bottom-left) · Journal (bottom-right)", "success");
 }
 
 // --- Command Palette Pickers & Sidebar Header Menu -----------------------------------------------
@@ -550,6 +543,7 @@ export async function openWorkspacesMenu(e: MouseEvent, onclose?: () => void): P
       ? [{ label: "Manage saved workspaces…", detail: "Overwrite, rename, or delete", icon: "sliders" as const, run: () => setTimeout(() => openManageSubmenu(x, y, names, onclose), 0) }] : []),
     "sep",
     { label: "Save current layout as workspace…", icon: "plus", hint: keysOf("ui.workspace.save"), run: () => askSaveWorkspace() },
+    { label: "Import or export…", icon: "arrow-down", run: () => { open({kind: "research", tool: "workspaces"}); } },
   ];
   popMenu({ x, y, items }, onclose);
 }

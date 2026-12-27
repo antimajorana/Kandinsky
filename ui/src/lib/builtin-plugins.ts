@@ -1,17 +1,13 @@
-// Built-in plugins: parts of Kandinsky that are not for every vault (the Library is for science, not for
-// a personal vault). Each one is switched like a vault plugin — its id in `[plugins] off` — and while
-// off it has no toolbar button, no commands, no completions, and its native part in the core is not
-// started. The native code stays in the core (it has to be fast: PDF import, the browser connector);
-// what makes it a plugin is that nothing of it exists in a vault that switched it off.
+// Most built-ins follow [plugins] off. Optional built-ins also need an entry in opt_in.
+// The same check gates the launcher, palette and restored writing panes.
 // docs/guides/PLUGINS.md ("Built-in plugins").
 import type { IconName, PaneSpec } from "./panes";
 import type { PageId } from "./settings-pages";
-import { settings } from "./settings.svelte";
-import { plugins } from "./plugin-registry.svelte";
+import { plugins, pluginIsOff } from "./plugin-registry.svelte";
 import { librariesPage, librariesPlugin, librariesSpec } from "./libraries.svelte";
 
 /** The built-in plugins' ids — the core's `BuiltinPlugin` (config.rs) has the same; a typo is a type error. */
-export type BuiltinId = "library" | "latex" | "graph" | "bases";
+export type BuiltinId = "library" | "latex" | "graph" | "bases" | "manuscripts";
 
 export interface Builtin {
   id: BuiltinId;
@@ -29,6 +25,12 @@ export interface Builtin {
 }
 
 export const BUILTINS: Builtin[] = [
+  {
+    id: "manuscripts", title: "Manuscripts & citations", icon: "file-text",
+    button: { command: "ui.research.manuscripts", pane: () => ({kind: "research", tool: "manuscripts"}) },
+    description: "Assemble notes into drafts, check citations and save revisions. Explore a paper’s citations and arXiv versions with Catalog · Science.",
+    parts: "Manuscripts · citations · suggested reading",
+  },
   {
     // id "library" kept: vaults switch it off by that name. Its button opens the Libraries page (the Catalog plugin's
     // pane, libraries.svelte.ts) at References, the library it adds; never hides while plugins load or while the
@@ -57,4 +59,4 @@ export const BUILTINS: Builtin[] = [
   },
 ];
 
-export const builtinOn = (id: BuiltinId): boolean => !(settings.config?.plugins.off ?? []).includes(id);
+export const builtinOn = (id: BuiltinId): boolean => !pluginIsOff(id);

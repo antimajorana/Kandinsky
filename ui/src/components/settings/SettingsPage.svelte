@@ -11,8 +11,7 @@
   import PreviewPanel from "./PreviewPanel.svelte";
   import DeviceLookPanel from "./DeviceLookPanel.svelte";
   import SnippetsPanel from "./SnippetsPanel.svelte";
-  import SwitchList from "./SwitchList.svelte";
-  import { allApps, ordered, appHidden, setAppHidden, moveApp } from "../../lib/apps.svelte";
+  import SidebarShortcuts from "./SidebarShortcuts.svelte";
   import LibrariesPanel from "./LibrariesPanel.svelte";
   import TemplatesPanel from "./TemplatesPanel.svelte";
   import KeysPanel from "./KeysPanel.svelte";
@@ -62,9 +61,6 @@
   );
   const advPanels = $derived((def?.panels ?? []).filter((p) => !PRIMARY_PANELS.has(p) && (devMode || !isDevSettingPanel(p))));
   const shownNext = $derived((def?.next ?? []).filter((n) => n.run !== "settings.newSnippet" || showSnippets));
-  const sidebarItems = $derived(
-    ordered(allApps()).filter((a) => devMode || (a.key !== "graph" && a.key !== "bases")),
-  );
   const shownFields = $derived(page.fields.filter((f) => devMode || !isDevSettingField(f)));
   const shownAdvFields = $derived(page.advancedFields.filter((f) => devMode || !isDevSettingField(f)));
 
@@ -163,7 +159,7 @@
       <div class="adv-inner">
         {#each advPanels as panel (panel)}
           {#if panel === "apps"}
-            <SwitchList title="Sidebar shortcuts" label="Sidebar shortcuts" items={sidebarItems} hidden={appHidden} setHidden={setAppHidden} move={moveApp} desc="Optional sidebar shortcuts." />
+            <SidebarShortcuts />
           {:else if panel === "scripts"}<ScriptsPanel />
           {:else if panel === "server"}<ServerPanel />
           {:else if panel === "agents"}<AgentsPanel />

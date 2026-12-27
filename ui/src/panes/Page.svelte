@@ -17,7 +17,8 @@
   import BlockOptions from "../components/BlockOptions.svelte";
   import { rowViewTypes } from "../lib/views";
   import { pick, type PickItem } from "../lib/palette.svelte";
-  import { toast } from "../lib/state.svelte";
+  import { app, toast } from "../lib/state.svelte";
+  import { load as readPref, save as savePref } from "../lib/prefs";
   import { isNotionShell } from "../lib/shell-mode.svelte";
   import { isFileStarred, toggleFileStar } from "../lib/bookmarks.svelte";
   import { copyPath } from "../lib/tabs.svelte";
@@ -66,7 +67,7 @@
     page.rows = p.model.rows;
     text = src;
     error = "";
-    panel.setTitle(p.model.title || shownName(path));
+    panel.setTitle(isHome && shelfOpen ? "Daybook" : p.model.title || shownName(path));
   }
   let writes = 0; // our own writes started: a reload begun before one of them answers with the older file
   async function load(): Promise<void> {
@@ -282,6 +283,16 @@
   const starred = $derived(isFileStarred(path));
   const devMode = $derived(Boolean(settings.config?.developer_mode));
   const pageTitle = $derived(page.title || shownName(path));
+  // Pair the stock date block with the editable title. Custom rows and layout editing keep file order.
+  const dayHeader = $derived.by(() => {
+    if (arranging || editingTitle || showPageProps || pageTitle !== "Today") return -1;
+    const single = (i: number, type: string) => {
+      const row = page.rows[i]?.columns;
+      return row?.length === 1 && row[0].length === 1 && row[0][0].type === type && !row[0][0].title;
+    };
+    const i = single(0, "welcome") ? 1 : 0;
+    return single(i, "greeting") ? i : -1;
+  });
   const pageProps = $derived(page.props ?? null);
   const isFullWidth = $derived(pageProps?.width === "full");
   const rawIcon = $derived(typeof pageProps?.icon === "string" ? pageProps.icon.trim() : "");
@@ -436,9 +447,38 @@
     else if ((e.ctrlKey || superOf(e)) && e.key.toLowerCase() === "z") { e.preventDefault(); e.stopPropagation(); void undoLast(); }
   }
 
+  // A local choice of view. Home.page remains a regular, editable dashboard on disk.
+  const isHome = $derived(path === "Home.page" && (settings.config?.home ?? "Home.page") === path);
+  const preference = () => "kandinsky.daybook.home:" + (app.workspace?.root || "");
+  let shelfOpen = $state(false);
+  let picked = false;
+  function showShelf(value: boolean) {
+    picked = true;
+    shelfOpen = value;
+    panel.setTitle(value ? "Daybook" : pageTitle);
+    savePref(preference(), value);
+  }
+  async function initialView() {
+    await load();
+    if (!isHome || error || picked) return;
+    const saved = readPref<boolean | null>(preference(), null);
+    if (typeof saved === "boolean") { shelfOpen = saved; if (saved) panel.setTitle("Daybook"); return; }
+    // Only switch automatically on the original Today layout. Even custom block
+    // options or widths are enough to keep the author's dashboard in front.
+    const original = {title:"Today", rows:[["welcome"],["greeting"],["capture"],
+      {columns:[["focus","log"],["deadlines","tasks","activity",{view:"suggestions", title:"Drafted for you"}]]}]};
+    const initial = doc;
+    if (JSON.stringify(doc?.toJS()) !== JSON.stringify(original)) return;
+    const files = await listVault();
+    if (picked || initial !== doc) return;
+    shelfOpen = files.some(p => /^research\/(notebooks\/[^/]+|journal\/[^/]+\/\d{4}-\d\d-\d\d[^/]*)\.md$/.test(p))
+      || files.every(p => p === path || p.startsWith(".kandinsky/"));
+    if (shelfOpen) panel.setTitle("Daybook");
+  }
+
   onMount(() => {
     const tickInterval = setInterval(() => { nowTick = Date.now(); }, 30_000);
-    void load();
+    void initialView();
     const offReload = reloadOnChange(() => void load(), { wait: 150, wants: (p) => p === path });
     return () => {
       clearInterval(tickInterval);
@@ -472,6 +512,13 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="page-pane" bind:this={pageRootEl} onkeydown={onKey}>
+  {#if isHome && shelfOpen && !error}
+    <div class="page page-scroll scroll">
+      {#await import("../components/research/Daybook.svelte") then book}
+        <book.default dashboard={() => showShelf(false)}/>
+      {/await}
+    </div>
+  {:else}
   <PaneTopbar
     {path}
     title={pageTitle}
@@ -507,7 +554,7 @@
         onToggleProperties={() => (showPageProps = !showPageProps)}
       />
     {/if}
-    <div class="inner" class:full-width={isFullWidth}>
+    <div class="inner" class:full-width={isFullWidth} class:daily={dayHeader >= 0}>
       {#if error}
         <section class="pb card err"><strong>{shownPath(path)} could not be read.</strong><pre>{error}</pre>
           <button class="link" onclick={() => open({ kind: "editor", path })}>Open it to fix it</button></section>
@@ -528,6 +575,9 @@
           {:else}
             <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
             <h1 class="page-title" dir="auto" title="Click to rename page title" onclick={startTitleEdit}>{pageTitle}</h1>
+            {#if isHome && !arranging}
+              <button class="daybook-link" onclick={() => showShelf(true)} aria-label="Daybook" title="Open Daybook"><Icon name="library" size={16}/><span>Daybook</span></button>
+            {/if}
           {/if}
         </div>
 
@@ -560,7 +610,7 @@
 
         {#each page.rows as row, i (i)}
           {#if arranging}{@render slot({ kind: "row", row: i }, `r${i}`, "row")}{/if}
-          <div class="row" style:grid-template-columns={cols(row)}>
+          <div class="row" class:date-row={i === dayHeader} style:grid-template-columns={cols(row)}>
             {#each row.columns as col, j (j)}
               <div class="col">
                 {#each col as b, k (b.id)}
@@ -594,6 +644,7 @@
       {/if}
     </div>
   </div>
+  {/if}
 </div>
 {#if pickerDrop}
   <PageBlockPicker onpick={applyPickerYaml} onmore={morePickerBlocks} onclose={() => (pickerDrop = null)} />
@@ -616,6 +667,9 @@
   .page-pane :global(.page-scroll:has(.hero-actions:hover) .hero-width-btn) { opacity: 1; }
   .page-head { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; min-width: 0; }
   .page-head .page-emblem { margin-right: 0; }
+  .daybook-link {display:flex;align-items:center;gap:6px;padding:7px 9px;border-radius:var(--radius);font:500 13px var(--font-ui);color:var(--text-muted)}
+  .daybook-link:hover {background:var(--bg-hover);color:var(--text)}
+  @container (max-width: 500px) { .daybook-link span {display:none} }
   .page-title {
     font-size: calc(33px * var(--ui-scale, 1)); font-weight: 700; letter-spacing: -0.028em; line-height: 1.18;
     color: var(--heading, var(--text)); margin: 0; padding: 2px 4px; margin-left: -4px; border-radius: 5px;
@@ -654,7 +708,22 @@
   @container (max-width: 760px) { .row { grid-template-columns: 1fr !important; } .inner { padding: 8px 18px 48px; } }
   .pb { min-width: 0; position: relative; }
   .pb.card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius-lg); padding: 16px 18px; }
-  .pb h2 { font-size: calc(12px * var(--ui-scale, 1)); font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); margin: 0 0 8px; }
+  .page:not(.arranging) .pb[data-block="welcome"] { background: none; border: 0; padding: 0; }
+  .page:not(.arranging) .pb[data-block="suggestions"]:has(:global(.drafts.is-empty)) { display: none; }
+  .daily { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; }
+  .daily .row { grid-column: 1 / -1; min-width: 0; }
+  .daily .date-row { grid-area: 1 / 2; justify-self: stretch; text-align: right; max-width: 100%; }
+  .daily .date-row :global(.today-date) { font-size: calc(17px * var(--ui-scale,1)); font-weight: 550; letter-spacing: -.01em; }
+  .daily .date-row :global(.eyebrow) { margin: 0; }
+  .daily .date-row :global(.today-head) { margin: 0; }
+  .daily .page-head { margin: 0 16px 16px 0; grid-area: 1 / 1; }
+  @container (max-width: 550px) {
+    .daily .date-row :global(.eyebrow) { display: none; }
+    .daily .date-row :global(.today-date) { font-size: 14px; color: var(--text-muted); }
+    .daily .page-title { font-size: calc(26px * var(--ui-scale,1)); }
+    .daily .page-head { gap: 8px; }
+  }
+  .pb h2 { font-size: calc(15px * var(--ui-scale, 1)); font-weight: 600; color: var(--heading); margin: 0 0 8px; }
   .pb[data-block="base"] { padding: 10px; }
   .content { min-width: 0; }
   /* a Today part draws its own card */

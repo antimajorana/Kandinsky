@@ -25,7 +25,7 @@ test("in a phone's browser, Back closes the palette, then returns to the previou
   const app = page.url();
   await openNote(page, "kestrel.md");
   await openNote(page, "osprey.md");
-  await page.locator(".phone-bar button", { hasText: "Commands" }).click(); // a touch: the guard entry is in place
+  await page.locator(".phone-bar button", { hasText: "Search" }).click(); // a touch: the guard entry is in place
   await expect(page.getByTestId("palette")).toBeVisible();
 
   await page.goBack();

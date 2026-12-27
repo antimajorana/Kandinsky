@@ -368,6 +368,7 @@ Every `register…` / `on…` returns a function that undoes it (rarely needed).
 | | |
 |---|---|
 | `await kandinsky.readText(path)` | a file's text |
+| `await kandinsky.insertIntoNote(path, expected, offset, text)` (v36) | Insert into a Markdown note at the UTF-16 offset in the previewed text. The disk text and open editors must still match `expected`. A conflicting change stops the edit. |
 | `await kandinsky.list(dir)` | a folder's entries, one level: `{ name, path, dir, ignored, size?, mtime? }` (`""` = the vault's top) |
 | `await kandinsky.exists(path)` | whether a file or folder is there — never an error and never a 404 in the console; ask it before `list` of a folder that may be missing |
 | `await kandinsky.writeText(path, text, { baseMtime? })` | write a file whole → `{ mtime }`; with `baseMtime`, a 409 when it changed on disk since. For the plugin's own files (a `reading.json`), never the user's notes |

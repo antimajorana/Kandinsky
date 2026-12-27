@@ -1,6 +1,7 @@
 //! Multi-format importers: Notion (`.zip`, `.md`, `.csv` → `.base`), NoteCraft (`_node.toml`), and OneNote (`.one`, `.html`).
 pub mod notecraft_onenote;
 pub mod notion;
+mod obsidian;
 
 use crate::api::{ImportBundleRequest, ImportFormat, ImportPathRequest, ImportReport};
 use crate::{state_dir, vault_write, Error, Result, Workspace};
@@ -230,6 +231,7 @@ pub(crate) fn write_vault_doc(
 fn extract_zip_bytes(bytes: &[u8], into: &Path, depth: u8, budget: &mut ZipBudget) -> Result<()> {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| Error::BadRequest(format!("invalid zip: {e}")))?;
     budget.take_entries(z.len())?;
+    let vault = z.file_names().any(|name| obsidian::marker(Path::new(name)));
     for i in 0..z.len() {
         let entry = z.by_index(i).map_err(|e| Error::BadRequest(format!("zip entry: {e}")))?;
         let Some(rel) = enclosed_rel(entry.name()) else { continue };
@@ -240,7 +242,7 @@ fn extract_zip_bytes(bytes: &[u8], into: &Path, depth: u8, budget: &mut ZipBudge
         }
         let name = entry.name().to_string();
         let buf = budget.read_entry(entry, &name)?;
-        let nested = depth < 2 && rel.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("zip")) && buf.starts_with(b"PK\x03\x04");
+        let nested = !vault && depth < 2 && rel.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("zip")) && buf.starts_with(b"PK\x03\x04");
         if nested {
             let parent = dest.parent().unwrap_or(into);
             vault_write::cache::mkdir(parent)?;
@@ -256,6 +258,7 @@ fn detect_format(root: &Path) -> ImportFormat {
     let (mut notion_hex, mut has_csv, mut has_md, mut any_html, mut onenote_html) = (false, false, false, false, false);
     for entry in walkdir::WalkDir::new(root).into_iter().filter_map(|e| e.ok()) {
         let (p, name) = (entry.path(), entry.file_name().to_string_lossy());
+        if obsidian::marker(p) { return ImportFormat::Obsidian; }
         if entry.file_type().is_file() {
             if name == "_node.toml" {
                 return ImportFormat::Notecraft;
@@ -288,6 +291,7 @@ fn run_folder_import(ws: &Workspace, source_root: &Path, format: ImportFormat, t
     let clean_target = normalize_target_dir(ws, target_dir)?;
     let actual = if format == ImportFormat::Auto { detect_format(source_root) } else { format };
     let detected_format = match actual {
+        ImportFormat::Obsidian => "obsidian",
         ImportFormat::Notecraft => "notecraft",
         ImportFormat::Onenote => "onenote",
         ImportFormat::Notion | ImportFormat::Auto => "notion",
@@ -295,6 +299,7 @@ fn run_folder_import(ws: &Workspace, source_root: &Path, format: ImportFormat, t
     let mut report = ImportReport { detected_format: detected_format.into(), target_dir: clean_target.clone(), ..Default::default() };
     match actual {
         ImportFormat::Notion | ImportFormat::Auto => notion::import_dir(ws, source_root, &clean_target, &mut report)?,
+        ImportFormat::Obsidian => obsidian::import_dir(ws, source_root, &clean_target, &mut report)?,
         ImportFormat::Notecraft => notecraft_onenote::import_notecraft_dir(ws, source_root, &clean_target, &mut report)?,
         ImportFormat::Onenote => notecraft_onenote::import_onenote_dir(ws, source_root, &clean_target, &mut report)?,
     }
@@ -306,7 +311,7 @@ pub fn import_archive_bytes(
 ) -> Result<ImportReport> {
     let tmp = TempCacheDir::new(ws, "import-tmp")?;
     if bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06") || filename.is_some_and(|f| f.to_ascii_lowercase().ends_with(".zip")) {
-        extract_zip_bytes(bytes, tmp.path(), 0, &mut ZipBudget::default())?;
+        extract_zip_bytes(bytes, tmp.path(), if format==ImportFormat::Obsidian { 2 } else { 0 }, &mut ZipBudget::default())?;
     } else {
         let fallback = if bytes.starts_with(&MS_ONE_MAGIC) {
             "Imported.one"
@@ -331,7 +336,7 @@ pub fn import_bundle(ws: &Workspace, req: &ImportBundleRequest) -> Result<Import
             .decode(f.data_base64.trim())
             .map_err(|e| Error::BadRequest(format!("invalid base64 for {}: {e}", f.rel_path)))?;
         if req.files.len() == 1 && (bytes.starts_with(b"PK\x03\x04") || rel.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("zip"))) {
-            extract_zip_bytes(&bytes, tmp.path(), 0, &mut ZipBudget::default())?;
+            extract_zip_bytes(&bytes, tmp.path(), if req.format==ImportFormat::Obsidian { 2 } else { 0 }, &mut ZipBudget::default())?;
         } else {
             vault_write::cache::write(&tmp.path().join(rel), &bytes)?;
         }
@@ -366,6 +371,19 @@ mod tests {
         }
         z.finish().unwrap();
         buf
+    }
+
+    #[test]
+    fn obsidian_archive_keeps_a_zip_attachment_and_skips_plugin_code() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = Workspace::open(d.path()).unwrap();
+        let archive = make_zip(&[("Data.md", b"raw")]);
+        let bytes = make_zip(&[("Notes.base", b"views: []"), ("Results.zip", &archive), (".obsidian/plugins/demo/main.js", b"plugin")]);
+        let report = import_archive_bytes(&ws, &bytes, ImportFormat::Auto, "Archive", None).unwrap();
+        assert_eq!(report.detected_format, "obsidian");
+        assert_eq!(std::fs::read(d.path().join("Archive/Results.zip")).unwrap(), archive);
+        assert!(!d.path().join("Archive/Data.md").exists());
+        assert_eq!(report.warnings.len(), 1);
     }
 
     #[test]

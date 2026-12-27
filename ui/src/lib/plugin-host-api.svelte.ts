@@ -56,6 +56,7 @@ import { sourcePicture } from "./explorer-thumbs";
 import { joinLive } from "./live";
 import { addSettingsSection } from "./settings-sections.svelte";
 import { api, apiBase } from "./api";
+import { editors } from "./registry";
 import { pageSvg } from "./pdf-marks";
 import { encodeSamples, decodeSamples } from "./pdf-samples";
 import { open, openNative, openPath, openSide } from "./dock";
@@ -133,6 +134,18 @@ export function pluginApi(p: Plugin, at: PaneAt = {}): PluginApi {
     openTable: (path) => { open({ kind: "table", path }); },
     openLink: (url, opts) => void (opts?.outside ? openOutside(url) : openWeb(url)),
     readText: async (path) => (await api.file(path)).text,
+    insertIntoNote: async (path, expected, offset, text) => {
+      if (!/\.md$/i.test(path) || path.split(/[\\/]/).some(s => !s || s.startsWith(".")) ||
+          typeof expected !== "string" || typeof text !== "string" ||
+          !Number.isSafeInteger(offset) || offset < 0 || offset > expected.length) {
+        throw Error("Choose a Markdown note and a valid insertion point.");
+      }
+      const doc = await api.file(path);
+      if (doc.text !== expected || [...editors.values()].some(e => e.path === path && e.snapshot().text !== expected)) {
+        throw Error("The note changed. Review it and try again.");
+      }
+      await api.putFile(path, expected.slice(0,offset) + text + expected.slice(offset), doc.mtime);
+    },
     exists: (path) => exists(String(path)),
     list: async (dir) => (await api.tree(dir)).map((e) => ({ name: e.name, path: e.path, dir: e.kind === "dir", ignored: e.ignored, ...(e.size === undefined ? {} : { size: e.size }), ...(e.modified === undefined ? {} : { mtime: e.modified }) })),
     writeText: async (path, text, opts) => ({ mtime: (await api.putFile(path, String(text), opts?.baseMtime)).mtime }),

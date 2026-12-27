@@ -118,6 +118,6 @@ async function installKit(): Promise<void> {
 }
 
 export const notesActions: Action[] = [
-  { id: "ui.note.new", title: "New note from a template…", keys: "Super+N", alsoKeys: ["Alt+N"], run: newFromTemplate },
+  { id: "ui.note.new", title: "New note from a template…", icon: "file-text", label: "New note from a template…", keys: "Super+N", alsoKeys: ["Alt+N"], run: newFromTemplate },
   { id: "ui.kit.install", title: "Starter kit: add the note system's files (inbox, next actions, templates)…", run: () => void installKit() },
 ];

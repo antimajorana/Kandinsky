@@ -10,6 +10,10 @@ export type PluginsConfig = {
  */
 off: Array<string>, 
 /**
+ * Optional built-in plugins explicitly enabled for this vault (currently `manuscripts`).
+ */
+opt_in: Array<string>, 
+/**
  * The OpenID Connect provider plugins sign in with when they name none (`https://auth.example.org`: Authelia,
  * Keycloak, …). Empty: each plugin names its own, or finds it from the service it talks to.
  */

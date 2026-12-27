@@ -48,7 +48,7 @@
 </script>
 
 {#if !rows.length}
-  {#if deadlines}<p class="empty calm"><Icon name="check" size={14} /><span><strong>Nothing due.</strong> Overdue tasks, today's and this week's (📅), notes with a <code>due:</code> and events of deadline calendars show here.</span></p>
+  {#if deadlines}<p class="empty calm"><Icon name="check" size={14} /><span><strong>Nothing due.</strong></span></p>
   {:else}<p class="empty">No tasks match.</p>{/if}
 {/if}
 <ul class="tasks" class:deadlines>
@@ -95,7 +95,6 @@
   .deadlines .task .date { align-self: center; }
   .empty.calm { display: flex; gap: 8px; align-items: baseline; line-height: 1.45; }
   .empty.calm strong { color: var(--text-muted); font-weight: 600; }
-  .empty code { font-size: .9em; }
   .title { text-align: left; color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .title:hover { color: var(--accent); }
   .done .title { text-decoration: line-through; color: var(--text-faint); }

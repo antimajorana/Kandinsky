@@ -1,12 +1,12 @@
 <script lang="ts">
-  // Workspace plugins hub: Core & Installed plugins, active Obsidian plugins from `.obsidian/plugins/`
-  // (unnecessary built-in / unused Obsidian plugins pruned out), and the bundled Kandinsky plugin catalog.
+  // Show possible matches without modifying the source application's settings.
   import Icon from "../Icon.svelte";
   import PlatformChips from "./PlatformChips.svelte";
   import PluginStore from "./PluginStore.svelte";
   import { api } from "../../lib/api";
   import type { Available } from "../../lib/gen/Available";
   import { OBSIDIAN_BRIDGE } from "../../lib/obsidian-plugin-map";
+  import { runPluginCommand } from "../../lib/plugin-commands";
   import { pluginLog } from "../../lib/plugin-log.svelte";
   import { openPluginSettings, openPluginSettingsText } from "../../lib/plugin-settings.svelte";
   import { open } from "../../lib/dock";
@@ -71,12 +71,13 @@
   const installedById = $derived(new Map(plugins.list.map((p) => [p.id, p])));
   const catalogById = $derived(new Map(catalog.map((a) => [a.id, a])));
 
-  const neededObsidian = $derived(obsidianList.filter((o) => OBSIDIAN_BRIDGE[o.id]?.kind !== "unnecessary"));
-  const unnecessaryObsidian = $derived(obsidianList.filter((o) => OBSIDIAN_BRIDGE[o.id]?.kind === "unnecessary"));
+  const adapterCandidates = $derived(obsidianList.filter((o) => OBSIDIAN_BRIDGE[o.id]?.kind !== "related"));
+  const relatedObsidian = $derived(obsidianList.filter((o) => OBSIDIAN_BRIDGE[o.id]?.kind === "related"));
+  const shownRelated = $derived(relatedObsidian.filter(o => matches(o.name,o.id,OBSIDIAN_BRIDGE[o.id]?.summary)));
 
   const shownBuiltins = $derived(BUILTINS.filter((b) => matches(b.title, b.id, b.description, b.parts)));
   const shownInstalled = $derived(plugins.list.filter((p) => matches(p.title, p.id, p.description)));
-  const shownObsidian = $derived(neededObsidian.filter((o) => {
+  const shownObsidian = $derived(adapterCandidates.filter((o) => {
     const br = OBSIDIAN_BRIDGE[o.id];
     return matches(o.name, o.id, o.description, br?.summary, br?.kind === "plugin" ? br.targetId : "");
   }));
@@ -90,13 +91,13 @@
 
   const missingRecommendedTargets = $derived((() => {
     const ids = new Set<string>();
-    for (const o of neededObsidian) {
+    for (const o of adapterCandidates) {
       if (!o.enabled) continue;
       const br = OBSIDIAN_BRIDGE[o.id];
       if (br?.kind === "plugin" && br.recommended !== false) {
         const inst = installedById.get(br.targetId);
         if (!inst || isOff(br.targetId)) {
-          if (catalogById.has(br.targetId) || inst) ids.add(br.targetId);
+          if (inst ? !inst.error : catalogById.get(br.targetId)?.runs_here) ids.add(br.targetId);
         }
       }
     }
@@ -156,7 +157,7 @@
       }
       await loadPlugins();
       await refreshCatalog();
-      if (count) toast(`Enabled ${count} plugin${count === 1 ? "" : "s"}`, "Your Obsidian workflow equivalents are now active in this vault.", "success", 8000);
+      if (count) toast(`Enabled ${count} plugin${count === 1 ? "" : "s"}`, "Check your notes against the supported features listed here.", "success", 8000);
     } catch (e) {
       toast("Could not enable all plugins", errText(e), "error", 9000);
     } finally {
@@ -180,11 +181,11 @@
     </div>
     <div class="tabs" role="tablist">
       <button class="pill" class:active={tab === "installed"} onclick={() => (tab = "installed")}>
-        Installed &amp; Active <span class="cnt">{BUILTINS.length + plugins.list.length}</span>
+        Installed <span class="cnt">{BUILTINS.length + plugins.list.length}</span>
       </button>
-      {#if neededObsidian.length || unnecessaryObsidian.length}
+      {#if adapterCandidates.length || relatedObsidian.length}
         <button class="pill" class:active={tab === "obsidian"} onclick={() => (tab = "obsidian")}>
-          Your Obsidian Plugins <span class="cnt">{neededObsidian.length}</span>
+          Your Obsidian Plugins <span class="cnt">{obsidianList.length}</span>
         </button>
       {/if}
       <button class="pill" class:active={tab === "catalog"} onclick={() => (tab = "catalog")} data-testid="browse-extensions-tab">
@@ -210,10 +211,13 @@
           <button class="switch" class:on={!isOff(b.id)} role="switch" aria-checked={!isOff(b.id)} aria-label="Plugin {b.title}" onclick={() => switchPlugin(b.id, isOff(b.id))}><span></span></button>
           <div class="main">
             {#if b.page}{@const at = b.page}<button class="name" aria-label="The page of {b.title}" title="Its settings" onclick={() => openSettingsAt(at)}><b>{b.title}</b></button>{:else}<b>{b.title}</b>{/if}
-            <span class="badge core">core</span>
+            <span class="badge core">{b.id === "manuscripts" ? "optional" : "core"}</span>
             <span class="d">{b.description}</span>
-            <span class="d">{b.parts}</span>
           </div>
+          {#if b.button?.pane && !isOff(b.id)}
+            {@const pane = b.button.pane()}
+            {#if pane}<button class="btn small" aria-label="Open {b.title}" onclick={() => open(pane)}>Open</button>{/if}
+          {/if}
         </li>
       {/each}
       {#each shownInstalled as p (p.id)}
@@ -248,11 +252,11 @@
     </ul>
   {/if}
 
-  {#if (neededObsidian.length || unnecessaryObsidian.length) && tab === "obsidian"}
+  {#if (adapterCandidates.length || relatedObsidian.length) && tab === "obsidian"}
     <div class="group-head spaced">
       <div>
-        <h3>Your Obsidian Plugins <span class="n">{shownObsidian.length}</span></h3>
-        <p class="desc">Only the Obsidian plugins that add features beyond Kandinsky's built-ins are shown here.</p>
+        <h3>Your Obsidian Plugins <span class="n">{shownObsidian.length + shownRelated.length}</span></h3>
+        <p class="desc">Choose adapters for your existing workflows.</p>
       </div>
       {#if missingRecommendedTargets.length}
         <button class="btn primary" disabled={batchBusy} onclick={() => void enableAllRecommended()}>
@@ -266,7 +270,8 @@
         {@const bridge = OBSIDIAN_BRIDGE[o.id]}
         {@const targetId = bridge?.kind === "plugin" ? bridge.targetId : null}
         {@const inst = targetId ? installedById.get(targetId) : undefined}
-        {@const active = !!(inst && !isOff(inst.id))}
+        {@const active = !!(inst && pluginOn(inst) && !plugins.errors[inst.id] && !isOff(inst.id))}
+        {@const available = targetId && catalogById.get(targetId)?.runs_here}
         <li class:off={!active}>
           {#if targetId}
             <button
@@ -274,8 +279,8 @@
               class:on={active}
               role="switch"
               aria-checked={active}
-              disabled={!!busyIds[targetId]}
-              aria-label="Enable Kandinsky equivalent for {o.name}"
+              disabled={!!busyIds[targetId] || (inst ? !!inst.error : !available)}
+              aria-label="Adapter for {o.name}"
               onclick={() => void enableByTargetId(targetId)}
             ><span></span></button>
           {:else}
@@ -287,21 +292,29 @@
             {#if o.version}<code>v{o.version}</code>{/if}
             {#if !o.enabled}<span class="badge muted-badge">off in Obsidian</span>{/if}
             {#if bridge?.kind === "plugin"}
-              {#if inst && !isOff(inst.id)}
-                <span class="badge ok">active via {inst.title}</span>
+              {#if active && inst}
+                <span class="badge ok">Active · {inst.title}</span>
+              {:else if inst}
+                <span class="badge muted-badge">{isOff(inst.id) ? "Off" : "Needs review"}</span>
+                {#if pluginBlocked(inst) || plugins.errors[inst.id]}<span class="err">{pluginBlocked(inst) || plugins.errors[inst.id]}</span>{/if}
+              {:else if available}
+                <span class="badge obs">Available · {catalogById.get(bridge.targetId)?.title || bridge.targetId}</span>
               {:else}
-                <span class="badge obs">Kandinsky plugin: {catalogById.get(bridge.targetId)?.title ?? bridge.targetId}</span>
+                <span class="badge muted-badge">Adapter unavailable here</span>
               {/if}
               <span class="d">{bridge.summary}</span>
             {:else}
-              <span class="d">{o.description ?? "Installed in .obsidian/plugins/."}</span>
+              <span class="badge muted-badge">No known adapter</span>
+              {#if o.description}<span class="d">{o.description}</span>{/if}
             {/if}
           </div>
           <span class="acts">
             {#if targetId}
-              {#if inst}
+              {#if inst?.id === "quickadd" && active}
+                <button class="btn small" onclick={() => void runPluginCommand(inst.id,"choices")}>Use QuickAdd</button>
+              {:else if inst}
                 <button class="btn small" onclick={() => void openPluginSettings(inst.id)}>Settings…</button>
-              {:else}
+              {:else if available}
                 <button class="btn small accent-btn" disabled={!!busyIds[targetId]} onclick={() => void enableByTargetId(targetId)}>
                   {busyIds[targetId] ? "Installing…" : "Enable"}
                 </button>
@@ -311,24 +324,28 @@
         </li>
       {/each}
     </ul>
-    {#if unnecessaryObsidian.length}
+    {#if shownRelated.length}
       <div class="prune-bar" data-testid="obsidian-readonly-summary">
-        <span>Built into Kandinsky ({unnecessaryObsidian.length}) — your <code>.obsidian/</code> folder is left untouched so Obsidian keeps working side-by-side.</span>
+        <span>Related built-in features ({shownRelated.length}) — your <code>.obsidian/</code> folder is left untouched so Obsidian keeps working side-by-side.</span>
       </div>
+      {#each shownRelated as plugin}
+        {@const feature = OBSIDIAN_BRIDGE[plugin.id]}
+        <p class="desc"><strong>{plugin.name}</strong> · {feature?.kind === "related" && feature.reason === "review" ? "Needs review · " : ""}{feature?.summary}</p>
+      {/each}
     {/if}
   {/if}
 
   {#if tab === "catalog"}
     <div class="group-head spaced">
       <div>
-        <h3>Browse Kandinsky Plugin Catalog <span class="n">{sortedCatalog.length}</span></h3>
-        <p class="desc">Obsidian-compatible plugins and official Kandinsky plugins bundled with the app. Click any switch or Install button to add it to this vault.</p>
+        <h3>Plugin catalog <span class="n">{sortedCatalog.length}</span></h3>
+        <p class="desc">Choose a plugin to add to this vault.</p>
       </div>
     </div>
     <ul>
       {#each sortedCatalog as a (a.id)}
         {@const inst = installedById.get(a.id)}
-        {@const active = !!(inst && !isOff(inst.id))}
+        {@const active = !!(inst && pluginOn(inst) && !plugins.errors[inst.id] && !isOff(inst.id))}
         <li class:off={!active && !!inst}>
           <button
             class="switch"
@@ -348,7 +365,7 @@
             <code>{a.id}</code>
             {#if a.version}<code>v{a.version}</code>{/if}
             {#if a.tier === "obsidian"}
-              <span class="badge obs">Obsidian parity</span>
+              <span class="badge obs">Obsidian adapter</span>
             {:else if a.tier === "stable"}
               <span class="badge core">official</span>
             {:else}

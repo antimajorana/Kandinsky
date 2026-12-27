@@ -368,6 +368,8 @@ export const api = {
   /** Bases YAML evaluated without a file (view blocks in notes, plugin queries). */
   baseQuery: (src: string, thisPath?: string) => request<import("./types").BaseResult>("POST", "/api/base/query", { body: thisPath ? { src, this: thisPath } : { src } }),
   /** A new note in a base's view (folder and properties from its filters). */
+  basePreview: (path: string, rows: {path:string; values?:Record<string,unknown>}[]) =>
+    request<import("./base-forms").PreviewRow[]>("POST", "/api/base/preview", { body: { path, rows } }),
   baseRow: (body: import("./gen/BaseNewRow").BaseNewRow) => request<import("./gen/BaseRowCreated").BaseRowCreated>("POST", "/api/base/row", { body }),
   /** Hide / show a column, add a board view: written to the `.base`. */
   baseView: (e: import("./gen/BaseViewEdit").BaseViewEdit) => request<void>("POST", "/api/base/view", { body: e }),

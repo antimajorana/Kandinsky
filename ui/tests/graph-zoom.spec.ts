@@ -32,7 +32,8 @@ test("the graph zooms in and out with the wheel and with Ctrl+wheel, and keeps t
   await request.put("/api/file", { headers: H, data: { path: `notes/${a}.md`, text: `# ${a}\n` } });
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
-  await page.getByRole("button", { name: "Graph", exact: true }).first().click();
+  await page.getByRole("button", { name: "More tools" }).click();
+  await page.getByRole("menuitem", { name: /^Graph\b/ }).click();
   const pane = page.locator(".graph-pane");
   await expect(pane.locator(".meta")).toHaveText(/[1-9]\d* nodes/);
   const canvas = page.getByTestId("graph-canvas");

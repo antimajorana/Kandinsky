@@ -46,8 +46,9 @@ async function commandBarFindsText(page: Page) {
   await expect(palette.getByRole("textbox")).toBeFocused();
   await page.keyboard.type("Graph view");
   await page.keyboard.press("Enter");
-  // the graph is an app of the sidebar: its row there lights up
-  await expect(page.getByTestId("sidebar").locator('.nav-row.active[aria-label="Graph"]')).toBeVisible();
+  // Graph is reached from More tools and still opens directly from the palette.
+  await expect(page.getByTestId("graph-canvas")).toBeVisible();
+  await expect(page.getByTestId("sidebar").getByTestId("open-tabs").locator(".pane-row.active", {hasText:"Graph"})).toBeVisible();
 }
 
 test("from inside a terminal the shell keeps every non-Super key, and the bar still opens with F1 and Super+E", async ({ page }) => {

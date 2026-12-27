@@ -23,7 +23,7 @@
   import { busy, listFolder, listed, openRemote, placesOf, remoteKey, remoteOpen, servers, setRemoteOpen, sortEntries, wantPlaces } from "../lib/remote-tree.svelte";
   import { RowWindow } from "../lib/windowed.svelte";
 
-  let { roots, version, scroller }: { roots: TreeEntry[]; version: number; scroller: HTMLElement | undefined } = $props();
+  let { roots, version, scroller, highlight = true }: { highlight?: boolean; roots: TreeEntry[]; version: number; scroller: HTMLElement | undefined } = $props();
 
   /** A folder's entries, once fetched (the key: its path). */
   const kids = new SvelteMap<string, TreeEntry[]>();
@@ -244,7 +244,7 @@
       {@const entry = r.e}
       {@const change = showGit ? changeOf(entry.path, entry.kind === "dir") : undefined}
       {@const opensNote = entry.kind === "dir" && !!entry.note}
-      {@const isActive = activeRow.has(entry.path) || (opensNote && activeRow.has(entry.note!))}
+      {@const isActive = highlight && (activeRow.has(entry.path) || (opensNote && activeRow.has(entry.note!)))}
       {@const tint = resolveFolderTint(entry.path)}
       {@const customIcon = entry.kind !== "dir" ? getNoteIcon(entry.path) : null}
       {@const displayName = entry.kind !== "dir" && isNotionShell() && /\.md$/i.test(entry.name) ? entry.name.slice(0, -3) : entry.name}

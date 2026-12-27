@@ -1,13 +1,12 @@
 <script lang="ts">
-  // Unified Notion-style sidebar: Vault header ("Several Circles" emblem + switcher), calm primary nav,
-  // Favorites, colored Vault Pages tree with folder color picker, and pinned footer (Import, Trash, Plugins, Settings).
+  // Vault navigation, open documents and the file tree share a resizable rail.
   import { onMount, untrack } from "svelte";
+  import { createNote } from "../lib/notes-system";
   import { api } from "../lib/api";
   import { app, toast } from "../lib/state.svelte";
   import { context } from "../lib/context.svelte";
   import { open, openPath } from "../lib/dock";
-  import { homeDoc, openHome, openWith } from "../lib/actions";
-  import { openLibraries } from "../lib/libraries.svelte";
+  import { homeDoc, openWith } from "../lib/actions";
   import { builtinOn } from "../lib/builtin-plugins";
   import { openPalette } from "../lib/palette.svelte";
   import { openCaptures, openQuickCapture } from "../lib/quick-capture.svelte";
@@ -16,10 +15,11 @@
   import { openWorkspacesMenu, workspaceState } from "../lib/workspaces";
   import { allCommands, keysOf, tipFor } from "../lib/keymap.svelte";
   import { chordLabel } from "../lib/keys";
-  import { allApps, appHidden, appLaunchers, ordered, setAppHidden, type AppTile } from "../lib/apps.svelte";
-  import { change, settings } from "../lib/settings.svelte";
+  import type { AppTile } from "../lib/apps.svelte";
+  import { navigation, shortcuts, hideShortcut, moveShortcut } from "../lib/navigation.svelte";
+  import { settings } from "../lib/settings.svelte";
   import { paneIcon } from "../lib/panes";
-  import { tabs, activate, closeTab, canSplit, splitRight, unsplit, pin, unpin, isPinned, pinId, setSidebarWidth, toggleSidebar } from "../lib/tabs.svelte";
+  import { tabs, activate, closeTab, canSplit, splitRight, unsplit, pin, unpin, isPinned, pinId, setSidebarWidth, toggleSidebar, toggleSection } from "../lib/tabs.svelte";
   import { fullscreen } from "../lib/fullscreen.svelte";
   import { notificationsInbox, openNotificationsModal, closeNotificationsModal, requestNotificationsSync } from "../lib/notifications-inbox.svelte";
   import { bookmarks, bookmarkTitle, bookmarkIcon, bookmarkDetail, openBookmark, removeBookmark, isFileStarred, toggleFileStar, type Bookmark } from "../lib/bookmarks.svelte";
@@ -31,7 +31,7 @@
   import { onGitWorthyChange, refreshGitTree } from "../lib/gitstatus.svelte";
   import { VAULT_DRAG, dragRow } from "../lib/explorer/drag";
   import { dirOf, basename } from "../lib/paths";
-  import { atPointer, type MenuAt } from "../lib/menu";
+  import { atPointer, below, type MenuAt } from "../lib/menu";
   import { revealItems } from "../lib/reveal-items";
   import { pluginMenu } from "../lib/plugin-menus";
   import { movedTabs } from "../lib/gone-files";
@@ -51,8 +51,9 @@
   let peek = $state(false);
   const wide = $derived(!collapsed || peek);
   let wsMenuOpen = $state(false);
-  let favOpen = $state(true);
-  let panesOpen = $state(true);
+  const favOpen = $derived(!tabs.sidebar.folded.includes("favorites"));
+  const panesOpen = $derived(!tabs.sidebar.folded.includes("open"));
+  const pagesOpen = $derived(!tabs.sidebar.folded.includes("pages"));
   let trashOpen = $state(false);
   let homePath = $state<string | null>(null);
 
@@ -68,60 +69,36 @@
 
   const isHomeActive = $derived(tabs.active === "today" || (!!homePath && context.active?.path === homePath));
   const cmds = $derived(allCommands());
-  const searchKey = $derived.by(() => {
-    const c = cmds.find((x) => x.id === "ui.quickSwitcher");
-    return c?.keys ?? c?.alsoKeys?.at(-1);
-  });
+  // Ctrl+K belongs to Link inside a note. Prefer the global palette key here.
+  const searchKey = $derived(cmds.find(c => c.id === "ui.palette")?.alsoKeys?.[0] ?? keysOf("ui.palette"));
   const captureKey = $derived.by(() => {
     const c = cmds.find((x) => x.id === "ui.capture");
     return c?.keys ?? c?.alsoKeys?.[0];
   });
   const vaultKey = $derived(keysOf("ui.vault") ?? keysOf("ui.vault.next"));
-  const devMode = $derived(Boolean(settings.config?.developer_mode));
-  const homeTile = $derived(appLaunchers().find((a) => a.key === "home"));
-  const libraryTile = $derived(allApps().find((a) => a.key === "library"));
-  function openAppId(a: AppTile): string | null {
-    return (a.ids.includes(tabs.active ?? "") ? tabs.active : a.ids.find((id) => tabs.apps.some((t) => t.id === id))) ?? null;
+  const nav = $derived(shortcuts());
+  const isAppActive = (a: AppTile) => a.key === "home" ? isHomeActive : a.ids.includes(tabs.active ?? "");
+  function openAppId(a: AppTile) {
+    return a.ids.find(id => id === tabs.active) ?? a.ids.find(id => tabs.open.includes(id));
   }
-  const isAppActive = (a: AppTile): boolean => a.ids.includes(tabs.active ?? "");
-  const libraryOpen = $derived(libraryTile ? Boolean(openAppId(libraryTile)) : tabs.apps.some((t) => t.kind === "plugin" && t.title === "Library"));
-  const libraryActive = $derived(libraryTile ? isAppActive(libraryTile) : false);
-  const extraApps = $derived(appLaunchers().filter((a) => !["home", "library", "calendar", "graph", "bases"].includes(a.key)));
-  const visibleExtraApps = $derived(extraApps);
-  function launchApp(a: AppTile): void {
+  function launchApp(a: AppTile) {
     const id = openAppId(a);
-    if (id) activate(id);
+    if (id && a.key !== "home") activate(id);
     else a.open();
   }
-  function moveVisibleApp(a: AppTile, by: -1 | 1): void {
-    const vis = [homeTile, ...extraApps].filter((x): x is AppTile => Boolean(x));
-    const idx = vis.findIndex((x) => x.key === a.key);
-    const target = vis[idx + by];
-    if (idx < 1 || idx + by < 1 || !target) return;
-    const keys = ordered(allApps()).map((x) => x.key).filter((k) => k !== a.key);
-    const ti = keys.indexOf(target.key);
-    if (ti < 0) return;
-    keys.splice(by < 0 ? ti : ti + 1, 0, a.key);
-    change("Apps", (c) => { c.ui.apps_order = keys; });
-  }
-  function onAppMenu(e: MouseEvent, a: AppTile): void {
+  function onAppMenu(e: MouseEvent, a: AppTile) {
     e.preventDefault();
     e.stopPropagation();
     const id = openAppId(a);
-    const vis = [homeTile, ...extraApps].filter((x): x is AppTile => Boolean(x));
-    const i = vis.findIndex((l) => l.key === a.key);
-    const items: MenuItem[] = id ? [{ label: `Close ${a.title}`, icon: "close", run: () => closeTab(id) }] : [];
-    if (i >= 0) {
-      if (items.length) items.push("sep");
-      items.push(
-        { label: "Move earlier", icon: "arrow-up", disabled: i <= 1, run: () => moveVisibleApp(a, -1) },
-        { label: "Move later", icon: "arrow-down", disabled: i < 1 || i >= vis.length - 1, run: () => moveVisibleApp(a, 1) },
-        { label: `Hide ${a.title} from the bar`, detail: "it still opens from the palette and its keys", icon: "eye", run: () => setAppHidden(a.key, true) },
-        "sep",
-        { label: "Arrange the apps…", icon: "settings", run: () => openSettingsAt("plugins") },
-      );
-    }
-    if (items.length) menu = atPointer(e, items);
+    const i = nav.visible.findIndex(l => l.key === a.key);
+    const items: MenuItem[] = [
+      { label: "Move earlier", icon: "arrow-up", disabled: i <= 0, run: () => moveShortcut(a.key, -1) },
+      { label: "Move later", icon: "arrow-down", disabled: i >= nav.visible.length - 1, run: () => moveShortcut(a.key, 1) },
+      { label: `Hide ${a.title} from the bar`, detail: "Keep in More tools", icon: "eye", run: () => hideShortcut(a.key, true) },
+      { label: "Customize sidebar…", icon: "sliders", run: () => { navigation.customizing = true; } },
+    ];
+    if (id) items.push("sep", { label: `Close ${a.title}`, icon: "close", run: () => closeTab(id) });
+    menu = atPointer(e, items);
   }
   const pinnedItems = $derived(
     tabs.pins.map((p) => {
@@ -152,16 +129,10 @@
 
   // The editor zone has no tab strip in this shell, so open tabs are listed here: whenever more than one is open or one
   // sits behind another view (or with vertical tabs / collapsed sidebar peek). Apps with their own nav row and pins are not repeated.
-  const navAppIds = $derived(new Set([
-    ...extraApps.flatMap((a) => a.ids),
-    ...(libraryTile && !appHidden("library") ? libraryTile.ids : []),
-  ]));
-  const mainGroups = $derived(tabs.groups.filter((g) => g.zone === "main"));
-  const openPanes = $derived([
-    ...tabs.apps
-      .filter((t) => !navAppIds.has(t.id) && !isPinned(t.id) && !homeTile?.ids.includes(t.id) && t.kind !== "today" && (!homePath || t.path !== homePath)),
-    ...mainGroups.flatMap((g) => g.tabs),
-  ]);
+  const navAppIds = $derived(new Set(nav.visible.flatMap(a => a.ids)));
+  const mainGroups = $derived(tabs.groups.filter(g => g.zone === "main"));
+  const openPanes = $derived([...tabs.apps, ...mainGroups.flatMap(g => g.tabs)]
+    .filter(t => !navAppIds.has(t.id) && !isPinned(t.id)));
   const showPanes = $derived(openPanes.length > 1 || openPanes.some((t) => !t.shown) || ((settings.config?.ui.tabs === "vertical" || !wide) && openPanes.length > 0));
 
   function onPaneMenu(e: MouseEvent, t: { id: string; path?: string; kind?: string }) {
@@ -184,14 +155,28 @@
     menu = atPointer(e, items);
   }
 
-  function onNotificationsMenu(e: MouseEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-    menu = atPointer(e, [
-      { label: "Open Notifications Inbox", icon: "bell", run: () => openNotificationsModal() },
-      { label: "Open Captures", icon: "inbox", run: () => openCaptures() },
-      { label: "Check notifications now", icon: "refresh", run: () => void requestNotificationsSync() },
-    ]);
+  function moreTools(e: MouseEvent) {
+    const items: MenuItem[] = [
+      { label: "Quick capture", icon: "edit", hint: captureKey && chordLabel(captureKey).join(" "), run: () => openQuickCapture() },
+      { label: "All pages", icon: "pages", run: () => open({kind:"explorer", source:"vault", place:""}) },
+    ];
+    for (const tile of nav.more) {
+      items.push({ label: tile.key === "graph" ? "Graph" : tile.title, icon: tile.icon, hint: tile.keys && chordLabel(tile.keys).join(" "), run: () => launchApp(tile) });
+    }
+    if (builtinOn("manuscripts")) {
+      items.push({label:"Citations", icon:"graph", run: () => open({kind:"research", tool:"citations"})});
+    }
+    items.push("sep",
+      { label: "Vault health", icon: "search", run: () => open({kind:"research",tool:"vault"}) },
+      { label: "Portable workspaces", icon: "grid", run: () => open({kind:"research",tool:"workspaces"}) },
+      { label: "Import notes", icon: "arrow-down", run: () => openImportModal() },
+      { label: "Extensions", icon: "plugin", run: () => openSettingsAt("plugins") },
+      "sep",
+      { label: "Notifications", icon: "bell", run: () => openNotificationsModal() },
+      { label: "Open captures", icon: "inbox", run: () => openCaptures() },
+    );
+    if (settings.config?.developer_mode) items.push({label: "Check notifications now", icon: "refresh", run: () => void requestNotificationsSync()});
+    menu = below(e,items);
   }
 
   let hoverT: ReturnType<typeof setTimeout> | undefined;
@@ -239,6 +224,12 @@
     dialog = { title: dir ? `New note in ${dir}/` : "New note", hint: "No extension → Markdown note (.md)", ok: "Create", submit: async (name) => {
       const path = join(dir, /\.[a-z0-9]+$/i.test(name) ? name : `${name}.md`);
       try {
+        // A root-level blank note has a literal destination. Passing an empty dir to
+        // newNote would silently route it beside the active note or into notes/.
+        const templates = settings.config?.notes;
+        if ((dir || templates?.template_rules.length || templates?.default_template) && /\.md$/i.test(path) && !name.includes("/")) {
+          return createNote(name.replace(/\.md$/i, ""), undefined, dir);
+        }
         const { written } = await api.createFile(path, "");
         if (written) openPath(path);
         else toast("Could not create the file", "Something with that name already exists.", "error");
@@ -417,7 +408,7 @@
           <span class="vault-chev"><Icon name="chevron-down" size={12} /></span>
         </button>
       {/if}
-      <div class="head-btns" class:shown={wsMenuOpen || peek || !wide}>
+      <div class="head-btns">
         {#if wide}
           <button class="head-icon" class:on={wsMenuOpen || Boolean(workspaceState.active)}
             onclick={(e) => { e.stopPropagation(); wsMenuOpen = true; void openWorkspacesMenu(e, () => { wsMenuOpen = false; }); }}
@@ -438,50 +429,25 @@
         <span class="nav-left"><Icon name="search" size={16} />{#if wide}<span>Search</span>{/if}</span>
         {#if wide && searchKey}<span class="kbd">{chordLabel(searchKey).join(" ")}</span>{/if}
       </button>
-      {#if devMode}
-        <button class="nav-row" aria-label="Quick capture" title={captureKey ? `Quick capture · ${captureKey}` : "Quick capture"} onclick={() => openQuickCapture()}>
-          <span class="nav-left"><Icon name="edit" size={14} />{#if wide}<span>Quick capture</span>{/if}</span>
-          {#if wide && captureKey}<span class="kbd">{chordLabel(captureKey).join(" ")}</span>{/if}
-        </button>
-      {/if}
       <div class="nav-apps" data-testid="apps">
-        <button class="nav-row app" class:active={isHomeActive} class:open={homeTile ? Boolean(openAppId(homeTile)) : isHomeActive}
-          aria-label="Home" aria-current={isHomeActive ? "page" : undefined} title={tipFor("Home", "ui.today")} data-app-id="today" onclick={() => void openHome()}>
-          <span class="nav-left"><Icon name="home" size={14} />{#if wide}<span>Home</span>{/if}</span>
-        </button>
-        <button class="nav-row" class:active={tabs.active === "calendar"} aria-label="Calendar" aria-current={tabs.active === "calendar" ? "page" : undefined} title={tipFor("Calendar", "ui.calendar")} onclick={() => open({ kind: "calendar" })} data-testid="nav-calendar">
-          <span class="nav-left"><Icon name="calendar" size={14} />{#if wide}<span>Calendar</span>{/if}</span>
-        </button>
-        {#if !appHidden("library")}
-          <button class="nav-row app" class:active={libraryActive} class:open={libraryOpen}
-            aria-label="Library" aria-current={libraryActive ? "page" : undefined} title={tipFor("Library", "ui.library")} data-app-id={libraryTile?.ids[0] ?? "plugin:catalog"}
-            onclick={() => (libraryTile ? launchApp(libraryTile) : openLibraries(builtinOn("library") ? "references" : undefined))}
-            oncontextmenu={(e) => { if (libraryTile) onAppMenu(e, libraryTile); }}
-            data-testid="nav-library">
-            <span class="nav-left"><Icon name="library" size={14} />{#if wide}<span>Library</span>{/if}</span>
-          </button>
-        {/if}
-        {#if devMode}
-          <button class="nav-row" class:active={notificationsInbox.modalOpen} aria-label="Notifications" title="Notifications" onclick={() => openNotificationsModal()} oncontextmenu={onNotificationsMenu}>
-            <span class="nav-left"><Icon name="bell" size={14} />{#if wide}<span>Notifications</span>{/if}</span>
-            {#if wide && notificationsInbox.totalBadgeCount > 0}<span class="nav-badge">{notificationsInbox.totalBadgeCount}</span>{/if}
-          </button>
-          <button class="nav-row" class:active={context.active?.kind === "explorer"} aria-label="All pages" title="All pages" onclick={() => open({ kind: "explorer", source: "vault", place: "" })}>
-            <span class="nav-left"><Icon name="pages" size={14} />{#if wide}<span>All pages</span>{/if}</span>
-          </button>
-          {#if !appHidden("graph")}
-            <button class="nav-row" class:active={tabs.active === "graph"} aria-label="Graph" title={tipFor("Graph", "ui.graph")} onclick={() => open({ kind: "graph" })}>
-              <span class="nav-left"><Icon name="graph" size={14} />{#if wide}<span>Graph</span>{/if}</span>
-            </button>
-          {/if}
-        {/if}
-        {#each visibleExtraApps as a (a.ids[0] ?? `app:${a.key}`)}
-          <button class="nav-row app" class:active={isAppActive(a)} class:open={Boolean(openAppId(a))}
-            aria-label={a.title} title={a.title} data-app-id={a.ids[0]}
-            onclick={() => launchApp(a)} oncontextmenu={(e) => onAppMenu(e, a)}>
-            <span class="nav-left"><Icon name={a.icon} size={14} />{#if wide}<span>{a.title}</span>{/if}</span>
+        {#each nav.visible as a (a.key)}
+          {@const active = isAppActive(a)}
+          <button class="nav-row app" class:active class:open={Boolean(openAppId(a))} aria-current={active ? "page" : undefined}
+            aria-label={a.title} title={a.command ? tipFor(a.title, a.command) : a.title}
+            data-app-id={a.key === "home" ? "today" : a.ids[0] ?? a.key} data-testid={`nav-${a.key}`}
+            onclick={() => launchApp(a)} oncontextmenu={e => onAppMenu(e, a)}>
+            <span class="nav-left"><Icon name={a.icon} size={16} />{#if wide}<span>{a.title}</span>{/if}</span>
           </button>
         {/each}
+      </div>
+      <div class="more-row">
+        <button class="nav-row" aria-label="More tools" aria-haspopup="menu" title="More tools" onclick={moreTools}>
+          <span class="nav-left"><Icon name="more" size={16}/>{#if wide}<span>More tools</span>{/if}</span>
+          {#if notificationsInbox.totalBadgeCount > 0}<span class="nav-badge">{notificationsInbox.totalBadgeCount}</span>{/if}
+        </button>
+        {#if wide}
+          <button class="sec-btn" aria-label="Customize sidebar" title="Customize sidebar" onclick={() => { navigation.customizing = true; }}><Icon name="sliders" size={15}/></button>
+        {/if}
       </div>
     </nav>
 
@@ -531,7 +497,7 @@
       <section class="panes-sec" aria-label="Open tabs" data-testid="open-tabs">
         {#if wide}
           <div class="sec-row panes-head">
-            <button type="button" class="panes-toggle" onclick={() => (panesOpen = !panesOpen)} aria-expanded={panesOpen}>
+            <button type="button" class="panes-toggle" onclick={() => toggleSection("open")} aria-expanded={panesOpen}>
               <span class="sec-label">Open</span>
               <span class="panes-count">{openPanes.length}</span>
               <span class="sec-chev" class:open={panesOpen}><Icon name="chevron" size={11} /></span>
@@ -584,7 +550,7 @@
 
     {#if bookmarks.list.length > 0}
       <section class="fav-sec wide-only" aria-label="Favorites">
-        <button class="sec-toggle" onclick={() => (favOpen = !favOpen)} aria-expanded={favOpen}>
+        <button class="sec-toggle" onclick={() => toggleSection("favorites")} aria-expanded={favOpen}>
           <span class="sec-label">Favorites</span>
           <span class="sec-chev" class:open={favOpen}><Icon name="chevron" size={11} /></span>
         </button>
@@ -606,29 +572,28 @@
     {/if}
 
     <div class="sec-row tree-head wide-only">
-      <span class="sec-label">Pages</span>
+      <button type="button" class="panes-toggle" aria-expanded={pagesOpen} onclick={() => toggleSection("pages")}>
+        <span class="sec-label">Pages</span><span class="sec-chev" class:open={pagesOpen}><Icon name="chevron" size={11}/></span>
+      </button>
       <span class="sec-actions">
-        <button class="sec-btn" title="New folder" aria-label="New folder" onclick={() => newFolder("")}><Icon name="folder" size={13} /></button>
+        <button class="sec-btn" title="New folder" aria-label="New folder" onclick={() => { if (!pagesOpen) toggleSection("pages"); newFolder(""); }}><Icon name="folder" size={13} /></button>
         <button class="sec-btn" class:on={treeView.showAll} title={treeView.showAll ? "Hide dotfiles & companions" : "Show hidden files"} aria-label="Show hidden files" aria-pressed={treeView.showAll} onclick={toggleShowAll}><Icon name="eye" size={13} /></button>
       </span>
     </div>
 
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="tree-scroll wide-only" bind:this={treeScroller} class:drop-root={dropDir === ""} oncontextmenu={onContext} onkeydown={onTreeKey}
+    <div class="tree-scroll wide-only" hidden={!pagesOpen} bind:this={treeScroller} class:drop-root={dropDir === ""} oncontextmenu={onContext} onkeydown={onTreeKey}
       ondragstart={onDragStart} ondragover={onDragOver} ondragleave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) dropDir = null; }} ondrop={onDrop} ondragend={() => (dropDir = null)}>
       {#if error}<p class="err-msg">{error}</p>{/if}
-      <FileTree bind:this={tree} {roots} {version} scroller={treeScroller} />
+      <FileTree highlight={context.active?.kind === "explorer" || (!!context.active?.path && !navAppIds.has(tabs.active ?? ""))} bind:this={tree} {roots} {version} scroller={treeScroller} />
     </div>
 
     <footer class="side-foot">
-      <button class="nav-row" aria-label="Trash" title="Trash" onclick={() => (trashOpen = true)}><span class="nav-left"><Icon name="trash" size={14} />{#if wide}<span>Trash</span>{/if}</span></button>
-      {#if devMode}
-        <button class="nav-row" aria-label="Plugins" title="Plugins" onclick={() => openSettingsAt("plugins")}><span class="nav-left"><Icon name="plugin" size={14} />{#if wide}<span>Plugins</span>{/if}</span></button>
-      {/if}
-      <button class="nav-row" class:active={tabs.active === "settings"} aria-label="Settings" title={tipFor("Settings", "ui.settings")} onclick={() => open({ kind: "settings" })}><span class="nav-left"><Icon name="settings" size={14} />{#if wide}<span>Settings</span>{/if}</span></button>
       <button class="nav-row new-note" aria-label="New note" title="New note" onclick={() => newFile("")}>
         <span class="nav-left"><Icon name="plus" size={16} />{#if wide}<span>New note</span>{/if}</span>
       </button>
+      <button class="nav-row foot-btn" aria-label="Trash" title="Trash" onclick={() => (trashOpen = true)}><Icon name="trash" size={15} /></button>
+      <button class="nav-row foot-btn" class:active={tabs.active === "settings"} aria-label="Settings" title={tipFor("Settings", "ui.settings")} onclick={() => open({ kind: "settings" })}><Icon name="settings" size={15} /></button>
     </footer>
 
     {#if !collapsed}<div class="edge" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" onpointerdown={resize} ondblclick={() => setSidebarWidth(252)}></div>{/if}
@@ -663,16 +628,27 @@
   .brand-emblem { flex: none; width: 26px; height: 26px; }
   .vault-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vault-chev { display: inline-flex; flex: none; color: var(--text-muted); }
-  .head-btns { display: inline-flex; align-items: center; gap: 2px; opacity: 0; transition: opacity .12s; }
-  .vault-head:hover .head-btns, .vault-head:focus-within .head-btns, .head-btns.shown { opacity: 1; }
-  .head-icon { width: 24px; height: 24px; border-radius: 5px; display: grid; place-items: center; color: var(--text-faint); }
+  .head-btns { display: inline-flex; align-items: center; gap: 2px; }
+  .head-icon { width: 27px; height: 30px; border-radius: 5px; display: grid; place-items: center; color: var(--text-faint); }
   .head-icon:hover, .head-icon.on { background: var(--bg-hover); color: var(--text); }
-  .nav-list { display: flex; flex-direction: column; gap: 3px; margin-bottom: 14px; flex: none; }
+  .nav-list { display: flex; flex-direction: column; gap: 2px; flex: none; }
+  .wide .nav-list { padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
+  .more-row { display: flex; align-items: center; gap: 4px; }
+  .more-row .nav-row { flex: 1; min-width: 0; }
+  .more-row .nav-left :global(svg) { transform: rotate(90deg); }
+  .more-row .sec-btn { flex: none; width: 32px; height: 32px; }
+  .notion-sidebar.wide { overflow-y: auto; scrollbar-width: thin; }
+  .wide .tree-scroll { min-height: 100px; }
+  .wide .side-foot { margin-top: auto; position: sticky; bottom: -10px; padding-bottom: 10px; margin-bottom: -10px; background: var(--bg-side, var(--bg-alt)); }
+  .notion-sidebar.wide .nav-apps .nav-row.app.active { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+  .wide .nav-row.app.active :global(svg) { color: var(--accent-strong); }
+  .wide .nav-row.app:not(.active) { color: var(--text); }
+  .wide .nav-row.app:hover { color: var(--heading); }
   .nav-apps { display: flex; flex-direction: column; gap: 2px; }
-  .wide .nav-apps { max-height: min(32vh, 265px); overflow-y: auto; padding: 2px; margin: -2px; }
+  .wide .nav-apps { max-height: min(30vh, 270px); overflow-y: auto; padding: 2px; margin: -2px; }
   .notion-sidebar:not(.wide) .nav-list, .notion-sidebar:not(.wide) .nav-apps { align-items: center; width: 100%; }
   .notion-sidebar:not(.wide) .nav-list { margin-bottom: 8px; }
-  .nav-row { display: flex; align-items: center; justify-content: space-between; flex: none; gap: 6px; width: 100%; min-height: 28px; padding: 4px 8px; border-radius: var(--radius); color: var(--text-muted); font-size: calc(13px * var(--ui-scale, 1)); text-align: left; transition: background .1s, color .1s; }
+  .nav-row { display: flex; align-items: center; justify-content: space-between; flex: none; gap: 6px; width: 100%; min-height: 34px; padding: 5px 10px; border-radius: var(--radius); color: var(--text-muted); font-size: calc(13px * var(--ui-scale, 1)); text-align: left; transition: background .1s, color .1s; }
   .notion-sidebar:not(.wide) .nav-row { width: 32px; height: 30px; padding: 0; justify-content: center; }
   .nav-row:hover { background: var(--bg-hover); color: var(--text); }
   .nav-row.active { background: var(--accent-soft, var(--bg-active)); color: var(--heading); font-weight: 500; }
@@ -681,7 +657,7 @@
   .nav-left :global(.icon) { color: var(--text-muted); flex: none; }
   .nav-row:hover .nav-left :global(.icon), .nav-row.active .nav-left :global(.icon) { color: currentColor; }
   .trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .wide .search-row { min-height: 34px; margin-bottom: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+  .wide .search-row { min-height: 36px; margin-bottom: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
   .wide .search-row:is(:hover, :focus-visible) { border-color: var(--border-strong); }
   .kbd { flex: none; font-size: calc(10.5px * var(--ui-scale, 1)); padding: 1px 4px; border-radius: var(--radius-sm); background: var(--bg-hover); color: var(--text-muted); font-family: var(--font-mono); }
   .nav-badge { flex: none; font-size: calc(10.5px * var(--ui-scale, 1)); font-weight: 600; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -723,7 +699,7 @@
   .fav-glyph { width: 14px; text-align: center; font-size: 13px; line-height: 1; flex: none; }
   .sec-toggle, .sec-row { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 5px 8px 3px; }
   .sec-label { font-size: calc(10.5px * var(--ui-scale, 1)); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-faint); }
-  .sec-chev { display: inline-flex; color: var(--text-faint); opacity: 0; transition: transform .12s, opacity .12s; }
+  .sec-chev { display: inline-flex; color: var(--text-faint); opacity: .8; transition: transform .12s, opacity .12s; }
   .sec-chev.open { transform: rotate(90deg); }
   .sec-toggle:hover .sec-chev { opacity: 1; }
   .sec-actions { display: inline-flex; align-items: center; gap: 2px; }
@@ -735,9 +711,12 @@
   .err-msg { margin: 0; padding: 6px 8px; font-size: 12px; color: var(--red); }
   .side-foot { border-top: 1px solid var(--border); padding-top: 7px; margin-top: 4px; display: flex; flex-direction: column; gap: 2px; flex: none; }
   .notion-sidebar:not(.wide) .side-foot { margin-top: auto; width: 100%; align-items: center; }
-  .nav-row.new-note { min-height: 34px; margin-top: 5px; background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+  .notion-sidebar.wide .side-foot { flex-direction:row; align-items:center; gap:4px; }
+  .notion-sidebar.wide .foot-btn { width:32px; justify-content:center; min-height:34px; }
+  .notion-sidebar.wide .new-note { flex:1; min-width:0; justify-content:center; }
+  .nav-row.new-note { min-height: 36px; background: var(--accent); color: var(--accent-fg); font-weight: 600; }
   .nav-row.new-note .nav-left :global(.icon) { color: currentColor; }
-  .nav-row.new-note:hover { background: var(--accent-sel); }
+  .nav-row.new-note:hover { filter: brightness(1.09); }
   .edge { position: absolute; top: 0; bottom: 0; right: -3px; width: 6px; cursor: col-resize; z-index: 2; }
   .edge:hover { background: linear-gradient(to right, transparent 2px, color-mix(in srgb, var(--accent) 45%, transparent) 2px 4px, transparent 4px); transition: background .12s .25s; }
 </style>

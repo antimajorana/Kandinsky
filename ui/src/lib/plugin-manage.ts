@@ -6,14 +6,14 @@ import { api } from "./api";
 import { confirmDialog } from "./confirm";
 import { pick, type PickItem } from "./palette.svelte";
 import { toast } from "./state.svelte";
-import { settings } from "./settings.svelte";
 import { loadPlugins, pluginOn, plugins, setPluginOn, type Plugin } from "./plugins.svelte";
 import type { Platform } from "./gen/Platform";
 import type { Permissions } from "./gen/Permissions";
 import type { Support } from "./gen/Support";
 import type { Available } from "./gen/Available";
 
-export const isOff = (id: string): boolean => (settings.config?.plugins.off ?? []).includes(id);
+import { pluginIsOff as isOff } from "./plugin-registry.svelte";
+export { isOff };
 export const pluginDir = (id: string): string => `.kandinsky/plugins/${id}`;
 
 const confirmedPlugins = new Set<string>();

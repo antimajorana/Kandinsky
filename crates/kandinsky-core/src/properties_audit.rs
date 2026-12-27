@@ -174,7 +174,7 @@ fn validate_enum(spec: &PropertySpec, value: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn is_empty_yaml(v: &Value) -> bool {
+pub(crate) fn is_empty_yaml(v: &Value) -> bool {
     match v {
         Value::Null => true,
         Value::String(s) => s.trim().is_empty(),

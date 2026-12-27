@@ -21,7 +21,7 @@ const ICON: Record<Open["kind"], IconName> = { note: "file-text", tag: "hash", d
 const SIGN: Record<Open["kind"], string> = { note: "", tag: "#", day: "@" };
 /** A day's hint in the list ("Fri 16 Oct"), from the date the core gives the word. */
 const sayDate = (iso: string) => new Date(`${iso}T12:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-let dayDates = new Map<string, string>();
+
 
 /** What is being typed just before the caret, if it is one of the three kinds. */
 export function tokenAt(text: string, caret: number): Open | null {
@@ -39,23 +39,21 @@ let tags: Promise<string[]> | null = null;
 const stale = (paths: readonly string[]) => { if (touches(paths, (p) => /\.md$/i.test(p))) tags = null; };
 on("fs", (e) => stale(e.paths));
 on("gone", (e) => stale(e.paths));
-async function candidates(o: Open): Promise<string[]> {
+type Suggestions = { labels: string[]; dates?: Map<string,string>; notes?: Map<string,LinkRow> };
+async function candidates(o: Open): Promise<Suggestions> {
   const q = o.typed.toLowerCase();
   if (o.kind === "day") {
     const days = await captureDays();
-    dayDates = new Map(days.map((d) => [d.word, d.date]));
-    return days.map((d) => d.word).filter((d) => d.startsWith(q));
+    return { dates: new Map(days.map(d => [d.word, d.date])), labels: days.map(d => d.word).filter(d => d.startsWith(q)) };
   }
   if (o.kind === "tag") {
     tags ??= api.tags().then((t) => t.map((x) => x.tag.replace(/^#/, "")), () => []);
-    return (await tags).filter((t) => t.toLowerCase().startsWith(q));
+    return { labels: (await tags).filter(t => t.toLowerCase().startsWith(q)) };
   }
   // the note editor's list: the core's rows in its order (link_targets.rs), worded alike (link-rows.ts)
   const rows = (await api.linkTargets(o.typed).catch(() => [] as LinkTarget[])).slice(0, 50).map(linkRow);
-  noteRows = new Map(rows.map((r) => [r.label, r]));
-  return rows.map((r) => r.label);
+  return { notes: new Map(rows.map(r => [r.label, r])), labels: rows.map(r => r.label) };
 }
-let noteRows = new Map<string, LinkRow>();
 
 /** `when`: the list is offered only while it says so (the command bar is a capture box only in its capture mode). */
 export function complete(box: HTMLTextAreaElement | HTMLInputElement, opts: { when?: () => boolean; vault?: () => string | undefined } = {}): { destroy(): void } {
@@ -66,6 +64,8 @@ export function complete(box: HTMLTextAreaElement | HTMLInputElement, opts: { wh
   box.after(list);
   let open: Open | null = null, items: string[] = [], sel = 0;
   const looks = new Newest(SETTLE_MS);
+  let dayDates = new Map<string, string>();
+  let noteRows = new Map<string, LinkRow>();
   let task: { start: number; items: TaskSuggestion[] } | null = null; // task fields / dates, when those are offered
 
   const close = () => { open = null; task = null; list.hidden = true; };
@@ -131,9 +131,13 @@ export function complete(box: HTMLTextAreaElement | HTMLInputElement, opts: { wh
       open = null; task = { start: caret - t.replace, items: t.items }; items = t.items.map((x) => x.label); sel = 0;
       return draw();
     }
-    task = null;
-    const all = await candidates(o);
-    if (!still()) return; // a later key already asked again
+    // A previous prefix can still have a visible list when a later keystroke arrives.
+    // Enter must never accept its first row for the new query.
+    close();
+    const { labels: all, notes, dates } = await candidates(o);
+    if (!still() || document.activeElement !== box) return;
+    if (notes) noteRows = notes;
+    if (dates) dayDates = dates;
     // typed out in full already (`@tomorrow`): nothing to offer, and Enter must stay the box's own
     if (all.some((c) => c.toLowerCase() === o.typed.toLowerCase())) return close();
     const found = all.slice(0, MOST);

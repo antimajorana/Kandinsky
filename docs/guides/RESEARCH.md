@@ -1,0 +1,68 @@
+# Research in Kandinsky
+
+Open **Journal** in the sidebar or search for it with F1. The project box filters journal entries and drafts. Type a project name to start one when saving. With an empty filter, new work goes under `General`. Use **More tools** for imports, vault health and portable workspaces.
+
+## Set up the workspace
+
+Use the sliders beside **More tools** to choose and order shortcuts. Move a tool to the top with the arrows. Uncheck it to keep it in **More tools**. **Restore default shortcuts** resets these choices. Click **Pages**, **Open** or **Favorites** to fold the section. Kandinsky remembers which sections you folded. The grid beside the vault name opens saved layouts.
+
+**Search** or **F1** opens one palette. Use **Files**, **Commands**, **Tabs**, **Headings**, **Links**, **Backlinks** or **Capture** to narrow the results or use the text you typed. **Search in workspace** carries the text into the full search view. In a note, Ctrl+K inserts a link. The arrows beside a document path move through history. Use the expand icon or F11 to enter Zen mode, then F11 to return.
+
+On Home, pick a recent file to continue reading. **Getting started** expands the shortcut guide. Enter a thought in the capture box and use **Save** or Enter to put it in the daily log.
+
+## Open a notebook
+
+Choose **Daybook** beside the title on Home, from **Journal**, or through F1. The original Today dashboard opens in Daybook when the vault has journal entries, notebook questions, or no other files. **Dashboard** switches back. Kandinsky remembers your choice on this device. A custom Home document stays in place. To embed the shelf on a page, add a `daybook` block.
+
+Each project with dated journal entries already has a cover. Choose **New notebook** to start with a research question, a source and a first step. The question is a regular note in `research/notebooks/<project>.md`. Select it to edit it. Selecting a source linked to a note opens that note.
+
+Select a marked day to read its entries. The arrows beside the date skip to another day with entries. On a phone, the calendar button shows the month. **Today** returns to the current date. Type in **Add a thought** and press Enter to save to the selected date. Shift+Enter adds a line. The pencil opens the title and next steps fields. Checking a step updates its original note. Save drafts before leaving the view.
+
+## Keep a journal
+
+On a narrow screen, switch between **New entry** and **Entries** without losing the text in the form. Save the entry before reloading or leaving the app. Write a title and notes. Under **Details**, set the date, entry type, research question, source and evidence status. A source may be a note path, a link or a citation. One line in **Next steps** becomes one Markdown checkbox. The evidence label records your assessment. Model review, numerical checks, human review and formal proof mean different things. Selecting a label performs no check.
+
+The file is `research/journal/<project>/<local date and time> <title>.md`. Search by date, project or title. Open the entry for full editing. Use full-text search for its contents.
+
+## Optional writing tools
+
+Turn on **Manuscripts & citations** in **Settings → Extensions → Installed**. This adds **Manuscripts** to the sidebar. Choose **Citations** in a manuscript, from **More tools** or from the command palette. Switching the plugin off leaves the Markdown files in place. The Journal, Library, PDF reader and ordinary links have their own controls.
+
+### Explore a paper
+
+Enable **Catalog · Science** 0.8.0 or later for online lookups. Select a library paper or type an identifier, then click **Look up**. This is the only time these tools contact a provider. The optional contact email in Catalog · Science accompanies OpenAlex requests.
+
+| Identifier | Provider | Result |
+| --- | --- | --- |
+| DOI or OpenAlex work ID | OpenAlex | The selected paper, up to 25 recent papers citing it, 15 references and 10 related papers |
+| arXiv identifier | arXiv | Latest version and versions you previously looked up in this vault |
+
+**Explore citations** looks up a connected paper. Suggested reading ranks related and citing papers and references using relationship type and terms shared with your library. It skips papers already saved and known retractions. Related papers may have no direct citation. The network stays in the current tab. An arXiv lookup saves the returned metadata in `.kandinsky/research/versions.json`. Gaps between lookups can leave intermediate versions out of this history.
+
+### Assemble a manuscript
+
+Create a manuscript, choose Markdown files, and optionally restrict each section to a heading or `^block`. The ordered embeds live between section markers in `research/manuscripts/<project>/<title>.md`. Open a section to write. Reorder or unlink it from the outline. Unlinking preserves the source. Keep other draft text outside the two markers.
+
+**Check draft** reads the saved sources and compiles the chosen sections. Review the report for stale dependencies, missing links and anchors, placeholders, private annotations, nested embeds and unresolved `@citekey` citations. The check consults library keys and visible BibTeX files. Use `[[citekey]]` for a paper note. Checks are heuristic and can flag issues elsewhere in a section's source note. Review the compiled text before sharing. Dynamic content, figures and bibliography files need a separate check. Download the checked Markdown or keep a copy in `research/revisions/`. The snapshot contains the checked text, so run the check again after changes.
+
+## Check the vault
+
+**More tools → Vault health → Scan vault** reads indexed files. It reports conflicts, duplicates, unresolved links, missing anchors, schema and Base rule issues, missing Canvas references, PDF mark associations, isolated notes and selected Obsidian syntax. Open a finding at the reported line. **All links and backlinks** filters by source or destination. **Retarget** previews a replacement for one link or matching links within that note. Labels and embed syntax stay in place. File changes after a preview require a fresh review.
+
+The scan skips remote URLs and code examples inside Markdown fences. It does not execute plugin scripts, certify every PDF is accessible offline, or replace a backup. The JSON report includes file paths and link targets.
+
+## Move a workspace
+
+**More tools → Portable workspaces → Export current layout** saves a JSON layout with relative file paths, pane splits, dashboard pages, sidebar width, visibility and folded sections. Move the underlying files separately. The import preview allows one folder prefix to be changed. Resolve missing files and choose a new workspace name before importing. A portable layout excludes terminal sessions and commands, web and plugin panes, hidden files and floating windows.
+
+To bring your preferences along, check **Include my sidebar, keyboard shortcuts and extension choices** before exporting. This includes the current vault’s sidebar order, supported custom key bindings and extension switches. Extension files, account details and settings stay in the source vault.
+
+On import, review the differences and select the changes you want. **Apply selected preferences** changes the current vault immediately. Existing keyboard conflicts and missing extensions are flagged. An extension that needs permission still asks for it. **Import workspace** saves the layout separately. Opening the saved layout leaves the vault’s shortcuts and extensions alone.
+
+## Edit a database
+
+Open a `.base` file and choose **Data tools**. Build a form with ordered fields, labels, types, choices and required values. **New** uses this form alongside template questions. **Validation** checks Markdown notes in the current view. An external editor can still write arbitrary Markdown.
+
+In **Bulk edit**, select individual rows or all visible rows. Set one property or paste a rectangle with tab-separated columns in view order. Enter property keys in the same order as the columns. Empty cells clear values. Define typed fields before pasting numbers or lists. Check each old and new value, then apply. Saves run per note. The latest batch can be undone while this Base remains open. Notes changed since the edit are skipped. History and related-note updates follow ordinary file saves. Automation side effects and changes to other notes require separate review.
+
+In **Automations**, choose a trigger, arrange actions with the arrows and open the sample preview. It expands `{{title}}`, `{{path}}` and `{{date}}` locally. It does not execute a rule, verify permissions or test every related-note lookup.

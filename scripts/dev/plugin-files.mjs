@@ -7,11 +7,15 @@ import { fileURLToPath } from "node:url";
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
-/** Every published plugin: plugins/stable/<id> and plugins/beta/<id> (examples are not released). */
+// Only adapters with a corresponding entry in Kandinsky's Obsidian compatibility panel.
+// Other experiments in plugins/obsidian are not published as adapters.
+const adapters = new Set(["dataview", "external-files", "folder-notes", "footnotes", "paste-image-rename", "pseudocode", "quickadd", "tag-wrangler", "templater"]);
+
+/** Every published plugin: stable, beta and the selected Obsidian adapters. */
 export function plugins() {
-  return ["stable", "beta"].flatMap((tier) =>
+  return ["stable", "beta", "obsidian"].flatMap((tier) =>
     readdirSync(join(root, "plugins", tier))
-      .filter((id) => existsSync(join(root, "plugins", tier, id, "plugin.toml")))
+      .filter((id) => (tier !== "obsidian" || adapters.has(id)) && existsSync(join(root, "plugins", tier, id, "plugin.toml")))
       .map((id) => ({ id, tier, dir: join(root, "plugins", tier, id) })),
   );
 }

@@ -66,6 +66,13 @@
     };
   }
   let actions = $state([draftAction()]);
+  let sample = $state("");
+  const testPath = $derived(sample || rows[0]?.path || "Example.md");
+  function expand(value:string) {
+    const d = new Date();
+    return value.replaceAll("{{title}}", testPath.split("/").pop()!.replace(/\.md$/i,"")).replaceAll("{{path}}",testPath)
+      .replaceAll("{{date}}",new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10));
+  }
 
   // Recurring template builder draft
   let recName = $state("Weekly review");
@@ -323,6 +330,24 @@
           <label class="fld"><span>Equals value (optional)</span><input bind:value={rTrigTo} placeholder="Done" /></label>
         </div>
       {/if}
+      <details class="flow">
+        <summary>Preview rule on a sample row</summary>
+        <label class="fld"><span>Sample row</span>
+          <select aria-label="Sample row" bind:value={sample}>
+            <option value="">{rows[0]?.path ?? "Example.md"}</option>
+            {#each rows.slice(1) as row}<option value={row.path}>{row.path}</option>{/each}
+          </select>
+        </label>
+        <p>{rTrigKind==="property_changed" ? "When "+(rTrigProp||"status")+(rTrigTo?" becomes "+rTrigTo:" changes") : rTrigKind==="manual"?"When run manually":"When a note is created"}</p>
+        {#each actions as action,i}
+          <div class="node">↓ {i+1} · {ACTION_OPTIONS.find(x=>x.value===action.kind)?.label}
+            {#if action.kind==="create_row"}{action.base} · {expand(action.title || "Untitled")}
+            {:else if action.kind==="append_log"}“{expand(action.value || "Updated")}”
+            {:else}{#if action.kind==="update_related"}{action.base} via {action.relation} · {/if}{action.property} → {expand(action.value)}{/if}
+          </div>
+        {/each}
+        <small>Preview only. No actions run or files change.</small>
+      </details>
       {#each actions as action, index (action.id)}
         <fieldset class="step">
           <legend>Action {index + 1}</legend>
@@ -446,6 +471,10 @@
 </div>
 
 <style>
+  .flow { padding:9px; background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-sm); overflow-wrap:anywhere; }
+  .flow summary { cursor:pointer; color:var(--link); }
+  .flow select { max-width:100%; background:var(--bg-elev); color:var(--text); }
+  .node { border-left:2px solid var(--accent); margin:6px; padding:6px; background:var(--accent-soft); }
   .auto-pop { display: flex; flex-direction: column; gap: 10px; font-size: 12px; color: var(--text); }
   .auto-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
   .tabs { display: inline-flex; gap: 4px; }

@@ -39,6 +39,7 @@
   label { display: flex; flex-direction: column; gap: 6px; color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); }
   input { font: inherit; font-size: calc(14px * var(--ui-scale, 1)); color: var(--text); background: var(--bg); border: 1px solid var(--accent); border-radius: var(--radius-sm); padding: 6px 9px; }
   input:focus { outline: none; }
+  .hint, .q { overflow-wrap:anywhere; white-space:pre-wrap; max-height:40vh; overflow:auto; }
   .hint { margin: 0; color: var(--text-faint); font-size: calc(12px * var(--ui-scale, 1)); }
   .btns { display: flex; justify-content: flex-end; gap: 8px; }
   .btn { border: 1px solid var(--border-strong); padding: 4px 12px; border-radius: var(--radius-sm); }

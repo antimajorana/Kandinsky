@@ -408,6 +408,32 @@ export async function expandTemplateText(rawTemplate, ctxOpts) {
   else if (trimNextLeading === "-") tail = tail.replace(/^\r?\n/, "");
   if (tail) parts.push({ kind: "text", value: tail });
 
+  // Literal arguments only. Never pass an imported expression to a JS evaluator by default.
+  if (ctxOpts.kandinsky?.plugin?.settings?.allow_scripts !== true) {
+    const unsupported = () => { throw Error("This template needs JavaScript. Review the template before enabling scripts in Templater settings."); };
+    const text = parts.map(part => {
+      if (part.kind === "text") return part.value;
+      if (part.kind === "exec") return unsupported();
+      const expr = part.code.trim().replace(/;+\s*$/, "");
+      if (expr === "tp.file.title") return tp.file.title;
+      if (expr === "tp.file.content") return tp.file.content;
+      if (expr === "tp.file.tags") return tp.file.tags.join(",");
+      const prop = /^tp\.frontmatter\.([\w-]+)$/.exec(expr);
+      if (prop) return Object.hasOwn(ctxOpts.frontmatter || {},prop[1]) ? String(ctxOpts.frontmatter[prop[1]] ?? "") : "";
+      const call = /^tp\.(date|file)\.(\w+)\((.*)\)$/.exec(expr);
+      if (!call) return unsupported();
+      const allowed = call[1] === "date" ? ["now","tomorrow","yesterday","weekday"] :
+        ["creation_date","last_modified_date","path","folder","cursor","selection"];
+      if (!allowed.includes(call[2])) return unsupported();
+      let args;
+      try { args = JSON.parse("[" + call[3].replace(/'([^'\\]*)'/g, (_,s) => JSON.stringify(s)) + "]"); }
+      catch { return unsupported(); }
+      if (!args.every(v => ["string","number","boolean"].includes(typeof v))) return unsupported();
+      return tp[call[1]][call[2]](...args);
+    }).join("");
+    return {text, movedPath:null};
+  }
+
   const lines = ['let tR = "";'];
   for (const part of parts) {
     if (part.kind === "text") {

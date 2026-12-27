@@ -54,7 +54,8 @@ test("connecting a bank: a filtered list, the consent's address pasted back, the
   const links = await engine(page);
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
-  await page.getByTestId("sidebar").getByRole("button", { name: /^Finance/ }).first().click();
+  await page.getByTestId("sidebar").getByRole("button", { name: "More tools" }).click();
+  await page.getByRole("menuitem", { name: /^Finance/ }).click();
   await page.getByRole("button", { name: "Sources" }).click();
 
   // step 0: the key, kept as a secret through a file chooser

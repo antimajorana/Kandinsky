@@ -1,5 +1,11 @@
 # Settings — pages, features, and the next rung
 
+## Sidebar shortcuts
+
+Open **Customize sidebar** beside **More tools**, from F1 or in **Settings → Appearance**. The same list is in **Settings → Extensions → Additional workspace options**. Use the arrows to move visible tools. Turning a tool off moves it to **More tools** and keeps its command available. The first two visible shortcuts appear on the mobile web bar. **Restore default shortcuts** resets these choices. Keyboard bindings are under **Keyboard**. See [Moving a workspace](RESEARCH.md#move-a-workspace) for optional export and review.
+
+## Settings design
+
 Settings was rebuilt. Before it, it was one long scrolling form generated from the config
 schema with a filter on top. Settings badly needed improving.
 What hurt most:
@@ -15,6 +21,12 @@ It fits the dynamic-documents rework by following docs/guides/MALLEABLE.md:
 - a page is also a **block** (R4, everything is a document);
 - every page ends with the **next rung** up the ladder (R1, gentle slope);
 - the toolsmith's drafts appear there and on Home (R5).
+
+## Optional writing tools
+
+Use **Extensions → Installed → Manuscripts & citations** to enable the [writing tools](RESEARCH.md#optional-writing-tools) for a vault. The switch adds `"manuscripts"` to `[plugins] opt_in` in `.kandinsky/config.toml`. An entry in `off` always takes precedence. The plugin starts disabled, including when a vault already has a list of disabled plugins. The journal and vault diagnostics are available either way.
+
+**Extensions → Your Obsidian Plugins** lists [matching adapters](COMPATIBILITY.md#obsidian-adapters) when Kandinsky detects Obsidian plugins in this vault.
 
 ## Shape
 ```

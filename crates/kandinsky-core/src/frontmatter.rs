@@ -25,6 +25,10 @@ pub fn set_in_note(ws: &crate::Workspace, e: &crate::api::PropertyEdit) -> Resul
         Some(v) => serde_yaml::to_value(v).map_err(|x| Error::BadRequest(x.to_string()))?,
         None => parse_cell(&e.text, e.list),
     };
+    if let Some(base) = &e.base {
+        let fields = crate::bases::form::read(&crate::files::read_text(ws, base)?.text)?;
+        crate::bases::form::validate(&fields, e.key.trim(), &value)?;
+    }
     crate::vault_write::modify(&path, |text| Ok(set_property(text, e.key.trim(), &value)))
 }
 

@@ -6,7 +6,7 @@ test("terminals: + opens another, double-click renames, the name survives a relo
   await page.goto("/");
   await page.keyboard.press("Control+`");
   await expect(page.locator(".xterm").first()).toBeVisible();
-  // the terminal group's + starts another shell; a Claude session is the palette's command (as many as wanted)
+  // the terminal group's + starts another shell; an agent session is the palette's command (as many as wanted)
   const tab = (name: string | RegExp) => page.locator(".dv-tab", { hasText: name });
   await page.getByRole("button", { name: "New terminal" }).click();
   await expect(tab(/Shell/)).toHaveCount(2);
@@ -14,7 +14,7 @@ test("terminals: + opens another, double-click renames, the name survives a relo
     await page.keyboard.press("Meta+e"); // Super keys reach the app from a terminal
     await page.keyboard.type("New AI agent session");
     await page.keyboard.press("Enter");
-    await expect(tab(/Claude/)).toHaveCount(n);
+    await expect(tab(/Agent/)).toHaveCount(n);
   }
   await tab("Shell 2").dblclick();
   const name = page.getByRole("textbox", { name: "Terminal name" });

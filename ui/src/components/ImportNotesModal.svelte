@@ -1,6 +1,7 @@
 <script lang="ts">
   // Notion-style × Bauhaus Import Notes modal: Notion (.zip / folder), NoteCraft (_node.toml), OneNote (.one / HTML / MD).
   import Dialog from "./Dialog.svelte";
+  import { download } from "../lib/research.svelte";
   import Icon from "./Icon.svelte";
   import { api } from "../lib/api";
   import { openPath } from "../lib/dock";
@@ -19,7 +20,8 @@
   const attachFolder = $derived(settings.config?.editor.attachment_folder || "attachments");
 
   const FORMAT_CARDS: readonly { id: ImportFormat; title: string; desc: string; icon: IconName }[] = [
-    { id: "auto", title: "Auto-detect", desc: "Detect Notion, NoteCraft, or OneNote automatically", icon: "move-in" },
+    { id: "auto", title: "Auto-detect", desc: "Detect Obsidian, Notion, NoteCraft or OneNote", icon: "move-in" },
+    { id: "obsidian", icon: "folder", title: "Obsidian vault", desc: "Keep folders, notes, attachments, Bases and canvases. Use Open a folder to work in place." },
     { id: "notion", title: "Notion Export", desc: ".zip or folder of .md pages + .csv databases", icon: "table" },
     { id: "notecraft", title: "NoteCraft", desc: "_node.toml notebook folder or .zip archive", icon: "notes" },
     { id: "onenote", title: "OneNote", desc: ".one section file, HTML, or Markdown export", icon: "file-text" },
@@ -345,6 +347,7 @@
               </div>
             </div>
 
+            <button type="button" class="btn" onclick={()=>download("import-report.json",JSON.stringify(report,null,2))}>Download import report</button>
             {#if report.warnings.length > 0}
               <ul class="warn-list">
                 {#each report.warnings as warn, idx (idx)}

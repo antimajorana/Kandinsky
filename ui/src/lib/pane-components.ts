@@ -27,6 +27,7 @@ export const paneComponents: PaneComponents = {
   plugin: () => import("../panes/Plugin.svelte"),
   outline: () => import("../panes/Outline.svelte"),
   commands: () => import("../panes/Commands.svelte"),
+  research: () => import("../panes/Research.svelte"),
   graph: () => import("../panes/Graph.svelte"),
   block: () => import("../panes/Block.svelte"),
 };

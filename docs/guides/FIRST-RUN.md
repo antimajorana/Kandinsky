@@ -46,7 +46,8 @@ core that keeps no vault list (a server's) says so instead of offering buttons t
 
 ## What the first start checks (`first-run.spec.ts`)
 
-- The Today screen with nothing configured: *No FOCUS.md yet*, *Nothing captured yet today*, no `Invalid date`,
+- A new vault opens Daybook with **New notebook**. **Dashboard** opens Today with an empty Focus and
+  *Nothing captured yet today*. Neither view should show `Invalid date`,
   `undefined` or `NaN` anywhere, no error toast, no page error, no HTTP 5xx.
 - The served folder became a vault (its `Home.page`), and nothing was written in the home folder.
 - `vim` is off.

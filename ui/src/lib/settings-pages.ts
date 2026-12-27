@@ -65,7 +65,7 @@ export const PAGES: PageDef[] = [
       "editor.code_font", "editor.code_font_size", "editor.inline_title",
     ],
     advancedFields: ["ui.eink", "ui.eink_refresh", "ui.gpu_rendering", "ui.one_tab", "ui.new_tabs_first", "ui.share_place", "ui.restore_layout", "ui.tab_preview", "ui.tab_switcher", "ui.sleep_after_min", "ui.awake_tabs"],
-    features: ["ui.theme", "ui.zoomIn", "ui.zoomOut", "ui.zoomReset", "ui.resetLayout"],
+    features: ["ui.customizeSidebar", "ui.theme", "ui.zoomIn", "ui.zoomOut", "ui.zoomReset", "ui.resetLayout"],
     panels: ["device", "preview", "snippets"],
     next: [{ label: "Custom CSS snippet", why: "Restyle any element in .kandinsky/snippets/.", run: "settings.newSnippet" }],
   },
@@ -137,10 +137,10 @@ export const PAGES: PageDef[] = [
     title: "Extensions",
     group: "extensions",
     icon: "plugin",
-    blurb: "Manage active workspace extensions, browse optional integrations, and review trusted helper programs.",
+    blurb: "Choose which tools to use in this vault.",
     fields: ["developer_mode"],
     advancedFields: ["desktop.*", "terminal.*", "automation.*", "lsp.*", "notifications.*"],
-    features: ["ui.commands"],
+    features: [],
     panels: ["plugins", "apps", "server", "agents", "scripts", "drafts", "file", "signins"],
   },
 ];
@@ -173,7 +173,7 @@ export function isDevSettingFeature(id: string): boolean {
 }
 
 export const HIDDEN = new Set([
-  "ui.css_snippets_off", "ui.apps_order", "ui.apps_hidden", "ui.libraries", "plugins.off", "files.open_with",
+  "ui.css_snippets_off", "ui.apps_order", "ui.apps_hidden", "ui.libraries", "plugins.off", "plugins.opt_in", "files.open_with",
   "automation.background",
   "plugins.oidc_issuer", "plugins.oidc_client_id", "plugins.oidc_redirect",
   "latex.snippets", "latex.snippets_file", "latex.variables_file",

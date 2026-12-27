@@ -37,7 +37,7 @@ const files: Record<string, string> = {
   // test that PUTs config would race another test's restore
   // restore_layout off: the layout is a file of the workspace now, and every test starts clean
   // the AI agent of the tests: a plugin's agent (agent_terminals.rs) whose program is `cat`, so what is typed echoes back
-  ".kandinsky/plugins/claude/plugin.toml": `title = "Claude"\nicon = "claude"\n\n[[agent]]\nid = "claude"\ntitle = "Claude"\nicon = "claude"\ncommand = "cat"\nsend_selection = "@{path}#L{from}-{to} "\n`,
+  ".kandinsky/plugins/test-agent/plugin.toml": `title = "Test agent"\nicon = "terminal"\n\n[[agent]]\nid = "test-agent"\ntitle = "Agent"\nicon = "terminal"\ncommand = "cat"\nsend_selection = "@{path}#L{from}-{to} "\n`,
   // the references library is the catalog-papers plugin's: its manifest, its helper the debug build (webServer builds it)
   ".kandinsky/plugins/catalog-papers/plugin.toml": readFileSync(fileURLToPath(new URL("../plugins/beta/catalog-papers/plugin.toml", import.meta.url)), "utf8")
     .replace(/^run = .*$/m, `run = "${fileURLToPath(new URL(`../target/debug/papers${process.platform === "win32" ? ".exe" : ""}`, import.meta.url)).replaceAll("\\", "/")}"`),

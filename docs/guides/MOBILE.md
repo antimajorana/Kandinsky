@@ -12,7 +12,7 @@ Nothing for narrow screens: the desktop shell (a side bar or the rail, dockview'
 
 - **When**: the window is at most 720 px wide (`PHONE_QUERY` in `ui/src/lib/phone.svelte.ts`; a CSS media query, so a narrow desktop window gets it too — the desktop layout does not fit there either). `<html class="phone">` is set for CSS anywhere.
 - **One pane at a time**: the existing fullscreen (lib/fullscreen.svelte.ts) — the active tab's group maximized, following the keys and the taps, the side bar / rail / status bar hidden (not unmounted, so nothing reloads). `attachPhone` keeps it held while narrow (a restored layout or a new tab re-holds it) and lets go once wide again: the desktop layout comes back as it was.
-- **The bottom bar** (`components/PhoneBar.svelte`), 56 px plus the system's gesture area (`env(safe-area-inset-bottom)`): **Home**, **Files**, **Search**, **Tabs** (the count; opens a sheet of the open tabs — tap to show one, × to close it), **Commands** (the palette: everything else is a command).
+- **The mobile browser bar** shows the first two visible sidebar shortcuts, initially Home and Journal, followed by Search, Files and Tabs. Open **Tabs → Customize shortcuts** to reorder the list or show other tools. Search opens the shared palette. Choose **Search in workspace** for full text results. The native Android app has its own bars.
 - **The side tools open as panes**: a vault whose Files / Search / Outline live in the left bar (`ui.side_panel = "sidebar"`) has no left bar on a phone, so `sideInBar()` is false there and they open as panes like any tab; once the screen is wide again (`onWide`), the ones opened that way go back to the left bar (`moveSidePanel`, the same move a settings change makes).
 - **Larger for fingers**: the interface's scale ×1.15 (`--ui-scale-set` is what Settings → font size writes; base.css makes `--ui-scale` from it, larger under `html.phone`); the palette's rows 44 px and the palette at the top (room for the keyboard); toasts across the screen above the bottom bar.
 - **The tab strip** stays at the top (it is the group's own), 42 px high and scrolling sideways; the shell starts under the system's status bar (`env(safe-area-inset-top)`).
@@ -21,13 +21,13 @@ Nothing for narrow screens: the desktop shell (a side bar or the rail, dockview'
 
 The mobile web UI stays useful for the browser version and keeps getting work, following the phone UX/UI design guidelines and knowing most features matter less on a phone. What those guidelines say, and what it means for Kandinsky:
 
-- **Few places, always at hand**: a bottom navigation bar of 3–5 destinations, each an icon and a short label, the current one marked → Home, Files, Search, Tabs, Commands (`PhoneBar`). Everything else is a command (the palette), not a button.
+- **Primary navigation** keeps your chosen shortcuts within thumb reach. The selected destination is highlighted.
 - **Where am I, how do I go back**: a top app bar with the screen's name and Back → `PhoneTop` (the active tab's title; Back is the app's own back history, `navigate(-1)`, shown only when it goes somewhere).
-- **One primary action, a floating button**: 56 px, 16 px from the edges, above the bottom bar → **Capture** (the palette in capture mode).
+- **New** lives in the header so the last line stays accessible. Tap the plus to create something or hold it for quick capture. On notes, pages and databases, tap **Page tools** to reveal the action row.
 - **Touch targets of 44–48 px**: the bar's buttons (56 px), the palette's rows (44 px), the file tree's rows (40 px plus the 1.15 scale), the tabs sheet's rows (48 px).
 - **Thumb reach**: what is used most at the bottom (the bar, the capture button, the tabs sheet rising from the bottom); the top for reading (the title).
 - **No hover**: nothing only appears on hover — the side bar's hover-open is gone with the side bar; tooltips are not needed to use a screen.
-- **Fewer features**: one pane at a time, no splits, no status bar, no side bar; the desktop's tools stay reachable through Commands and Search, not on screen.
+- **One pane at a time** leaves room for reading. Search includes the command palette and a link to the full search pane.
 - **Respect the system**: safe areas (`env(safe-area-inset-*)`), the system's back gesture (the browser's back), text at least 16 px for reading (the scale ×1.15).
 
 ## How it was checked

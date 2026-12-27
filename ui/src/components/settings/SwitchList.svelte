@@ -23,7 +23,7 @@
           <Icon name={a.icon} size={15} /><span class="nm">{a.title}</span></label>
         {#if a.keys}<kbd>{a.keys}</kbd>{/if}
         <button class="mv" aria-label="Move {a.title} up" title="Move up" disabled={i === 0 || !movable(a.key)} onclick={() => move(a.key, -1)}><Icon name="arrow-up" size={13} /></button>
-        <button class="mv" aria-label="Move {a.title} down" title="Move down" disabled={i === items.length - 1 || !movable(a.key)} onclick={() => move(a.key, 1)}><Icon name="arrow-down" size={13} /></button>
+        <button class="mv" aria-label="Move {a.title} down" title="Move down" disabled={i === items.length - 1 || !movable(a.key) || !movable(items[i + 1].key)} onclick={() => move(a.key, 1)}><Icon name="arrow-down" size={13} /></button>
       </li>
     {/each}
   </ol>

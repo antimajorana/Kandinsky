@@ -11,6 +11,8 @@
   import BaseBoard from "./bases/BaseBoard.svelte";
   import BaseCalendar from "./bases/BaseCalendar.svelte";
   import BaseTimeline from "./bases/BaseTimeline.svelte";
+  import BaseTools from "./bases/BaseTools.svelte";
+  import type { JsonValue } from "../lib/gen/serde_json/JsonValue";
   import NewRowDialog from "./bases/NewRowDialog.svelte";
   import { errText } from "../lib/text";
   import { shownName, shownPath } from "../lib/paths";
@@ -64,7 +66,7 @@
     catch (e) { fail("Could not change the base")(e); }
   }
   async function write(note: string, key: string, value: unknown) {
-    try { await api.setProperty({ path: note, key, text: "", list: Array.isArray(value), value }); await load(); }
+    try { await api.setProperty({ base: path, path: note, key, text: "", list: Array.isArray(value), value }); await load(); }
     catch (e) { fail(`Could not change ${key}`)(e); }
   }
   let newViewName = $state<string | null>(null);
@@ -74,9 +76,9 @@
     if (view) newViewName = view.name;
   }
 
-  async function newRow(title: string, template: string, values: Record<string, string>) {
+  async function newRow(title: string, template: string, values: Record<string, string>, fields:Record<string,JsonValue>) {
     if (!newView) return;
-    const r = await api.baseRow({ path, view: newView.name, title, template, values, this: thisPath });
+    const r = await api.baseRow({ path, view: newView.name, title, template, values, fields, this: thisPath });
     newViewName = null;
     openPath(r.path, r.line);
     if (!r.matches) toast("Created " + shownPath(r.path), "Fill in the view’s filter properties to show this row.");
@@ -101,6 +103,7 @@
   {#if res && view}
     <div class="top">
       <Toolbar basePath={path} {thisPath} {res} {view} {pinned} compact={embedded && width < 560} props={fields} {typeOf} onpick={(n) => (viewName = n)} onedit={(e, then) => void editView(e, then)} onnew={startNewRow} />
+      {#if !embedded}<BaseTools {path} rows={view.rows} fields={res.form ?? []} properties={fields.map(p=>p.id)} onedit={(e,done)=>void editView(e,done)} reload={load}/>{/if}
       {#if embedded}<button type="button" class="open" onclick={() => openPath(path)} title="Open {path}">{shownName(path)}</button>{/if}
     </div>
   {/if}
@@ -126,7 +129,7 @@
 </div>
 
 {#if newView}
-  <NewRowDialog viewName={newView.name} defaultTemplate={newView.row_template} oncreate={newRow} ondefault={setRowTemplate} onclose={() => (newViewName = null)} />
+  <NewRowDialog fields={res?.form ?? []} viewName={newView.name} defaultTemplate={newView.row_template} oncreate={newRow} ondefault={setRowTemplate} onclose={() => (newViewName = null)} />
 {/if}
 
 <style>

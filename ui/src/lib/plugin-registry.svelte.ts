@@ -5,7 +5,7 @@
 import { api } from "./api";
 import type { Plugin } from "./gen/Plugin";
 import type { PaneSpec } from "./panes";
-import { updateSettings } from "./settings.svelte";
+import { settings, updateSettings } from "./settings.svelte";
 
 export type { Plugin };
 
@@ -62,8 +62,20 @@ export const ownerIds = (): string[] => [...owned.keys()];
 // the start under way of each plugin (plugins.svelte.ts): its commands are gone until it has registered them again
 export const starting = new Map<string, Promise<void>>();
 
+// Optional built-ins require explicit consent even in vaults with an existing [plugins] off list.
+const optionalBuiltins = new Set(["manuscripts"]);
+export function pluginIsOff(id: string) {
+  const config = settings.config?.plugins;
+  return !!config?.off.includes(id) || (optionalBuiltins.has(id) && !config?.opt_in?.includes(id));
+}
+
 export function setPluginOn(id: string, on: boolean): Promise<void> {
   return updateSettings((c) => {
+    if (optionalBuiltins.has(id)) {
+      const enabled = new Set(c.plugins.opt_in);
+      if (on) enabled.add(id); else enabled.delete(id);
+      c.plugins.opt_in = [...enabled].sort();
+    }
     const off = new Set(c.plugins.off);
     if (on) off.delete(id); else off.add(id);
     c.plugins.off = [...off].sort();

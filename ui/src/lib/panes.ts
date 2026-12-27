@@ -34,6 +34,7 @@ export type PaneSpec =
   | { kind: "canvas"; path: RelPath }
   | { kind: "outline" }
   | { kind: "commands" }
+  | { kind: "research"; tool?: "vault" | "workspaces" | "manuscripts" | "citations" }
   | { kind: "graph" }
   // a workspace plugin's view (.kandinsky/plugins/<id>/); title and icon travel with the spec so a
   // restored layout can label the tab before the plugin list has loaded
@@ -48,7 +49,7 @@ export type PaneKind = PaneSpec["kind"];
 const KINDS: Record<PaneKind, true> = {
   today: true, calendar: true, editor: true, terminal: true, files: true, search: true, pdf: true, image: true, web: true,
   settings: true, git: true, commit: true, diff: true, table: true, base: true, notebook: true, excalidraw: true,
-  canvas: true, outline: true, plugin: true, commands: true, graph: true, page: true, block: true, explorer: true,
+  canvas: true, outline: true, plugin: true, commands: true, research: true, graph: true, page: true, block: true, explorer: true,
 };
 export const PANE_KINDS = Object.keys(KINDS) as PaneKind[];
 export type SpecOf<K extends PaneKind> = Extract<PaneSpec, { kind: K }>;
@@ -74,6 +75,7 @@ export function paneId(s: PaneSpec): string {
     case "commands":
     case "graph":
       return s.kind;
+    case "research": return s.tool ? "research:" + s.tool : "research";
     case "plugin":
       return s.path ? `plugin:${s.id}:${s.path}` : s.arg !== undefined ? `plugin:${s.id}#${s.arg}` : `plugin:${s.id}`;
     case "commit":
@@ -128,10 +130,11 @@ export function paneTitle(s: PaneSpec): string {
     case "canvas":
       return tabName(s.path);
     case "page": return s.title ?? shownName(s.path);
-    case "terminal": return s.title || (s.preset === "claude" ? "Claude" : s.n > 1 ? `Shell ${s.n}` : "Shell");
+    case "terminal": return s.title || (s.preset === "claude" ? "Agent" : s.n > 1 ? `Shell ${s.n}` : "Shell");
     case "settings": return "Settings";
     case "outline": return "Outline";
     case "commands": return "Commands";
+    case "research": return s.tool ? { vault: "Vault health", workspaces: "Portable workspaces", manuscripts: "Manuscripts", citations: "Citations" }[s.tool] : "Journal";
     case "graph": return "Graph";
     case "plugin": return s.path ? shownName(s.path) : (s.title ?? s.arg ?? s.id);
     case "git": return "Git";
@@ -185,6 +188,7 @@ export function paneIcon(s: PaneSpec): IconName {
       return "grid";
     case "outline": return "outline";
     case "commands": return "command";
+    case "research": return s.tool === "vault" ? "search" : s.tool === "workspaces" ? "grid" : s.tool === "citations" ? "graph" : s.tool ? "file-text" : "edit";
     case "graph": return "graph";
     case "plugin": return s.icon && isIconName(s.icon) ? s.icon : "plugin";
     case "block": return s.icon && isIconName(s.icon) ? s.icon : "chart";
@@ -256,6 +260,7 @@ export function paneZone(k: PaneKind): PaneZone {
     case "canvas":
     case "plugin":
     case "commands":
+    case "research":
     case "graph":
     case "block":
     case "explorer":
@@ -268,8 +273,10 @@ const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
  *  pane that is not a thing to embed (a terminal, a commit, another block's own tab). */
 export function embedOptions(s: PaneSpec): Record<string, string> | null {
   switch (s.kind) {
-    case "today": case "calendar": case "files": case "git": case "outline": case "commands": case "graph":
+    case "today": case "calendar": case "files": case "git": case "outline": case "commands":
+    case "graph":
       return {};
+    case "research": return s.tool ? null : {};
     case "search": return s.q ? { q: s.q } : {};
     case "table": return s.view ? { path: s.path, view: s.view } : { path: s.path };
     case "base": return s.view ? { path: s.path, table: s.view } : { path: s.path }; // the block's option is `table`
@@ -293,6 +300,7 @@ export function specFromOptions(kind: PaneKind, o: Record<string, unknown>): Pan
     case "git":
     case "outline":
     case "commands":
+    case "research":
     case "graph":
       return { kind };
     case "calendar":
@@ -316,7 +324,7 @@ export function specFromOptions(kind: PaneKind, o: Record<string, unknown>): Pan
     case "commit": return str(o.hash) ? { kind, hash: str(o.hash)! } : "a commit block needs `hash:`";
     case "web": return str(o.url) ? { kind, url: str(o.url)! } : "a web block needs `url:`";
     // `n` and `title`: a pinned terminal keeps its number and name (lib/bookmarks.svelte.ts)
-    case "terminal": return { kind, preset: o.preset === "claude" ? "claude" : "shell", n: typeof o.n === "number" ? o.n : ++embeddedTerminals, title: str(o.title) };
+    case "terminal": return { kind, preset: o.preset === "agent" || o.preset === "claude" ? "claude" : "shell", n: typeof o.n === "number" ? o.n : ++embeddedTerminals, title: str(o.title) };
     case "plugin": return str(o.id) ? { kind, id: str(o.id)!, path, title: str(o.title), icon: str(o.icon), arg: str(o.arg), anchor: str(o.anchor) } : "a plugin block needs `id:`";
     case "block": return "a block cannot embed itself";
     case "explorer": return { kind, source: str(o.source) ?? "vault", place: str(o.place) ?? "", path, n: typeof o.n === "number" ? o.n : undefined };

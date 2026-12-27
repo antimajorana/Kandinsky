@@ -91,6 +91,7 @@ pub fn new_row_from_request(root: &Path, cfg: &Config, base_src: &str, req: &Bas
         this: req.this.as_deref(),
         template: req.template.as_deref(),
         values: req.values.as_ref(),
+        fields: req.fields.as_ref(),
         use_view_template: true,
         ..RowInit::default()
     };
@@ -103,6 +104,7 @@ pub(super) struct RowInit<'a> {
     pub source_link: Option<(&'a str, Value)>,
     pub this: Option<&'a str>,
     template: Option<&'a str>,
+    fields: Option<&'a serde_json::Map<String, serde_json::Value>>,
     values: Option<&'a serde_json::Map<String, serde_json::Value>>,
     use_view_template: bool,
 }
@@ -192,6 +194,7 @@ pub(super) fn new_row_with(
         }
         None => (text, None),
     };
+    let text = super::form::submit(&base.form, text, init.fields)?;
     // the first free name, taken atomically: two quick "+ New" never write one note; the folder (from the base's
     // filters) stays in the vault
     let folder = folder.trim_matches('/');
@@ -256,6 +259,15 @@ pub fn edit_view(base_src: &str, view: &str, edit: &ViewEdit) -> Result<String> 
                     }
                 }
             });
+            return to_text(&doc);
+        }
+        ViewEdit::Form { fields } => {
+            super::form::check_fields(fields)?;
+            if fields.is_empty() {
+                unset(&mut doc, "form");
+            } else {
+                set(&mut doc, "form", serde_yaml::to_value(fields).map_err(|e| Error::BadRequest(e.to_string()))?);
+            }
             return to_text(&doc);
         }
         ViewEdit::Automations { automations } => {
@@ -517,6 +529,7 @@ pub fn edit_view(base_src: &str, view: &str, edit: &ViewEdit) -> Result<String> 
         | ViewEdit::ColumnFormat { .. }
         | ViewEdit::BackRelation { .. }
         | ViewEdit::Automations { .. }
+        | ViewEdit::Form { .. }
         | ViewEdit::Recurring { .. } => unreachable!("handled above"),
     }
     to_text(&doc)
@@ -696,7 +709,7 @@ mod tests {
         let source = edit_view(source, "Open", &ViewEdit::RowTemplate { template: Some("brief".into()) }).unwrap();
         let mut req = BaseNewRow {
             path: "items.base".into(), view: Some("Open".into()), title: Some("Roadmap.md".into()),
-            template: None, values: None, this: None,
+            template: None, values: None, fields: None, this: None,
         };
         let row = new_row_from_request(d.path(), &cfg, &source, &req).unwrap();
         let text = std::fs::read_to_string(d.path().join(&row.path)).unwrap();

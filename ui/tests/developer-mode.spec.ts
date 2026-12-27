@@ -57,11 +57,8 @@ test("calm default (developer_mode = false) hides developer chrome and reveals i
     ).toBeTruthy();
 
     await page.route("**/api/plugins/available", async (route) => {
-      const res = await route.fetch();
-      const list = await res.json();
-      if (Array.isArray(list) && list.length > 0) {
-        return route.fulfill({ response: res, json: list });
-      }
+      // Local and remote catalogs can contain different plugins. Exercise both
+      // permission states regardless of which catalog the runner can reach.
       return route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -81,7 +78,7 @@ test("calm default (developer_mode = false) hides developer chrome and reveals i
     await expect(sb.getByTestId("apps").getByRole("button", { name: "Home", exact: true })).toBeVisible();
     await expect(sb.getByTestId("nav-calendar")).toBeVisible();
     await expect(sb.getByTestId("nav-library")).toBeVisible();
-    // Consumer rail plugins remain visible in calm mode, while dev-gated plugins (`solver`) are hidden
+    // Consumer plugins stay available. Retired plugins are absent in both modes.
     await expect(sb.getByTestId("apps").getByRole("button", { name: "Consumer Mail", exact: true })).toBeVisible();
     await expect(sb.getByTestId("apps").getByRole("button", { name: "Solver", exact: true })).toHaveCount(0);
     await expect(sb.locator(".tree-head .sec-label")).toHaveText("Pages");
@@ -141,7 +138,7 @@ test("calm default (developer_mode = false) hides developer chrome and reveals i
     await expect(page.locator(".badge.perm, .badge.perm-safe").first()).toBeVisible();
 
     await page.getByRole("button", { name: /Your Obsidian Plugins/ }).click();
-    await expect(page.getByTestId("obsidian-readonly-summary")).toContainText("Built into Kandinsky (1)");
+    await expect(page.getByTestId("obsidian-readonly-summary")).toContainText("Related built-in features (1)");
     await expect(page.getByTestId("obsidian-readonly-summary")).toContainText(".obsidian/");
     await expect(page.getByRole("button", { name: /to Trash/i })).toHaveCount(0);
 
@@ -151,20 +148,21 @@ test("calm default (developer_mode = false) hides developer chrome and reveals i
     await devSwitch.click();
     await expect(devSwitch).toHaveAttribute("aria-checked", "true");
 
-    await expect(status.getByTestId("agy-chip")).toBeVisible();
+    await expect(status.getByTestId("agy-chip")).toHaveCount(0);
     await expect(nav(page).getByRole("button", { name: "Accounts" })).toBeVisible();
     await expect(sb.getByTestId("nav-calendar")).toBeVisible();
     await expect(sb.getByTestId("nav-library")).toBeVisible();
-    await expect(sb.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
-    await expect(sb.getByRole("button", { name: "All pages", exact: true })).toBeVisible();
-    await expect(sb.getByRole("button", { name: "Graph", exact: true })).toBeVisible();
-    await expect(sb.getByRole("button", { name: "Plugins", exact: true })).toBeVisible();
+    await sb.getByRole("button", { name: "More tools" }).click();
+    for (const name of ["Notifications","All pages","Graph","Extensions","Portable workspaces","Vault health"]) {
+      await expect(page.getByRole("menuitem", { name, exact: name !== "Graph" })).toBeVisible();
+    }
+    await page.keyboard.press("Escape");
     await expect(sb.getByTestId("sidebar-import")).toHaveCount(0);
     // Toggling Developer mode ON immediately loads installed dev-gated plugins without a manual reload
-    await expect(sb.getByTestId("apps").getByRole("button", { name: "Solver", exact: true })).toBeVisible();
+    await expect(sb.getByTestId("apps").getByRole("button", { name: "Solver", exact: true })).toHaveCount(0);
 
-    await page.getByRole("button", { name: /Installed & Active/ }).click();
-    await expect(page.getByRole("switch", { name: "Plugin Solver" })).toBeVisible();
+    await page.getByRole("button", { name: /^Installed/ }).click();
+    await expect(page.getByRole("switch", { name: "Plugin Solver" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Install from path…" })).toBeVisible();
     await expect(page.getByRole("button", { name: "New plugin" })).toBeVisible();
     await expect(page.getByRole("button", { name: "New block" })).toBeVisible();

@@ -42,9 +42,9 @@ test("a block's options are edited in a form and land in the page file", async (
   await page.getByRole("menuitem", { name: "Options…" }).click();
   const term = page.getByRole("form", { name: /^Options:/ });
   await term.getByRole("button", { name: "Runs" }).click();
-  await page.getByRole("option", { name: "claude" }).click();
+  await page.getByRole("option", { name: "agent" }).click();
   await term.getByRole("button", { name: "Save" }).click();
-  await expect.poll(text).toContain("preset: claude");
+  await expect.poll(text).toContain("preset: agent");
 
   // a block with nothing to set offers no form; the rest of the file is as it was
   await pane.getByRole("button", { name: "Block menu: Greeting" }).click();

@@ -23,6 +23,26 @@ test("the capture box names its short forms and says what the text will become",
 });
 
 // "also with completions there": `[[` a note, `#` a tag, `@` a day — in the capture box of Today and in the quick-capture window.
+test("a pending link search hides the previous prefix's suggestions", async ({ page }) => {
+  let resume!: () => void;
+  const waiting = new Promise<void>(resolve => { resume = resolve; });
+  await page.route("**/api/link-targets?*", async route => {
+    if (new URL(route.request().url()).searchParams.get("q") === "hub") await waiting;
+    await route.continue();
+  });
+  await page.goto("/");
+  const box = page.getByTestId("capture"), options = page.locator(".ta-complete");
+  await box.fill("read [[h");
+  await expect(options.getByRole("option").first()).toBeVisible();
+  try {
+    await box.fill("read [[hub");
+    await expect(options).toBeHidden();
+  } finally { resume(); }
+  await expect(options.getByRole("option", {name: "hubbard"})).toBeVisible();
+  await box.press("Enter");
+  await expect(box).toHaveValue("read [[hubbard]] ");
+});
+
 test("the capture box completes a note's name, a tag and a day; Enter takes the suggestion, not the capture", async ({ page }) => {
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
