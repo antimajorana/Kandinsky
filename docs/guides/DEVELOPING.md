@@ -227,6 +227,8 @@ Every mounted embed (`![[note]]`, a PDF, a drawing, a file; `[data-embed-path]`,
 
 ## Writing vault files: vault_write
 
+On Windows, `raw::windows_replace` gives a busy file up to 250 ms to become available. It retries only the final rename of the synced file. It checks the destination’s size, timestamps and file type again before each retry so an intervening change can be reported as a conflict. Exclusive creates keep their own rules.
+
 The core changes files on disk **only** through `crates/kandinsky-core/src/vault_write.rs`. Pick the family by where the file lives:
 
 | the file | call | why |

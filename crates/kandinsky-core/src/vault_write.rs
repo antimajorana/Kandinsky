@@ -363,6 +363,30 @@ mod raw {
         Ok(())
     }
 
+    // On Windows a reader can briefly block replacement of a just-saved file, especially
+    // while a PDF is being indexed. Only retry the final rename of the already synced bytes.
+    #[cfg(any(windows, test))]
+    pub(super) fn windows_replace(abs: &Path, original: Option<&std::fs::Metadata>, mut rename: impl FnMut() -> std::io::Result<()>) -> Result<()> {
+        let Some(old) = original.filter(|m| m.is_file() && !m.permissions().readonly()) else {
+            return Ok(rename()?);
+        };
+        for delay in [10, 20, 40, 80, 100] {
+            match rename() {
+                Ok(()) => return Ok(()),
+                // ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+                Err(e) if matches!(e.raw_os_error(), Some(5 | 32 | 33)) => {}
+                Err(e) => return Err(e.into()),
+            }
+            std::thread::sleep(std::time::Duration::from_millis(delay));
+            // An external writer can still change the destination while we wait.
+            let current = std::fs::symlink_metadata(abs)?;
+            if !current.is_file() || old.len() != current.len() || old.modified()? != current.modified()? || old.created().ok() != current.created().ok() {
+                return Err(Error::Conflict { current: Some(crate::api::Mtime::of(&current)?) });
+            }
+        }
+        Ok(rename()?)
+    }
+
     pub fn atomic(abs: &Path, mode: Replace, fill: impl FnOnce(&mut std::fs::File) -> Result<()>) -> Result<Created> {
         let dir = abs.parent().ok_or_else(|| Error::BadPath(abs.display().to_string()))?;
         std::fs::create_dir_all(dir)?;
@@ -377,6 +401,7 @@ mod raw {
             let mut f = std::fs::File::create(&tmp)?;
             fill(&mut f)?;
             f.sync_all()?;
+            drop(f);
             // keep e.g. the executable bit of a script edited in Kandinsky; a file system without modes (Android's shared
             // storage) refuses chmod, and the file's bytes matter more than its bit there
             if let Some(meta) = &existing {
@@ -399,6 +424,9 @@ mod raw {
                     r
                 }
                 Replace::Always => {
+                    #[cfg(windows)]
+                    windows_replace(abs, existing.as_ref(), || std::fs::rename(&tmp, abs))?;
+                    #[cfg(not(windows))]
                     std::fs::rename(&tmp, abs)?;
                     Ok(Created::New)
                 }
@@ -684,6 +712,34 @@ pub mod outside {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_retries_a_busy_destination_but_keeps_an_intervening_edit() {
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = dir.path().join("paper.pdf");
+        let tmp = dir.path().join("annotation.tmp");
+        std::fs::write(&pdf, b"old").unwrap();
+        std::fs::write(&tmp, b"annotated").unwrap();
+        let old = std::fs::metadata(&pdf).unwrap();
+        let mut attempts = 0;
+        raw::windows_replace(&pdf, Some(&old), || {
+            attempts += 1;
+            if attempts == 1 {
+                return Err(std::io::Error::from_raw_os_error(5));
+            }
+            std::fs::rename(&tmp, &pdf)
+        }).unwrap();
+        assert_eq!(attempts, 2);
+        assert_eq!(std::fs::read(&pdf).unwrap(), b"annotated");
+
+        let old = std::fs::metadata(&pdf).unwrap();
+        let result = raw::windows_replace(&pdf, Some(&old), || {
+            std::fs::write(&pdf, b"external edit")?;
+            Err(std::io::Error::from_raw_os_error(32))
+        });
+        assert!(matches!(result, Err(Error::Conflict { .. })));
+        assert_eq!(std::fs::read(&pdf).unwrap(), b"external edit");
+    }
 
     /// A folder, or a link to one, has no hash on any system: a guarded change to it (a guest's `.kandinsky` link removed)
     /// is not refused by reading it as a file.

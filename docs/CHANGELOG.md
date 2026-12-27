@@ -16,6 +16,7 @@ upstream Atlas releases and keep the names that release used.
 - Grouped secondary tools under **Calendar actions**, **Table actions** and **More PDF actions**. Settings now keeps shortcuts in **Quick actions** and includes a button to clear a search.
 - Updated the Android navigation and file picker and matched the quick capture windows to the workspace. Phone layouts now show the document title once and group PDF controls into two rows.
 - Fixed a stray formula preview that could report a KaTeX error while typing below a completed display equation.
+- Windows now retries a save briefly when a reader blocks file replacement. A changed destination stops the retry and reports a conflict.
 
 ## [0.5.0] - 2026-12-27
 
