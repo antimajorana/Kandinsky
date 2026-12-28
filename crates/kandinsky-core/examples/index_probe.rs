@@ -119,7 +119,12 @@ fn main() {
     warm("tags::all", n, || kandinsky_core::tags::all(&root, &cfg), Vec::len);
     warm("property_spec::known", n, || kandinsky_core::property_spec::known(&root, &cfg), Vec::len);
     warm("graph", n, || kandinsky_core::links::graph(&root, &cfg), |g| g.edges.len());
-    warm("relink plan (move a note)", n, || kandinsky_core::relink::plan(&root, &cfg, &note, "notes/CM.md"), |_| 0);
+    let ws = kandinsky_core::Workspace::open(&root).expect("vault");
+    let preview = || kandinsky_core::relink::preview_move(&ws, &note, "notes/CM.md");
+    match preview() {
+        Ok(_) => warm("relink plan (move a note)", n, preview, |result| result.as_ref().map_or(0, |p| p.links)),
+        Err(e) => eprintln!("Skipping move preview for {note}: {e}"),
+    }
     warm("search names 'condensed'", n, || kandinsky_core::search::match_files(&root, &cfg, "condensed", false), Vec::len);
 
     // the same with the vault's watcher running, as in the app: an unchanged vault need not be walked again
