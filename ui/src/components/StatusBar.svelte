@@ -12,7 +12,7 @@
   import type { StatusCell } from "../lib/plugin-status.svelte";
   import { context } from "../lib/context.svelte";
   import { editors } from "../lib/registry";
-  import { activeEditorId, lastEditorId, open, openPath } from "../lib/dock";
+  import { activeEditorId, open, openPath } from "../lib/dock";
   import { isNotionShell } from "../lib/shell-mode.svelte";
   import { frontmatterOf } from "../lib/property-model";
   import { elsewhere, openElsewhere, placeDetail } from "../lib/where.svelte";
@@ -38,7 +38,7 @@
     void docTick;
     void tabs.active;
     void context.active;
-    const edHandle = editors.get(activeEditorId() ?? lastEditorId() ?? "");
+    const edHandle = editors.get(activeEditorId() ?? "");
     if (!edHandle || !/\.(md|markdown)$/i.test(edHandle.path)) return null;
     const text = edHandle.snapshot().text;
     const fm = frontmatterOf(text);

@@ -68,7 +68,7 @@
   .days button.marked {font-weight:650}
   .marked::after {content:"";position:absolute;bottom:2px;height:4px;width:4px;background:var(--journal-green);border-radius:50%}
   button[aria-current="date"] {box-shadow:inset 0 0 0 1px var(--journal-green)}
-  .days button[aria-pressed="true"] {background:var(--journal-green);color:var(--bg);font-weight:650}
+  .days button[aria-pressed="true"] {background:var(--journal-green); color:var(--accent-fg);font-weight:650}
   button[aria-pressed="true"]::after {background:currentColor}
   .foot {display:flex;justify-content:space-between;border-top:1px solid color-mix(in srgb,var(--journal-green) 16%, transparent);padding-top:7px;margin-top:13px;font-size:12px;color:var(--journal-faint)}
   .foot button {font-weight:600;color:var(--journal-green);padding:0 6px}

@@ -118,11 +118,11 @@
 </section>
 
 <style>
-  .pdf-marks-note { border: 1px solid var(--border); border-radius: var(--radius-sm, 6px); padding: 8px 12px; background: var(--bg-elev); font-size: 0.95em; }
-  header { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; }
-  .title { font-weight: 600; }
+  .pdf-marks-note { border: 1px solid var(--border); border-radius: var(--radius-lg, 8px); padding: 10px 12px; background: var(--bg); font-size: 0.95em; }
+  header { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; margin-bottom: 6px; overflow-wrap: anywhere; }
+  .title { font: 500 1.26em var(--journal-serif, Georgia, serif); color: var(--journal-ink, var(--heading)); }
   .page { display: grid; grid-template-columns: 44px 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); }
-  .page-no { color: var(--text-faint); font-size: 0.85em; padding-top: 2px; }
+  .page-no { color: var(--journal-green, var(--accent)); font-size: 0.85em; font-variant-numeric: tabular-nums; padding-top: 2px; }
   .items { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .item { display: flex; flex-direction: column; gap: 3px; }
   button { text-align: left; color: var(--text); }
@@ -133,8 +133,8 @@
   .postit { margin-left: 11px; padding: 3px 8px; background: color-mix(in srgb, #FFE066 28%, var(--bg)); border-radius: 3px; font-size: 0.95em; } /* literal: the highlighter's yellow */
   .line { display: flex; gap: 8px; }
   .kind { font-weight: 600; min-width: 4.5em; color: var(--text-muted); }
-  .tags { display: flex; gap: 4px; margin-left: 11px; }
-  .tag { font-size: 0.85em; color: var(--accent); }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-left: 11px; }
+  .tag { font-size: 0.85em; color: var(--journal-green, var(--accent)); }
   .clip, .ink { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
   .clip canvas { max-width: 100%; height: auto; border: 1px dashed var(--border); background: #fff; } /* literal: paper */
   .ink canvas { width: 130px; height: auto; border: 1px solid var(--border); background: #fff; } /* literal: paper */

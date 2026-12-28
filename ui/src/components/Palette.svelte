@@ -583,20 +583,20 @@
   .scrim { position: fixed; inset: 0; z-index: 1000; background: var(--scrim); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; animation: fade-in .1s ease-out; }
   .palette { width: min(690px, calc(100vw - 32px)); background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-xl);
     box-shadow: var(--shadow-pop); overflow: hidden; display: flex; flex-direction: column; max-height: 64vh; animation: pop-in .14s cubic-bezier(.2, .9, .3, 1.2); }
-  .field { display: flex; align-items: center; gap: 10px; padding: 0 14px 0 16px; height: 52px; border-bottom: 1px solid var(--border); color: var(--text-faint); flex: none; }
-  .field input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: calc(15px * var(--ui-scale, 1)); }
+  .field { display: flex; align-items: center; gap: 10px; padding: 0 14px 0 20px; height: 58px; border-bottom: 1px solid var(--border); color: var(--text-faint); flex: none; }
+  .field input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--journal-ink); font: 500 calc(20px * var(--ui-scale, 1))/1.3 var(--journal-serif); letter-spacing: -.015em; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .dismiss { width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--radius); color: var(--text-muted); }
   .dismiss:hover, .scopes button:hover { color: var(--heading); background: var(--bg-hover); }
-  .scopes { display: flex; padding: 5px 10px 0; gap: 2px; overflow: auto; scrollbar-width: thin; flex: none; border-bottom: 1px solid var(--border); }
+  .scopes { display: flex; padding: 0 12px; gap: 4px; background: var(--card-bg); overflow: auto; scrollbar-width: thin; flex: none; border-bottom: 1px solid var(--border); }
   .scopes button { color: var(--text-muted); padding: 8px 10px; font-size: calc(12.5px * var(--ui-scale, 1)); border-bottom: 2px solid transparent; }
   .scopes button[aria-pressed=true] { color: var(--accent-strong); border-color: currentColor; font-weight: 600; }
   .search-all { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; color: var(--accent-strong); padding: 2px; }
   .search-all:hover { text-decoration: underline; }
   .field input::placeholder { color: var(--text-faint); }
   .mode-tag { font-size: calc(11px * var(--ui-scale, 1)); color: var(--text-faint); border: 1px solid var(--border); border-radius: 99px; padding: 1px 8px; }
-  .list { overflow-y: auto; padding: 6px; flex: 1; min-height: 0; }
-  .section { font-size: calc(11px * var(--ui-scale, 1)); font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-faint); padding: 10px 10px 4px; }
+  .list { overflow-y: auto; padding: 8px; flex: 1; min-height: 0; }
+  .section { font-size: calc(12px * var(--ui-scale, 1)); font-weight: 550; color: var(--text-muted); padding: 10px 12px 6px; }
   .item { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 10px; border-radius: var(--radius); text-align: left; color: var(--text); font-size: calc(13.5px * var(--ui-scale, 1)); }
   /* a phone (lib/phone.svelte.ts): rows a finger can hit, the box near the top so the keyboard leaves room */
   :global(html.phone) .scrim { padding-top: 8px; }
@@ -609,7 +609,7 @@
   :global(html.phone) .foot { padding: 0 14px; }
   :global(html.phone) .search-all { min-height: 44px; }
   :global(html.phone) .dismiss { width: 40px; height: 40px; }
-  .item.sel { background: var(--bg-active); }
+  .item.sel { background: var(--bg-active); color: var(--heading); }
   .item.sel .ico { color: var(--accent); }
   .ico { color: var(--text-faint); display: inline-flex; }
   /* a title takes the row; beside a detail it keeps 60% of it (on a phone all it needs: the detail goes first) */

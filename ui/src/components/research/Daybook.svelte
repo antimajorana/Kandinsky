@@ -157,7 +157,7 @@
     <h1>Daybook</h1>
     <div class="tools">
       {#if dashboard}
-        <button class="quiet" onclick={dashboard}><Icon name="grid" size={15}/>Dashboard</button>
+        <button class="quiet" aria-label="Dashboard" title="Dashboard" onclick={dashboard}><Icon name="grid" size={16}/><span>Dashboard</span></button>
       {/if}
       {#if shelf.length}
         <button class="primary" aria-label="New notebook" onclick={() => editBook=""}>
@@ -325,7 +325,7 @@
   .daybook button :global(svg) {flex-shrink:0}
   .daybook button:disabled {opacity:.38; cursor:default}
   .daybook button:enabled:hover {background:var(--bg-hover)}
-  .daybook button.primary {padding:10px 15px; background:var(--journal-green); color:var(--bg); font-weight:600}
+  .daybook button.primary {padding:10px 15px; background:var(--journal-green); color:var(--accent-fg); font-weight:600}
   .daybook button.primary:enabled:hover {background:var(--journal-green); filter:brightness(.91)}
   .daybook button.current {background:var(--journal-wash);color:var(--journal-green)}
   .daybook :is(.quiet,.muted,.tools,.pagination) {color:var(--text-muted)}
@@ -416,8 +416,8 @@
     .steps input {width:16px;height:16px}
   }
   @container daybook (max-width:460px) {
-    .top .primary span,.spine :global(svg) {display:none}
-    .top button.primary {padding:10px}
+    .top .quiet span,.top .primary :global(.icon),.spine :global(.icon) {display:none}
+    .top button.primary {padding:10px; white-space:nowrap}
     .shelf {gap:8px}
     .shelf .volume {padding-bottom:8px}
     .spine {font-size:15px;line-height:1.15;padding-inline:0}

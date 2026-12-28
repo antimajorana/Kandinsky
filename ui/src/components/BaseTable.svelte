@@ -102,8 +102,13 @@
 <div class="base" class:embedded class:tall-embed={embedded && (view?.kind === "calendar" || view?.kind === "timeline")} bind:this={host} bind:clientWidth={width} onmousedown={(e) => embedded && e.stopPropagation()}>
   {#if res && view}
     <div class="top">
-      <Toolbar basePath={path} {thisPath} {res} {view} {pinned} compact={embedded && width < 560} props={fields} {typeOf} onpick={(n) => (viewName = n)} onedit={(e, then) => void editView(e, then)} onnew={startNewRow} />
-      {#if !embedded}<BaseTools {path} rows={view.rows} fields={res.form ?? []} properties={fields.map(p=>p.id)} onedit={(e,done)=>void editView(e,done)} reload={load}/>{/if}
+      <Toolbar basePath={path} {thisPath} {res} {view} {pinned} compact={embedded && width < 560} props={fields} {typeOf} onpick={(n) => (viewName = n)} onedit={(e, then) => void editView(e, then)} onnew={startNewRow}>
+        {#snippet tools()}
+          {#if !embedded}
+            <BaseTools {path} rows={view.rows} fields={res?.form ?? []} properties={fields.map(p=>p.id)} onedit={(e,done)=>void editView(e,done)} reload={load}/>
+          {/if}
+        {/snippet}
+      </Toolbar>
       {#if embedded}<button type="button" class="open" onclick={() => openPath(path)} title="Open {path}">{shownName(path)}</button>{/if}
     </div>
   {/if}
@@ -133,16 +138,18 @@
 {/if}
 
 <style>
-  .base { position: relative; display: flex; flex-direction: column; min-height: 0; font-family: var(--font-ui); font-size: calc(13px * var(--ui-scale, 1)); color: var(--text); white-space: normal; }
+  .base { container: base / inline-size; position: relative; display: flex; flex-direction: column; min-height: 0; font-family: var(--font-ui); font-size: calc(13px * var(--ui-scale, 1)); color: var(--text); white-space: normal; }
   .base.embedded { border: 1px solid var(--border); border-radius: var(--radius, 8px); background: transparent; margin: 6px 0; max-height: 420px; overflow: hidden; }
   .base.embedded.tall-embed { max-height: 540px; }
   /* in a page's card the card is the frame: no box in a box */
   :global(.pb.card) .base.embedded { border: 0; margin: 0; }
   .top { display: flex; align-items: center; min-width: 0; }
+  .base:not(.embedded) { --base-gutter: clamp(14px, 3.6cqw, 48px); }
+  .base:not(.embedded) .top { padding: 0 var(--base-gutter); }
   .top > :global(.toolbar) { flex: 1; }
   .embedded .top { border-bottom: 1px solid var(--border); }
   .embedded .top > :global(.toolbar) { border-bottom: 0; }
-  .open { flex: none; margin-right: 8px; color: var(--text-faint); font-size: .88em; padding: 2px 6px; border-radius: 4px; }
+  .open { flex: 0 1 auto; max-width: 28%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-right: 8px; color: var(--text-faint); font-size: .88em; padding: 2px 6px; border-radius: 4px; }
   .open:hover { color: var(--text); background: var(--bg-hover); }
   .loading, .err { color: var(--text-faint); padding: 10px; margin: 0; }
   .err { color: var(--red); }

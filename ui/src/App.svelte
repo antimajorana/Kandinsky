@@ -24,7 +24,8 @@
   import { attachAppMenu } from "./lib/app-menu";
   import { paneComponents as components } from "./lib/pane-components";
   import type { FocusTarget } from "./lib/types";
-  import { editors, lastEditorId, parkAll } from "./lib/registry";
+  import { editors, lastEditorId, parkAll, searchRequest } from "./lib/registry";
+  import { holdKeys } from "./lib/pane-host";
   import { homeDoc, openHome, shellTerminal, claudeTerminal } from "./lib/actions";
   import { openQuickCapture } from "./lib/quick-capture.svelte";
   import { appChord, matches, systemEditingChord } from "./lib/keys";
@@ -82,6 +83,7 @@
 
   let dockEl: HTMLDivElement;
   let settingsReady: Promise<unknown> = Promise.resolve();
+  let earlySearch: ReturnType<typeof holdKeys> | undefined;
 
   // shortcuts: defaults, `.kandinsky/keys.toml` overrides and script keys, all from one keymap
   const bound = $derived(bindings());
@@ -114,8 +116,16 @@
         if ((inTerminal && shellKey && !b.cmd.fromTerminal) || (b.cmd.yieldTo && keeps(b.cmd.yieldTo, target))) return;
         e.preventDefault();
         e.stopPropagation();
+        // Search and Replace share a query. Keep typing while settings decide whether the command is enabled.
+        const search = b.cmd.id === "ui.search" || b.cmd.id === "ui.replace";
+        if (search) earlySearch ??= holdKeys();
         void settingsReady.then(() => {
           const hit = bindings().find((x) => x.cmd.id === b.cmd.id);
+          if (search && earlySearch) {
+            const q = earlySearch.take();
+            earlySearch = undefined;
+            if (hit && q) searchRequest.q = q;
+          }
           if (hit) void hit.cmd.run();
         });
         return;

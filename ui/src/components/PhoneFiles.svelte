@@ -128,7 +128,7 @@
   .up { display: grid; place-items: center; width: 44px; height: 44px; margin-left: -8px; border-radius: 22px; color: var(--text-muted); }
   .up :global(svg) { transform: rotate(180deg); }
   .path { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .title { font-size: calc(19px * var(--ui-scale, 1)); font-weight: 650; color: var(--heading); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title { font: var(--journal-section); color: var(--journal-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .crumbs { display: flex; align-items: center; gap: 2px; font-size: calc(13px * var(--ui-scale, 1)); color: var(--text-faint); white-space: nowrap; overflow: hidden; }
   .crumbs button { color: var(--text-muted); padding: 2px 0; min-height: 28px; overflow: hidden; text-overflow: ellipsis; }
   .sep { opacity: .6; }
@@ -142,7 +142,7 @@
   :global(:root.eink) .row { border-bottom: 1px solid var(--border); border-radius: 0; }
   .row.ignored { opacity: .55; }
   .icon { display: grid; place-items: center; width: calc(40px * var(--ui-scale, 1)); height: calc(40px * var(--ui-scale, 1)); border-radius: 10px; background: var(--bg-hover); color: var(--text-muted); flex: none; }
-  .is-dir .icon { color: var(--accent); background: var(--accent-soft); }
+  .is-dir .icon { color: var(--accent-strong); background: var(--journal-wash); }
   .words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .name { font-size: calc(16px * var(--ui-scale, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .detail { font-size: calc(13px * var(--ui-scale, 1)); color: var(--text-faint); }

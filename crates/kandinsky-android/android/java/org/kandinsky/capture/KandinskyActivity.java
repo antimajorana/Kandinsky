@@ -74,15 +74,14 @@ public final class KandinskyActivity extends Activity {
     private float[] inkAsked;     // the region the page last asked for (view px, width, style); null: none
     private boolean focused = true; // the window has the focus: no dialog, sheet or menu over the page
     private TextView title, count;
-    private ImageView back;
+    private ImageView back, openFiles;
     private View brand;           // in Back's place where Back goes nowhere (Home)
-    private final View[] pills = new View[6]; // the bottom bar's mark behind the current place's icon
     private View fab, bottom, topBar, topLine;
     /** The bars' backgrounds, recoloured to the vault's palette when the page says it (Bridge.paper). */
     private final java.util.List<View> paper = new java.util.ArrayList<>();
     private View unfull;          // fullscreen's way out, in a corner
     private boolean full;         // fullscreen: the page alone, no bars of the app's or the system's (setFull)
-    private final TextView[] tabsOfBar = new TextView[6];
+    private final TextView[] tabsOfBar = new TextView[BAR.length];
     private String shown;         // the vault on screen
     private boolean ready;        // the page's bridge is up
     private static final long READY_WAIT_MS = 20_000; // then a page that never said "ready" is shown anyway
@@ -228,32 +227,36 @@ public final class KandinskyActivity extends Activity {
     private View frame() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(look.bg); // the system's bars, above and below, take the bars' colour
+        root.setBackgroundColor(look.app); // the system's bars, above and below, take the bars' colour
         paper.add(root);
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(look.dp(4), 0, look.dp(4), 0);
-        top.setBackgroundColor(look.bg);
+        top.setPadding(look.dp(4), look.dp(4), look.dp(4), look.dp(4));
+        top.setBackgroundColor(look.app);
         paper.add(top);
         back = iconButton("back", "Back", v -> onBackPressed());
         top.addView(back);
-        brand = look.brand(this, 28);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(look.dp(28), look.dp(28));
-        bp.setMargins(look.dp(10), 0, look.dp(6), 0);
-        top.addView(brand, bp);
-        title = look.label(this, "Kandinsky", 20, look.text); // Material's top app bar: a 64 dp bar, its title medium weight
-        title.setTypeface(MEDIUM);
+        FrameLayout vaultButton = new FrameLayout(this);
+        vaultButton.addView(look.vaultMark(this, 30), new FrameLayout.LayoutParams(look.dp(30), look.dp(30), Gravity.CENTER));
+        vaultButton.setContentDescription("Switch vault");
+        vaultButton.setTooltipText("Switch vault");
+        vaultButton.setBackground(look.pressable(0, 12, 0));
+        top.addView(vaultButton, new LinearLayout.LayoutParams(look.dp(48), look.dp(48)));
+        brand = vaultButton;
+        title = look.title(this, "Kandinsky", 23);
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        title.setPaddingRelative(look.dp(4), 0, 0, 0);
-        top.addView(title, new LinearLayout.LayoutParams(0, -1, 1f));
+        title.setPaddingRelative(look.dp(4), 0, look.dp(2), 0);
+        title.setMinimumHeight(look.dp(48));
+        top.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
         // the vault's name (and the logo) open the vaults, one tap from anywhere (quickVaults)
         title.setOnClickListener(v -> quickVaults());
-        title.setContentDescription("Vaults: switch");
+        title.setTooltipText("Switch vault");
         brand.setOnClickListener(v -> quickVaults());
         FrameLayout tabsButton = new FrameLayout(this);
-        tabsButton.addView(iconButton("tabs", "Open files", v -> tabSheet()));
+        openFiles = iconButton("tabs", "Open files", v -> tabSheet());
+        tabsButton.addView(openFiles);
         // the number sits in the icon's front square (icons.rs Tabs: a 13-unit square at 4,7 of 24, so its middle is
         // 1.5 dp left of and 1.5 dp below the button's); sized in dp, not sp, and without the font's line padding: in
         // sp the phone's font size and the e-ink scale grew it out of the square, and the padding set it low
@@ -266,40 +269,42 @@ public final class KandinskyActivity extends Activity {
         FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(look.dp(13), look.dp(13), Gravity.CENTER);
         cp.setMargins(0, look.dp(3), look.dp(3), 0); // with CENTER, half of each margin: 1.5 dp left, 1.5 dp down
         count.setClickable(false);
+        count.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         tabsButton.addView(count, cp);
         // the Agenda (AgendaScreen): a place of the app's own, one tap from anywhere, outside the bottom bar's five
         top.addView(iconButton("calendar", "Agenda", v -> go(new Screen(Kind.AGENDA, ""), true)));
         top.addView(tabsButton);
         top.addView(iconButton("more", "More options", this::menu));
-        root.addView(top, new LinearLayout.LayoutParams(-1, look.dp(64)));
+        root.addView(top, new LinearLayout.LayoutParams(-1, -2));
         swipeBetweenFiles(top);
         topBar = top;
         topLine = hairline();
         root.addView(topLine);
 
         FrameLayout body = new FrameLayout(this);
+        body.setBackgroundColor(look.paper);
         place = new FrameLayout(this);
         body.addView(place, new FrameLayout.LayoutParams(-1, -1));
-        TextView plus = new TextView(this);
-        plus.setBackground(look.pressable(look.accent, 16, 0));
-        plus.setElevation(look.elevation(6));
-        plus.setGravity(Gravity.CENTER);
-        plus.setCompoundDrawablesRelativeWithIntrinsicBounds(look.icon(this, "plus", look.accentFg), null, null, null);
-        plus.setPadding(look.dp(16), 0, 0, 0);
+        ImageView plus = new ImageView(this);
+        plus.setImageDrawable(look.icon(this, "plus", look.accentFg));
+        plus.setScaleType(ImageView.ScaleType.CENTER);
+        plus.setBackground(look.pressable(look.accent, 12, 0));
+        plus.setElevation(look.elevation(3));
         // New… (the + makes "a normal markdown note, a drawing for a lecture, etc" placed where it belongs:
         // the page's ui.new); the quick capture stays a long press away, and on the Quick Settings tile
         plus.setContentDescription("New… (long press: capture)");
         plus.setOnClickListener(v -> view("command('ui.new')"));
         plus.setOnLongClickListener(v -> { startActivity(new Intent(this, CaptureActivity.class)); return true; });
-        FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(look.dp(56), look.dp(56), Gravity.BOTTOM | Gravity.END);
-        fp.setMargins(0, 0, look.dp(16), look.dp(16));
+        FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(look.dp(52), look.dp(52), Gravity.BOTTOM | Gravity.END);
+        fp.setMarginEnd(look.dp(16));
+        fp.bottomMargin = look.dp(16);
         body.addView(plus, fp);
         fab = plus;
         ImageView out = iconButton("minimize", "Leave fullscreen", v -> setFull(false));
         out.setBackground(look.round(look.bg, 20, look.border));
         out.setAlpha(0.6f);
         out.setVisibility(View.GONE);
-        FrameLayout.LayoutParams op = new FrameLayout.LayoutParams(look.dp(40), look.dp(40), Gravity.BOTTOM | Gravity.END);
+        FrameLayout.LayoutParams op = new FrameLayout.LayoutParams(look.dp(48), look.dp(48), Gravity.BOTTOM | Gravity.END);
         op.setMargins(0, 0, look.dp(10), look.dp(10));
         body.addView(out, op);
         unfull = out;
@@ -309,39 +314,29 @@ public final class KandinskyActivity extends Activity {
         bar.setOrientation(LinearLayout.VERTICAL);
         bar.addView(hairline());
         LinearLayout row = new LinearLayout(this);
-        row.setBackgroundColor(look.bg);
+        row.setBackgroundColor(look.app);
         paper.add(row);
         // the vault's libraries (drawings, references, comics, books…: docs/design/DESIGN-libraries-everywhere.md)
         // Apps: a menu of direct links (Manga, Audiobooks, the Agenda…), not a place of its own (BAR's null)
         String[][] items = { { "today", "Home" }, { "library", "Library" }, { "vault", "Files" }, { "search", "Search" }, { "grid", "Apps" }, { "settings", "Settings" } };
         for (int i = 0; i < items.length; i++) {
-            // Material 3's navigation bar: the icon on a pill when current, the label under it
-            LinearLayout item = new LinearLayout(this);
-            item.setOrientation(LinearLayout.VERTICAL);
-            item.setGravity(Gravity.CENTER);
-            item.setBackground(look.pressable(0x00000000, 0, 0));
-            FrameLayout pill = new FrameLayout(this);
-            ImageView icon = new ImageView(this);
-            icon.setImageDrawable(look.icon(this, items[i][0], look.muted));
-            icon.setScaleType(ImageView.ScaleType.CENTER);
-            pill.addView(icon, new FrameLayout.LayoutParams(-1, -1));
-            item.addView(pill, new LinearLayout.LayoutParams(look.dp(64), look.dp(32)));
-            TextView b = look.label(this, items[i][1], 12, look.muted);
-            // the labels follow the font size up to 1.3×: larger, "Settings" filled its slot and the bar clipped the pill
+            TextView b = look.label(this, items[i][1], 11.5f, look.muted);
+            android.graphics.drawable.Drawable icon = look.icon(this, items[i][0], look.muted);
+            icon.setBounds(0, 0, look.dp(21), look.dp(21));
+            b.setCompoundDrawablesRelative(null, icon, null, null);
+            b.setCompoundDrawablePadding(look.dp(3));
+            // These labels share the bar's width. Keep them on one line at large system font sizes.
             float scale = getResources().getConfiguration().fontScale;
             if (scale > 1.3f) b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, b.getTextSize() * 1.3f / scale);
             b.setSingleLine(true);
+            b.setEllipsize(android.text.TextUtils.TruncateAt.END);
             b.setGravity(Gravity.CENTER);
-            b.setPadding(0, look.dp(3), 0, 0);
-            item.addView(b);
+            b.setMinimumHeight(look.dp(56));
             Kind k = BAR[i];
-            item.setOnClickListener(v -> { if (k == null) appsMenu(v); else go(new Screen(k, ""), true); });
-            item.setContentDescription(items[i][1]);
-            item.setMinimumHeight(look.dp(64));
-            item.setPadding(0, look.dp(6), 0, look.dp(6));
-            row.addView(item, new LinearLayout.LayoutParams(0, -2, 1f));
+            b.setOnClickListener(v -> { if (k == null) appsMenu(v); else go(new Screen(k, ""), true); });
+            b.setContentDescription(items[i][1]);
+            row.addView(b, new LinearLayout.LayoutParams(0, -2, 1f));
             tabsOfBar[i] = b;
-            pills[i] = pill;
         }
         flingBetweenPlaces(row);
         bar.addView(row);
@@ -363,21 +358,10 @@ public final class KandinskyActivity extends Activity {
         return root;
     }
 
-    /** Material's medium weight: the top bar's title, the current place in the navigation bar. */
-    private static final android.graphics.Typeface MEDIUM = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL);
-
     /** An icon-only button: `label` is what TalkBack says and what a long press shows (it has no text of its own);
      *  48 dp square, Android's smallest touch target (core app quality, Touch_Target_Size). */
     private ImageView iconButton(String icon, String label, View.OnClickListener tap) {
-        ImageView i = new ImageView(this);
-        i.setImageDrawable(look.icon(this, icon, look.text));
-        i.setScaleType(ImageView.ScaleType.CENTER);
-        i.setBackground(look.pressable(0x00000000, 24, 0));
-        i.setContentDescription(label);
-        if (Build.VERSION.SDK_INT >= 26) i.setTooltipText(label);
-        i.setLayoutParams(new LinearLayout.LayoutParams(look.dp(48), look.dp(48)));
-        i.setOnClickListener(tap);
-        return i;
+        return look.iconButton(this, icon, label, tap);
     }
 
     /** A sideways swipe on the top bar moves to the next or previous open file, as a browser's address bar does. The
@@ -482,8 +466,8 @@ public final class KandinskyActivity extends Activity {
 
     private View hairline() {
         View v = new View(this);
-        v.setBackgroundColor(look.border);
-        v.setLayoutParams(new LinearLayout.LayoutParams(-1, Math.max(1, look.dp(0.5f))));
+        v.setBackgroundColor(look.eink ? look.borderStrong : look.border);
+        v.setLayoutParams(new LinearLayout.LayoutParams(-1, Math.max(1, look.dp(look.eink ? 1 : 0.5f))));
         return v;
     }
 
@@ -977,6 +961,7 @@ public final class KandinskyActivity extends Activity {
         int n = Math.min(files, 99);
         count.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, n >= 10 ? 8.5f : 10f); // two digits inside the square too
         count.setText(n == 0 ? "" : String.valueOf(n));
+        openFiles.setContentDescription(files == 0 ? "Open files" : files + (files == 1 ? " open file" : " open files"));
     }
 
     private void tabsChanged(String json) {
@@ -1117,7 +1102,7 @@ public final class KandinskyActivity extends Activity {
     private boolean fabShown() { return !full && !typing && at != null && (at.kind == Kind.HOME || at.kind == Kind.FILES); }
 
     /** What the bars show for the place on screen — which views are shown, Back or the brand, the current place's
-     *  pill — with no call to the page (relook draws it again in new colours this way). */
+     *  highlight — with no call to the page (relook draws it again in new colours this way). */
     private void paintChrome() {
         boolean note = at.kind.web() && ready;
         if (web != null) web.setVisibility(note ? View.VISIBLE : View.GONE);
@@ -1129,10 +1114,16 @@ public final class KandinskyActivity extends Activity {
         brand.setVisibility(nowhere ? View.VISIBLE : View.GONE);
         for (int i = 0; i < BAR.length; i++) {
             boolean on = BAR[i] != null && BAR[i] == at.kind;
-            tabsOfBar[i].setTextColor(on ? look.text : look.muted);
-            tabsOfBar[i].setTypeface(on ? MEDIUM : android.graphics.Typeface.DEFAULT);
-            pills[i].setBackground(on ? look.round(look.accentSoft, 16, 0) : null);
-            ((ImageView) ((FrameLayout) pills[i]).getChildAt(0)).getDrawable().setTint(on ? look.accent : look.muted);
+            TextView tab = tabsOfBar[i];
+            int color = on ? look.accent : look.muted;
+            tab.setSelected(on);
+            tab.setTextColor(color);
+            tab.setTypeface(on ? Look.MEDIUM : android.graphics.Typeface.DEFAULT);
+            tab.getCompoundDrawablesRelative()[1].setTint(color);
+            int x = look.dp(2), y = look.dp(4);
+            tab.setBackground(new android.graphics.drawable.InsetDrawable(
+                look.pressable(on ? look.accentSoft : 0, 10, 0), x, y, x, y));
+            tab.setPadding(0, look.dp(8), 0, look.dp(8));
         }
     }
 
@@ -1193,7 +1184,7 @@ public final class KandinskyActivity extends Activity {
             public JSONArray plugins() { return pluginsOfShown; }
         });
         ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(look.app);
+        sv.setBackgroundColor(look.paper);
         sv.addView(look.readable(this, pages.page(at.arg))); // a tablet: a column, not rows the screen's width
         return sv;
     }
@@ -1331,7 +1322,7 @@ public final class KandinskyActivity extends Activity {
         return path.toLowerCase(java.util.Locale.ROOT).matches(".*\\.(png|jpe?g|gif|webp|svg|avif|jxl)$") ? "image" : "note";
     }
 
-    /** A sheet rising from the bottom (the tabs; Material's modal bottom sheet): a grip, rounded top, the scrim behind. */
+    /** A modal sheet for the open files, with enough room to scroll a long list. */
     private Dialog sheet(View content) {
         Dialog d = new Dialog(this);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -1341,15 +1332,9 @@ public final class KandinskyActivity extends Activity {
         float r = look.dp(22);
         bg.setCornerRadii(new float[] { r, r, r, r, 0, 0, 0, 0 });
         box.setBackground(bg);
-        box.setPadding(look.dp(8), look.dp(8), look.dp(8), look.dp(16));
-        View grip = new View(this);
-        grip.setBackground(look.round(look.borderStrong, 2, 0));
-        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(look.dp(36), look.dp(4));
-        gp.gravity = Gravity.CENTER_HORIZONTAL;
-        gp.setMargins(0, look.dp(2), 0, look.dp(10));
-        box.addView(grip, gp);
+        box.setPadding(look.dp(8), look.dp(12), look.dp(8), look.dp(16));
         ScrollView sv = new ScrollView(this);
-        sv.addView(content);
+        sv.addView(look.readable(this, content));
         box.addView(sv);
         d.setContentView(box);
         Window w = d.getWindow();
@@ -1373,13 +1358,13 @@ public final class KandinskyActivity extends Activity {
         head.setPadding(look.dp(12), 0, look.dp(4), look.dp(6));
         int n = 0;
         for (int i = 0; i < tabs.length(); i++) if (tabs.optJSONObject(i).optBoolean("file")) n++;
-        TextView h = look.label(this, n == 0 ? "Open files" : "Open files · " + n, 17, look.text);
-        h.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        head.addView(h, new LinearLayout.LayoutParams(0, look.dp(40), 1f));
+        TextView h = look.title(this, "Open files", 23);
+        h.setMinimumHeight(look.dp(48));
+        head.addView(h, new LinearLayout.LayoutParams(0, -2, 1f));
         if (n > 1) {
             TextView all = look.label(this, "Close all", 14, look.accent);
             all.setPadding(look.dp(12), 0, look.dp(12), 0);
-            all.setBackground(look.pressable(0x00000000, 10, 0));
+            all.setBackground(look.pressable(0, 10, 0));
             all.setOnClickListener(v -> { d.dismiss(); closeAll(); });
             head.addView(all, new LinearLayout.LayoutParams(-2, look.dp(48)));
         }
@@ -1394,7 +1379,8 @@ public final class KandinskyActivity extends Activity {
             r.setGravity(Gravity.CENTER_VERTICAL);
             r.setMinimumHeight(look.dp(56));
             r.setPadding(look.dp(14), look.dp(6), look.dp(2), look.dp(6));
-            r.setBackground(look.pressable(on ? look.accentSoft : 0x00000000, 14, 0));
+            r.setBackground(look.pressable(on ? look.accentSoft : 0, 10, 0));
+            r.setSelected(on);
             ImageView icon = new ImageView(this);
             icon.setImageDrawable(look.icon(this, iconFor(path), on ? look.accent : look.muted));
             LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(look.dp(20), look.dp(20));
@@ -1405,7 +1391,7 @@ public final class KandinskyActivity extends Activity {
             TextView name = look.label(this, t.optString("title"), 15.5f, look.text); // the page names it (no extension)
             name.setSingleLine(true);
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            if (on) name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            if (on) name.setTypeface(Look.MEDIUM);
             words.addView(name);
             if (slash > 0) {
                 TextView folder = look.label(this, path.substring(0, slash), 12.5f, look.faint);
@@ -1430,16 +1416,23 @@ public final class KandinskyActivity extends Activity {
         }
     }
 
-    /** The ⋮ menu, in the app's own look (a card under the button, an icon per line), not the platform's grey list. */
+    /** One surface for the shell's menus. Full menus can scroll in a short window. */
+    private android.widget.PopupWindow chromeMenu(LinearLayout card) {
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(look.dp(5), look.dp(5), look.dp(5), look.dp(5));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setOverScrollMode(look.eink ? View.OVER_SCROLL_NEVER : View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        scroll.addView(card);
+        android.widget.PopupWindow pop = new android.widget.PopupWindow(scroll, look.dp(244), -2, true);
+        pop.setElevation(look.elevation(6));
+        pop.setBackgroundDrawable(look.round(look.pop, 12, look.eink ? look.borderStrong : look.border));
+        return pop;
+    }
+
+    /** The open file's actions and the vault's controls. */
     private void menu(View anchor) {
         LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(look.dp(6), look.dp(6), look.dp(6), look.dp(6));
-        card.setBackground(look.round(look.pop, 16, look.border));
-        card.setElevation(look.elevation(8));
-        android.widget.PopupWindow pop = new android.widget.PopupWindow(card, look.dp(244), -2, true);
-        pop.setElevation(look.elevation(8));
-        pop.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+        android.widget.PopupWindow pop = chromeMenu(card);
         boolean file = at.kind == Kind.NOTE && at.arg != null && isOpen(at.arg);
         String path = file ? pathOf(at.arg) : null;
         if (file) menuItem(card, pop, "close", "Close this file", () -> js("kandinskyShell.close(" + JSONObject.quote(at.arg) + ")"));
@@ -1457,24 +1450,18 @@ public final class KandinskyActivity extends Activity {
         menuItem(card, pop, "command", "Commands", () -> view("view('commands')"));
         menuItem(card, pop, "settings", "Vault settings", () -> view("view('settings')"));
         menuItem(card, pop, "server", "Phone and vaults", () -> go(new Screen(Kind.SETTINGS, ""), true));
-        pop.showAsDropDown(anchor, -look.dp(200), -look.dp(4));
+        look.showBy(pop, pop.getContentView(), anchor, false);
     }
 
     /** The bottom bar's Apps: direct links to the apps of this vault's plugins (Manga, Audiobooks: their own screens,
      *  as their launcher icons open them) and to the Agenda, in a menu over the bar. */
     private void appsMenu(View anchor) {
         LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(look.dp(6), look.dp(6), look.dp(6), look.dp(6));
-        card.setBackground(look.round(look.pop, 16, look.border));
-        card.setElevation(look.elevation(8));
-        android.widget.PopupWindow pop = new android.widget.PopupWindow(card, look.dp(244), -2, true);
-        pop.setElevation(look.elevation(8));
-        pop.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+        android.widget.PopupWindow pop = chromeMenu(card);
         for (LibraryRows.App app : libraryApps())
             menuItem(card, pop, app.icon, app.title, () -> PluginActivity.start(this, app.id, app.address));
         menuItem(card, pop, "calendar", "Agenda", () -> go(new Screen(Kind.AGENDA, ""), true));
-        look.showBy(pop, card, anchor, true); // above the bar, its middle over the Apps item, whole on the screen
+        look.showBy(pop, pop.getContentView(), anchor, true);
     }
 
     private String pathOf(String id) {

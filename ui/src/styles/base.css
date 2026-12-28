@@ -84,10 +84,24 @@ button.btn.primary:disabled { opacity: .45; cursor: default; }
    In the left bar every heading label and row icon starts at --side-inset from the bar's edge (one left edge). */
 :root { --side-inset: 17px; }
 .side-pane { height: 100%; display: flex; flex-direction: column; background: var(--bg); }
+/* PhoneTop already names the active page. Keep its heading in the accessibility tree
+   and leave embedded views and the native shell (which have no PhoneTop) alone. */
+html.phone:has(.phone-top) .phone-duplicate {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .side-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; height: 36px; padding: 0 8px 0 14px; flex: none;
   font-size: calc(11px * var(--ui-scale, 1)); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
 .sidebar .side-head { height: 28px; padding: 0 6px 0 var(--side-inset); color: var(--text-faint); }
-.side-title { min-width: 0; color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-title { min-width: 0; color: var(--journal-ink); text-transform: none; font: var(--journal-label); letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+:where(input[type=checkbox], input[type=radio], input[type=range], progress) { accent-color: var(--accent); }
 
 /* scrollbars: own tokens (tokens.css), visible on any palette; brighter on hover */
 .scroll, .cm-scroller, .dv-scrollable { scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; }
@@ -120,13 +134,13 @@ body.kandinsky-resizing iframe, body.kandinsky-resizing .xterm { pointer-events:
    and a button, so every plugin's states look like Kandinsky's own. An error is a calm box with a red edge and the way
    out beside it, never a paragraph of red text. */
 /* `.atlas-*`: the same looks under the names from before the rename, which plugins built then still use. */
-.kandinsky-notice, .atlas-notice { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 4px 0; padding: 9px 11px; border-radius: var(--radius-sm);
-  background: var(--bg-alt); border: 1px solid var(--border); color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); line-height: 1.45; overflow-wrap: anywhere; }
+.kandinsky-notice, .atlas-notice { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 4px 0; padding: 12px 14px; border-radius: var(--radius-lg);
+  background: var(--card-bg); border: 1px solid var(--border); color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); line-height: 1.45; overflow-wrap: anywhere; }
 .kandinsky-notice.error, .atlas-notice.error { border-left: 3px solid var(--red); }
 .kandinsky-notice strong, .atlas-notice strong { color: var(--text); font-weight: 600; }
 .kandinsky-notice .actions, .atlas-notice .actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .kandinsky-empty, .atlas-empty { color: var(--text-faint); font-size: calc(12.5px * var(--ui-scale, 1)); padding: 6px 0; }
-.kandinsky-btn, .atlas-btn { font: inherit; font-size: calc(12.5px * var(--ui-scale, 1)); padding: 3px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); cursor: pointer; }
+.kandinsky-btn, .atlas-btn { font: inherit; font-weight: 500; font-size: calc(12.5px * var(--ui-scale, 1)); padding: 5px 11px; border-radius: var(--radius); border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); cursor: pointer; }
 .kandinsky-btn:hover, .atlas-btn:hover { background: var(--bg-hover); }
 .kandinsky-btn.primary, .atlas-btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-fg); }
 .kandinsky-btn.primary:hover, .atlas-btn.primary:hover { background: var(--accent-strong); }

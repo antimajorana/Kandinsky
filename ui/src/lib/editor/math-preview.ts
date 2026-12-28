@@ -92,10 +92,15 @@ function texFormulaAt(state: EditorState): Formula | null {
   const before = state.sliceDoc(start, pos), after = state.sliceDoc(pos, Math.min(state.doc.length, pos + 4000));
   let best: Formula | null = null, bestAt = -1;
   for (const d of TEX) {
+    // Both $ and $$ close with the same delimiter. Pair each kind independently so a
+    // completed display equation never opens a preview over the prose that follows.
+    let insideDollars = false;
     for (const m of before.matchAll(d.open)) {
       const at = m.index ?? 0, closer = d.close(m), body = at + m[0].length;
-      // a single `$` opens only after an even number of them (else it closes one)
-      if (closer === "$" && (before.slice(0, at).match(/(?<![\\$])\$(?!\$)/g)?.length ?? 0) % 2 === 1) continue;
+      if (closer === "$" || closer === "$$") {
+        insideDollars = !insideDollars;
+        if (!insideDollars) continue;
+      }
       if (before.indexOf(closer, body) >= 0) continue; // closed before the caret
       const end = after.indexOf(closer);
       const inner = (before.slice(body) + (end >= 0 ? after.slice(0, end) : after.split("\n")[0])).trim();

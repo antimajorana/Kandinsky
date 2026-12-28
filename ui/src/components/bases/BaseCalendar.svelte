@@ -385,11 +385,11 @@
 
 <style>
   .cal-wrap { display: flex; flex-direction: column; min-height: 0; flex: 1; background: var(--bg); }
-  .cal-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--bg-alt); }
+  .cal-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px var(--base-gutter, 10px); background: var(--bg); }
   .nav-group, .ctrl-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .nav-btn { width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg); color: var(--text-muted); font-size: 15px; line-height: 1; cursor: pointer; }
   .nav-btn:hover { background: var(--bg-hover); color: var(--text); border-color: var(--border-strong); }
-  .month-title { min-width: 132px; text-align: center; font-weight: 600; color: var(--heading, var(--text)); font-variant-numeric: tabular-nums; }
+  .month-title { min-width: 10ch; text-align: center; font: 500 1.55em/1.2 var(--journal-serif); letter-spacing: -.025em; color: var(--journal-ink); font-variant-numeric: tabular-nums; }
   .today-btn, .undated-pill { height: 24px; padding: 0 9px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg); color: var(--text-muted); font: inherit; font-size: .9em; cursor: pointer; }
   .today-btn:hover, .undated-pill:hover { background: var(--bg-hover); color: var(--text); border-color: var(--border-strong); }
   .today-btn.current { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 38%, var(--border)); background: var(--accent-soft); }
@@ -401,9 +401,9 @@
   .add-mini { width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg); color: var(--text-muted); cursor: pointer; }
   .add-mini:hover { background: var(--bg-hover); color: var(--text); }
 
-  .cal-scroll { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; }
-  .dow-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-bottom: 1px solid var(--border); background: var(--bg-alt); position: sticky; top: 0; z-index: 2; }
-  .dow { padding: 5px 8px; font-size: .82em; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text-faint); text-align: right; }
+  .cal-scroll { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; margin-inline: var(--base-gutter, 0px); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+  .dow-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-bottom: 1px solid var(--border); background: var(--journal-wash); position: sticky; top: 0; z-index: 2; }
+  .dow { padding: 7px 8px; font-size: .86em; font-weight: 650; color: var(--journal-ink); text-align: right; }
 
   .month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); flex: 1; background: var(--border); gap: 1px; }
   .day-cell { background: var(--bg); padding: 4px 5px 5px; display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 78px; transition: background 90ms ease; }

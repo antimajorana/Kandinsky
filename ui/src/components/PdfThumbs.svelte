@@ -67,7 +67,7 @@
 <nav class="thumbs scroll" bind:this={list} aria-label="Pages" class:dark>
   {#each Array.from({ length: pages }, (_, i) => i + 1) as n (n)}
     {@const b = boxOf(n)}
-    <button class="thumb" class:on={n === current} data-page={n} onclick={() => onpick(n)} aria-label="Page {n}">
+    <button class="thumb" class:on={n === current} aria-current={n === current ? "page" : undefined} data-page={n} onclick={() => onpick(n)} aria-label="Page {n}">
       <span class="slot" style:width="{WIDTH}px" style:height="{b.slotH}px">
         <canvas use:lazy={n} style:width="{b.cw}px" style:height="{b.ch}px" style:transform="translate(-50%, -50%) rotate({rotation}deg)"></canvas>
       </span>
@@ -77,12 +77,14 @@
 </nav>
 
 <style>
-  .thumbs { width: 172px; flex: none; border-right: 1px solid var(--border); overflow: auto; padding: 10px 0; background: var(--bg-elev); display: flex; flex-direction: column; align-items: center; gap: 10px; }
-  .thumb { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border-radius: var(--radius-sm); border: 2px solid transparent; }
+  .thumbs { min-height: 0; overflow: auto; padding: 6px 0 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .thumb { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border-radius: var(--radius-lg); border: 1px solid transparent; }
   .thumb:hover { background: var(--bg-hover); }
-  .thumb.on { border-color: var(--accent); }
+  .thumb.on { border-color: var(--reader-green); background: var(--reader-wash); }
+  .thumb.on .n { color: var(--reader-green); font-weight: 600; }
   .slot { position: relative; display: block; flex: none; }
   canvas { position: absolute; left: 50%; top: 50%; background: white; box-shadow: 0 1px 3px rgba(0,0,0,.25); } /* literal: a sheet of paper */
   .dark canvas { filter: invert(.88) hue-rotate(180deg); }
+  :global(html.eink) canvas { box-shadow: 0 0 0 1px var(--border); }
   .n { font-size: calc(11px * var(--ui-scale, 1)); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 </style>

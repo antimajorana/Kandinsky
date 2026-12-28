@@ -23,7 +23,7 @@ public final class Look {
     public final boolean dark;
     /** An e-ink screen (a Boox): black on white, no ripple or elevation — each change is a panel refresh. */
     public final boolean eink;
-    public final int bg, app, pop, hover, border, borderStrong, text, muted, faint, accent, accentSoft, purple, green, red, accentFg;
+    public final int bg, app, paper, pop, hover, border, borderStrong, text, titleColor, muted, faint, accent, accentSoft, purple, green, red, accentFg;
     public final float density;
 
     /** A file as the app names it, as on the desktop (ui/src/lib/paths.ts `shownName`): a text note without its extension
@@ -79,16 +79,19 @@ public final class Look {
         int[] you = eink || page != null ? null : wallpaper(c, dark); // Android 12+: the accent is the wallpaper's (Material You)
         int[] t; // bg, app, pop, hover, border, borderStrong, text, muted, faint, accent, accentSoft, purple, green, red, accentFg
         if (dark) {
-            int a = you != null ? you[0] : 0xff8aa4ff;
-            t = new int[] { 0xff1f2229, 0xff16181d, 0xff262a32, 0x0bffffff, 0x12ffffff, 0x1fffffff, 0xffdcdfe5, 0xff9aa1ad, 0xff8b919c, a, a & 0xffffff | 0x1f000000, 0xffc4a7ff, 0xff86d1a0, 0xfff28b8f, 0xff0b0d12 };
+            int a = you != null ? you[0] : 0xff92daba;
+            t = new int[] { 0xff26332e, 0xff131c19, 0xff26332e, 0x0bffffff, 0x1affffff, 0x30ffffff, 0xffe0e9e3, 0xffadbbb3, 0xff96a79e, a, a & 0xffffff | 0x26000000, 0xffc4a7ff, 0xff86d1a0, 0xfff28b8f, 0xff132d23 };
         } else if (eink) {
             t = new int[] { 0xffffffff, 0xffffffff, 0xffffffff, 0x00000000, 0xff8a8a8a, 0xff000000, 0xff000000, 0xff1f1f1f, 0xff3a3a3a, 0xff000000, 0xffe4e4e4, 0xff000000, 0xff145c2e, 0xff8f1a20, 0xffffffff };
         } else {
-            t = new int[] { 0xffffffff, 0xffeceef2, 0xffffffff, 0x0b0f172a, 0x160f172a, 0x240f172a, 0xff23272e, 0xff5b6270, 0xff676c77, you != null ? you[0] : 0xff4762d9, you != null ? you[0] & 0xffffff | 0x1a000000 : 0x1a4864dd, 0xff8150d6, 0xff2f9e5c, 0xffd4464f, 0xffffffff };
+            int a = you != null ? you[0] : 0xff23684f;
+            t = new int[] { 0xfffffefa, 0xfff1f3ed, 0xfffffefa, 0x0b20352e, 0x1a20352e, 0x3320352e, 0xff2d3631, 0xff58665f, 0xff68736c, a, a & 0xffffff | 0x1a000000, 0xff8150d6, 0xff2f9e5c, 0xffd4464f, 0xffffffff };
         }
         if (page != null) for (int i = 0; i < TOKENS.length; i++) if (TOKENS[i] != null) t[i] = cssColor(page.optString(TOKENS[i], null), t[i]);
         bg = t[0]; app = t[1]; pop = t[2]; hover = t[3]; border = t[4]; borderStrong = t[5]; text = t[6]; muted = t[7]; faint = t[8];
         accent = t[9]; accentSoft = t[10]; purple = t[11]; green = t[12]; red = t[13]; accentFg = t[14];
+        paper = page != null ? parseCss(page.optString("--bg"), bg) : eink ? bg : dark ? 0xff18221f : 0xfffdfcf9;
+        titleColor = page != null ? parseCss(page.optString("--heading"), text) : eink ? text : dark ? 0xffeff5ef : 0xff20352e;
     }
 
     // faint and the light accent are a step darker (lighter in dark) than the desktop's tokens: on a phone they carry
@@ -103,18 +106,21 @@ public final class Look {
      *  edges. Measured at the popup's own width (measured unbounded, its rows did not wrap and its height was wrong),
      *  placed at a position of the screen (a dropdown's offsets are shifted by the platform when the menu would not fit). */
     void showBy(android.widget.PopupWindow pop, View card, View anchor, boolean above) {
-        int w = pop.getWidth(), m = dp(8);
+        int m = dp(8);
         android.graphics.Rect frame = new android.graphics.Rect();
         anchor.getWindowVisibleDisplayFrame(frame);
-        card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(frame.height() - 2 * m, View.MeasureSpec.AT_MOST));
+        int w = Math.min(pop.getWidth(), Math.max(1, frame.width() - 2 * m));
+        pop.setWidth(w);
+        int maxHeight = Math.max(1, frame.height() - 2 * m);
+        card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST));
         int h = card.getMeasuredHeight();
-        if (h >= frame.height() - 2 * m) pop.setHeight(h); // a menu as tall as the screen: no taller
+        if (h >= maxHeight) pop.setHeight(h); // a menu as tall as the screen: no taller
         int[] at = new int[2];
         anchor.getLocationOnScreen(at);
         int x = Math.max(frame.left + m, Math.min(at[0] + (anchor.getWidth() - w) / 2, frame.right - w - m));
         int y = above ? at[1] - h - m : at[1] + anchor.getHeight() + m;
         y = Math.max(frame.top + m, Math.min(y, frame.bottom - h - m));
-        pop.showAtLocation(anchor, Gravity.TOP | Gravity.START, x, y);
+        pop.showAtLocation(anchor, Gravity.TOP | Gravity.LEFT, x, y);
     }
 
     /** Boox tablets: Onyx's framework carries its e-ink refresh API (`android.onyx.ViewUpdateHelper`, which Onyx's own
@@ -190,6 +196,38 @@ public final class Look {
         t.setTextColor(color);
         t.setGravity(Gravity.CENTER_VERTICAL);
         return t;
+    }
+
+    static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+
+    /** Display titles use the platform's serif for script coverage. E-ink keeps the heavier sans face. */
+    public TextView title(Context c, String s, float sp) {
+        TextView t = label(c, s, sp, titleColor);
+        t.setTypeface(eink ? MEDIUM : Typeface.SERIF);
+        if (android.os.Build.VERSION.SDK_INT >= 28) t.setAccessibilityHeading(true);
+        return t;
+    }
+
+    /** The tap area stays 48 dp even when the icon itself is small. */
+    public ImageView iconButton(Context c, String name, String description, View.OnClickListener tap) {
+        ImageView i = new ImageView(c);
+        i.setImageDrawable(icon(c, name, text));
+        i.setScaleType(ImageView.ScaleType.CENTER);
+        i.setBackground(pressable(0, 12, 0));
+        i.setContentDescription(description);
+        i.setTooltipText(description);
+        i.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+        i.setOnClickListener(tap);
+        return i;
+    }
+
+    /** The app's illustrated launcher mark, with the monochrome mark on e-ink. */
+    View vaultMark(Context c, int size) {
+        if (eink) return brand(c, size);
+        ImageView mark = new ImageView(c);
+        mark.setImageDrawable(c.getApplicationInfo().loadIcon(c.getPackageManager()));
+        mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        return mark;
     }
 
     /** One of the box's icons (res/drawable/ic_<name>.xml, generated from the desktop's paths), tinted. */
@@ -271,10 +309,11 @@ public final class Look {
     /** A button: the accent filled (the one thing to do on a screen), else outlined. */
     public TextView button(Context c, String s, boolean primary) {
         TextView b = label(c, s, 15, primary ? accentFg : text);
+        if (primary) b.setTypeface(MEDIUM);
         b.setGravity(Gravity.CENTER);
         b.setMinHeight(dp(48)); // Material's 40 dp button in a 48 dp touch target
-        b.setPadding(dp(18), 0, dp(18), 0);
         b.setBackground(target(pressable(primary ? accent : 0x00000000, 10, primary ? 0 : borderStrong)));
+        b.setPadding(dp(18), 0, dp(18), 0);
         return b;
     }
 

@@ -100,7 +100,7 @@
     border-radius: var(--radius-sm); color: var(--text-muted); font-size: calc(13px * var(--ui-scale, 1)); }
   .head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .head :global(svg) { flex: none; opacity: .5; }
-  .head.top { color: var(--text); font-weight: 550; }
+  .head.top { margin-block-start: 4px; font: var(--journal-label); color: var(--journal-ink); }
   .head:hover { background: var(--bg-hover); color: var(--text); }
   .head.moving { opacity: .45; }
   /* where the dragged section would land */

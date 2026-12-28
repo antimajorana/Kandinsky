@@ -80,12 +80,13 @@ export default function mount(host, kandinsky) {
 const CSS = `
   .jf { height: 100%; overflow: auto; background: var(--bg); color: var(--text); font-size: calc(13px * var(--ui-scale, 1)); }
   .jf .jf-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); z-index: 2; }
-  .jf .jf-title { font-weight: 600; }
+  .jf .jf-title { font: 500 1.8em/1.2 var(--journal-serif, Georgia, serif); letter-spacing: -.025em; color: var(--journal-ink, var(--heading, var(--text))); }
   .jf .jf-tabs { display: flex; gap: 6px; }
-  .jf .jf-tabs .on { background: var(--accent-soft); border-color: var(--accent); }
+  .jf .jf-tabs .kandinsky-btn { background: transparent; border-color: transparent; border-radius: 0; }
+  .jf .jf-tabs .on { color: var(--journal-green, var(--accent)); border-bottom-color: var(--journal-green, var(--accent)); font-weight: 600; }
   .jf .jf-filter { font: inherit; flex: 1; min-width: 120px; max-width: 320px; margin-left: auto; }
   .jf .jf-body { padding: 4px 14px 14px; }
-  .jf h3 { margin: 14px 0 8px; font-size: 1em; color: var(--heading); }
+  .jf h3 { margin: 14px 0 8px; font: 500 1.35em/1.2 var(--journal-serif, Georgia, serif); letter-spacing: -.02em; color: var(--journal-ink, var(--heading, var(--text))); }
   .jf .jf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px; }
   .jf .jf-card { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; min-width: 0; }
   .jf .jf-cover { position: relative; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; background: var(--bg-elev); box-shadow: 0 0 0 1px var(--border); }

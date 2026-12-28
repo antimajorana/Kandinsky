@@ -10,6 +10,10 @@ Use the sliders beside **More tools** to choose and order shortcuts. Move a tool
 
 On Home, pick a recent file to continue reading. **Getting started** expands the shortcut guide. Enter a thought in the capture box and use **Save** or Enter to put it in the daily log.
 
+In a note, select its title in the path above the text to jump to a heading. Choose **Open outline** to keep the list in view. **Page actions → Reading layout** groups text size, page width, typewriter mode, backlinks and writing direction.
+
+In **Library → References**, search by title, author or key. Use **Add paper** to look up a paper or drop a PDF into References. **Library actions** opens the inbox, folder scan, duplicate checks and Zotero tools. Select a paper and open **More** to copy citations or edit metadata. In a PDF, **More PDF actions** holds extra tools. On a narrow screen, open **Annotate** to choose a mark.
+
 ## Open a notebook
 
 Choose **Daybook** beside the title on Home, from **Journal**, or through F1. The original Today dashboard opens in Daybook when the vault has journal entries, notebook questions, or no other files. **Dashboard** switches back. Kandinsky remembers your choice on this device. A custom Home document stays in place. To embed the shelf on a page, add a `daybook` block.

@@ -45,6 +45,8 @@ test("a formula is drawn as soon as its source shows: the caret on its dollars, 
   await page.keyboard.press("ArrowDown"); await page.keyboard.press("End");
   const block = page.locator(".cm-content .cm-math-preview-block");
   await expect(block.locator(".katex"), "on the closing $$").toContainText("ma");
+  await page.keyboard.type("\n\nFor a mass $m$, the acceleration is constant.");
+  await expect(page.locator(".cm-math-preview"), "later prose is outside the completed display equation").toHaveCount(0);
 });
 
 // The preview of display math ($$$$, \[\]) sits in the text as an edited image's does; inline math may float; the

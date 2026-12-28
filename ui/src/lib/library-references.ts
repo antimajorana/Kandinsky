@@ -12,7 +12,7 @@ import { pluginOn, plugins } from "./plugin-registry.svelte";
 import { frontmatterOf } from "./property-model";
 import { toast } from "./state.svelte";
 import type { Paper, PaperAdded } from "./types";
-import type { LibraryItem, LibrarySource } from "./plugin-api";
+import type { LibraryAction, LibraryItem, LibrarySource } from "./plugin-api";
 
 type ZoteroPaper = Paper & {
   isbn?: string | null;
@@ -28,7 +28,7 @@ type ReferencesTableColumn = { id: string; label: string; key?: string };
 
 type ReferencesLibrarySource = LibrarySource & {
   tableColumns?: ReferencesTableColumn[];
-  emptyActions?: { label: string; icon?: string; title?: string; primary?: boolean; run: () => unknown }[];
+  initialTools?: LibraryAction[];
 };
 
 /** Active plugin implementing the `references` role (cached per plugin list, falling back to `"catalog-papers"`). */
@@ -81,6 +81,18 @@ export function referencesSource(): ReferencesLibrarySource {
   const paper = (i: LibraryItem) => papers.get(i.id)!;
   const openPdf = (p: ZoteroPaper) => (p.pdf ? openPath(p.pdf) : toast("No PDF yet", `Drop one into ${p.dir}/`));
   let dir = referencesDirSetting();
+  const addPaper: LibraryAction = {
+    label: "Add paper", icon: "plus", primary: true,
+    title: "Add by DOI, arXiv, ISBN, BibTeX/RIS, or search",
+    run: () => openPaperWorkflowModal("add"),
+  };
+  const toolActions = (inboxLabel = "Drop inbox…", scanFoldersLabel = "Scan external folders…"): LibraryAction[] => [
+    addPaper,
+    { label: inboxLabel, icon: "inbox", more: true, title: "Triage, rename and file PDFs from the watch inbox", run: () => openPaperWorkflowModal("inbox") },
+    { label: scanFoldersLabel, icon: "folder-open", more: true, title: "Scan configured external PDF folders for papers and books", run: () => openPaperWorkflowModal("scan") },
+    { label: "Duplicates…", icon: "pages", more: true, title: "Review and merge duplicate references", run: () => openPaperWorkflowModal("duplicates") },
+    { label: "Import from Zotero", icon: "library", more: true, title: "Import from Zotero SQLite and Better BibTeX", run: () => openZoteroImportModal() },
+  ];
 
   const item = (p: ZoteroPaper): LibraryItem & { columns?: Record<string, string | boolean | undefined> } => ({
     id: p.key,
@@ -131,11 +143,7 @@ export function referencesSource(): ReferencesLibrarySource {
       { id: "added", label: "Added" },
       { id: "pdf", label: "PDF" },
     ],
-    emptyActions: [
-      { label: "Add paper", icon: "plus", primary: true, title: "Add by DOI, arXiv, ISBN, BibTeX/RIS, or search", run: () => openPaperWorkflowModal("add") },
-      { label: "Scan external folders…", icon: "folder-open", title: "Scan configured external PDF folders in place for papers and books", run: () => openPaperWorkflowModal("scan") },
-      { label: "Import from Zotero", icon: "library", title: "Import from Zotero SQLite and Better BibTeX", run: () => openZoteroImportModal() },
-    ],
+    initialTools: toolActions(),
     async load() {
       const all = (await api.refs()) as ZoteroPaper[];
       papers.clear();
@@ -177,7 +185,7 @@ export function referencesSource(): ReferencesLibrarySource {
       { id: "pdf", label: "has PDF", desc: true },
     ],
     search: "Search title, author, year, key, tag…",
-    empty: "No papers yet — add one by DOI or arXiv id, or import from Zotero.",
+    empty: "Add your first paper, drop a PDF here, or import your Zotero library.",
     async detail(i) {
       const p = paper(i);
       const plugId = referencesPlugin();
@@ -218,14 +226,15 @@ export function referencesSource(): ReferencesLibrarySource {
           { label: p.pdf ? "Read" : "Read the notes", icon: "pdf", primary: true, title: "Open the PDF (its note: “Note” in the PDF's bar) (R, Enter)", run: () => readPaper(p) },
           { label: "Open folder", icon: "folder-open", more: true, title: "Open entry folder in file explorer", run: () => openExplorer("vault", "", p.dir) },
           ...(p.pdf ? [{ label: "Reveal in Explorer", icon: "folder-open", more: true, title: "Show PDF in system file manager", run: () => api.revealOutside(p.pdf!) }] : []),
-          { label: p.has_notes ? "Notes" : "New notes", icon: "edit", run: () => openReadingNote(p.key) },
-          { label: "Copy link", icon: "link", title: `[[${p.key}]]: citing is linking`, run: () => copy(`[[${p.key}]]`, "link") },
+          ...(p.pdf ? [{ label: p.has_notes ? "Notes" : "New notes", icon: "edit", run: () => openReadingNote(p.key) }] : []),
+          { label: "Copy link", icon: "link", more: true, title: `[[${p.key}]]: citing is linking`, run: () => copy(`[[${p.key}]]`, "link") },
           { label: "Copy citekey", icon: "copy", more: true, run: () => copy(p.key, "citekey") },
           { label: "Copy \\cite", icon: "copy", more: true, run: () => copy(`\\cite{${p.key}}`, "\\cite") },
           { label: "Copy BibTeX", icon: "copy", more: true, run: async () => copy(await api.refsBibtex(p.key), "BibTeX") },
           {
             label: "Retrieve Metadata",
             icon: "refresh",
+            more: true,
             title: "Recognize metadata from the PDF and online scholarly/book indexes",
             run: async () => {
               const r = (await api.pluginHelper(plugId, "enrich_entry", { key: p.key, rename_citekey: true }, 120)) as {
@@ -246,14 +255,14 @@ export function referencesSource(): ReferencesLibrarySource {
             },
           },
           {
-            label: "Check published", title: "Check Crossref / INSPIRE-HEP / OpenAlex for a published journal version while keeping arXiv version provenance",
+            label: "Check published", more: true, title: "Check Crossref / INSPIRE-HEP / OpenAlex for a published journal version while keeping arXiv version provenance",
             run: async () => {
               const r = (await api.pluginHelper(plugId, "upgrade_preprint", { key: p.key }, 90)) as { upgraded?: boolean; doi?: string; venue?: string; message?: string };
               toast(r?.upgraded ? `Upgraded ${p.key}` : `${p.key}: no newer publication`, r?.message ?? (r?.venue ? `${r.venue}${r.doi ? ` · doi:${r.doi}` : ""}` : "Metadata checked"), r?.upgraded ? "success" : "info");
             },
           },
           ...(p.arxiv ? [{
-            label: "arXiv LaTeX", title: "Download and unpack the arXiv e-print LaTeX (.tex / .bib) source",
+            label: "arXiv LaTeX", more: true, title: "Download and unpack the arXiv e-print LaTeX (.tex / .bib) source",
             run: async () => {
               const r = (await api.pluginHelper(plugId, "fetch_arxiv_source", { key: p.key }, 120)) as { dir?: string; main_tex?: string; files?: string[]; tex_files?: string[] };
               const mainTex = r?.main_tex ?? r?.tex_files?.[0];
@@ -263,23 +272,23 @@ export function referencesSource(): ReferencesLibrarySource {
           }] : []),
           ...(p.pdf && (p.pdf.startsWith("../") || p.pdf.startsWith("@ext/")) ? [
             {
-              label: "Export marks sidecar", title: "Merge this vault's PDF highlights into a shared .kandinsky-marks sidecar beside the external PDF",
+              label: "Export marks sidecar", more: true, title: "Merge this vault's PDF highlights into a shared .kandinsky-marks sidecar beside the external PDF",
               run: async () => {
                 const r = await api.pdfSidecar(p.pdf!, "export");
                 toast("Shared sidecar written", `${r.marks} mark(s) → ${r.sidecar_path}`, "success");
               },
             },
             {
-              label: "Import marks sidecar", title: "Merge highlights from the external PDF's shared .kandinsky-marks sidecar into this vault's reading note",
+              label: "Import marks sidecar", more: true, title: "Merge highlights from the external PDF's shared .kandinsky-marks sidecar into this vault's reading note",
               run: async () => {
                 const r = await api.pdfSidecar(p.pdf!, "import");
                 toast("Shared sidecar imported", `${r.marks} mark(s) in ${r.note ?? p.key}`, "success");
               },
             },
           ] : []),
-          { label: "Duplicates / merge…", title: "Compare and merge duplicate entries", run: () => openPaperWorkflowModal("duplicates", p.key) },
+          { label: "Duplicates / merge…", more: true, title: "Compare and merge duplicate entries", run: () => openPaperWorkflowModal("duplicates", p.key) },
           {
-            label: "Edit", title: "Edit title, authors, year, venue, collections, tags, and identifiers",
+            label: "Edit", icon: "edit", more: true, title: "Edit title, authors, year, venue, collections, tags, and identifiers",
             edit: {
               fields: [
                 { key: "title", label: "Title", value: p.title, rows: 2 },
@@ -413,22 +422,6 @@ export function referencesSource(): ReferencesLibrarySource {
         },
       ];
     },
-    add: {
-      placeholder: "DOI, arXiv id, ISBN, or title — or drop a PDF", busy: "Adding…",
-      async run(text) {
-        try {
-          const r = await api.refsAdd(text);
-          toast(r.created ? `Added ${r.paper.key}` : `Already in the library: ${r.paper.key}`, r.paper.title + (r.created && r.pdf ? " · PDF downloaded" : ""), r.created ? "success" : "info");
-          return r.paper.key;
-        } catch (err) {
-          if (/not a DOI, arXiv id/i.test(errText(err))) {
-            openPaperWorkflowModal("add", text);
-            return;
-          }
-          throw err;
-        }
-      },
-    },
     drop: {
       // metadata from a DOI / arXiv id inside, else the file name
       hint: "Drop PDFs to add them to the library", accept: /\.pdf$/i,
@@ -483,18 +476,12 @@ export function referencesSource(): ReferencesLibrarySource {
           } catch { /* older or unstarted helper */ }
         })(),
       ]);
-      const baseTools = [
-        { label: "Add paper", icon: "plus", primary: true, title: "Add by DOI, arXiv (with vN), ISBN, BibTeX/RIS paste, or search INSPIRE-HEP / Crossref / OpenAlex", run: () => openPaperWorkflowModal("add") },
-        { label: inboxLabel, title: "Triage, rename and file dropped PDFs from watch_inbox into external_pdf_roots", run: () => openPaperWorkflowModal("inbox") },
-        { label: scanFoldersLabel, title: "Scan configured external PDF folders for papers and books, derive collections, and sync references", run: () => openPaperWorkflowModal("scan") },
-        { label: "Duplicates…", title: "Detect and safely merge duplicate papers across DOI, arXiv, SHA-256, ISBN and title", run: () => openPaperWorkflowModal("duplicates") },
-        { label: "Import from Zotero", icon: "library", title: "Lossless one-time Zotero migration (SQLite, linked PDFs in place, collections, notes and highlights)", run: () => openZoteroImportModal() },
-      ];
+      const baseTools = toolActions(inboxLabel, scanFoldersLabel);
       const mine = (await api.commands()).filter((c) => /^refs\.[\w-]*zotero$/.test(c.id));
       const z = mine.find((c) => c.id.includes("sync")) ?? mine[0];
       if (!z) return baseTools;
       return [...baseTools, {
-        label: "Sync from Zotero", title: `${z.title} — Zotero is only read; running it again brings only what changed`,
+        label: "Sync from Zotero", icon: "refresh", more: true, title: `${z.title} — Zotero is only read; running it again brings only what changed`,
         run: async () => {
           const before = papers.size;
           const r = await api.cmd(z.id);

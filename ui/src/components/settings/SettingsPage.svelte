@@ -32,7 +32,7 @@
   import { settings, change } from "../../lib/settings.svelte";
   import { openPath } from "../../lib/dock";
   import { newSnippet, newPlugin, newBlock, editHome, copyViewExample } from "../../lib/settings-actions";
-  import { oracleExplorer, setHidePlumbing } from "../../lib/oracle-explorer.svelte";
+  import ShelfArt from "../research/ShelfArt.svelte";
   import { api } from "../../lib/api";
   import { onMount } from "svelte";
   import type { ObsidianThemeInfo } from "../../lib/types";
@@ -76,13 +76,15 @@
 
 <article class="page" class:embedded data-page={page.page}>
   <header>
-    <h2><Icon name={page.icon} size={18} /> {page.title}</h2>
+    {#if page.page === "appearance" && !embedded}
+      <div class="landscape" aria-hidden="true"><ShelfArt/></div>
+    {/if}
+    <h2>{page.title}</h2>
     {#if page.blurb}<p class="blurb">{@html renderInlineMarkdown(page.blurb)}</p>{/if}
   </header>
 
-  {#if page.page === "appearance" && (obsidianThemes.length > 0 || devMode)}
+  {#if page.page === "appearance" && obsidianThemes.length > 0}
     <section class="panel shell-panel" aria-label="Workspace display">
-      {#if obsidianThemes.length > 0}
         <label class="obs-theme-row">
           <span>Obsidian community theme</span>
           <select
@@ -98,33 +100,24 @@
             {/each}
           </select>
         </label>
-      {/if}
-      {#if devMode}
-        <label class="plumbing-check">
-          <input
-            type="checkbox"
-            checked={oracleExplorer.hidePlumbing}
-            onchange={(e) => setHidePlumbing(e.currentTarget.checked)}
-          />
-          <span>Hide agent &amp; metadata folders in sidebar (<code>AGENTS.md</code>, <code>zAI</code>, <code>zMeta</code>…)</span>
-        </label>
-      {/if}
     </section>
   {/if}
 
   {#if features.length}
-    <section class="features" aria-label="What you can do here">
-      {#each features as a (a.id)}
-        {@const k = keysOf(a.id)}
-        {@const [, name, detail] = /^(.*?)\s*(?:\((.*)\))?$/.exec(a.title) ?? [, a.title]}
-        <button class="feature" onclick={() => void a.run()} title="{a.title} — try it">
-          <span class="t">{name}</span>
-          {#if detail}<span class="d">{detail}</span>{/if}
-          {#if k}<span class="k keys-only">{#each chordLabel(k) as c}<kbd>{c}</kbd>{/each}</span>{/if}
-          <span class="try">Try</span>
-        </button>
-      {/each}
-    </section>
+    {#key page.page}
+      <details class="quick-actions">
+        <summary><Icon name="chevron" size={14}/> Quick actions <span class="number">{features.length}</span></summary>
+        <div class="features">
+          {#each features as a (a.id)}
+            {@const k = keysOf(a.id)}
+            <button type="button" class="feature" onclick={() => void a.run()} title={a.title}>
+              <span class="t">{a.title}</span>
+              {#if k}<span class="k keys-only">{#each chordLabel(k) as c}<kbd>{c}</kbd>{/each}</span>{/if}
+            </button>
+          {/each}
+        </div>
+      </details>
+    {/key}
   {/if}
 
   {#each mainPanels as panel (panel)}
@@ -203,39 +196,40 @@
 {#if naming === "plugin"}<InputDialog title="New plugin" hint="A name, e.g. Reading list" onsubmit={(n) => { naming = null; void newPlugin(n); }} oncancel={() => (naming = null)} />{/if}
 
 <style>
-  .page { display: flex; flex-direction: column; gap: 14px; }
-  header h2 { display: flex; gap: 10px; align-items: center; margin: 0; font-size: calc(22px * var(--ui-scale, 1)); color: var(--heading); letter-spacing: -.015em; }
-  .embedded header h2 { font-size: calc(15px * var(--ui-scale, 1)); }
+  .page { display: flex; flex-direction: column; gap: 18px; min-width: 0; container-type: inline-size; }
+  header { overflow-wrap: anywhere; }
+  header h2 { margin: 0; font: var(--journal-title); color: var(--journal-ink); letter-spacing: -.03em; }
+  .embedded header h2 { font: var(--journal-section); }
+  .landscape { float: right; width: min(30%, 172px); margin-inline-start: 18px; overflow: hidden; border-radius: var(--radius-lg); }
+  @container (max-width: 490px) { .landscape { display: none; } }
   .blurb { margin: 4px 0 0; color: var(--text-muted); }
   .what { margin: 0 0 8px; color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); line-height: 1.45; }
   /* A section heading in any panel on the page: one look (a panel keeps only its margin). */
-  .page :global(h3) { font-size: calc(11px * var(--ui-scale, 1)); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
-  h3 { margin: 4px 0; }
-  /* an even grid of rows — the name at the left (two lines at most: the whole in its tooltip), the keys at the right —
-     not pills of every width wrapping into a ragged block (eleven of them on Appearance) */
-  .features { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px; }
-  /* the whole name (a command's title is what it does: cut, it said nothing), its keys under it */
-  .feature { position: relative; display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start; /* titles of a row on one line, whatever their neighbours hold */ gap: 4px; min-width: 0; padding: 7px 44px 7px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-alt); text-align: left; }
-  .feature:hover { border-color: var(--accent); }
-  .feature .t { min-width: 0; color: var(--text); line-height: 1.3; }
-  .feature .d { margin-top: -3px; color: var(--text-faint); font-size: .88em; line-height: 1.3; }
+  .page :global(h3) { font: 500 calc(19px * var(--ui-scale, 1))/1.25 var(--journal-serif); letter-spacing: -.018em; color: var(--journal-ink); }
+  h3 { margin: 6px 0; }
+  .quick-actions { border-block: 1px solid var(--border); }
+  .quick-actions summary { display: flex; gap: 8px; align-items: center; min-height: 40px; font-size: .94em; font-weight: 550; color: var(--text-muted); cursor: pointer; list-style: none; }
+  .quick-actions summary::-webkit-details-marker { display: none; }
+  .quick-actions summary:hover { color: var(--accent-strong); }
+  .quick-actions[open] summary :global(svg) { transform: rotate(90deg); }
+  .number { color: var(--text-faint); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .features { padding-bottom: 8px; }
+  .feature { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 10px; text-align: left; font-size: .94em; border-radius: var(--radius-sm); }
+  .feature:hover { background: var(--bg-hover); color: var(--accent-strong); }
+  .feature .t { min-width: 0; overflow-wrap: anywhere; }
   .feature .k { flex: none; }
-  .feature .try { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--accent); font-size: .85em; font-weight: 600; opacity: 0; transition: opacity .1s; }
-  .feature:hover .try, .feature:focus-visible .try { opacity: 1; }
   kbd { font-family: var(--font-mono); font-size: calc(10.5px * var(--ui-scale, 1)); padding: 0 4px; border-radius: 4px; border: 1px solid var(--border-strong); background: var(--bg-elev); color: var(--text-muted); margin-left: 2px; }
-  .fields, :global(.settings-panel), .panel { padding: 6px 18px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
+  .fields, :global(:where(.settings-panel)), .panel { padding: 4px 0 8px; min-width: 0; }
   .fields h3 + :global(.row) { border-top: 0; }
   .next { display: flex; flex-direction: column; gap: 6px; }
-  .rung { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 14px; text-align: left; border: 1px dashed var(--border-strong); border-radius: var(--radius); }
+  .rung { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; text-align: left; border-block-start: 1px solid var(--border); }
   .rung:hover { border-color: var(--accent); background: var(--accent-soft); }
   .rung b { color: var(--accent); }
   .rung span { color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); }
   .shell-panel { display: flex; flex-direction: column; gap: 10px; padding: 12px 18px 14px; }
-  .plumbing-check { display: inline-flex; align-items: center; gap: 8px; padding-top: 4px; border-top: 1px solid var(--border); color: var(--text); font-size: calc(12.5px * var(--ui-scale, 1)); cursor: pointer; }
-  .plumbing-check input { accent-color: var(--accent); }
   .obs-theme-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text); }
   .obs-theme-row select { padding: 4px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); font: inherit; }
-  .adv-box { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-side); padding: 6px 12px; }
+  .adv-box { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card-bg); padding: 10px 16px; }
   .adv-box summary { cursor: pointer; font-size: calc(12.5px * var(--ui-scale, 1)); font-weight: 600; color: var(--text-muted); padding: 4px 0; }
   .adv-inner { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
 </style>

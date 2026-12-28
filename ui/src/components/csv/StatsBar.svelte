@@ -21,10 +21,11 @@
 </footer>
 
 <style>
-  .stats { display: flex; gap: 16px; align-items: center; padding: 4px 12px; border-top: 1px solid var(--border); background: var(--bg-alt);
-    font-size: calc(11.5px * var(--ui-scale, 1)); color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; flex: none; }
-  .what { color: var(--text-faint); max-width: 30%; overflow: hidden; text-overflow: ellipsis; }
+  .stats { display: flex; gap: 16px; align-items: center; padding: 8px var(--table-gutter, 12px); border-top: 1px solid var(--border); background: var(--bg);
+    font-size: calc(11.5px * var(--ui-scale, 1)); color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow-x: auto; scrollbar-width: thin; flex: none; }
+  .stats > span { flex: none; }
+  .what { color: var(--journal-green); font-weight: 600; max-width: 30%; overflow: hidden; text-overflow: ellipsis; }
   b { color: var(--text); font-weight: 600; }
   i { font-style: normal; color: var(--text-faint); }
-  .top { overflow: hidden; text-overflow: ellipsis; }
+  .top { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; }
 </style>

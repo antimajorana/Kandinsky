@@ -29,6 +29,29 @@ async function openPdf(page: Page) {
   return pane;
 }
 
+test.describe("phone PDF controls", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("zoom stays together and annotation tools open on demand", async ({ page }) => {
+    const pane = await openPdf(page);
+    const tools = pane.getByRole("toolbar", { name: "Annotation tools" });
+    await expect(tools).toBeHidden();
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      const decrease = pane.getByRole("button", { name: "Zoom out" });
+      const increase = pane.getByRole("button", { name: "Zoom in" });
+      await expect(increase).toBeInViewport();
+      await expect.poll(() => pane.locator(".reader-controls").evaluate((el) => el.clientHeight), "two rows leave room to read").toBeLessThan(110);
+      await expect(decrease).toBeInViewport();
+      await expect.poll(async () => Math.abs((await increase.boundingBox())!.y - (await decrease.boundingBox())!.y)).toBeLessThan(2);
+      await expect.poll(() => pane.locator(".reader-controls").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+    await pane.getByRole("button", { name: "Annotate" }).click();
+    await expect(tools.getByRole("button", { name: "Pen / stylus" })).toBeVisible();
+    await pane.getByRole("button", { name: "Annotate" }).click();
+    await expect(tools).toBeHidden();
+  });
+});
+
 test("the page box shows the page reached, not what was typed", async ({ page }) => {
   const pane = await openPdf(page);
   const box = pane.locator(".page-in");
@@ -128,7 +151,9 @@ test("a click on a page gives it the keys: PageDown scrolls it, Ctrl+= zooms it"
   await expect(pane.locator(".zoom-label")).toHaveText(/%$/);
   expect(await uiScale()).toBe(scaled);
   // a press with a tool that takes the press (the pen) gives the keys too
-  await pane.getByRole("button", { name: "Pen / stylus (P)" }).click();
+  const pen = pane.getByRole("button", { name: "Pen / stylus" });
+  await expect(pen).toHaveAttribute("aria-keyshortcuts", "P");
+  await pen.click();
   await pane.locator('.page[data-page-number="1"]').click({ position: { x: 300, y: 300 } });
   await page.keyboard.press("v");
   await expect(pane.locator(".tool.on")).toHaveAttribute("title", "Select (V)");
@@ -136,7 +161,12 @@ test("a click on a page gives it the keys: PageDown scrolls it, Ctrl+= zooms it"
 
 test("two pages side by side: the page box names the left one", async ({ page }) => {
   const pane = await openPdf(page);
-  await pane.getByRole("button", { name: "Two pages" }).click();
+  const more = pane.getByLabel("More PDF actions");
+  const spread = pane.getByRole("button", { name: "Two pages" });
+  await expect(spread).toBeHidden();
+  await more.press("Enter");
+  await spread.click();
+  await expect(spread).toBeHidden();
   await expect(pane.locator(".spreadRow")).toHaveCount(2);
   await expect(pane.locator(".page-in")).toHaveValue("1");
   await pane.locator(".page-in").fill("3");

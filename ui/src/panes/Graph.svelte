@@ -557,7 +557,7 @@
 
 <div class="graph-pane">
   <header>
-    <span class="title">Graph</span>
+    <h1 class="title">Graph</h1>
     <span class="meta">{count.nodes} node{count.nodes === 1 ? "" : "s"} · {count.edges} link{count.edges === 1 ? "" : "s"}</span>
     <div class="pill-filters" role="group" aria-label="Quick graph filters">
       {#if availableTags.length > 0}
@@ -615,18 +615,19 @@
 <style>
   .graph-pane { height: 100%; display: flex; flex-direction: column; background: var(--bg); }
   header { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; font-size: calc(12.5px * var(--ui-scale, 1)); }
-  .title { color: var(--heading); font-weight: 600; letter-spacing: -0.01em; }
+  .title { margin: 0; font: 500 calc(19px * var(--ui-scale, 1))/1.25 var(--journal-serif); letter-spacing: -.02em; color: var(--heading); }
   .meta, .hint { color: var(--text-muted); }
   .grow { flex: 1; }
   .pill-filters, .hop-pills { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-  .pill-select { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; font-size: calc(11.5px * var(--ui-scale, 1)); cursor: pointer; max-width: 130px; }
+  .pill-select, .pill-btn { min-height: 26px; padding: 2px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border); font: inherit; }
+  .pill-select { background: var(--bg-elev); color: var(--text); cursor: pointer; max-width: 130px; }
   .pill-select:focus { outline: none; border-color: var(--accent); }
-  .pill-btn { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); color: var(--text-muted); font: inherit; font-size: calc(11.5px * var(--ui-scale, 1)); transition: background 120ms ease, color 120ms ease, border-color 120ms ease; }
+  .pill-btn { background: transparent; color: var(--text-muted); transition: background 120ms ease, color 120ms ease, border-color 120ms ease; }
   .pill-btn:hover { background: var(--bg-hover); color: var(--text); }
-  .pill-btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 500; }
+  .pill-btn.on, .btn.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
   .btn { border: 1px solid var(--border); padding: 3px 10px; border-radius: var(--radius-sm); color: var(--text-muted); transition: background 120ms ease, color 120ms ease; }
   .btn.icon { display: inline-grid; place-items: center; padding: 3px 6px; }
-  .btn:hover, .btn.on { background: var(--bg-hover); color: var(--text); }
+  .btn:not(.on):hover { background: var(--bg-hover); color: var(--text); }
   .canvas-wrap { position: relative; flex: 1; min-height: 0; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
   canvas:active { cursor: grabbing; }

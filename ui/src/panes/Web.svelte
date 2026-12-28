@@ -180,8 +180,8 @@
   .hover { position: absolute; left: 0; bottom: 0; max-width: min(70%, 640px); padding: 3px 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; z-index: 2;
     font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted); background: var(--bg-elev); border: 1px solid var(--border); border-left: 0; border-bottom: 0; border-top-right-radius: var(--radius-sm); }
   .bar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
-  .bar input { flex: 1; height: 26px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-elev); color: var(--text); font: inherit; font-size: calc(12.5px * var(--ui-scale, 1)); padding: 0 10px; outline: 0; }
-  .bar input:focus { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+  .bar input { flex: 1; min-width: 0; height: 32px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-elev); color: var(--text); font: inherit; font-size: calc(12.5px * var(--ui-scale, 1)); padding: 0 10px; outline: 0; }
+  .bar input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--journal-wash); }
   .bar .icon-btn:disabled, .find .icon-btn:disabled { opacity: 0.35; }
   .bar .icon-btn.on { color: var(--accent); }
   .find { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-bottom: 1px solid var(--border); background: var(--bg-alt); }

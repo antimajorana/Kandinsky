@@ -46,7 +46,7 @@
 
 <nav class="marks scroll" aria-label="Marks">
   {#if !live.length}
-    <p class="faint empty">No marks yet. Highlight (H), underline (U), a post-it (N), the pen (P)… — they are kept in the PDF's note.</p>
+    <p class="faint empty">Highlights, notes, and bookmarks will appear here as you read.</p>
   {:else}
     <div class="filters">
       <button class="chip" class:on={!kind && !tag} onclick={() => { kind = null; tag = null; }}>All {live.length}</button>
@@ -73,20 +73,20 @@
 </nav>
 
 <style>
-  .marks { width: 260px; flex: none; border-right: 1px solid var(--border); overflow: auto; padding: 6px 0; background: var(--bg-elev); font-size: calc(12.5px * var(--ui-scale, 1)); }
-  .empty { padding: 8px 12px; line-height: 1.45; }
-  .filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 8px 8px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
-  .chip { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); font-size: 0.92em; }
-  .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); }
-  .chip.tag { font-style: italic; }
-  .page-head { padding: 6px 12px 2px; color: var(--text-faint); font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.04em; }
-  .page-head.current { color: var(--accent); }
-  .mark { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left; padding: 4px 12px; color: var(--text); }
+  .marks { min-height: 0; overflow: auto; padding: 4px 6px 8px; font-size: calc(12.5px * var(--ui-scale, 1)); }
+  .empty { padding: 6px; line-height: 1.45; }
+  .filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 4px 8px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+  .chip { padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); font-size: 0.92em; overflow-wrap: anywhere; }
+  .chip.on { background: var(--reader-wash); color: var(--reader-green); border-color: transparent; }
+  .chip.tag { color: var(--reader-green); }
+  .page-head { padding: 10px 8px 4px; color: var(--text-muted); font: 500 1.23em var(--reader-serif); letter-spacing: -.02em; }
+  .page-head.current { color: var(--reader-green); }
+  .mark { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left; padding: 6px 8px; color: var(--text); border-radius: var(--radius-sm); }
   .mark:hover { background: var(--bg-hover); }
   .mark.note { padding-left: 30px; color: var(--text-muted); }
   .mark.note::before { content: "↳"; color: var(--text-faint); }
   .dot { width: 9px; height: 9px; border-radius: 2px; flex: none; transform: translateY(1px); }
-  .words { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; line-height: 1.35; }
+  .words { overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; line-height: 1.4; }
   .struck { text-decoration: line-through; }
   .under { text-decoration: underline; }
 </style>

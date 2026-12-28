@@ -46,7 +46,7 @@
   {#if mark.kind !== "bookmark"}
     <span class="sep"></span>
     {#each Object.entries(COLORS) as [name, hex] (name)}
-      <button class="swatch" class:on={same(mark.color, hex)} style:background={hex} title={name} aria-label={`Colour ${name}`} onclick={() => onrecolor(hex)}></button>
+      <button class="swatch" class:on={same(mark.color, hex)} aria-pressed={same(mark.color, hex)} style:background={hex} title={name} aria-label={`Colour ${name}`} onclick={() => onrecolor(hex)}></button>
     {/each}
   {/if}
   {#if WORDED.has(mark.kind)}
@@ -68,18 +68,21 @@
 </div>
 
 <style>
-  .bar { position: absolute; z-index: 20; display: flex; align-items: center; gap: 4px; padding: 4px 6px; max-width: min(680px, calc(100% - 16px));
-    background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-pop);
+  .bar { position: absolute; z-index: 20; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 5px 7px; max-width: min(680px, calc(100% - 16px));
+    background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop);
     font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted); transform: translateX(-50%); white-space: nowrap; }
-  .kind { color: var(--text); font-weight: 500; padding: 0 2px; }
+  .kind { color: var(--reader-ink); font: 500 1.15em var(--reader-serif); padding: 0 2px; }
   .sep { width: 1px; height: 16px; background: var(--border); margin: 0 2px; flex: none; }
   .swatch { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--border-strong); flex: none; }
-  .swatch.on { box-shadow: 0 0 0 2px var(--bg-elev), 0 0 0 3.5px var(--accent); }
+  .swatch.on { box-shadow: 0 0 0 2px var(--bg-elev), 0 0 0 3.5px var(--reader-green); }
   .words { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 220px; padding: 2px 6px; border-radius: 4px; color: var(--text); }
   .words span { overflow: hidden; text-overflow: ellipsis; }
   .words:hover, .icon:hover { background: var(--bg-hover); }
-  textarea { width: 220px; resize: none; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--accent); border-radius: 4px; padding: 2px 6px; line-height: 1.3; }
-  .tags { color: var(--accent); font-size: 0.92em; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
-  .arxiv-pill { font-family: var(--font-mono); font-size: 10.5px; padding: 1px 6px; border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent); }
+  textarea { width: 220px; max-width: 100%; resize: none; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--reader-green); border-radius: 4px; padding: 2px 6px; line-height: 1.3; }
+  .tags { color: var(--reader-green); font-size: 0.92em; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+  .arxiv-pill { font-family: var(--font-mono); font-size: .88em; padding: 1px 6px; border-radius: 999px; color: var(--reader-green); background: var(--reader-wash); }
   .icon { display: grid; place-items: center; width: 24px; height: 22px; border-radius: 4px; color: var(--text-muted); flex: none; }
+  @container reader (max-width: 510px) {
+    .bar { left: 50% !important; width: max-content; }
+  }
 </style>

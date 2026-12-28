@@ -229,4 +229,4 @@ body:has(.draw-pane .zen-out) .kandinsky-zen-exit { display: none !important; }
 /* glance mode (lib/where.svelte.ts): following another device — what it shows alone, none of the app around it, the
    page as large as the window lets it be */
 html.glance .main > .slot, html.glance .sidebar, html.glance .rail, html.glance .statusbar, html.glance .status-bar,
-html.glance .pdf-pane .toolbar, html.glance .dv-tabs-and-actions-container { display: none !important; }
+html.glance .pdf-pane .reader-controls, html.glance .dv-tabs-and-actions-container { display: none !important; }

@@ -8,6 +8,9 @@
   import { landedAt } from "./lib/capture-guides";
   import { api } from "./lib/api";
   import { paintTheme } from "./lib/state.svelte";
+  import { lookOf } from "./lib/device-look.svelte";
+  import { einkOn } from "./lib/eink";
+  import { applyAccent, phosphorAccent, resolvePalette } from "./lib/palette-colors";
   import type { VaultList } from "./lib/gen/VaultList";
   import CaptureBox from "./components/CaptureBox.svelte";
 
@@ -28,7 +31,19 @@
     document.documentElement.classList.add("capture-window");
     cb?.focus();
     // the look of the vault, and the list of vaults — neither is needed to type
-    void api.config().then((c) => { const t = c.config.ui.theme; paintTheme(t === "system" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : t); }).catch(() => {});
+    void api.config().then(({config}) => {
+      const root = document.documentElement;
+      const ui = lookOf(config.ui);
+      const eink = einkOn(ui.eink);
+      const light = eink || (ui.theme === "system" ? matchMedia("(prefers-color-scheme: light)").matches : ui.theme === "light");
+      const high = !eink && (ui.contrast === "high" || (ui.contrast === "system" && matchMedia("(prefers-contrast: more)").matches));
+      paintTheme(light ? "light" : "dark");
+      root.classList.toggle("eink", eink);
+      root.dataset.palette = resolvePalette((!light && ui.palette_dark) || ui.palette);
+      if (high) root.dataset.contrast = "high";
+      else delete root.dataset.contrast;
+      applyAccent(root, eink ? "" : high ? phosphorAccent(root, ui.accent.trim(), light) : ui.accent.trim());
+    }).catch(() => {});
     void api.vaults().then((l) => { list = l; vault = l.current; }).catch(() => {});
   });
 </script>

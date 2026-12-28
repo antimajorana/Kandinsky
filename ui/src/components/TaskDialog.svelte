@@ -51,7 +51,7 @@
 
 <style>
   .dialog { width: min(520px, 94vw); background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: 10px; padding: 16px; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; gap: 10px; margin-bottom: 4vh; }
-  h2 { margin: 0; font-size: calc(15px * var(--ui-scale, 1)); color: var(--text); }
+  h2 { margin: 0; font: var(--journal-section); letter-spacing: -.02em; color: var(--heading); }
   label { display: flex; flex-direction: column; gap: 5px; color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); }
   input:not([type="checkbox"]) { font: inherit; font-size: calc(14px * var(--ui-scale, 1)); color: var(--text); background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 6px 9px; min-height: calc(32px * var(--ui-scale, 1)); color-scheme: inherit; }
   input:focus { outline: none; border-color: var(--accent); }

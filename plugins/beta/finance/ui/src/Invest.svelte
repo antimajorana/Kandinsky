@@ -102,8 +102,9 @@
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
   .card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
   .wide { grid-column: 1 / -1; }
-  h3 { margin: 0 0 10px; font-size: 0.82em; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 600; }
-  .faint { color: var(--text-faint); font-weight: 400; text-transform: none; letter-spacing: 0; }
+  h3 { margin: 0 0 10px; font: 500 1.28em/1.2 var(--journal-serif, Georgia, serif); letter-spacing: -.025em; color: var(--journal-ink, var(--heading, var(--text))); }
+  h3 .faint { font: 400 .72em/1.4 var(--font-ui, system-ui); letter-spacing: normal; }
+  .faint { color: var(--text-faint); font-weight: 400; }
   .small { font-size: 0.85em; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
   .tile { display: flex; flex-direction: column; gap: 2px; padding: 4px 6px; color: var(--text-muted); }

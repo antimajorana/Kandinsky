@@ -234,16 +234,16 @@
 </div>
 
 <style>
-  .grid-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; }
+  .grid-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; margin-inline: var(--table-gutter, 0px); border-top: 1px solid var(--border); }
   .grid-scroll:focus { outline: none; }
   table { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-family: var(--code-font, var(--font-mono));
     font-size: calc(12.5px * var(--ui-scale, 1)); font-variant-numeric: tabular-nums; }
   th, td { height: 26px; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left;
     border-bottom: 1px solid var(--border); border-right: 1px solid color-mix(in srgb, var(--border) 60%, transparent); background: var(--bg); }
-  thead th { position: sticky; z-index: 2; background: var(--bg-alt); }
-  tr.names th { top: 0; color: var(--heading); font-family: var(--font-ui); font-weight: 600; cursor: pointer; user-select: none; padding-right: 30px; }
+  thead th { position: sticky; z-index: 2; background: var(--journal-wash); }
+  tr.names th { top: 0; color: var(--journal-ink); font-family: var(--font-ui); font-weight: 600; cursor: pointer; user-select: none; padding-right: 30px; }
   tr.names th:hover { background: var(--bg-hover); }
-  tr.names th.drop { box-shadow: inset 3px 0 0 var(--accent); }
+  tr.names th.drop { box-shadow: inset 3px 0 0 var(--journal-green); }
   tr.filters th { top: 26px; height: 28px; padding: 2px 4px; }
   .frozen { position: sticky; z-index: 1; }
   thead .frozen { z-index: 3; }
@@ -252,26 +252,26 @@
   th.num { text-align: right; }
   .label { overflow: hidden; text-overflow: ellipsis; }
   .letter { margin-right: 6px; font-family: var(--code-font, var(--font-mono)); font-weight: 400; font-size: .85em; color: var(--text-faint); }
-  td.formula { color: var(--accent); }
-  .wl { color: var(--link, var(--accent)); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); cursor: pointer; }
+  td.formula { color: var(--journal-green); }
+  .wl { color: var(--link, var(--journal-green)); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); cursor: pointer; }
   .wl:hover { text-decoration-color: currentColor; }
   td.error { color: var(--red); }
-  .dir { margin-left: 4px; font-size: .8em; color: var(--accent); }
+  .dir { margin-left: 4px; font-size: .8em; color: var(--journal-green); }
   .more { position: absolute; right: 8px; top: 3px; width: 18px; height: 18px; padding: 0; border-radius: 4px; color: var(--text-faint); opacity: 0; line-height: 1; }
   tr.names th:hover .more, .more:focus-visible { opacity: 1; }
   .more:hover { background: var(--bg-elev); color: var(--text); }
   .grip { position: absolute; right: -3px; top: 0; bottom: 0; width: 7px; cursor: col-resize; z-index: 4; }
-  .grip:hover { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .grip:hover { background: color-mix(in srgb, var(--journal-green) 45%, transparent); }
   .filter { width: 100%; box-sizing: border-box; font: inherit; font-family: var(--font-ui); font-size: calc(11.5px * var(--ui-scale, 1)); color: var(--text);
     background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 2px 6px; font-weight: 400; }
   .filter::placeholder { color: var(--text-faint); opacity: .7; }
-  .filter:focus { outline: none; border-color: var(--accent); }
-  .filter.on { border-color: var(--accent); background: var(--accent-soft); }
-  tbody tr:not(.spacer):hover td:not(.sel) { background: color-mix(in srgb, var(--accent) 5%, var(--bg)); }
+  .filter:focus { outline: none; border-color: var(--journal-green); }
+  .filter.on { border-color: var(--journal-green); background: var(--journal-wash); }
+  tbody tr:not(.spacer):hover td:not(.sel) { background: color-mix(in srgb, var(--journal-green) 5%, var(--bg)); }
   tbody tr:not(.spacer):hover td.rownum { background: var(--bg-hover); }
   tr.spacer { border: 0; padding: 0; }
-  td.sel { background: color-mix(in srgb, var(--accent) 14%, var(--bg)); }
-  td.cursor { box-shadow: inset 0 0 0 2px var(--accent); }
+  td.sel { background: color-mix(in srgb, var(--journal-green) 14%, var(--bg)); }
+  td.cursor { box-shadow: inset 0 0 0 2px var(--journal-green); }
   td:has(.cell-edit) { padding: 0; overflow: visible; }
-  .cell-edit { width: 100%; height: 100%; box-sizing: border-box; font: inherit; color: var(--text); background: var(--bg-elev); border: 2px solid var(--accent); padding: 0 8px; outline: none; }
+  .cell-edit { width: 100%; height: 100%; box-sizing: border-box; font: inherit; color: var(--text); background: var(--bg-elev); border: 2px solid var(--journal-green); padding: 0 8px; outline: none; }
 </style>

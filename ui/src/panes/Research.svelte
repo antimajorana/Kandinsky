@@ -77,15 +77,15 @@
   .research-pane {height:100%;overflow:auto;container-type:inline-size;color:var(--text);background:var(--bg);font:calc(13px * var(--ui-scale,1))/1.55 var(--font-ui)}
   .content {max-width:1080px;padding:clamp(16px,4cqw,42px);margin:0 auto}
   header,h1,.project,.research-pane :global(.row) {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-  h1 {margin:0 auto 0 0;font-size:calc(29px * var(--ui-scale,1));letter-spacing:-.03em;color:var(--heading)}
-  h1 :global(.icon) {padding: 7px; width: 34px!important; height: 34px!important; border-radius: var(--radius); background: var(--accent-soft); color: var(--accent-strong)}
+  h1 {margin:0 auto 0 0;font:var(--journal-title);letter-spacing:-.03em;color:var(--heading)}
+  h1 :global(.icon) {padding: 7px; width: 34px!important; height: 34px!important; border-radius: var(--radius-lg); background: var(--accent-soft); color: var(--accent-strong)}
   .project {color:var(--text-muted);font-size:12px}
   .project input {width:210px}
-  header {margin-bottom:26px}
+  header {margin-bottom:24px;padding-bottom:18px;border-bottom:1px solid var(--border)}
   :global(.shell.phone:has(.phone-top)) h1 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   :global(.shell.phone) .project {flex:1}
   :global(.shell.phone) .project input {flex:1}
-  .research-pane :global(h2) {margin:0;color:var(--heading);font-size:18px;letter-spacing:-.02em}
+  .research-pane :global(h2) {margin:0;color:var(--heading);font:var(--journal-section);letter-spacing:-.02em}
   .research-pane :global(h3) {font-size:14px;color:var(--heading);margin:0}
   .research-pane :global(p) {margin:0;color:var(--text-muted);overflow-wrap:anywhere}
   .research-pane :global(small) {font-size:12px;color:var(--text-muted);overflow-wrap:anywhere}

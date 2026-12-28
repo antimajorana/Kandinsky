@@ -78,8 +78,8 @@
 
 <style>
   .scroll { overflow: auto; min-height: 0; flex: 1; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; padding: 10px; align-content: start; }
-  .group { display: flex; align-items: center; gap: 6px; width: calc(100% - 16px); margin: 8px 8px 0; padding: 5px 6px; border-radius: var(--radius-sm); font: inherit; font-weight: 600; font-size: .95em; color: var(--heading, var(--text)); text-align: left; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 14px; padding: 14px var(--base-gutter, 10px); align-content: start; }
+  .group { display: flex; align-items: center; gap: 6px; width: auto; max-width: 100%; margin: 8px var(--base-gutter, 8px) 0; padding: 5px 6px; border-radius: var(--radius-sm); font: inherit; font-weight: 600; font-size: .95em; color: var(--heading, var(--text)); text-align: left; }
   .group:hover { background: var(--bg-hover); }
   .caret { width: 12px; color: var(--text-faint); font-size: .9em; text-align: center; flex: none; }
   .g-pill { display: inline-flex; align-items: center; gap: 6px; height: 21px; padding: 0 8px 0 6px; border-radius: 999px; font-size: .9em; font-weight: 500; line-height: 1; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
@@ -92,13 +92,13 @@
   .g-pill.tone-other { background: var(--accent-soft); color: var(--text); border-color: var(--border); }
   .g-pill.tone-other .g-dot { background: var(--accent); }
   .group .n { margin-left: 2px; padding: 0 6px; line-height: 18px; border-radius: 99px; background: var(--bg-hover); color: var(--text-faint); font-weight: 500; font-size: .84em; font-variant-numeric: tabular-nums; }
-  /* the picture bleeds to the card's edges, as Obsidian's covers */
-  .cover { margin: -10px -12px 4px; aspect-ratio: 16 / 9; background: var(--bg-alt); border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; overflow: hidden; }
+  .cover { position: relative; margin: -13px -13px 6px; aspect-ratio: 16 / 9; background: var(--journal-wash); border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; overflow: hidden; }
+  .cover::after { content: ""; position: absolute; inset: 0; background: var(--journal-binding); pointer-events: none; }
   .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elev); cursor: pointer; min-width: 0; }
+  .card { display: flex; flex-direction: column; gap: 6px; padding: 13px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elev); cursor: pointer; min-width: 0; }
   .card:hover { border-color: var(--border-strong); }
   .card.lit { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-  .title { font: inherit; font-weight: 600; color: var(--heading, var(--text)); text-align: left; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title { font: 500 1.4em/1.2 var(--journal-serif); letter-spacing: -.025em; color: var(--journal-ink); text-align: left; padding: 0; overflow-wrap: anywhere; }
   .title:hover { text-decoration: underline; }
   .prop { display: flex; gap: 8px; align-items: center; min-width: 0; font-size: .92em; }
   .k { flex: none; color: var(--text-faint); }

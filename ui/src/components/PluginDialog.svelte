@@ -51,7 +51,7 @@
 <style>
   .frame { display: flex; flex-direction: column; min-height: 0; background: var(--bg); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow-pop); overflow: hidden; outline: none; }
   header { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 16px; border-bottom: 1px solid var(--border); background: var(--bg-elev); }
-  h2 { margin: 0; flex: 1; min-width: 0; font-size: calc(14px * var(--ui-scale, 1)); font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h2 { margin: 0; flex: 1; min-width: 0; font: var(--journal-section); letter-spacing: -.02em; color: var(--journal-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .x { border: 0; background: transparent; color: var(--text-muted); width: calc(28px * var(--ui-scale, 1)); height: calc(28px * var(--ui-scale, 1)); border-radius: var(--radius-sm); cursor: pointer; }
   .x:hover { background: var(--bg-hover, var(--border)); color: var(--text); }
   .body { flex: 1; min-height: 0; overflow: hidden; }

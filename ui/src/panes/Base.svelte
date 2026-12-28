@@ -58,10 +58,16 @@
     onShare={openShareMenu}
     onMore={openMoreMenu}
   />
+  <div class="masthead phone-duplicate">
+    <h1 dir="auto">{baseTitle}</h1>
+  </div>
   <BaseTable path={spec.path} view={spec.view} />
 </div>
 
 <style>
-  .base-pane { height: 100%; display: flex; flex-direction: column; background: var(--bg); }
+  .base-pane { height: 100%; display: flex; flex-direction: column; background: var(--bg); container-type: inline-size; }
+  .masthead { padding: clamp(14px, 3cqw, 30px) clamp(14px, 3.6cqw, 48px) 7px; }
+  h1 { margin: 0; font: 500 calc(clamp(30px, 4.7cqw, 46px) * var(--ui-scale, 1))/1.12 var(--journal-serif); letter-spacing: -.025em; color: var(--journal-ink); overflow-wrap: anywhere; }
+
   .base-pane > :global(.base) { flex: 1; }
 </style>

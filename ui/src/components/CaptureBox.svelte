@@ -186,7 +186,7 @@
   .cb { display: flex; flex-direction: column; min-width: 0; }
   .cb.sending { opacity: .7; }
   .head { display: flex; align-items: center; gap: 8px; padding: 10px 14px 4px; color: var(--text-muted); font-size: calc(12px * var(--ui-scale, 1)); }
-  .title { color: var(--text); font-weight: 600; }
+  .title { color: var(--journal-ink); font: 500 calc(17px * var(--ui-scale, 1))/1.2 var(--journal-serif); letter-spacing: -.02em; }
   .where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); }
   .where.ok { color: var(--green); }
   .where.bad { color: var(--red); }

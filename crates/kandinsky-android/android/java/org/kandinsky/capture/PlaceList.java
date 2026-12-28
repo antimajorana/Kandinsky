@@ -62,7 +62,7 @@ public final class PlaceList extends FrameLayout {
         super(c);
         this.look = look;
         this.on = on;
-        setBackgroundColor(look.app);
+        setBackgroundColor(look.paper);
         list = new ListView(c);
         list.setDivider(null);
         list.setSelector(new android.graphics.drawable.ColorDrawable(0)); // each row has its own ripple
@@ -259,15 +259,15 @@ public final class PlaceList extends FrameLayout {
         }
     }
 
-    /** A section's header (Material's list subheader): the accent's medium title, a quiet count at the end. */
+    /** A section name on the same paper as the rows, with its supporting detail at the end. */
     private View header(Context c) {
         LinearLayout h = new LinearLayout(c);
         h.setGravity(Gravity.CENTER_VERTICAL);
         h.setMinimumHeight(look.dp(40));
         h.setPadding(look.dp(16), look.dp(8), look.dp(16), look.dp(4));
-        h.setBackgroundColor(look.app); // opaque: the sticky one lies over the rows
-        TextView t = look.label(c, "", 14, look.accent);
-        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        h.setBackgroundColor(look.paper); // opaque: the sticky one lies over the rows
+        TextView t = look.label(c, "", 13.5f, look.muted);
+        t.setTypeface(Look.MEDIUM);
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         h.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -281,6 +281,7 @@ public final class PlaceList extends FrameLayout {
     private void bindHeader(View v, PlaceItem it) {
         TextView[] parts = (TextView[]) v.getTag();
         parts[0].setText(it.title);
+        parts[0].setTextColor(it.path == null ? look.muted : look.accent);
         parts[1].setText(it.detail);
         if (v == sticky) {
             v.setOnClickListener(it.path == null ? null : x -> on.open(it));
@@ -313,13 +314,10 @@ public final class PlaceList extends FrameLayout {
         h.detail.setEllipsize(TextUtils.TruncateAt.START); // a folder's path: its end is what tells it apart
         words.addView(h.detail);
         r.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
-        h.more = new ImageView(c);
-        h.more.setImageDrawable(look.icon(c, "more", look.muted));
-        h.more.setScaleType(ImageView.ScaleType.CENTER);
-        h.more.setBackground(look.pressable(0x00000000, 24, 0));
+        h.more = look.iconButton(c, "more", "More options", null);
+        h.more.getDrawable().setTint(look.muted);
         h.more.setFocusable(false); // the row stays the list's item: a tap beside the ⋮ still opens
-        h.more.setContentDescription("More options");
-        r.addView(h.more, new LinearLayout.LayoutParams(look.dp(48), look.dp(48)));
+        r.addView(h.more);
         r.setTag(h);
         return r;
     }

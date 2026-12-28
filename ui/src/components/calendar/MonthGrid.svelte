@@ -163,34 +163,41 @@
 </div>
 
 <style>
-  .month-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-  .dow-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-bottom: 1px solid var(--border); }
-  .dow { padding: 6px 8px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--text-faint); text-align: right; }
-  .compact .dow { text-align: center; padding: 4px 2px; font-size: 10px; }
-  .grid { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); min-height: 360px; }
-  .compact .grid { min-height: 200px; }
-  .cell { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 6px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; min-width: 0; overflow: hidden; transition: background .1s; text-align: left; }
+  .month-wrap {
+    display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto;
+    margin-inline: var(--calendar-gutter, 0px); margin-bottom: var(--calendar-bottom, 0px);
+    border: 1px solid var(--border); border-radius: var(--radius-lg);
+  }
+  .dow-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); flex: none; background: var(--journal-wash); border-bottom: 1px solid var(--border); }
+  .dow { padding: 8px; font-size: calc(11px * var(--ui-scale, 1)); font-weight: 650; color: var(--journal-ink); text-align: left; letter-spacing: .035em; }
+  .compact .dow { text-align: center; padding-inline: 1px; }
+  .grid { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); min-height: calc(420px * var(--ui-scale, 1)); }
+  .compact .grid { min-height: calc(276px * var(--ui-scale, 1)); flex: 0 0 auto; }
+  .cell { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 6px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; min-width: 0; overflow: hidden; text-align: left; }
   .cell:nth-child(7n) { border-right: 0; }
+  .cell:nth-last-child(-n + 7) { border-bottom: 0; }
   .cell:hover { background: var(--bg-hover); }
-  .cell.selected { background: var(--bg-active); }
-  .cell.drop-over { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .cell.out .num { color: var(--text-faint); opacity: .55; }
+  .cell.selected { background: var(--journal-wash); }
+  .cell:focus-visible, .cell.drop-over { outline: 2px solid var(--journal-green); outline-offset: -2px; }
+  .cell.out .num { color: var(--text-faint); font-weight: 400; }
   .cell-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-  .compact .cell-head { justify-content: center; }
-  .num { font-size: 12px; font-weight: 600; color: var(--text-muted); width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
-  .cell.today .num { background: var(--accent); color: var(--accent-fg); }
-  .note-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex: none; }
+  .compact .cell { padding-inline: 1px; }
+  .compact .cell-head { justify-content: center; position: relative; }
+  .num { font: 500 calc(16px * var(--ui-scale, 1))/1 var(--journal-serif); color: var(--journal-ink); min-width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-variant-numeric: lining-nums tabular-nums; }
+  .cell.today .num { background: var(--journal-green); color: var(--bg); }
+  .note-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--journal-green); flex: none; }
+  .compact .note-dot { position: absolute; right: 3px; top: 0; width: 4px; height: 4px; }
   .note-dot.faint { background: var(--border-strong); }
   .items { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .pill-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
-  .pill-row .tick { font-size: 11px; flex: none; cursor: pointer; }
-  .pill { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; padding: 2px 5px; border-radius: 4px; font-size: 11px; line-height: 1.3; text-align: left; }
+  .pill-row .tick { font-size: calc(11px * var(--ui-scale, 1)); flex: none; cursor: pointer; }
+  .pill { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; padding: 2px 5px; border-radius: 4px; font-size: calc(11px * var(--ui-scale, 1)); line-height: 1.3; text-align: left; }
   .pill.span { border-left: 2px solid currentColor; }
   .pill.done .t { text-decoration: line-through; opacity: .65; }
   .pill .dot { width: 5px; height: 5px; border-radius: 50%; flex: none; }
-  .pill .tm { font-variant-numeric: tabular-nums; font-weight: 600; flex: none; font-size: 10px; }
+  .pill .tm { font-variant-numeric: tabular-nums; font-weight: 600; flex: none; font-size: calc(10px * var(--ui-scale, 1)); }
   .pill .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .more { font-size: 10.5px; color: var(--text-faint); padding-left: 4px; }
+  .more { font-size: calc(10.5px * var(--ui-scale, 1)); color: var(--text-faint); padding-left: 4px; }
   .dots { display: flex; justify-content: center; gap: 3px; }
   .mini-dot { width: 4px; height: 4px; border-radius: 50%; }
 </style>

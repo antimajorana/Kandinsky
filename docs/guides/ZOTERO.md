@@ -7,7 +7,7 @@ its right panel (PDF preview, notes) are documented with the Library.
 
 ## 1. Lossless one-time Zotero migration (`kandinsky import-zotero` & Library wizard)
 
-To retire Zotero + Better BibTeX + ZotMoov + Zoplicate completely on Windows, macOS, and Linux, `catalog-papers` includes a cross-platform SQLite importer accessible from **Library → References → Import from Zotero…** (`ui/src/components/ZoteroImportModal.svelte`), the Command Palette, or the CLI:
+To retire Zotero + Better BibTeX + ZotMoov + Zoplicate completely on Windows, macOS, and Linux, `catalog-papers` includes a cross-platform SQLite importer accessible from **Library → References → Library actions → Import from Zotero** (`ui/src/components/ZoteroImportModal.svelte`), the Command Palette, or the CLI.
 
 ```sh
 kandinsky --workspace . import-zotero

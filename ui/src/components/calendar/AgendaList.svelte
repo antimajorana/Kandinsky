@@ -46,7 +46,7 @@
 
 <div class="agenda">
   {#if grouped.length === 0}
-    <div class="empty">No scheduled events or tasks in this period. Click any day in Month or Week view to plan or write its Daily Note.</div>
+    <div class="empty">No scheduled events or tasks in this period. Open a date in Month or Week to write its Daily Note.</div>
   {:else}
     {#each grouped as [date, list] (date)}
       {@const info = summaryByDate.get(date)}
@@ -61,9 +61,14 @@
         <div class="list">
           {#each list as ev (ev.occurrence_id)}
             {@const c = colorSpec(ev.color)}
-            <div class="row" role="button" tabindex="0" onclick={(e) => oneditevent(ev, rectOf(e.currentTarget as HTMLElement))}
-              onkeydown={(e) => { if (e.key === "Enter") oneditevent(ev, rectOf(e.currentTarget as HTMLElement)); }}>
-              <span class="bar" style:background={c.dot}></span>
+            <div class="row"
+              style:--event-ink={c.dot} role="button" tabindex="0" onclick={(e) => oneditevent(ev, rectOf(e.currentTarget as HTMLElement))}
+              onkeydown={(e) => {
+                if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                  e.preventDefault();
+                  oneditevent(ev, rectOf(e.currentTarget as HTMLElement));
+                }
+              }}>
               {#if ev.source === "task" && ontoggle}
                 <input
                   type="checkbox"
@@ -94,22 +99,28 @@
 </div>
 
 <style>
-  .agenda { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 18px; scrollbar-width: thin; }
-  .empty { padding: 36px 20px; text-align: center; color: var(--text-faint); font-size: 13.5px; }
-  .day-group { display: flex; flex-direction: column; gap: 6px; }
-  .day-btn { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; text-align: left; }
-  .day-name { font-size: 13px; font-weight: 600; color: var(--heading); }
-  .day-btn:hover .day-name { color: var(--accent); }
-  .today-tag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
-  .note-tag { font-size: 11px; color: var(--green); }
-  .list { display: flex; flex-direction: column; gap: 4px; }
-  .row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius); background: var(--card-bg); border: 1px solid var(--border); cursor: pointer; font-size: 13px; }
-  .row:hover { border-color: var(--border-strong); background: var(--bg-hover); }
-  .bar { width: 4px; height: 18px; border-radius: 2px; flex: none; }
-  .row-tick { flex: none; cursor: pointer; }
-  .when { min-width: 96px; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; flex: none; }
-  .title { flex: 1; color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .title.done { text-decoration: line-through; color: var(--text-faint); }
-  .loc { font-size: 12px; color: var(--text-faint); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .join { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-fg); font-size: 11.5px; font-weight: 500; flex: none; }
+  .agenda { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--calendar-gutter, 16px) 28px; display: flex; flex-direction: column; gap: 24px; scrollbar-width: thin; }
+  .empty { padding: 24px 0; border-top: 1px solid var(--border); color: var(--text-muted); line-height: 1.55; }
+  .day-group { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); padding-top: 12px; }
+  .day-btn { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; text-align: left; }
+  .day-name { font: 500 calc(clamp(19px, 2.5cqw, 25px) * var(--ui-scale, 1))/1.25 var(--journal-serif); color: var(--journal-ink); letter-spacing: -.025em; }
+  .day-btn:hover .day-name { color: var(--journal-green); text-decoration: underline; text-underline-offset: .15em; }
+  .today-tag, .note-tag { font-size: calc(11px * var(--ui-scale, 1)); color: var(--journal-green); }
+  .today-tag { font-weight: 650; }
+  .list { margin-left: 4px; display: flex; flex-direction: column; }
+  .row { position: relative; display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 10px; row-gap: 3px; padding: 8px 8px 8px 18px; border-radius: 0 var(--radius) var(--radius) 0; border-left: 1px solid var(--border-strong); cursor: pointer; font-size: calc(13px * var(--ui-scale, 1)); }
+  .row::before { content: ""; position: absolute; left: -4px; top: 14px; width: 7px; height: 7px; border-radius: 50%; background: var(--event-ink); box-shadow: 0 0 0 3px var(--bg); }
+  .row:hover, .row:focus-visible { background: var(--bg-hover); }
+  .row-tick { flex: none; cursor: pointer; align-self: center; }
+  .when { min-width: 7.5em; font-size: .92em; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .title { flex: 1; min-width: min(100%, 12ch); color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+  .title.done { text-decoration: line-through; color: var(--text-muted); }
+  .loc { font-size: .92em; color: var(--text-muted); max-width: 180px; overflow-wrap: anywhere; }
+  .join { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: var(--radius-sm); background: var(--journal-wash); color: var(--journal-green); font-size: .92em; font-weight: 550; }
+  .join:hover { text-decoration: underline; }
+
+  @container calendar (max-width: 460px) {
+    .when { min-width: 0; }
+    .loc { max-width: 100%; }
+  }
 </style>

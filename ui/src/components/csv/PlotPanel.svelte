@@ -77,8 +77,8 @@
 </section>
 
 <style>
-  .plot-panel { border-bottom: 1px solid var(--border); background: var(--bg-alt); max-height: 60%; overflow: auto; flex: none; }
-  .controls { display: flex; align-items: center; gap: 10px; padding: 8px 12px 0; flex-wrap: wrap; }
+  .plot-panel { border-bottom: 1px solid var(--border); background: var(--bg); max-height: 60%; margin-inline: var(--table-gutter, 0px); overflow: auto; flex: none; }
+  .controls { display: flex; align-items: center; gap: 10px; padding: 8px 0 0; flex-wrap: wrap; }
   .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 12px 0; max-height: 64px; overflow: auto; }
   .lbl { color: var(--text-muted); font-size: calc(12px * var(--ui-scale, 1)); }
   .chip { font-size: calc(11.5px * var(--ui-scale, 1)); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--text-muted); }

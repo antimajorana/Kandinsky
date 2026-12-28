@@ -671,14 +671,14 @@
   .daybook-link:hover {background:var(--bg-hover);color:var(--text)}
   @container (max-width: 500px) { .daybook-link span {display:none} }
   .page-title {
-    font-size: calc(33px * var(--ui-scale, 1)); font-weight: 700; letter-spacing: -0.028em; line-height: 1.18;
+    font: 500 calc(38px * var(--ui-scale, 1))/1.18 var(--journal-serif); letter-spacing: -.03em;
     color: var(--heading, var(--text)); margin: 0; padding: 2px 4px; margin-left: -4px; border-radius: 5px;
     cursor: text; min-width: 0; overflow-wrap: anywhere;
   }
   .page-title:hover { background: var(--bg-hover); }
   .page-title-input {
-    flex: 1; min-width: 0; font-family: inherit; font-size: calc(33px * var(--ui-scale, 1)); font-weight: 700;
-    letter-spacing: -0.028em; line-height: 1.18; color: var(--heading, var(--text)); background: var(--bg-hover);
+    flex: 1; min-width: 0; font: 500 calc(38px * var(--ui-scale, 1))/1.18 var(--journal-serif);
+    letter-spacing: -.03em; color: var(--heading, var(--text)); background: var(--bg-hover);
     border: 0; border-radius: 5px; padding: 2px 6px; margin-left: -6px; outline: none; box-shadow: inset 0 -2px 0 var(--accent);
   }
 
@@ -723,7 +723,7 @@
     .daily .page-title { font-size: calc(26px * var(--ui-scale,1)); }
     .daily .page-head { gap: 8px; }
   }
-  .pb h2 { font-size: calc(15px * var(--ui-scale, 1)); font-weight: 600; color: var(--heading); margin: 0 0 8px; }
+  .pb h2 { font: 500 calc(20px * var(--ui-scale, 1))/1.2 var(--journal-serif); letter-spacing: -.015em; color: var(--heading); margin: 0 0 8px; }
   .pb[data-block="base"] { padding: 10px; }
   .content { min-width: 0; }
   /* a Today part draws its own card */

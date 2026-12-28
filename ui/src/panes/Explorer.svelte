@@ -461,10 +461,14 @@
           onblur={() => (typing = false)} />
       {:else}
         <!-- svelte-ignore a11y_click_events_have_key_events (Ctrl+L, from the list) -->
-        <div class="crumbs" class:cut={crumbsCut} onscroll={(e) => (crumbsCut = e.currentTarget.scrollLeft > 0)} bind:this={crumbsEl} title="Click the empty space (or Ctrl+L) to type a path" onclick={() => (typing = true)}>
+        <div class="crumbs" class:cut={crumbsCut} onscroll={(e) => (crumbsCut = e.currentTarget.scrollLeft > 0)} bind:this={crumbsEl} title="Click the current folder or empty space to type a path (Ctrl+L)" onclick={() => (typing = true)}>
           {#each crumbs as c, i (c.path)}
             {#if i > 1 || (i === 1 && crumbs[0].path !== "/")}<span class="sep"><Icon name="chevron" size={11} /></span>{/if}
-            <button onclick={(e) => { e.stopPropagation(); go({ ...loc, path: c.path }); }}>{c.label}</button>
+            <button aria-current={i === crumbs.length - 1 ? "location" : undefined} onclick={(e) => {
+              e.stopPropagation();
+              if (i === crumbs.length - 1) typing = true;
+              else go({ ...loc, path: c.path });
+            }}>{c.label}</button>
           {/each}
         </div>
       {/if}
@@ -636,7 +640,7 @@
   .crumbs:hover { background: var(--bg-hover); }
   .crumbs button { padding: 2px 3px; border-radius: var(--radius-sm); color: var(--text-muted); flex: none; }
   .crumbs button:hover { color: var(--text); background: var(--bg-active); }
-  .crumbs button:last-child { color: var(--text); font-weight: 600; }
+  .crumbs button:last-child { color: var(--journal-ink); font: var(--journal-label); }
   .crumbs .sep { display: inline-flex; color: var(--text-faint); padding: 0 1px; }
   .crumbs.cut { mask-image: linear-gradient(to right, transparent, var(--text) 28px); }
   .path { flex: 1; min-width: 0; font: inherit; font-family: var(--font-mono); color: var(--text); background: var(--bg-elev); border: 1px solid var(--accent); border-radius: var(--radius-sm); padding: 3px 6px; outline: none; }
@@ -650,8 +654,8 @@
   .list { flex: 1; min-height: 0; overflow: auto; padding: 4px 6px 16px; outline: none; }
   .list.drop-here { box-shadow: inset 0 0 0 1px var(--accent); }
   .head, .x-row { display: grid; grid-template-columns: minmax(0, 1fr) 6.5em 8.5em; align-items: center; gap: 10px; padding: 0 8px; }
-  .head { position: sticky; top: 0; z-index: 1; background: var(--bg); padding-top: 3px; padding-bottom: 3px; }
-  .col { text-align: left; color: var(--text-faint); font-size: calc(11px * var(--ui-scale, 1)); text-transform: uppercase; letter-spacing: .06em; padding: 2px 0; }
+  .head { position: sticky; top: 0; z-index: 1; background: var(--journal-wash); padding-block: 4px; border-radius: var(--radius-sm); }
+  .col { text-align: left; color: var(--text-muted); font-weight: 550; font-size: calc(12px * var(--ui-scale, 1)); padding: 2px 0; }
   .col:hover { color: var(--text); }
   .col.size { text-align: right; }
   .arrow { margin-left: 4px; }

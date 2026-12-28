@@ -27,7 +27,7 @@ export default function mount(host, kandinsky) {
     .ex-side { width: 330px; max-width: 48%; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
     .ex-form { flex: 1; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
     .ex-group { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-    .ex-group legend { padding: 0; margin-bottom: 6px; font-size: .78em; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-faint, var(--text-muted)); }
+    .ex-group legend { padding: 0; margin-bottom: 6px; font: 500 1.23em/1.2 var(--journal-serif, Georgia, serif); letter-spacing: -.02em; color: var(--journal-ink, var(--heading, var(--text))); }
     .ex-group[hidden] { display: none; }
     .ex-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .ex-field { display: flex; flex-direction: column; gap: 3px; font-size: .88em; color: var(--text-muted); min-width: 0; }
@@ -36,7 +36,7 @@ export default function mount(host, kandinsky) {
     .ex-check { display: flex; align-items: center; gap: 8px; font-size: .88em; }
     .ex-formats { display: flex; flex-direction: column; gap: 4px; }
     .ex-format { display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; font-size: .92em; }
-    .ex-format:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+    .ex-format:has(input:checked) { border-color: var(--journal-green, var(--accent)); background: var(--journal-wash, var(--accent-soft)); }
     .ex-format.off { opacity: .55; cursor: default; }
     .ex-format small { margin-left: auto; color: var(--text-faint, var(--text-muted)); font-size: .85em; }
     .ex-foot { border-top: 1px solid var(--border); padding: 10px 16px; display: flex; flex-direction: column; gap: 8px; }
@@ -45,7 +45,7 @@ export default function mount(host, kandinsky) {
     .ex-warn { font-size: .84em; color: var(--yellow, #b8860b); margin: 0; padding-left: 1.1em; }
     .ex-go { display: flex; gap: 8px; justify-content: flex-end; }
     .ex-go button { padding: 6px 14px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; font: inherit; }
-    .ex-go button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text, #fff); }
+    .ex-go button.primary { background: var(--journal-green, var(--accent)); border-color: var(--journal-green, var(--accent)); color: var(--bg, var(--accent-text, #fff)); }
     .ex-go button:disabled { opacity: .5; cursor: default; }
     .ex-preview { flex: 1; min-width: 0; overflow: auto; padding: 16px; background: var(--bg-alt, var(--bg)); position: relative; }
     .ex-preview-label { font-size: .8em; color: var(--text-muted); margin: 0 0 8px; }

@@ -149,18 +149,23 @@
   --syn-operator: #000000; --syn-meta: #2a2a2a; --syn-tag: #000000;
 }
 
-/* Daybook's cover inks stay the same on paper and in dark mode. */
-.daybook {
-  --journal-serif: Georgia, "Liberation Serif", serif;
+/* Daybook, the workspace and plugin views share display type and paper. The art keeps its own inks. */
+:root {
+  --journal-serif: Georgia, "Source Serif 4", "Liberation Serif", serif;
+  --journal-ink: var(--heading);
+  --journal-green: var(--accent);
+  --journal-wash: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  --journal-faint: var(--text-muted);
+  --journal-label: 500 calc(17px * var(--ui-scale, 1))/1.2 var(--journal-serif);
+  --journal-title: 500 calc(32px * var(--ui-scale, 1))/1.18 var(--journal-serif);
+  --journal-section: 500 calc(22px * var(--ui-scale, 1))/1.25 var(--journal-serif);
   --journal-binding: linear-gradient(90deg, rgb(0 0 0 / .2), transparent 3%,rgb(0 0 0 / .23) 4%, rgb(255 255 255 / .15) 5%,transparent 6.5%);
-  --journal-wash: #e4eee5; --journal-green: #23684f; --journal-ink: #20352e; --journal-faint: #52665c;
   --k-cloth:#f8eaca; --k-red:#e24c28; --k-black:#202324; --k-sky:#3867bf;
   --k-orange:#efb533; --k-green:#146254; --k-lime:#bacc7b;
   --k-ink:var(--journal-ink); --k-wash:#fffaf1; --k-mint:#c1daca; --k-pine:#163d32;
   --k-sage:#8bb29e; --k-spruce:#437a65; --k-sun:#da643c;
 }
-[data-theme="dark"] .daybook {
-  --journal-wash: #233832; --journal-green: #92daba; --journal-ink: #e5eee7; --journal-faint: #afc1b6;
+:root:not([data-theme="light"]) {
   --k-mint:#365d4d; --k-pine:#173128; --k-sage:#497865; --k-spruce:#295444;
   --k-sun:#f68c60; --k-wash:#dfd2ac;
 }

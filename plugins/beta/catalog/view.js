@@ -13,7 +13,10 @@ function p() {
 		reject: t
 	};
 }
-function m(e, t) {
+function m(e, t, n = !1) {
+	return e === void 0 ? n ? t() : t : e;
+}
+function h(e, t) {
 	if (Array.isArray(e)) return e;
 	if (t === void 0 || !(Symbol.iterator in e)) return Array.from(e);
 	let n = [];
@@ -22,49 +25,49 @@ function m(e, t) {
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/constants.js
-var h = 1 << 24, g = 1024, _ = 2048, v = 4096, y = 8192, ee = 16384, b = 32768, te = 1 << 25, ne = 65536, re = 1 << 19, ie = 1 << 20, ae = 1 << 25, oe = 1 << 21, se = 1 << 22, ce = 1 << 23, x = Symbol("$state"), le = Symbol("component"), ue = Symbol("legacy props"), de = Symbol(""), fe = Symbol("attributes"), pe = Symbol("class"), me = Symbol("style"), he = Symbol("text"), ge = Symbol("form reset"), _e = new class extends Error {
+var g = 1 << 24, _ = 1024, v = 2048, y = 4096, b = 8192, x = 16384, ee = 32768, te = 1 << 25, S = 65536, ne = 1 << 19, re = 1 << 20, ie = 1 << 25, ae = 1 << 21, oe = 1 << 22, se = 1 << 23, ce = Symbol("$state"), le = Symbol("component"), ue = Symbol("legacy props"), de = Symbol(""), fe = Symbol("attributes"), pe = Symbol("class"), me = Symbol("style"), he = Symbol("text"), ge = Symbol("form reset"), _e = new class extends Error {
 	name = "StaleReactionError";
 	message = "The reaction that called `getAbortSignal()` was re-run or destroyed";
-}(), ve = !!globalThis.document?.contentType && /* @__PURE__ */ globalThis.document.contentType.includes("xml"), S = {}, C = Symbol("uninitialized"), ye = "http://www.w3.org/1999/xhtml", be = "http://www.w3.org/2000/svg", w = "http://www.w3.org/1998/Math/MathML";
-function xe() {
+}(), ve = !!globalThis.document?.contentType && /* @__PURE__ */ globalThis.document.contentType.includes("xml"), ye = {}, C = Symbol("uninitialized"), be = "http://www.w3.org/1999/xhtml", xe = "http://www.w3.org/2000/svg", Se = "http://www.w3.org/1998/Math/MathML";
+function Ce() {
 	console.warn("https://svelte.dev/e/derived_inert");
 }
-function Se(e) {
+function w(e) {
 	console.warn("https://svelte.dev/e/hydration_mismatch");
 }
-function Ce() {
+function we() {
 	console.warn("https://svelte.dev/e/select_multiple_invalid_value");
 }
-function we() {
+function Te() {
 	console.warn("https://svelte.dev/e/svelte_boundary_reset_noop");
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/dom/hydration.js
 var T = !1;
-function Te(e) {
+function Ee(e) {
 	T = e;
 }
 var E;
-function D(e) {
-	if (e === null) throw Se(), S;
+function De(e) {
+	if (e === null) throw w(), ye;
 	return E = e;
 }
-function Ee() {
-	return D(/* @__PURE__ */ on(E));
+function D() {
+	return De(/* @__PURE__ */ on(E));
 }
 function O(e) {
 	if (T) {
-		if (/* @__PURE__ */ on(E) !== null) throw Se(), S;
+		if (/* @__PURE__ */ on(E) !== null) throw w(), ye;
 		E = e;
 	}
 }
-function De(e = 1) {
+function Oe(e = 1) {
 	if (T) {
 		for (var t = e, n = E; t--;) n = /* @__PURE__ */ on(n);
 		E = n;
 	}
 }
-function Oe(e = !0) {
+function k(e = !0) {
 	for (var t = 0, n = E;;) {
 		if (n.nodeType === 8) {
 			var r = n.data;
@@ -78,7 +81,7 @@ function Oe(e = !0) {
 	}
 }
 function ke(e) {
-	if (!e || e.nodeType !== 8) throw Se(), S;
+	if (!e || e.nodeType !== 8) throw w(), ye;
 	return e.data;
 }
 //#endregion
@@ -115,13 +118,13 @@ function Re(e) {
 function ze() {
 	throw Error("https://svelte.dev/e/effect_update_depth_exceeded");
 }
-function k(e) {
+function Be(e) {
 	throw Error("https://svelte.dev/e/props_invalid_value");
 }
-function Be() {
+function Ve() {
 	throw Error("https://svelte.dev/e/state_descriptors_fixed");
 }
-function Ve() {
+function A() {
 	throw Error("https://svelte.dev/e/state_prototype_fixed");
 }
 function He() {
@@ -132,13 +135,13 @@ function Ue() {
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/context.js
-var A = null;
+var j = null;
 function We(e) {
-	A = e;
+	j = e;
 }
 function Ge(e, t = !1, n) {
-	A = {
-		p: A,
+	j = {
+		p: j,
 		i: !1,
 		c: null,
 		e: null,
@@ -149,12 +152,12 @@ function Ge(e, t = !1, n) {
 	};
 }
 function Ke(e) {
-	var t = A, n = t.e;
+	var t = j, n = t.e;
 	if (n !== null) {
 		t.e = null;
 		for (var r of n) bn(r);
 	}
-	return e !== void 0 && (t.x = e), t.i = !0, A = t.p, qe(e);
+	return e !== void 0 && (t.x = e), t.i = !0, j = t.p, qe(e);
 }
 function qe(e = {}) {
 	return i(e, le, { value: !0 }), e;
@@ -183,17 +186,17 @@ function Qe() {
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/reactivity/status.js
-var $e = ~(_ | v | g);
-function j(e, t) {
+var $e = ~(v | y | _);
+function M(e, t) {
 	e.f = e.f & $e | t;
 }
 function et(e) {
-	e.f & 512 || e.deps === null ? j(e, g) : j(e, v);
+	e.f & 512 || e.deps === null ? M(e, _) : M(e, y);
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/reactivity/utils.js
 function tt(e, t, n) {
-	e.f & 2048 ? t.add(e) : e.f & 4096 && n.add(e), j(e, g);
+	e.f & 2048 ? t.add(e) : e.f & 4096 && n.add(e), M(e, _);
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/dom/elements/misc.js
@@ -220,11 +223,11 @@ function at() {
 //#region ui/node_modules/svelte/src/internal/client/dom/elements/bindings/shared.js
 function ot(e) {
 	var t = H, n = U;
-	Un(null), Wn(null);
+	Wn(null), Gn(null);
 	try {
 		return e();
 	} finally {
-		Un(t), Wn(n);
+		Wn(t), Gn(n);
 	}
 }
 function st(e, t, n, r = n) {
@@ -268,25 +271,25 @@ function ct(e, t, n, r) {
 	}) : f();
 }
 function lt() {
-	var e = U, t = H, n = A, r = N;
+	var e = U, t = H, n = j, r = P;
 	return function(i = !0) {
-		Wn(e), Un(t), We(n), i && !(e.f & 16384) && (r?.activate(), r?.apply());
+		Gn(e), Wn(t), We(n), i && !(e.f & 16384) && (r?.activate(), r?.apply());
 	};
 }
 function ut(e = !0) {
-	Wn(null), Un(null), We(null), e && N?.deactivate();
+	Gn(null), Wn(null), We(null), e && P?.deactivate();
 }
 function dt() {
-	var e = U, t = e.b, n = N, r = !!t?.is_rendered();
+	var e = U, t = e.b, n = P, r = !!t?.is_rendered();
 	return t?.update_pending_count(1, n), n.increment(r, e), () => {
 		t?.update_pending_count(-1, n), n.decrement(r, e);
 	};
 }
 /*#__NO_SIDE_EFFECTS__*/
 function ft(e) {
-	var t = 2 | _;
-	return U !== null && (U.f |= re), {
-		ctx: A,
+	var t = 2 | v;
+	return U !== null && (U.f |= ne), {
+		ctx: j,
 		deps: null,
 		effects: null,
 		equals: Ae,
@@ -316,7 +319,7 @@ function mt(e, t, n) {
 		} catch (e) {
 			n.reject(e), ut();
 		}
-		var c = N;
+		var c = P;
 		if (o) {
 			if (t.f & 32768) var l = dt();
 			if (r.b?.is_rendered()) c.async_deriveds.get(t)?.reject(pt);
@@ -324,7 +327,7 @@ function mt(e, t, n) {
 			s.add(n), c.async_deriveds.set(t, n);
 		}
 		let u = (e, t = void 0) => {
-			l?.(), s.delete(n), t !== pt && (c.activate(), t ? (a.f |= ce, Kt(a, t)) : (a.f & 8388608 && (a.f ^= ce), Kt(a, e)), c.deactivate());
+			l?.(), s.delete(n), t !== pt && (c.activate(), t ? (a.f |= se, Kt(a, t)) : (a.f & 8388608 && (a.f ^= se), Kt(a, e)), c.deactivate());
 		};
 		n.promise.then(u, (e) => u(null, e || "unknown"));
 	}), vn(() => {
@@ -340,9 +343,9 @@ function mt(e, t, n) {
 	});
 }
 /*#__NO_SIDE_EFFECTS__*/
-function M(e) {
+function N(e) {
 	let t = /* @__PURE__ */ ft(e);
-	return Kn(t), t;
+	return qn(t), t;
 }
 /*#__NO_SIDE_EFFECTS__*/
 function ht(e) {
@@ -353,39 +356,39 @@ function gt(e) {
 	var t = e.effects;
 	if (t !== null) {
 		e.effects = null;
-		for (var n = 0; n < t.length; n += 1) V(t[n]);
+		for (var n = 0; n < t.length; n += 1) jn(t[n]);
 	}
 }
 function _t(e) {
 	var t, n = U, r = e.parent;
-	if (!Bn && r !== null && e.v !== C && r.f & 24576) return xe(), e.v;
-	Wn(r);
+	if (!Vn && r !== null && e.v !== C && r.f & 24576) return Ce(), e.v;
+	Gn(r);
 	try {
-		gt(e), t = ir(e);
+		gt(e), t = ar(e);
 	} finally {
-		Wn(n);
+		Gn(n);
 	}
 	return t;
 }
 function vt(e) {
 	var t = _t(e);
-	if (!e.equals(t) && (e.wv = tr(), (!N?.is_fork || e.deps === null) && (N === null ? e.v = t : (N.capture(e, t, !0), St?.capture(e, t, !0)), e.deps === null))) {
-		j(e, g);
+	if (!e.equals(t) && (e.wv = nr(), (!P?.is_fork || e.deps === null) && (P === null ? e.v = t : (P.capture(e, t, !0), St?.capture(e, t, !0)), e.deps === null))) {
+		M(e, _);
 		return;
 	}
-	Bn || (Ct === null ? et(e) : (_n() || N?.is_fork) && Ct.set(e, t));
+	Vn || (Ct === null ? et(e) : (_n() || P?.is_fork) && Ct.set(e, t));
 }
 function yt(e) {
 	if (e.effects !== null) for (let t of e.effects) (t.teardown || t.ac) && (t.teardown?.(), t.ac !== null && ot(() => {
 		t.ac.abort(_e), t.ac = null;
-	}), t.fn !== null && (t.teardown = d), sr(t, 0), kn(t));
+	}), t.fn !== null && (t.teardown = d), cr(t, 0), kn(t));
 }
 function bt(e) {
-	if (e.effects !== null) for (let t of e.effects) t.teardown && t.fn !== null && cr(t);
+	if (e.effects !== null) for (let t of e.effects) t.teardown && t.fn !== null && lr(t);
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/reactivity/batch.js
-var xt = null, N = null, St = null, Ct = null, wt = null, Tt = !1, Et = !1, Dt = null, Ot = null, kt = 0, At = 1, jt = class e {
+var xt = null, P = null, St = null, Ct = null, wt = null, Tt = !1, Et = !1, Dt = null, Ot = null, kt = 0, At = 1, jt = class e {
 	id = At++;
 	#e = !1;
 	linked = !0;
@@ -434,8 +437,8 @@ var xt = null, N = null, St = null, Ct = null, wt = null, Tt = !1, Et = !1, Dt =
 		var n = this.#f.get(e);
 		if (n) {
 			this.#f.delete(e);
-			for (var r of n.d) j(r, _), t(r);
-			for (r of n.m) j(r, v), t(r);
+			for (var r of n.d) M(r, v), t(r);
+			for (r of n.m) M(r, y), t(r);
 		}
 		this.#p.add(e);
 	}
@@ -450,7 +453,7 @@ var xt = null, N = null, St = null, Ct = null, wt = null, Tt = !1, Et = !1, Dt =
 						n = !0;
 						break;
 					}
-					t.f ^= g;
+					t.f ^= _;
 				}
 			}
 			n || e.push(t);
@@ -459,8 +462,8 @@ var xt = null, N = null, St = null, Ct = null, wt = null, Tt = !1, Et = !1, Dt =
 	}
 	#_() {
 		this.#e = !0;
-		for (let e of this.#u) this.#d.delete(e), j(e, _), this.schedule(e);
-		for (let e of this.#d) j(e, v), this.schedule(e);
+		for (let e of this.#u) this.#d.delete(e), M(e, v), this.schedule(e);
+		for (let e of this.#d) M(e, y), this.schedule(e);
 		this.apply();
 		for (var t = Dt = [], n = [], r = Ot = []; this.#c.length > 0;) {
 			kt++ > 1e3 && (this.#S(), Nt());
@@ -470,14 +473,14 @@ var xt = null, N = null, St = null, Ct = null, wt = null, Tt = !1, Et = !1, Dt =
 				throw Rt(e), this.#h() || this.discard(), t;
 			}
 		}
-		if (N = null, r.length > 0) {
+		if (P = null, r.length > 0) {
 			var i = e.ensure();
 			for (let e of r) i.schedule(e);
 		}
 		if (Dt = null, Ot = null, this.#h()) {
 			this.#x(n), this.#x(t);
 			for (let [e, t] of this.#f) Lt(e, t);
-			r.length > 0 && N.#_();
+			r.length > 0 && P.#_();
 			return;
 		}
 		let a = this.#y();
@@ -488,7 +491,7 @@ var xt = null, N = null, St = null, Ct = null, wt = null, Tt = !1, Et = !1, Dt =
 		this.#u.clear(), this.#d.clear();
 		for (let e of this.#r) e(this);
 		this.#r.clear(), St = this, Ft(n), Ft(t), St = null, this.#s?.resolve();
-		var o = N;
+		var o = P;
 		if (this.#a === 0 && (this.#c.length === 0 || o !== null) && this.#S(), this.#c.length > 0) {
 			if (o !== null) {
 				for (let e of this.#c) o.#c.push(e);
@@ -498,11 +501,11 @@ var xt = null, N = null, St = null, Ct = null, wt = null, Tt = !1, Et = !1, Dt =
 		o !== null && (Bt.clear(), o.#_());
 	}
 	#v(e, t, n) {
-		e.f ^= g;
+		e.f ^= _;
 		for (var r = e.first; r !== null;) {
 			var i = r.f, a = !!(i & 96);
 			if (!(a && i & 1024 || i & 8192 || this.#f.has(r)) && r.fn !== null) {
-				a ? r.f ^= g : i & 4 ? t.push(r) : nr(r) && (i & 16 && this.#d.add(r), cr(r));
+				a ? r.f ^= _ : i & 4 ? t.push(r) : rr(r) && (i & 16 && this.#d.add(r), lr(r));
 				var o = r.first;
 				if (o !== null) {
 					r = o;
@@ -542,12 +545,12 @@ var xt = null, N = null, St = null, Ct = null, wt = null, Tt = !1, Et = !1, Dt =
 				if (r & 2) t(e);
 				else {
 					var i = e;
-					r & 4194320 && !this.async_deriveds.has(i) && (this.#d.delete(i), j(i, _), this.schedule(i));
+					r & 4194320 && !this.async_deriveds.has(i) && (this.#d.delete(i), M(i, v), this.schedule(i));
 				}
 			}
 		};
 		for (let e of this.current.keys()) t(e);
-		this.oncommit(() => e.discard()), e.#S(), N = this, this.#_();
+		this.oncommit(() => e.discard()), e.#S(), P = this, this.#_();
 	}
 	#x(e) {
 		for (var t = 0; t < e.length; t += 1) tt(e[t], this.#u, this.#d);
@@ -556,16 +559,16 @@ var xt = null, N = null, St = null, Ct = null, wt = null, Tt = !1, Et = !1, Dt =
 		e.v !== C && !this.previous.has(e) && this.previous.set(e, e.v), e.f & 8388608 || (this.current.set(e, [t, n]), Ct?.set(e, t)), this.is_fork || (e.v = t);
 	}
 	activate() {
-		N = this;
+		P = this;
 	}
 	deactivate() {
-		N = null, Ct = null;
+		P = null, Ct = null;
 	}
 	flush() {
 		try {
-			Et = !0, N = this, this.#_();
+			Et = !0, P = this, this.#_();
 		} finally {
-			kt = 0, wt = null, Dt = null, Ot = null, Et = !1, N = null, Ct = null, Bt.clear();
+			kt = 0, wt = null, Dt = null, Ot = null, Et = !1, P = null, Ct = null, Bt.clear();
 		}
 	}
 	discard() {
@@ -607,13 +610,13 @@ var xt = null, N = null, St = null, Ct = null, wt = null, Tt = !1, Et = !1, Dt =
 		return (this.#s ??= p()).promise;
 	}
 	static ensure() {
-		if (N === null) {
-			let t = N = new e();
+		if (P === null) {
+			let t = P = new e();
 			!Et && !Tt && Ze(() => {
 				t.#e || t.flush();
 			});
 		}
-		return N;
+		return P;
 	}
 	apply() {
 		Ct = null;
@@ -637,9 +640,9 @@ function Mt(e) {
 	Tt = !0;
 	try {
 		var n;
-		for (e && (N !== null && !N.is_fork && N.flush(), n = e());;) {
-			if (Qe(), N === null) return n;
-			N.flush();
+		for (e && (P !== null && !P.is_fork && P.flush(), n = e());;) {
+			if (Qe(), P === null) return n;
+			P.flush();
 		}
 	} finally {
 		Tt = t;
@@ -658,7 +661,7 @@ function Ft(e) {
 	if (t !== 0) {
 		for (var n = 0; n < t;) {
 			var r = e[n++];
-			if (!(r.f & 24576) && nr(r) && (Pt = /* @__PURE__ */ new Set(), cr(r), r.deps === null && r.first === null && r.nodes === null && r.teardown === null && r.ac === null && Mn(r), Pt?.size > 0)) {
+			if (!(r.f & 24576) && rr(r) && (Pt = /* @__PURE__ */ new Set(), lr(r), r.deps === null && r.first === null && r.nodes === null && r.teardown === null && r.ac === null && Nn(r), Pt?.size > 0)) {
 				Bt.clear();
 				for (let e of Pt) {
 					if (e.f & 24576) continue;
@@ -666,7 +669,7 @@ function Ft(e) {
 					for (; n !== null;) Pt.has(n) && (Pt.delete(n), t.push(n)), n = n.parent;
 					for (let e = t.length - 1; e >= 0; e--) {
 						let n = t[e];
-						n.f & 24576 || cr(n);
+						n.f & 24576 || lr(n);
 					}
 				}
 				Pt.clear();
@@ -676,16 +679,16 @@ function Ft(e) {
 	}
 }
 function It(e) {
-	N.schedule(e);
+	P.schedule(e);
 }
 function Lt(e, t) {
 	if (!(e.f & 32 && e.f & 1024)) {
-		e.f & 2048 ? t.d.push(e) : e.f & 4096 && t.m.push(e), j(e, g);
+		e.f & 2048 ? t.d.push(e) : e.f & 4096 && t.m.push(e), M(e, _);
 		for (var n = e.first; n !== null;) Lt(n, t), n = n.next;
 	}
 }
 function Rt(e) {
-	j(e, g);
+	M(e, _);
 	for (var t = e.first; t !== null;) Rt(t), t = t.next;
 }
 //#endregion
@@ -702,47 +705,47 @@ function Ht(e, t) {
 	};
 }
 /*#__NO_SIDE_EFFECTS__*/
-function P(e, t) {
+function F(e, t) {
 	let n = Ht(e, t);
-	return Kn(n), n;
+	return qn(n), n;
 }
 /*#__NO_SIDE_EFFECTS__*/
 function Ut(e, t = !1, n = !0) {
 	let r = Ht(e);
 	return t || (r.equals = Me), r;
 }
-function F(e, t, n = !1) {
-	return H !== null && (!Hn || H.f & 131072) && Je() && H.f & 4325394 && (Gn === null || !Gn.has(e)) && He(), Kt(e, n ? I(t) : t, Ot);
+function I(e, t, n = !1) {
+	return H !== null && (!Un || H.f & 131072) && Je() && H.f & 4325394 && (Kn === null || !Kn.has(e)) && He(), Kt(e, n ? L(t) : t, Ot);
 }
 var Wt = null, Gt = 0;
 function Kt(e, t, n = null) {
 	if (!e.equals(t)) {
-		Bn ? Bt.set(e, t) : Bt.has(e) || Bt.set(e, e.v);
+		Vn ? Bt.set(e, t) : Bt.has(e) || Bt.set(e, e.v);
 		var r = jt.ensure();
 		if (r.capture(e, t), e.f & 2) {
 			let t = e;
 			e.f & 2048 && _t(t), Ct === null && et(t);
 		}
-		e.wv = tr(), Wt = null, Gt = 0, Yt(e, _, n), Wt = null, Je() && U !== null && U.f & 1024 && !(U.f & 96) && (Yn === null ? Xn([e]) : Yn.push(e)), !r.is_fork && zt.size > 0 && !Vt && qt();
+		e.wv = nr(), Wt = null, Gt = 0, Yt(e, v, n), Wt = null, Je() && U !== null && U.f & 1024 && !(U.f & 96) && (Xn === null ? Zn([e]) : Xn.push(e)), !r.is_fork && zt.size > 0 && !Vt && qt();
 	}
 	return t;
 }
 function qt() {
 	Vt = !1;
 	for (let e of zt) {
-		e.f & 1024 && j(e, v);
+		e.f & 1024 && M(e, y);
 		let t;
 		try {
-			t = nr(e);
+			t = rr(e);
 		} catch {
 			t = !0;
 		}
-		t && cr(e);
+		t && lr(e);
 	}
 	zt.clear();
 }
 function Jt(e) {
-	F(e, e.v + 1);
+	I(e, e.v + 1);
 }
 function Yt(e, t, n) {
 	var r = e.reactions;
@@ -755,11 +758,11 @@ function Yt(e, t, n) {
 		for (var o = 0; o < a; o++) {
 			var s = r[o], c = s.f;
 			if (i || s !== U) {
-				var l = (c & _) === 0;
-				if (l && j(s, t), c & 131072) zt.add(s);
+				var l = (c & v) === 0;
+				if (l && M(s, t), c & 131072) zt.add(s);
 				else if (c & 2) {
 					var u = s;
-					Ct?.delete(u), Yt(u, v, n);
+					Ct?.delete(u), Yt(u, y, n);
 				} else if (l) {
 					var d = s;
 					c & 16 && Pt !== null && Pt.add(d), n === null ? It(d) : n.push(d);
@@ -768,40 +771,40 @@ function Yt(e, t, n) {
 		}
 	}
 }
-function I(t) {
-	if (typeof t != "object" || !t || x in t || le in t) return t;
+function L(t) {
+	if (typeof t != "object" || !t || ce in t || le in t) return t;
 	let n = l(t);
 	if (n !== s && n !== c) return t;
-	var r = /* @__PURE__ */ new Map(), i = e(t), o = /* @__PURE__ */ P(0), u = null, d = $n, f = (e) => {
-		if ($n === d) return e();
-		var t = H, n = $n;
-		Un(null), er(d);
+	var r = /* @__PURE__ */ new Map(), i = e(t), o = /* @__PURE__ */ F(0), u = null, d = er, f = (e) => {
+		if (er === d) return e();
+		var t = H, n = er;
+		Wn(null), tr(d);
 		var r = e();
-		return Un(t), er(n), r;
+		return Wn(t), tr(n), r;
 	};
-	return i && r.set("length", /* @__PURE__ */ P(t.length, u)), new Proxy(t, {
+	return i && r.set("length", /* @__PURE__ */ F(t.length, u)), new Proxy(t, {
 		defineProperty(e, t, n) {
-			(!("value" in n) || n.configurable === !1 || n.enumerable === !1 || n.writable === !1) && Be();
+			(!("value" in n) || n.configurable === !1 || n.enumerable === !1 || n.writable === !1) && Ve();
 			var i = r.get(t);
 			return i === void 0 ? f(() => {
-				var e = /* @__PURE__ */ P(n.value, u);
+				var e = /* @__PURE__ */ F(n.value, u);
 				return r.set(t, e), e;
-			}) : F(i, n.value, !0), !0;
+			}) : I(i, n.value, !0), !0;
 		},
 		deleteProperty(e, t) {
 			var n = r.get(t);
 			if (n === void 0) {
 				if (t in e) {
-					let e = f(() => /* @__PURE__ */ P(C, u));
+					let e = f(() => /* @__PURE__ */ F(C, u));
 					r.set(t, e), Jt(o);
 				}
-			} else F(n, C), Jt(o);
+			} else I(n, C), Jt(o);
 			return !0;
 		},
 		get(e, n, i) {
-			if (n === x) return t;
+			if (n === ce) return t;
 			var o = r.get(n), s = n in e;
-			if (o === void 0 && (!s || a(e, n)?.writable) && (o = f(() => /* @__PURE__ */ P(I(s ? e[n] : C), u)), r.set(n, o)), o !== void 0) {
+			if (o === void 0 && (!s || a(e, n)?.writable) && (o = f(() => /* @__PURE__ */ F(L(s ? e[n] : C), u)), r.set(n, o)), o !== void 0) {
 				var c = W(o);
 				return c === C ? void 0 : c;
 			}
@@ -824,27 +827,27 @@ function I(t) {
 			return n;
 		},
 		has(e, t) {
-			if (t === x) return !0;
+			if (t === ce) return !0;
 			var n = r.get(t), i = n !== void 0 && n.v !== C || Reflect.has(e, t);
-			return (n !== void 0 || U !== null && (!i || a(e, t)?.writable)) && (n === void 0 && (n = f(() => /* @__PURE__ */ P(i ? I(e[t]) : C, u)), r.set(t, n)), W(n) === C) ? !1 : i;
+			return (n !== void 0 || U !== null && (!i || a(e, t)?.writable)) && (n === void 0 && (n = f(() => /* @__PURE__ */ F(i ? L(e[t]) : C, u)), r.set(t, n)), W(n) === C) ? !1 : i;
 		},
 		set(e, t, n, s) {
 			var c = r.get(t), l = t in e;
 			if (i && t === "length") for (var d = n; d < c.v; d += 1) {
 				var p = r.get(d + "");
-				p === void 0 ? d in e && (p = f(() => /* @__PURE__ */ P(C, u)), r.set(d + "", p)) : F(p, C);
+				p === void 0 ? d in e && (p = f(() => /* @__PURE__ */ F(C, u)), r.set(d + "", p)) : I(p, C);
 			}
-			if (c === void 0) (!l || a(e, t)?.writable) && (c = f(() => /* @__PURE__ */ P(void 0, u)), F(c, I(n)), r.set(t, c));
+			if (c === void 0) (!l || a(e, t)?.writable) && (c = f(() => /* @__PURE__ */ F(void 0, u)), I(c, L(n)), r.set(t, c));
 			else {
 				l = c.v !== C;
-				var m = f(() => I(n));
-				F(c, m);
+				var m = f(() => L(n));
+				I(c, m);
 			}
 			var h = Reflect.getOwnPropertyDescriptor(e, t);
 			if (h?.set && h.set.call(s, n), !l) {
 				if (i && typeof t == "string") {
 					var g = r.get("length"), _ = Number(t);
-					Number.isInteger(_) && _ >= g.v && F(g, _ + 1);
+					Number.isInteger(_) && _ >= g.v && I(g, _ + 1);
 				}
 				Jt(o);
 			}
@@ -860,13 +863,13 @@ function I(t) {
 			return t;
 		},
 		setPrototypeOf() {
-			Ve();
+			A();
 		}
 	});
 }
 function Xt(e) {
 	try {
-		if (typeof e == "object" && e && x in e) return e[x];
+		if (typeof e == "object" && e && ce in e) return e[ce];
 	} catch {}
 	return e;
 }
@@ -892,15 +895,15 @@ function an(e) {
 function on(e) {
 	return tn.call(e);
 }
-function L(e, t) {
+function R(e, t) {
 	if (!T) return /* @__PURE__ */ an(e);
 	var n = /* @__PURE__ */ an(E);
 	if (n === null) n = E.appendChild(rn());
 	else if (t && n.nodeType !== 3) {
 		var r = rn();
-		return n?.before(r), D(r), r;
+		return n?.before(r), De(r), r;
 	}
-	return t && dn(n), D(n), n;
+	return t && dn(n), De(n), n;
 }
 function sn(e, t = !1) {
 	if (!T) {
@@ -910,29 +913,29 @@ function sn(e, t = !1) {
 	if (t) {
 		if (E?.nodeType !== 3) {
 			var r = rn();
-			return E?.before(r), D(r), r;
+			return E?.before(r), De(r), r;
 		}
 		dn(E);
 	}
 	return E;
 }
-function R(e, t = !1) {
+function z(e, t = !1) {
 	if (!T) return /* @__PURE__ */ an(e);
-	var n = L(e, t);
+	var n = R(e, t);
 	return O(e), n;
 }
-function z(e, t = 1, n = !1) {
+function B(e, t = 1, n = !1) {
 	let r = T ? E : e;
 	for (var i; t--;) i = r, r = /* @__PURE__ */ on(r);
 	if (!T) return r;
 	if (n) {
 		if (r?.nodeType !== 3) {
 			var a = rn();
-			return r === null ? i?.after(a) : r.before(a), D(a), a;
+			return r === null ? i?.after(a) : r.before(a), De(a), a;
 		}
 		dn(r);
 	}
-	return D(r), r;
+	return De(r), r;
 }
 function cn(e) {
 	e.textContent = "";
@@ -950,7 +953,7 @@ function dn(e) {
 }
 function fn(e) {
 	var t = U;
-	if (t === null) return H.f |= ce, e;
+	if (t === null) return H.f |= se, e;
 	if (!(t.f & 32768) && !(t.f & 4)) throw e;
 	pn(e, t);
 }
@@ -974,7 +977,7 @@ function pn(e, t) {
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/reactivity/effects.js
 function mn(e) {
-	U === null && (H === null && Re(e), Le()), Bn && Ie(e);
+	U === null && (H === null && Re(e), Le()), Vn && Ie(e);
 }
 function hn(e, t) {
 	var n = t.last;
@@ -982,12 +985,12 @@ function hn(e, t) {
 }
 function gn(e, t) {
 	var n = U;
-	n !== null && n.f & 8192 && (e |= y);
+	n !== null && n.f & 8192 && (e |= b);
 	var r = {
-		ctx: A,
+		ctx: j,
 		deps: null,
 		nodes: null,
-		f: e | _ | 512,
+		f: e | v | 512,
 		first: null,
 		fn: t,
 		last: null,
@@ -999,16 +1002,16 @@ function gn(e, t) {
 		wv: 0,
 		ac: null
 	};
-	N?.register_created_effect(r);
+	P?.register_created_effect(r);
 	var i = r;
 	if (e & 4) Dt === null ? jt.ensure().schedule(r) : Dt.push(r);
 	else if (t !== null) {
 		try {
-			cr(r);
+			lr(r);
 		} catch (e) {
-			throw V(r), e;
+			throw jn(r), e;
 		}
-		i.deps === null && i.teardown === null && i.nodes === null && i.first === i.last && !(i.f & 524288) && (i = i.first, e & 16 && e & 65536 && i !== null && (i.f |= ne));
+		i.deps === null && i.teardown === null && i.nodes === null && i.first === i.last && !(i.f & 524288) && (i = i.first, e & 16 && e & 65536 && i !== null && (i.f |= S));
 	}
 	if (i !== null && (i.parent = n, n !== null && hn(i, n), H !== null && H.f & 2 && !(e & 64))) {
 		var a = H;
@@ -1017,42 +1020,42 @@ function gn(e, t) {
 	return r;
 }
 function _n() {
-	return H !== null && !Hn;
+	return H !== null && !Un;
 }
 function vn(e) {
 	let t = gn(8, null);
-	return j(t, g), t.teardown = e, t;
+	return M(t, _), t.teardown = e, t;
 }
 function yn(e) {
 	mn("$effect");
 	var t = U.f;
-	if (!H && t & 32 && A !== null && !A.i) {
-		var n = A;
+	if (!H && t & 32 && j !== null && !j.i) {
+		var n = j;
 		(n.e ??= []).push(e);
 	} else return bn(e);
 }
 function bn(e) {
-	return gn(4 | ie, e);
+	return gn(4 | re, e);
 }
 function xn(e) {
 	jt.ensure();
-	let t = gn(64 | re, e);
+	let t = gn(64 | ne, e);
 	return (e = {}) => new Promise((n) => {
-		e.outro ? Nn(t, () => {
-			V(t), n(void 0);
-		}) : (V(t), n(void 0));
+		e.outro ? Pn(t, () => {
+			jn(t), n(void 0);
+		}) : (jn(t), n(void 0));
 	});
 }
 function Sn(e) {
 	return gn(4, e);
 }
 function Cn(e) {
-	return gn(se | re, e);
+	return gn(oe | ne, e);
 }
 function wn(e, t = 0) {
 	return gn(8 | t, e);
 }
-function B(e, t = [], n = [], r = []) {
+function V(e, t = [], n = [], r = []) {
 	ct(r, t, n, (t) => {
 		gn(8, () => {
 			e(...t.map(W));
@@ -1063,22 +1066,22 @@ function Tn(e, t = 0) {
 	return gn(16 | t, e);
 }
 function En(e, t = 0) {
-	return gn(h | t, e);
+	return gn(g | t, e);
 }
 function Dn(e) {
-	return gn(32 | re, e);
+	return gn(32 | ne, e);
 }
 function On(e) {
 	var t = e.teardown;
 	if (t !== null) {
-		let n = Bn, r = H;
-		Vn(!0), Un(null);
+		let n = Vn, r = H;
+		Hn(!0), Wn(null);
 		try {
 			t.call(null);
 		} catch (t) {
 			pn(t, e.parent);
 		} finally {
-			Vn(n), Un(r);
+			Hn(n), Wn(r);
 		}
 	}
 }
@@ -1090,75 +1093,75 @@ function kn(e, t = !1) {
 			e.abort(_e);
 		});
 		var r = n.next;
-		n.f & 64 ? n.parent = null : V(n, t), n = r;
+		n.f & 64 ? n.parent = null : jn(n, t), n = r;
 	}
 }
 function An(e) {
 	for (var t = e.first; t !== null;) {
 		var n = t.next;
-		t.f & 32 || V(t), t = n;
+		t.f & 32 || jn(t), t = n;
 	}
 }
-function V(e, t = !0) {
+function jn(e, t = !0) {
 	var n = !1;
-	(t || e.f & 262144) && e.nodes !== null && e.nodes.end !== null && (jn(e.nodes.start, e.nodes.end), n = !0), e.f |= te, kn(e, t && !n), sr(e, 0);
+	(t || e.f & 262144) && e.nodes !== null && e.nodes.end !== null && (Mn(e.nodes.start, e.nodes.end), n = !0), e.f |= te, kn(e, t && !n), cr(e, 0);
 	var r = e.nodes && e.nodes.t;
 	if (r !== null) for (let e of r) e.stop();
-	On(e), e.f ^= te, e.f |= ee;
+	On(e), e.f ^= te, e.f |= x;
 	var i = e.parent;
-	i !== null && i.first !== null && Mn(e), e.next = e.prev = e.teardown = e.ctx = e.deps = e.fn = e.nodes = e.ac = e.b = null;
+	i !== null && i.first !== null && Nn(e), e.next = e.prev = e.teardown = e.ctx = e.deps = e.fn = e.nodes = e.ac = e.b = null;
 }
-function jn(e, t) {
+function Mn(e, t) {
 	for (; e !== null;) {
 		var n = e === t ? null : /* @__PURE__ */ on(e);
 		e.remove(), e = n;
 	}
 }
-function Mn(e) {
+function Nn(e) {
 	var t = e.parent, n = e.prev, r = e.next;
 	n !== null && (n.next = r), r !== null && (r.prev = n), t !== null && (t.first === e && (t.first = r), t.last === e && (t.last = n));
 }
-function Nn(e, t, n = !0) {
+function Pn(e, t, n = !0) {
 	var r = [];
-	e.f |= 256, Pn(e, r, !0);
+	e.f |= 256, Fn(e, r, !0);
 	var i = () => {
-		n && V(e), t && t();
+		n && jn(e), t && t();
 	}, a = r.length;
 	if (a > 0) {
 		var o = () => --a || i();
 		for (var s of r) s.out(o);
 	} else i();
 }
-function Pn(e, t, n) {
+function Fn(e, t, n) {
 	if (!(e.f & 8192)) {
-		e.f ^= y;
+		e.f ^= b;
 		var r = e.nodes && e.nodes.t;
 		if (r !== null) for (let e of r) (e.is_global || n) && t.push(e);
 		for (var i = e.first; i !== null;) {
 			var a = i.next;
 			if (!(i.f & 64)) {
 				var o = !!(i.f & 65536) || !!(i.f & 32) && !!(e.f & 16);
-				Pn(i, t, o ? n : !1);
+				Fn(i, t, o ? n : !1);
 			}
 			i = a;
 		}
 	}
 }
-function Fn(e) {
-	e.f &= -257, In(e, !0);
+function In(e) {
+	e.f &= -257, Ln(e, !0);
 }
-function In(e, t) {
+function Ln(e, t) {
 	if (!(e.f & 256) && e.f & 8192) {
-		e.f ^= y, e.f & 1024 || (j(e, _), jt.ensure().schedule(e));
+		e.f ^= b, e.f & 1024 || (M(e, v), jt.ensure().schedule(e));
 		for (var n = e.first; n !== null;) {
 			var r = n.next, i = !!(n.f & 65536) || !!(n.f & 32);
-			In(n, i ? t : !1), n = r;
+			Ln(n, i ? t : !1), n = r;
 		}
 		var a = e.nodes && e.nodes.t;
 		if (a !== null) for (let e of a) (e.is_global || t) && e.in();
 	}
 }
-function Ln(e, t) {
+function Rn(e, t) {
 	if (e.nodes) for (var n = e.nodes.start, r = e.nodes.end; n !== null;) {
 		var i = n === r ? null : /* @__PURE__ */ on(n);
 		t.append(n), n = i;
@@ -1166,86 +1169,86 @@ function Ln(e, t) {
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/legacy.js
-var Rn = null, zn = !1, Bn = !1;
-function Vn(e) {
-	Bn = e;
+var zn = null, Bn = !1, Vn = !1;
+function Hn(e) {
+	Vn = e;
 }
-var H = null, Hn = !1;
-function Un(e) {
+var H = null, Un = !1;
+function Wn(e) {
 	H = e;
 }
 var U = null;
-function Wn(e) {
+function Gn(e) {
 	U = e;
 }
-var Gn = null;
-function Kn(e) {
-	H !== null && (H.f & 2097152 || H.f & 2) && (Gn ??= /* @__PURE__ */ new Set()).add(e);
+var Kn = null;
+function qn(e) {
+	H !== null && (H.f & 2097152 || H.f & 2) && (Kn ??= /* @__PURE__ */ new Set()).add(e);
 }
-var qn = null, Jn = 0, Yn = null;
-function Xn(e) {
-	Yn = e;
+var Jn = null, Yn = 0, Xn = null;
+function Zn(e) {
+	Xn = e;
 }
-var Zn = 1, Qn = 0, $n = Qn;
-function er(e) {
-	$n = e;
+var Qn = 1, $n = 0, er = $n;
+function tr(e) {
+	er = e;
 }
-function tr() {
-	return ++Zn;
+function nr() {
+	return ++Qn;
 }
-function nr(e) {
+function rr(e) {
 	var t = e.f;
 	if (t & 2048) return !0;
 	if (t & 4096) {
 		for (var n = e.deps, r = n.length, i = 0; i < r; i++) {
 			var a = n[i];
-			if (nr(a) && vt(a), a.wv > e.wv) return !0;
+			if (rr(a) && vt(a), a.wv > e.wv) return !0;
 		}
-		t & 512 && Ct === null && j(e, g);
+		t & 512 && Ct === null && M(e, _);
 	}
 	return !1;
 }
-function rr(e, t, n = !0) {
+function ir(e, t, n = !0) {
 	var r = e.reactions;
-	if (r !== null && !(Gn !== null && Gn.has(e))) for (var i = 0; i < r.length; i++) {
+	if (r !== null && !(Kn !== null && Kn.has(e))) for (var i = 0; i < r.length; i++) {
 		var a = r[i];
-		a.f & 2 ? rr(a, t, !1) : t === a && (n ? j(a, _) : a.f & 1024 && j(a, v), It(a));
-	}
-}
-function ir(e) {
-	var t = qn, n = Jn, r = Yn, i = H, a = Gn, o = A, s = Hn, c = $n, l = e.f;
-	qn = null, Jn = 0, Yn = null, H = l & 96 ? null : e, Gn = null, We(e.ctx), Hn = !1, $n = ++Qn, e.ac !== null && (ot(() => {
-		e.ac.abort(_e);
-	}), e.ac = null);
-	try {
-		e.f |= oe;
-		var u = e.fn, d = u();
-		e.f |= b;
-		var f = ar(e);
-		if (Je() && Yn !== null && !Hn && f !== null && !(e.f & 6146)) for (var p = 0; p < Yn.length; p++) rr(Yn[p], e);
-		if (i !== null && i !== e) {
-			if (Qn++, i.deps !== null) for (let e = 0; e < n; e += 1) i.deps[e].rv = Qn;
-			if (t !== null) for (let e of t) e.rv = Qn;
-			Yn !== null && (r === null ? r = Yn : r.push(...Yn));
-		}
-		return e.f & 8388608 && (e.f ^= ce), d;
-	} catch (t) {
-		return ar(e), fn(t);
-	} finally {
-		e.f ^= oe, qn = t, Jn = n, Yn = r, H = i, Gn = a, We(o), Hn = s, $n = c;
+		a.f & 2 ? ir(a, t, !1) : t === a && (n ? M(a, v) : a.f & 1024 && M(a, y), It(a));
 	}
 }
 function ar(e) {
-	var t = e.deps, n = N?.is_fork;
-	if (qn !== null) {
+	var t = Jn, n = Yn, r = Xn, i = H, a = Kn, o = j, s = Un, c = er, l = e.f;
+	Jn = null, Yn = 0, Xn = null, H = l & 96 ? null : e, Kn = null, We(e.ctx), Un = !1, er = ++$n, e.ac !== null && (ot(() => {
+		e.ac.abort(_e);
+	}), e.ac = null);
+	try {
+		e.f |= ae;
+		var u = e.fn, d = u();
+		e.f |= ee;
+		var f = or(e);
+		if (Je() && Xn !== null && !Un && f !== null && !(e.f & 6146)) for (var p = 0; p < Xn.length; p++) ir(Xn[p], e);
+		if (i !== null && i !== e) {
+			if ($n++, i.deps !== null) for (let e = 0; e < n; e += 1) i.deps[e].rv = $n;
+			if (t !== null) for (let e of t) e.rv = $n;
+			Xn !== null && (r === null ? r = Xn : r.push(...Xn));
+		}
+		return e.f & 8388608 && (e.f ^= se), d;
+	} catch (t) {
+		return or(e), fn(t);
+	} finally {
+		e.f ^= ae, Jn = t, Yn = n, Xn = r, H = i, Kn = a, We(o), Un = s, er = c;
+	}
+}
+function or(e) {
+	var t = e.deps, n = P?.is_fork;
+	if (Jn !== null) {
 		var r;
-		if (n || sr(e, Jn), t !== null && Jn > 0) for (t.length = Jn + qn.length, r = 0; r < qn.length; r++) t[Jn + r] = qn[r];
-		else e.deps = t = qn;
-		if (_n() && e.f & 512) for (r = Jn; r < t.length; r++) (t[r].reactions ??= []).push(e);
-	} else !n && t !== null && Jn < t.length && (sr(e, Jn), t.length = Jn);
+		if (n || cr(e, Yn), t !== null && Yn > 0) for (t.length = Yn + Jn.length, r = 0; r < Jn.length; r++) t[Yn + r] = Jn[r];
+		else e.deps = t = Jn;
+		if (_n() && e.f & 512) for (r = Yn; r < t.length; r++) (t[r].reactions ??= []).push(e);
+	} else !n && t !== null && Yn < t.length && (cr(e, Yn), t.length = Yn);
 	return t;
 }
-function or(e, r) {
+function sr(e, r) {
 	let i = r.reactions;
 	if (i !== null) {
 		var a = t.call(i, e);
@@ -1254,91 +1257,91 @@ function or(e, r) {
 			o === 0 ? i = r.reactions = null : (i[a] = i[o], i.pop());
 		}
 	}
-	if (i === null && r.f & 2 && (qn === null || !n.call(qn, r))) {
+	if (i === null && r.f & 2 && (Jn === null || !n.call(Jn, r))) {
 		var s = r;
 		s.f & 512 && (s.f ^= 512), s.v !== C && et(s), s.ac !== null && ot(() => {
-			s.ac.abort(_e), s.ac = null, j(s, _);
-		}), yt(s), sr(s, 0);
+			s.ac.abort(_e), s.ac = null, M(s, v);
+		}), yt(s), cr(s, 0);
 	}
 }
-function sr(e, t) {
+function cr(e, t) {
 	var n = e.deps;
-	if (n !== null) for (var r = t; r < n.length; r++) or(e, n[r]);
+	if (n !== null) for (var r = t; r < n.length; r++) sr(e, n[r]);
 }
-function cr(e) {
+function lr(e) {
 	var t = e.f;
 	if (!(t & 16384)) {
-		j(e, g);
-		var n = U, r = zn;
-		U = e, zn = !(t & 96);
+		M(e, _);
+		var n = U, r = Bn;
+		U = e, Bn = !(t & 96);
 		try {
 			t & 16777232 ? An(e) : kn(e), On(e);
-			var i = ir(e);
-			e.teardown = typeof i == "function" ? i : null, e.wv = Zn;
+			var i = ar(e);
+			e.teardown = typeof i == "function" ? i : null, e.wv = Qn;
 		} finally {
-			zn = r, U = n;
+			Bn = r, U = n;
 		}
 	}
 }
-async function lr() {
+async function ur() {
 	await Promise.resolve(), Mt();
 }
 function W(e) {
 	var t = !!(e.f & 2);
-	if (Rn?.add(e), H !== null && !Hn && !(U !== null && U.f & 16384) && (Gn === null || !Gn.has(e))) {
+	if (zn?.add(e), H !== null && !Un && !(U !== null && U.f & 16384) && (Kn === null || !Kn.has(e))) {
 		var r = H.deps;
-		if (H.f & 2097152) e.rv < Qn && (e.rv = Qn, qn === null && r !== null && r[Jn] === e ? Jn++ : qn === null ? qn = [e] : qn.push(e));
+		if (H.f & 2097152) e.rv < $n && (e.rv = $n, Jn === null && r !== null && r[Yn] === e ? Yn++ : Jn === null ? Jn = [e] : Jn.push(e));
 		else {
 			H.deps ??= [], n.call(H.deps, e) || H.deps.push(e);
 			var i = e.reactions;
 			i === null ? e.reactions = [H] : n.call(i, H) || i.push(H);
 		}
 	}
-	if (Bn && Bt.has(e)) return Bt.get(e);
+	if (Vn && Bt.has(e)) return Bt.get(e);
 	if (t) {
 		var a = e;
-		if (Bn) {
+		if (Vn) {
 			var o = a.v;
-			return (!(a.f & 1024) && a.reactions !== null || dr(a)) && (o = _t(a)), Bt.set(a, o), o;
+			return (!(a.f & 1024) && a.reactions !== null || fr(a)) && (o = _t(a)), Bt.set(a, o), o;
 		}
-		var s = !(a.f & 512) && !Hn && H !== null && (zn || !!(H.f & 512)), c = (a.f & b) === 0;
-		nr(a) && (s && (a.f |= 512), vt(a)), s && !c && (bt(a), ur(a));
+		var s = !(a.f & 512) && !Un && H !== null && (Bn || !!(H.f & 512)), c = (a.f & ee) === 0;
+		rr(a) && (s && (a.f |= 512), vt(a)), s && !c && (bt(a), dr(a));
 	}
 	if (Ct?.has(e)) return Ct.get(e);
 	if (e.f & 8388608) throw e.v;
 	return e.v;
 }
-function ur(e) {
-	if (e.f |= 512, e.deps !== null) for (let t of e.deps) (t.reactions ??= []).push(e), t.f & 2 && !(t.f & 512) && (bt(t), ur(t));
-}
 function dr(e) {
+	if (e.f |= 512, e.deps !== null) for (let t of e.deps) (t.reactions ??= []).push(e), t.f & 2 && !(t.f & 512) && (bt(t), dr(t));
+}
+function fr(e) {
 	if (e.v === C) return !0;
 	if (e.deps === null) return !1;
-	for (let t of e.deps) if (Bt.has(t) || t.f & 2 && dr(t)) return !0;
+	for (let t of e.deps) if (Bt.has(t) || t.f & 2 && fr(t)) return !0;
 	return !1;
 }
 function G(e) {
-	var t = Hn;
+	var t = Un;
 	try {
-		return Hn = !0, e();
+		return Un = !0, e();
 	} finally {
-		Hn = t;
+		Un = t;
 	}
 }
-function fr(e) {
+function pr(e) {
 	if (!(typeof e != "object" || !e || e instanceof EventTarget)) {
-		if (x in e) pr(e);
+		if (ce in e) mr(e);
 		else if (!Array.isArray(e)) for (let t in e) {
 			let n = e[t];
-			typeof n == "object" && n && x in n && pr(n);
+			typeof n == "object" && n && ce in n && mr(n);
 		}
 	}
 }
-function pr(e, t = /* @__PURE__ */ new Set()) {
+function mr(e, t = /* @__PURE__ */ new Set()) {
 	if (typeof e == "object" && e && !(e instanceof EventTarget) && !t.has(e)) {
 		t.add(e), e instanceof Date && e.getTime();
 		for (let n in e) try {
-			pr(e[n], t);
+			mr(e[n], t);
 		} catch {}
 		let n = l(e);
 		if (n !== Object.prototype && n !== Array.prototype && n !== Map.prototype && n !== Set.prototype && n !== Date.prototype) {
@@ -1352,10 +1355,10 @@ function pr(e, t = /* @__PURE__ */ new Set()) {
 		}
 	}
 }
-function mr(e) {
+function hr(e) {
 	return e.endsWith("capture") && e !== "gotpointercapture" && e !== "lostpointercapture";
 }
-var hr = [
+var gr = [
 	"beforeinput",
 	"click",
 	"change",
@@ -1380,10 +1383,10 @@ var hr = [
 	"touchmove",
 	"touchstart"
 ];
-function gr(e) {
-	return hr.includes(e);
+function _r(e) {
+	return gr.includes(e);
 }
-var _r = /* @__PURE__ */ "allowfullscreen.async.autofocus.autoplay.checked.controls.default.disabled.formnovalidate.indeterminate.inert.ismap.loop.multiple.muted.nomodule.novalidate.open.playsinline.readonly.required.reversed.seamless.selected.webkitdirectory.defer.disablepictureinpicture.disableremoteplayback".split("."), vr = {
+var vr = /* @__PURE__ */ "allowfullscreen.async.autofocus.autoplay.checked.controls.default.disabled.formnovalidate.indeterminate.inert.ismap.loop.multiple.muted.nomodule.novalidate.open.playsinline.readonly.required.reversed.seamless.selected.webkitdirectory.defer.disablepictureinpicture.disableremoteplayback".split("."), yr = {
 	formnovalidate: "formNoValidate",
 	ismap: "isMap",
 	nomodule: "noModule",
@@ -1397,52 +1400,52 @@ var _r = /* @__PURE__ */ "allowfullscreen.async.autofocus.autoplay.checked.contr
 	disablepictureinpicture: "disablePictureInPicture",
 	disableremoteplayback: "disableRemotePlayback"
 };
-function yr(e) {
-	return e = e.toLowerCase(), vr[e] ?? e;
+function br(e) {
+	return e = e.toLowerCase(), yr[e] ?? e;
 }
-[..._r];
-var br = ["touchstart", "touchmove"];
-function xr(e) {
-	return br.includes(e);
+[...vr];
+var xr = ["touchstart", "touchmove"];
+function Sr(e) {
+	return xr.includes(e);
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/dev/css.js
-var Sr = Symbol("events"), Cr = /* @__PURE__ */ new Set(), wr = /* @__PURE__ */ new Set();
-function Tr(e, t, n, r = {}) {
+var Cr = Symbol("events"), wr = /* @__PURE__ */ new Set(), Tr = /* @__PURE__ */ new Set();
+function Er(e, t, n, r = {}) {
 	function i(e) {
-		if (r.capture || Ar.call(t, e), !e.cancelBubble) return ot(() => n?.call(this, e));
+		if (r.capture || jr.call(t, e), !e.cancelBubble) return ot(() => n?.call(this, e));
 	}
 	return e.startsWith("pointer") || e.startsWith("touch") || e === "wheel" ? (i.__removed = !1, Ze(() => {
 		i.__removed || t.addEventListener(e, i, r);
 	})) : t.addEventListener(e, i, r), i;
 }
-function Er(e, t, n, r, i) {
+function Dr(e, t, n, r, i) {
 	var a = {
 		capture: r,
 		passive: i
-	}, o = Tr(e, t, n, a);
+	}, o = Er(e, t, n, a);
 	(t === document.body || t === window || t === document || t instanceof HTMLMediaElement) && vn(() => {
 		o.__removed = !0, t.removeEventListener(e, o, a);
 	});
 }
 function K(e, t, n) {
-	(t[Sr] ??= {})[e] = n;
+	(t[Cr] ??= {})[e] = n;
 }
-function Dr(e) {
-	for (var t = 0; t < e.length; t++) Cr.add(e[t]);
-	for (var n of wr) n(e);
+function Or(e) {
+	for (var t = 0; t < e.length; t++) wr.add(e[t]);
+	for (var n of Tr) n(e);
 }
-var Or = null, kr = !1;
-function Ar(e) {
+var kr = null, Ar = !1;
+function jr(e) {
 	var t = this, n = t.ownerDocument, r = e.type, a = e.composedPath?.() || [], o = a[0] || e.target;
-	Or = e, kr || (kr = !0, setTimeout(() => {
-		kr = !1, Or = null;
+	kr = e, Ar || (Ar = !0, setTimeout(() => {
+		Ar = !1, kr = null;
 	}));
-	var s = 0, c = Or === e && e[Sr];
+	var s = 0, c = kr === e && e[Cr];
 	if (c) {
 		var l = a.indexOf(c);
 		if (l !== -1 && (t === document || t === window)) {
-			e[Sr] = t;
+			e[Cr] = t;
 			return;
 		}
 		var u = a.indexOf(t);
@@ -1457,11 +1460,11 @@ function Ar(e) {
 			}
 		});
 		var d = H, f = U;
-		Un(null), Wn(null);
+		Wn(null), Gn(null);
 		try {
 			for (var p, m = []; o !== null && o !== t;) {
 				try {
-					var h = o[Sr]?.[r];
+					var h = o[Cr]?.[r];
 					h != null && (!o.disabled || e.target === o) && h.call(o, e);
 				} catch (e) {
 					p ? m.push(e) : p = e;
@@ -1476,23 +1479,23 @@ function Ar(e) {
 				throw p;
 			}
 		} finally {
-			e[Sr] = t, delete e.currentTarget, Un(d), Wn(f);
+			e[Cr] = t, delete e.currentTarget, Wn(d), Gn(f);
 		}
 	}
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/dom/reconciler.js
-var jr = globalThis?.window?.trustedTypes && /* @__PURE__ */ globalThis.window.trustedTypes.createPolicy("svelte-trusted-html", { createHTML: (e) => e });
-function Mr(e) {
-	return jr?.createHTML(e) ?? e;
-}
+var Mr = globalThis?.window?.trustedTypes && /* @__PURE__ */ globalThis.window.trustedTypes.createPolicy("svelte-trusted-html", { createHTML: (e) => e });
 function Nr(e) {
+	return Mr?.createHTML(e) ?? e;
+}
+function Pr(e) {
 	var t = un("template");
-	return t.innerHTML = Mr(e.replaceAll("<!>", "<!---->")), t.content;
+	return t.innerHTML = Nr(e.replaceAll("<!>", "<!---->")), t.content;
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/dom/template.js
-function Pr(e, t) {
+function Fr(e, t) {
 	var n = U;
 	n.nodes === null && (n.nodes = {
 		start: e,
@@ -1505,32 +1508,32 @@ function Pr(e, t) {
 function q(e, t) {
 	var n = !!(t & 1), r = !!(t & 2), i, a = !e.startsWith("<!>");
 	return () => {
-		if (T) return Pr(E, null), E;
-		i === void 0 && (i = Nr(a ? e : "<!>" + e), n || (i = /* @__PURE__ */ an(i)));
+		if (T) return Fr(E, null), E;
+		i === void 0 && (i = Pr(a ? e : "<!>" + e), n || (i = /* @__PURE__ */ an(i)));
 		var t = r || $t ? document.importNode(i, !0) : i.cloneNode(!0);
 		if (n) {
 			var o = /* @__PURE__ */ an(t), s = t.lastChild;
-			Pr(o, s);
-		} else Pr(t, t);
+			Fr(o, s);
+		} else Fr(t, t);
 		return t;
 	};
 }
-function Fr() {
-	if (T) return Pr(E, null), E;
+function Ir() {
+	if (T) return Fr(E, null), E;
 	var e = document.createDocumentFragment(), t = document.createComment(""), n = rn();
-	return e.append(t, n), Pr(t, n), e;
+	return e.append(t, n), Fr(t, n), e;
 }
 function J(e, t) {
 	if (T) {
 		var n = U;
-		(!(n.f & 32768) || n.nodes.end === null) && (n.nodes.end = E), Ee();
+		(!(n.f & 32768) || n.nodes.end === null) && (n.nodes.end = E), D();
 		return;
 	}
 	e !== null && e.before(t);
 }
 //#endregion
 //#region ui/node_modules/svelte/src/reactivity/create-subscriber.js
-function Ir(e) {
+function Lr(e) {
 	let t = 0, n = Ht(0), r;
 	return () => {
 		_n() && (W(n), wn(() => (t === 0 && (r = G(() => e(() => Jt(n)))), t += 1, () => {
@@ -1542,11 +1545,11 @@ function Ir(e) {
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/dom/blocks/boundary.js
-var Lr = ne | re;
-function Rr(e, t, n, r) {
-	new zr(e, t, n, r);
+var Rr = S | ne;
+function zr(e, t, n, r) {
+	new Br(e, t, n, r);
 }
-var zr = class {
+var Br = class {
 	parent;
 	is_pending = !1;
 	transform_error;
@@ -1565,7 +1568,7 @@ var zr = class {
 	#f = /* @__PURE__ */ new Set();
 	#p = /* @__PURE__ */ new Set();
 	#m = null;
-	#h = Ir(() => (this.#m = Ht(this.#l), () => {
+	#h = Lr(() => (this.#m = Ht(this.#l), () => {
 		this.#m = null;
 	}));
 	constructor(e, t, n, r) {
@@ -1575,14 +1578,14 @@ var zr = class {
 		}, this.parent = U.b, this.transform_error = r ?? this.parent?.transform_error ?? ((e) => e), this.#i = Tn(() => {
 			if (T) {
 				let e = this.#t;
-				Ee();
+				D();
 				let t = e.data === "[!";
 				if (e.data.startsWith("[?")) {
 					let t = JSON.parse(e.data.slice(2));
 					this.#_(t);
 				} else t ? this.#y() : this.#g();
 			} else this.#b();
-		}, Lr), T && (this.#e = E);
+		}, Rr), T && (this.#e = E);
 	}
 	#g() {
 		try {
@@ -1601,10 +1604,10 @@ var zr = class {
 		var t = !1, n = !1;
 		let r = () => {
 			if (t) {
-				we();
+				Te();
 				return;
 			}
-			t = !0, n && Ue(), this.#s !== null && Nn(this.#s, () => {
+			t = !0, n && Ue(), this.#s !== null && Pn(this.#s, () => {
 				this.#s = null;
 			}), this.#S(() => {
 				this.#b();
@@ -1637,12 +1640,12 @@ var zr = class {
 					return null;
 				}
 			}), this.#a === null) {
-				this.#c = null, n && this.#x(N);
+				this.#c = null, n && this.#x(P);
 				return;
 			}
-			this.#u === 0 && (this.#e.before(e), this.#c = null, Nn(this.#o, () => {
+			this.#u === 0 && (this.#e.before(e), this.#c = null, Pn(this.#o, () => {
 				this.#o = null;
-			}), this.#x(N));
+			}), this.#x(P));
 		}));
 	}
 	#b() {
@@ -1651,10 +1654,10 @@ var zr = class {
 				this.#r(this.#e);
 			}), this.#u > 0) {
 				var e = this.#c = document.createDocumentFragment();
-				Ln(this.#a, e);
+				Rn(this.#a, e);
 				let t = this.#n.pending;
 				this.#o = Dn(() => t(this.#e));
-			} else this.#x(N);
+			} else this.#x(P);
 		} catch (e) {
 			this.error(e);
 		}
@@ -1672,12 +1675,12 @@ var zr = class {
 		return !!this.#n.pending;
 	}
 	#S(e) {
-		var t = U, n = H, r = A;
-		Wn(this.#i), Un(this.#i), We(this.#i.ctx);
+		var t = U, n = H, r = j;
+		Gn(this.#i), Wn(this.#i), We(this.#i.ctx);
 		try {
 			return jt.ensure(), e();
 		} finally {
-			Wn(t), Un(n), We(r);
+			Gn(t), Wn(n), We(r);
 		}
 	}
 	#C(e, t) {
@@ -1685,7 +1688,7 @@ var zr = class {
 			this.parent && this.parent.#C(e, t);
 			return;
 		}
-		this.#u += e, this.#u === 0 && (this.#x(t), this.#o && Nn(this.#o, () => {
+		this.#u += e, this.#u === 0 && (this.#x(t), this.#o && Pn(this.#o, () => {
 			this.#o = null;
 		}), this.#c &&= (this.#e.before(this.#c), null));
 	}
@@ -1699,12 +1702,12 @@ var zr = class {
 	}
 	error(e) {
 		if (!this.#n.onerror && !this.#n.failed) throw e;
-		N?.is_fork ? (this.#a && N.skip_effect(this.#a), this.#o && N.skip_effect(this.#o), this.#s && N.skip_effect(this.#s), N.oncommit(() => {
+		P?.is_fork ? (this.#a && P.skip_effect(this.#a), this.#o && P.skip_effect(this.#o), this.#s && P.skip_effect(this.#s), P.oncommit(() => {
 			this.#w(e);
 		})) : this.#w(e);
 	}
 	#w(e) {
-		this.#a &&= (V(this.#a), null), this.#o &&= (V(this.#o), null), this.#s &&= (V(this.#s), null), T && (D(this.#t), De(), D(Oe()));
+		this.#a &&= (jn(this.#a), null), this.#o &&= (jn(this.#o), null), this.#s &&= (jn(this.#s), null), T && (De(this.#t), Oe(), De(k()));
 		let t = this.#n.failed, n = (e) => {
 			let { reset: n, invoke_onerror: r } = this.#v(e);
 			r(), t && (this.#s = this.#S(() => {
@@ -1734,18 +1737,18 @@ function Y(e, t) {
 	var n = t == null ? "" : typeof t == "object" ? `${t}` : t;
 	n !== (e[he] ??= e.nodeValue) && (e[he] = n, e.nodeValue = `${n}`);
 }
-function Br(e, t) {
-	return Hr(e, t);
+function Vr(e, t) {
+	return Ur(e, t);
 }
-var Vr = /* @__PURE__ */ new Map();
-function Hr(e, { target: t, anchor: n, props: i = {}, events: a, context: o, intro: s = !0, transformError: c }) {
+var Hr = /* @__PURE__ */ new Map();
+function Ur(e, { target: t, anchor: n, props: i = {}, events: a, context: o, intro: s = !0, transformError: c }) {
 	nn();
 	var l = void 0, u = xn(() => {
 		var s = n ?? t.appendChild(rn());
-		Rr(s, { pending: () => {} }, (t) => {
+		zr(s, { pending: () => {} }, (t) => {
 			Ge({});
-			var n = A;
-			if (o && (n.c = o), a && (i.$$events = a), T && Pr(t, null), l = e(t, i) || qe(), T && (U.nodes.end = E, E === null || E.nodeType !== 8 || E.data !== "]")) throw Se(), S;
+			var n = j;
+			if (o && (n.c = o), a && (i.$$events = a), T && Fr(t, null), l = e(t, i) || qe(), T && (U.nodes.end = E, E === null || E.nodeType !== 8 || E.data !== "]")) throw w(), ye;
 			Ke();
 		}, c);
 		var u = /* @__PURE__ */ new Set(), d = (e) => {
@@ -1753,34 +1756,34 @@ function Hr(e, { target: t, anchor: n, props: i = {}, events: a, context: o, int
 				var r = e[n];
 				if (!u.has(r)) {
 					u.add(r);
-					var i = xr(r);
+					var i = Sr(r);
 					for (let e of [t, document]) {
-						var a = Vr.get(e);
-						a === void 0 && (a = /* @__PURE__ */ new Map(), Vr.set(e, a));
+						var a = Hr.get(e);
+						a === void 0 && (a = /* @__PURE__ */ new Map(), Hr.set(e, a));
 						var o = a.get(r);
-						o === void 0 ? (e.addEventListener(r, Ar, { passive: i }), a.set(r, 1)) : a.set(r, o + 1);
+						o === void 0 ? (e.addEventListener(r, jr, { passive: i }), a.set(r, 1)) : a.set(r, o + 1);
 					}
 				}
 			}
 		};
-		return d(r(Cr)), wr.add(d), () => {
+		return d(r(wr)), Tr.add(d), () => {
 			for (var e of u) for (let n of [t, document]) {
-				var r = Vr.get(n), i = r.get(e);
-				--i == 0 ? (n.removeEventListener(e, Ar), r.delete(e), r.size === 0 && Vr.delete(n)) : r.set(e, i);
+				var r = Hr.get(n), i = r.get(e);
+				--i == 0 ? (n.removeEventListener(e, jr), r.delete(e), r.size === 0 && Hr.delete(n)) : r.set(e, i);
 			}
-			wr.delete(d), s !== n && s.parentNode?.removeChild(s);
+			Tr.delete(d), s !== n && s.parentNode?.removeChild(s);
 		};
 	});
-	return Ur.set(l, u), l;
+	return Wr.set(l, u), l;
 }
-var Ur = /* @__PURE__ */ new WeakMap();
-function Wr(e, t) {
-	let n = Ur.get(e);
-	return n ? (Ur.delete(e), n(t)) : Promise.resolve();
+var Wr = /* @__PURE__ */ new WeakMap();
+function Gr(e, t) {
+	let n = Wr.get(e);
+	return n ? (Wr.delete(e), n(t)) : Promise.resolve();
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/dom/blocks/branches.js
-var Gr = class {
+var Kr = class {
 	anchor;
 	#e = /* @__PURE__ */ new Map();
 	#t = /* @__PURE__ */ new Map();
@@ -1793,39 +1796,39 @@ var Gr = class {
 	#a = (e) => {
 		if (this.#e.has(e)) {
 			var t = this.#e.get(e), n = this.#t.get(t);
-			if (n) Fn(n), this.#r.delete(t);
+			if (n) In(n), this.#r.delete(t);
 			else {
 				var r = this.#n.get(t);
-				r && (Fn(r.effect), this.#t.set(t, r.effect), this.#n.delete(t), r.fragment.lastChild.remove(), this.anchor.before(r.fragment), n = r.effect);
+				r && (In(r.effect), this.#t.set(t, r.effect), this.#n.delete(t), r.fragment.lastChild.remove(), this.anchor.before(r.fragment), n = r.effect);
 			}
 			for (let [t, n] of this.#e) {
 				if (this.#e.delete(t), t === e) break;
 				let r = this.#n.get(n);
-				r && (V(r.effect), this.#n.delete(n));
+				r && (jn(r.effect), this.#n.delete(n));
 			}
 			for (let [e, r] of this.#t) {
 				if (e === t || this.#r.has(e)) continue;
 				let i = () => {
 					if (Array.from(this.#e.values()).includes(e)) {
 						var t = document.createDocumentFragment();
-						Ln(r, t), t.append(rn()), this.#n.set(e, {
+						Rn(r, t), t.append(rn()), this.#n.set(e, {
 							effect: r,
 							fragment: t
 						});
-					} else V(r);
+					} else jn(r);
 					this.#r.delete(e), this.#t.delete(e);
 				};
-				this.#i || !n ? (this.#r.add(e), Nn(r, i, !1)) : i();
+				this.#i || !n ? (this.#r.add(e), Pn(r, i, !1)) : i();
 			}
 		}
 	};
 	#o = (e) => {
 		this.#e.delete(e);
 		let t = Array.from(this.#e.values());
-		for (let [e, n] of this.#n) t.includes(e) || (V(n.effect), this.#n.delete(e));
+		for (let [e, n] of this.#n) t.includes(e) || (jn(n.effect), this.#n.delete(e));
 	};
 	ensure(e, t) {
-		var n = N, r = ln();
+		var n = P, r = ln();
 		if (t && !this.#t.has(e) && !this.#n.has(e)) {
 			if (r) {
 				var i = document.createDocumentFragment(), a = rn();
@@ -1846,14 +1849,14 @@ var Gr = class {
 //#region ui/node_modules/svelte/src/internal/client/dom/blocks/if.js
 function X(e, t, n = !1) {
 	var r;
-	T && (r = E, Ee());
-	var i = new Gr(e), a = n ? ne : 0;
+	T && (r = E, D());
+	var i = new Kr(e), a = n ? S : 0;
 	function o(e, t) {
 		if (T) {
 			var n = ke(r);
 			if (e !== parseInt(n.substring(1))) {
-				var a = Oe();
-				D(a), i.anchor = a, Te(!1), i.ensure(e, t), Te(!0);
+				var a = k();
+				De(a), i.anchor = a, Ee(!1), i.ensure(e, t), Ee(!0);
 				return;
 			}
 		}
@@ -1868,28 +1871,28 @@ function X(e, t, n = !1) {
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/dom/blocks/key.js
-var Kr = Symbol("NaN");
-function qr(e, t, n) {
-	T && Ee();
-	var r = new Gr(e), i = !Je();
+var qr = Symbol("NaN");
+function Jr(e, t, n) {
+	T && D();
+	var r = new Kr(e), i = !Je();
 	Tn(() => {
 		var e = t();
-		e !== e && (e = Kr), i && typeof e == "object" && e && (e = {}), r.ensure(e, n);
+		e !== e && (e = qr), i && typeof e == "object" && e && (e = {}), r.ensure(e, n);
 	});
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/dom/blocks/each.js
-function Jr(e, t) {
+function Yr(e, t) {
 	return t;
 }
-function Yr(e, t, n) {
+function Xr(e, t, n) {
 	for (var i = [], a = t.length, o, s = t.length, c = 0; c < a; c++) {
 		let n = t[c];
-		Nn(n, () => {
+		Pn(n, () => {
 			if (o) {
 				if (o.pending.delete(n), o.done.add(n), o.pending.size === 0) {
 					var t = e.outrogroups;
-					Xr(e, r(o.done)), t.delete(o), t.size === 0 && (e.outrogroups = null);
+					Zr(e, r(o.done)), t.delete(o), t.size === 0 && (e.outrogroups = null);
 				}
 			} else --s;
 		}, !1);
@@ -1900,13 +1903,13 @@ function Yr(e, t, n) {
 			var u = n, d = u.parentNode;
 			cn(d), d.append(u), e.items.clear();
 		}
-		Xr(e, t, !l);
+		Zr(e, t, !l);
 	} else o = {
 		pending: new Set(t),
 		done: /* @__PURE__ */ new Set()
 	}, (e.outrogroups ??= /* @__PURE__ */ new Set()).add(o);
 }
-function Xr(e, t, n = !0) {
+function Zr(e, t, n = !0) {
 	var r;
 	if (e.pending.size > 0) {
 		r = /* @__PURE__ */ new Set();
@@ -1914,23 +1917,23 @@ function Xr(e, t, n = !0) {
 	}
 	for (var i = 0; i < t.length; i++) {
 		var a = t[i];
-		r?.has(a) ? (a.f |= ae, Ln(a, document.createDocumentFragment())) : V(t[i], n);
+		r?.has(a) ? (a.f |= ie, Rn(a, document.createDocumentFragment())) : jn(t[i], n);
 	}
 }
-var Zr;
+var Qr;
 function Z(t, n, i, a, o, s = null) {
 	var c = t, l = /* @__PURE__ */ new Map();
 	if (n & 4) {
 		var u = t;
-		c = T ? D(/* @__PURE__ */ an(u)) : u.appendChild(rn());
+		c = T ? De(/* @__PURE__ */ an(u)) : u.appendChild(rn());
 	}
-	T && Ee();
+	T && D();
 	var d = null, f = /* @__PURE__ */ ht(() => {
 		var t = i();
 		return e(t) ? t : t == null ? [] : r(t);
 	}), p, m = /* @__PURE__ */ new Map(), h = !0;
 	function g(e) {
-		v.effect.f & 16384 || (v.pending.delete(e), v.fallback = d, $r(v, p, c, n, a), d !== null && (p.length === 0 ? d.f & 33554432 ? (d.f ^= ae, ti(d, null, c)) : Fn(d) : Nn(d, () => {
+		v.effect.f & 16384 || (v.pending.delete(e), v.fallback = d, ei(v, p, c, n, a), d !== null && (p.length === 0 ? d.f & 33554432 ? (d.f ^= ie, ni(d, null, c)) : In(d) : Pn(d, () => {
 			d = null;
 		})));
 	}
@@ -1942,19 +1945,19 @@ function Z(t, n, i, a, o, s = null) {
 			p = W(f);
 			var e = p.length;
 			let t = !1;
-			T && ke(c) === "[!" != (e === 0) && (c = Oe(), D(c), Te(!1), t = !0);
-			for (var r = /* @__PURE__ */ new Set(), u = N, v = ln(), y = 0; y < e; y += 1) {
-				T && E.nodeType === 8 && E.data === "]" && (c = E, t = !0, Te(!1));
-				var ee = p[y], b = a(ee, y), te = h ? null : l.get(b);
-				te ? (te.v && Kt(te.v, ee), te.i && Kt(te.i, y), v && u.unskip_effect(te.e)) : (te = ei(l, h ? c : Zr ??= rn(), ee, b, y, o, n, i), h || (te.e.f |= ae), l.set(b, te)), r.add(b);
+			T && ke(c) === "[!" != (e === 0) && (c = k(), De(c), Ee(!1), t = !0);
+			for (var r = /* @__PURE__ */ new Set(), u = P, v = ln(), y = 0; y < e; y += 1) {
+				T && E.nodeType === 8 && E.data === "]" && (c = E, t = !0, Ee(!1));
+				var b = p[y], x = a(b, y), ee = h ? null : l.get(x);
+				ee ? (ee.v && Kt(ee.v, b), ee.i && Kt(ee.i, y), v && u.unskip_effect(ee.e)) : (ee = ti(l, h ? c : Qr ??= rn(), b, x, y, o, n, i), h || (ee.e.f |= ie), l.set(x, ee)), r.add(x);
 			}
-			if (e === 0 && s && !d && (h ? d = Dn(() => s(c)) : (d = Dn(() => s(Zr ??= rn())), d.f |= ae)), e > r.size && Fe("", "", ""), T && e > 0 && D(Oe()), !h) {
+			if (e === 0 && s && !d && (h ? d = Dn(() => s(c)) : (d = Dn(() => s(Qr ??= rn())), d.f |= ie)), e > r.size && Fe("", "", ""), T && e > 0 && De(k()), !h) {
 				if (m.set(u, r), v) {
 					for (let [e, t] of l) r.has(e) || u.skip_effect(t.e);
 					u.oncommit(g), u.ondiscard(_);
 				} else g(u);
 			}
-			t && Te(!0), W(f);
+			t && Ee(!0), W(f);
 		}),
 		flags: n,
 		items: l,
@@ -1964,63 +1967,63 @@ function Z(t, n, i, a, o, s = null) {
 	};
 	h = !1, T && (c = E);
 }
-function Qr(e) {
+function $r(e) {
 	for (; e !== null && !(e.f & 32);) e = e.next;
 	return e;
 }
-function $r(e, t, n, i, a) {
-	var o = !!(i & 8), s = t.length, c = e.items, l = Qr(e.effect.first), u, d = null, f, p = [], m = [], h, g, _, v;
+function ei(e, t, n, i, a) {
+	var o = !!(i & 8), s = t.length, c = e.items, l = $r(e.effect.first), u, d = null, f, p = [], m = [], h, g, _, v;
 	if (o) for (v = 0; v < s; v += 1) h = t[v], g = a(h, v), _ = c.get(g).e, _.f & 33554432 || (_.nodes?.a?.measure(), (f ??= /* @__PURE__ */ new Set()).add(_));
 	for (v = 0; v < s; v += 1) {
 		if (h = t[v], g = a(h, v), _ = c.get(g).e, e.outrogroups !== null) for (let t of e.outrogroups) t.pending.delete(_), t.done.delete(_);
-		if (_.f & 8192 && (Fn(_), o && (_.nodes?.a?.unfix(), (f ??= /* @__PURE__ */ new Set()).delete(_))), _.f & 33554432) {
-			if (_.f ^= ae, _ === l) ti(_, null, n);
+		if (_.f & 8192 && (In(_), o && (_.nodes?.a?.unfix(), (f ??= /* @__PURE__ */ new Set()).delete(_))), _.f & 33554432) {
+			if (_.f ^= ie, _ === l) ni(_, null, n);
 			else {
 				var y = d ? d.next : l;
-				_ === e.effect.last && (e.effect.last = _.prev), _.prev && (_.prev.next = _.next), _.next && (_.next.prev = _.prev), ni(e, d, _), ni(e, _, y), ti(_, y, n), d = _, p = [], m = [], l = Qr(d.next);
+				_ === e.effect.last && (e.effect.last = _.prev), _.prev && (_.prev.next = _.next), _.next && (_.next.prev = _.prev), ri(e, d, _), ri(e, _, y), ni(_, y, n), d = _, p = [], m = [], l = $r(d.next);
 				continue;
 			}
 		}
 		if (_ !== l) {
 			if (u !== void 0 && u.has(_)) {
 				if (p.length < m.length) {
-					var ee = m[0], b;
-					d = ee.prev;
-					var te = p[0], ne = p[p.length - 1];
-					for (b = 0; b < p.length; b += 1) ti(p[b], ee, n);
-					for (b = 0; b < m.length; b += 1) u.delete(m[b]);
-					ni(e, te.prev, ne.next), ni(e, d, te), ni(e, ne, ee), l = ee, d = ne, --v, p = [], m = [];
-				} else u.delete(_), ti(_, l, n), ni(e, _.prev, _.next), ni(e, _, d === null ? e.effect.first : d.next), ni(e, d, _), d = _;
+					var b = m[0], x;
+					d = b.prev;
+					var ee = p[0], te = p[p.length - 1];
+					for (x = 0; x < p.length; x += 1) ni(p[x], b, n);
+					for (x = 0; x < m.length; x += 1) u.delete(m[x]);
+					ri(e, ee.prev, te.next), ri(e, d, ee), ri(e, te, b), l = b, d = te, --v, p = [], m = [];
+				} else u.delete(_), ni(_, l, n), ri(e, _.prev, _.next), ri(e, _, d === null ? e.effect.first : d.next), ri(e, d, _), d = _;
 				continue;
 			}
-			for (p = [], m = []; l !== null && l !== _;) (u ??= /* @__PURE__ */ new Set()).add(l), m.push(l), l = Qr(l.next);
+			for (p = [], m = []; l !== null && l !== _;) (u ??= /* @__PURE__ */ new Set()).add(l), m.push(l), l = $r(l.next);
 			if (l === null) continue;
 		}
-		_.f & 33554432 || p.push(_), d = _, l = Qr(_.next);
+		_.f & 33554432 || p.push(_), d = _, l = $r(_.next);
 	}
 	if (e.outrogroups !== null) {
-		for (let t of e.outrogroups) t.pending.size === 0 && (Xr(e, r(t.done)), e.outrogroups?.delete(t));
+		for (let t of e.outrogroups) t.pending.size === 0 && (Zr(e, r(t.done)), e.outrogroups?.delete(t));
 		e.outrogroups.size === 0 && (e.outrogroups = null);
 	}
 	if (l !== null || u !== void 0) {
-		var re = [];
-		if (u !== void 0) for (_ of u) _.f & 8192 || re.push(_);
-		for (; l !== null;) !(l.f & 8192) && l !== e.fallback && re.push(l), l = Qr(l.next);
-		var ie = re.length;
-		if (ie > 0) {
-			var oe = i & 4 && s === 0 ? n : null;
+		var S = [];
+		if (u !== void 0) for (_ of u) _.f & 8192 || S.push(_);
+		for (; l !== null;) !(l.f & 8192) && l !== e.fallback && S.push(l), l = $r(l.next);
+		var ne = S.length;
+		if (ne > 0) {
+			var re = i & 4 && s === 0 ? n : null;
 			if (o) {
-				for (v = 0; v < ie; v += 1) re[v].nodes?.a?.measure();
-				for (v = 0; v < ie; v += 1) re[v].nodes?.a?.fix();
+				for (v = 0; v < ne; v += 1) S[v].nodes?.a?.measure();
+				for (v = 0; v < ne; v += 1) S[v].nodes?.a?.fix();
 			}
-			Yr(e, re, oe);
+			Xr(e, S, re);
 		}
 	}
 	o && Ze(() => {
 		if (f !== void 0) for (_ of f) _.nodes?.a?.apply();
 	});
 }
-function ei(e, t, n, r, i, a, o, s) {
+function ti(e, t, n, r, i, a, o, s) {
 	var c = o & 1 ? o & 16 ? Ht(n) : /* @__PURE__ */ Ut(n, !1, !1) : null, l = o & 2 ? Ht(i) : null;
 	return {
 		v: c,
@@ -2030,50 +2033,50 @@ function ei(e, t, n, r, i, a, o, s) {
 		}))
 	};
 }
-function ti(e, t, n) {
+function ni(e, t, n) {
 	if (e.nodes) for (var r = e.nodes.start, i = e.nodes.end, a = t && !(t.f & 33554432) ? t.nodes.start : n; r !== null;) {
 		var o = /* @__PURE__ */ on(r);
 		if (a.before(r), r === i) return;
 		r = o;
 	}
 }
-function ni(e, t, n) {
+function ri(e, t, n) {
 	t === null ? e.effect.first = n : t.next = n, n === null ? e.effect.last = t : n.prev = t;
 }
-function ri(e, t, n = !1, r = !1, i = !1, a = !1) {
+function ii(e, t, n = !1, r = !1, i = !1, a = !1) {
 	var o = e, s = "";
 	if (n) {
 		var c = e;
-		T && (o = D(/* @__PURE__ */ an(c)));
+		T && (o = De(/* @__PURE__ */ an(c)));
 	}
-	B(() => {
+	V(() => {
 		var e = U;
 		if (s === (s = t() ?? "")) {
-			T && Ee();
+			T && D();
 			return;
 		}
 		if (n && !T) {
-			e.nodes = null, c.innerHTML = s, s !== "" && Pr(/* @__PURE__ */ an(c), c.lastChild);
+			e.nodes = null, c.innerHTML = s, s !== "" && Fr(/* @__PURE__ */ an(c), c.lastChild);
 			return;
 		}
-		if (e.nodes !== null && (jn(e.nodes.start, e.nodes.end), e.nodes = null), s !== "") {
+		if (e.nodes !== null && (Mn(e.nodes.start, e.nodes.end), e.nodes = null), s !== "") {
 			if (T) {
-				for (var a = E.data, l = Ee(), u = l; l !== null && (l.nodeType !== 8 || l.data !== "");) u = l, l = /* @__PURE__ */ on(l);
-				if (l === null) throw Se(), S;
-				Pr(E, u), o = D(l);
+				for (var a = E.data, l = D(), u = l; l !== null && (l.nodeType !== 8 || l.data !== "");) u = l, l = /* @__PURE__ */ on(l);
+				if (l === null) throw w(), ye;
+				Fr(E, u), o = De(l);
 				return;
 			}
-			var d = un(r ? "svg" : i ? "math" : "template", r ? be : i ? w : void 0);
+			var d = un(r ? "svg" : i ? "math" : "template", r ? xe : i ? Se : void 0);
 			d.innerHTML = s;
 			var f = r || i ? d : d.content;
-			if (Pr(/* @__PURE__ */ an(f), f.lastChild), r || i) for (; /* @__PURE__ */ an(f);) o.before(/* @__PURE__ */ an(f));
+			if (Fr(/* @__PURE__ */ an(f), f.lastChild), r || i) for (; /* @__PURE__ */ an(f);) o.before(/* @__PURE__ */ an(f));
 			else o.before(f);
 		}
 	});
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/dom/css.js
-function ii(e, t) {
+function ai(e, t) {
 	Sn(() => {
 		e = U?.parent?.nodes?.start ?? e;
 		var n = e.getRootNode(), r = n.host ? n : n.head ?? n.ownerDocument.head;
@@ -2085,14 +2088,14 @@ function ii(e, t) {
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/dom/elements/actions.js
-function ai(e, t, n) {
+function oi(e, t, n) {
 	Sn(() => {
 		var r = G(() => t(e, n?.()) || {});
 		if (n && r?.update) {
 			var i = !1, a = {};
 			wn(() => {
 				var e = n();
-				fr(e), i && je(a, e) && (a = e, r.update(e));
+				pr(e), i && je(a, e) && (a = e, r.update(e));
 			}), i = !0;
 		}
 		if (r?.destroy) return () => r.destroy();
@@ -2100,49 +2103,49 @@ function ai(e, t, n) {
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/dom/elements/attachments.js
-function oi(e, t) {
+function si(e, t) {
 	var n = void 0, r;
 	En(() => {
-		n !== (n = t()) && (r &&= (V(r), null), n && (r = Dn(() => {
+		n !== (n = t()) && (r &&= (jn(r), null), n && (r = Dn(() => {
 			Sn(() => n(e));
 		})));
 	});
 }
 //#endregion
 //#region ui/node_modules/clsx/dist/clsx.mjs
-function si(e) {
+function ci(e) {
 	var t, n, r = "";
 	if (typeof e == "string" || typeof e == "number") r += e;
 	else if (typeof e == "object") {
 		if (Array.isArray(e)) {
 			var i = e.length;
-			for (t = 0; t < i; t++) e[t] && (n = si(e[t])) && (r && (r += " "), r += n);
+			for (t = 0; t < i; t++) e[t] && (n = ci(e[t])) && (r && (r += " "), r += n);
 		} else for (n in e) e[n] && (r && (r += " "), r += n);
 	}
 	return r;
 }
-function ci() {
-	for (var e, t, n = 0, r = "", i = arguments.length; n < i; n++) (e = arguments[n]) && (t = si(e)) && (r && (r += " "), r += t);
+function li() {
+	for (var e, t, n = 0, r = "", i = arguments.length; n < i; n++) (e = arguments[n]) && (t = ci(e)) && (r && (r += " "), r += t);
 	return r;
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/shared/attributes.js
-function li(e) {
-	return typeof e == "object" ? ci(e) : e ?? "";
+function ui(e) {
+	return typeof e == "object" ? li(e) : e ?? "";
 }
-var ui = [..." 	\n\r\f\xA0\v﻿"];
-function di(e, t, n) {
+var di = [..." 	\n\r\f\xA0\v﻿"];
+function fi(e, t, n) {
 	var r = e == null ? "" : "" + e;
 	if (t && (r = r ? r + " " + t : t), n) {
 		for (var i of Object.keys(n)) if (n[i]) r = r ? r + " " + i : i;
 		else if (r.length) for (var a = i.length, o = 0; (o = r.indexOf(i, o)) >= 0;) {
 			var s = o + a;
-			(o === 0 || ui.includes(r[o - 1])) && (s === r.length || ui.includes(r[s])) ? r = (o === 0 ? "" : r.substring(0, o)) + r.substring(s + 1) : o = s;
+			(o === 0 || di.includes(r[o - 1])) && (s === r.length || di.includes(r[s])) ? r = (o === 0 ? "" : r.substring(0, o)) + r.substring(s + 1) : o = s;
 		}
 	}
 	return r === "" ? null : r;
 }
-function fi(e, t = !1) {
+function pi(e, t = !1) {
 	var n = t ? " !important;" : ";", r = "";
 	for (var i of Object.keys(e)) {
 		var a = e[i];
@@ -2150,16 +2153,16 @@ function fi(e, t = !1) {
 	}
 	return r;
 }
-function pi(e) {
+function mi(e) {
 	return e[0] !== "-" || e[1] !== "-" ? e.toLowerCase() : e;
 }
-function mi(e, t) {
+function hi(e, t) {
 	if (t) {
 		var n = "", r, i;
 		if (Array.isArray(t) ? (r = t[0], i = t[1]) : r = t, e) {
 			e = String(e).replaceAll(/\/\*.*?\*\//g, "").trim();
 			var a = !1, o = 0, s = !1, c = [];
-			r && c.push(...Object.keys(r).map(pi)), i && c.push(...Object.keys(i).map(pi));
+			r && c.push(...Object.keys(r).map(mi)), i && c.push(...Object.keys(i).map(mi));
 			var l = 0, u = -1;
 			let t = e.length;
 			for (var d = 0; d < t; d++) {
@@ -2168,7 +2171,7 @@ function mi(e, t) {
 					if (f === ":" && u === -1) u = d;
 					else if (f === ";" || d === t - 1) {
 						if (u !== -1) {
-							var p = pi(e.substring(l, u).trim());
+							var p = mi(e.substring(l, u).trim());
 							if (!c.includes(p)) {
 								f !== ";" && d++;
 								var m = e.substring(l, d).trim();
@@ -2180,7 +2183,7 @@ function mi(e, t) {
 				}
 			}
 		}
-		return r && (n += fi(r)), i && (n += fi(i, !0)), n = n.trim(), n === "" ? null : n;
+		return r && (n += pi(r)), i && (n += pi(i, !0)), n = n.trim(), n === "" ? null : n;
 	}
 	return e == null ? null : String(e);
 }
@@ -2189,7 +2192,7 @@ function mi(e, t) {
 function Q(e, t, n, r, i, a) {
 	var o = e[pe];
 	if (T || o !== n || o === void 0) {
-		var s = di(n, r, a);
+		var s = fi(n, r, a);
 		(!T || s !== e.getAttribute("class")) && (s == null ? e.removeAttribute("class") : t ? e.className = s : e.setAttribute("class", s)), e[pe] = n;
 	} else if (a && i !== a) for (var c in a) {
 		var l = !!a[c];
@@ -2199,36 +2202,36 @@ function Q(e, t, n, r, i, a) {
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/dom/elements/style.js
-function hi(e, t = {}, n, r) {
+function gi(e, t = {}, n, r) {
 	for (var i in n) {
 		var a = n[i];
 		t[i] !== a && (n[i] == null ? e.style.removeProperty(i) : e.style.setProperty(i, a, r));
 	}
 }
-function gi(e, t, n, r) {
+function _i(e, t, n, r) {
 	var i = e[me];
 	if (T || i !== t) {
-		var a = mi(t, r);
+		var a = hi(t, r);
 		(!T || a !== e.getAttribute("style")) && (a == null ? e.removeAttribute("style") : e.style.cssText = a), e[me] = t;
-	} else r && (Array.isArray(r) ? (hi(e, n?.[0], r[0]), hi(e, n?.[1], r[1], "important")) : hi(e, n, r));
+	} else r && (Array.isArray(r) ? (gi(e, n?.[0], r[0]), gi(e, n?.[1], r[1], "important")) : gi(e, n, r));
 	return r;
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/dom/elements/bindings/select.js
-function _i(e, t) {
+function vi(e, t) {
 	t ? e.hasAttribute("selected") || e.setAttribute("selected", "") : e.removeAttribute("selected");
 }
-function vi(e, t) {
+function yi(e, t) {
 	var n = !("__defaultValue" in e);
-	(n || e.__defaultValue !== t) && (e.__defaultValue = t, yi(e, !n || "__value" in e));
+	(n || e.__defaultValue !== t) && (e.__defaultValue = t, bi(e, !n || "__value" in e));
 }
-function yi(t, n) {
+function bi(t, n) {
 	var r = t.__defaultValue, i = t.multiple, a = i ? r ?? [] : null;
 	if (!i || e(a)) {
 		var o = t.selectedIndex, s = n && i ? new Set(t.selectedOptions) : null;
 		for (var c of t.options) {
-			var l = Si(c);
-			_i(c, i ? a.includes(l) : Zt(l, r));
+			var l = Ci(c);
+			vi(c, i ? a.includes(l) : Zt(l, r));
 		}
 		if (n) {
 			if (s !== null) for (c of t.options) {
@@ -2239,22 +2242,22 @@ function yi(t, n) {
 		}
 	}
 }
-function bi(t, n, r = !1) {
+function xi(t, n, r = !1) {
 	if (t.multiple) {
 		if (n == null) return;
-		if (!e(n)) return Ce();
-		for (var i of t.options) i.selected = n.includes(Si(i));
+		if (!e(n)) return we();
+		for (var i of t.options) i.selected = n.includes(Ci(i));
 		return;
 	}
-	for (i of t.options) if (Zt(Si(i), n)) {
+	for (i of t.options) if (Zt(Ci(i), n)) {
 		i.selected = !0;
 		return;
 	}
 	(!r || n !== void 0) && (t.selectedIndex = -1);
 }
-function xi(e) {
+function Si(e) {
 	var t = new MutationObserver((t) => {
-		t.every(Ci) || ("__defaultValue" in e && yi(e, !1), "__value" in e && bi(e, e.__value));
+		t.every(wi) || ("__defaultValue" in e && bi(e, !1), "__value" in e && xi(e, e.__value));
 	});
 	t.observe(e, {
 		childList: !0,
@@ -2265,10 +2268,10 @@ function xi(e) {
 		t.disconnect();
 	});
 }
-function Si(e) {
+function Ci(e) {
 	return "__value" in e ? e.__value : e.value;
 }
-function Ci(e) {
+function wi(e) {
 	if (e.target.closest("selectedcontent") !== null) return !0;
 	if (e.type === "childList") {
 		var t = [...e.addedNodes, ...e.removedNodes];
@@ -2278,8 +2281,8 @@ function Ci(e) {
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/dom/elements/attributes.js
-var wi = Symbol("class"), Ti = Symbol("style"), Ei = Symbol("is custom element"), Di = Symbol("is html"), Oi = ve ? "link" : "LINK", ki = ve ? "input" : "INPUT", Ai = ve ? "option" : "OPTION", ji = ve ? "select" : "SELECT";
-function Mi(e) {
+var Ti = Symbol("class"), Ei = Symbol("style"), Di = Symbol("is custom element"), Oi = Symbol("is html"), ki = ve ? "link" : "LINK", Ai = ve ? "input" : "INPUT", ji = ve ? "option" : "OPTION", Mi = ve ? "select" : "SELECT";
+function Ni(e) {
 	if (T) {
 		var t = !1, n = () => {
 			if (!t) {
@@ -2297,19 +2300,19 @@ function Mi(e) {
 	}
 }
 function $(e, t, n, r) {
-	var i = Fi(e);
-	T && (i[t] = e.getAttribute(t), t === "src" || t === "srcset" || t === "href" && e.nodeName === Oi) || i[t] !== (i[t] = n) && (t === "loading" && (e[de] = n), n == null ? e.removeAttribute(t) : typeof n != "string" && Li(e).has(t) ? e[t] = n : e.setAttribute(t, n));
+	var i = Ii(e);
+	T && (i[t] = e.getAttribute(t), t === "src" || t === "srcset" || t === "href" && e.nodeName === ki) || i[t] !== (i[t] = n) && (t === "loading" && (e[de] = n), n == null ? e.removeAttribute(t) : typeof n != "string" && Ri(e).has(t) ? e[t] = n : e.setAttribute(t, n));
 }
-function Ni(e, t, n, r, i = !1, a = !1) {
-	T && i && e.nodeName === ki && ("defaultValue" in n || "defaultChecked" in n || Mi(e));
-	var o = Fi(e), s = o[Ei], c = !o[Di];
+function Pi(e, t, n, r, i = !1, a = !1) {
+	T && i && e.nodeName === Ai && ("defaultValue" in n || "defaultChecked" in n || Ni(e));
+	var o = Ii(e), s = o[Di], c = !o[Oi];
 	let l = T && s;
-	l && Te(!1);
-	var u = t || {}, d = e.nodeName === Ai, f = e.nodeName === ji;
+	l && Ee(!1);
+	var u = t || {}, d = e.nodeName === ji, f = e.nodeName === Mi;
 	for (var p in t) !(p in n) && p[0] + p[1] !== "$$" && (n[p] = null);
-	n.class ? n.class = li(n.class) : (r || n[wi]) && (n.class = null), n[Ti] && (n.style ??= null);
-	var m = Li(e);
-	if (e.nodeName === ki && "type" in n && ("value" in n || "__value" in n)) {
+	n.class ? n.class = ui(n.class) : (r || n[Ti]) && (n.class = null), n[Ei] && (n.style ??= null);
+	var m = Ri(e);
+	if (e.nodeName === Ai && "type" in n && ("value" in n || "__value" in n)) {
 		var h = n.type;
 		(h !== u.type || h === void 0 && e.hasAttribute("type")) && (u.type = h, $(e, "type", h, a));
 	}
@@ -2320,11 +2323,11 @@ function Ni(e, t, n, r, i = !1, a = !1) {
 			continue;
 		}
 		if (i === "class") {
-			Q(e, e.namespaceURI === "http://www.w3.org/1999/xhtml", l, r, t?.[wi], n[wi]), u[i] = l, u[wi] = n[wi];
+			Q(e, e.namespaceURI === "http://www.w3.org/1999/xhtml", l, r, t?.[Ti], n[Ti]), u[i] = l, u[Ti] = n[Ti];
 			continue;
 		}
 		if (i === "style") {
-			gi(e, l, t?.[Ti], n[Ti]), u[i] = l, u[Ti] = n[Ti];
+			_i(e, l, t?.[Ei], n[Ei]), u[i] = l, u[Ei] = n[Ei];
 			continue;
 		}
 		var g = u[i];
@@ -2334,28 +2337,28 @@ function Ni(e, t, n, r, i = !1, a = !1) {
 			if (_ !== "$$") {
 				if (_ === "on") {
 					let t = {}, n = "$$" + i, r = i.slice(2);
-					var v = gr(r);
-					if (mr(r) && (r = r.slice(0, -7), t.capture = !0), !v && g) {
+					var v = _r(r);
+					if (hr(r) && (r = r.slice(0, -7), t.capture = !0), !v && g) {
 						if (l != null) continue;
 						e.removeEventListener(r, u[n], t), u[n] = null;
 					}
-					if (v) K(r, e, l), Dr([r]);
+					if (v) K(r, e, l), Or([r]);
 					else if (l != null) {
 						function a(e) {
 							u[i].call(this, e);
 						}
-						u[n] = Tr(r, e, a, t);
+						u[n] = Er(r, e, a, t);
 					}
 				} else if (i === "style") $(e, i, l);
 				else if (i === "autofocus") nt(e, !!l);
 				else if (!s && (i === "__value" || i === "value" && l != null)) e.value = e.__value = l;
-				else if (i === "selected" && d) _i(e, l);
+				else if (i === "selected" && d) vi(e, l);
 				else {
 					var y = i;
-					c || (y = yr(y));
-					var ee = y === "defaultValue" || y === "defaultChecked";
+					c || (y = br(y));
+					var b = y === "defaultValue" || y === "defaultChecked";
 					if (f && y === "defaultValue") continue;
-					if (l == null && !s && !ee) {
+					if (l == null && !s && !b) {
 						if (o[i] = null, y === "value" || y === "checked") {
 							let n = e, r = t === void 0;
 							if (y === "value") {
@@ -2366,49 +2369,49 @@ function Ni(e, t, n, r, i = !1, a = !1) {
 								n.removeAttribute(y), n.defaultChecked = e, n.checked = r ? e : !1;
 							}
 						} else e.removeAttribute(i);
-					} else ee || (s || typeof l != "string") && m.has(y) ? (e[y] = l, y in o && (o[y] = C)) : typeof l != "function" && $(e, y, l, a);
+					} else b || (s || typeof l != "string") && m.has(y) ? (e[y] = l, y in o && (o[y] = C)) : typeof l != "function" && $(e, y, l, a);
 				}
 			}
 		}
 	}
-	return l && Te(!0), u;
+	return l && Ee(!0), u;
 }
-function Pi(e, t, n = [], r = [], i = [], a, o = !1, s = !1) {
+function Fi(e, t, n = [], r = [], i = [], a, o = !1, s = !1) {
 	ct(i, n, r, (n) => {
-		var r = void 0, i = {}, c = e.nodeName === ji, l = !1;
+		var r = void 0, i = {}, c = e.nodeName === Mi, l = !1;
 		if (En(() => {
-			var u = t(...n.map(W)), d = Ni(e, r, u, a, o, s);
+			var u = t(...n.map(W)), d = Pi(e, r, u, a, o, s);
 			if (l && c) {
 				var f = e;
-				"defaultValue" in u && vi(f, u.defaultValue), "value" in u && bi(f, u.value);
+				"defaultValue" in u && yi(f, u.defaultValue), "value" in u && xi(f, u.value);
 			}
-			for (let e of Object.getOwnPropertySymbols(i)) u[e] || V(i[e]);
+			for (let e of Object.getOwnPropertySymbols(i)) u[e] || jn(i[e]);
 			for (let t of Object.getOwnPropertySymbols(u)) {
 				var p = u[t];
-				t.description === "@attach" && (!r || p !== r[t]) && (i[t] && V(i[t]), i[t] = Dn(() => oi(e, () => p))), d[t] = p;
+				t.description === "@attach" && (!r || p !== r[t]) && (i[t] && jn(i[t]), i[t] = Dn(() => si(e, () => p))), d[t] = p;
 			}
 			r = d;
 		}), c) {
 			var u = e;
 			Sn(() => {
 				var e = r;
-				"defaultValue" in e && vi(u, e.defaultValue), bi(u, e.value, !0), xi(u);
+				"defaultValue" in e && yi(u, e.defaultValue), xi(u, e.value, !0), Si(u);
 			});
 		}
 		l = !0;
 	});
 }
-function Fi(e) {
+function Ii(e) {
 	return e[fe] ??= {
-		[Ei]: e.nodeName.includes("-"),
-		[Di]: e.namespaceURI === ye
+		[Di]: e.nodeName.includes("-"),
+		[Oi]: e.namespaceURI === be
 	};
 }
-var Ii = /* @__PURE__ */ new Map();
-function Li(e) {
-	var t = e.getAttribute("is") || e.nodeName, n = Ii.get(t);
+var Li = /* @__PURE__ */ new Map();
+function Ri(e) {
+	var t = e.getAttribute("is") || e.nodeName, n = Li.get(t);
 	if (n) return n;
-	Ii.set(t, n = /* @__PURE__ */ new Set());
+	Li.set(t, n = /* @__PURE__ */ new Set());
 	for (var r, i = e, a = Element.prototype; a !== i;) {
 		for (var s in r = o(i), r) r[s].set && s !== "innerHTML" && s !== "textContent" && s !== "innerText" && n.add(s);
 		i = l(i);
@@ -2417,34 +2420,34 @@ function Li(e) {
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/dom/elements/bindings/input.js
-function Ri(e, t, n = t) {
+function zi(e, t, n = t) {
 	var r = /* @__PURE__ */ new WeakSet();
 	st(e, "input", async (i) => {
 		var a = i ? e.defaultValue : e.value;
-		if (a = zi(e) ? Bi(a) : a, n(a), N !== null && r.add(N), await lr(), a !== (a = t())) {
+		if (a = Bi(e) ? Vi(a) : a, n(a), P !== null && r.add(P), await ur(), a !== (a = t())) {
 			var o = e.selectionStart, s = e.selectionEnd, c = e.value.length;
 			if (e.value = a ?? "", s !== null) {
 				var l = e.value.length;
 				o === s && s === c && l > c ? (e.selectionStart = l, e.selectionEnd = l) : (e.selectionStart = o, e.selectionEnd = Math.min(s, l));
 			}
 		}
-	}), (T && e.defaultValue !== e.value || G(t) == null && e.value) && (n(zi(e) ? Bi(e.value) : e.value), N !== null && r.add(N)), wn(() => {
+	}), (T && e.defaultValue !== e.value || G(t) == null && e.value) && (n(Bi(e) ? Vi(e.value) : e.value), P !== null && r.add(P)), wn(() => {
 		var n = t();
 		if (e === document.activeElement) {
-			var i = N;
+			var i = P;
 			if (r.has(i)) return;
 		}
-		zi(e) && n === Bi(e.value) || (e.type !== "date" || n || e.value) && n !== e.value && (e.value = n ?? "");
+		Bi(e) && n === Vi(e.value) || (e.type !== "date" || n || e.value) && n !== e.value && (e.value = n ?? "");
 	});
 }
-function zi(e) {
+function Bi(e) {
 	var t = e.type;
 	return t === "number" || t === "range";
 }
-function Bi(e) {
+function Vi(e) {
 	return e === "" ? null : +e;
 }
-var Vi = /* @__PURE__ */ new class e {
+var Hi = /* @__PURE__ */ new class e {
 	#e = /* @__PURE__ */ new WeakMap();
 	#t;
 	#n;
@@ -2468,28 +2471,28 @@ var Vi = /* @__PURE__ */ new class e {
 		});
 	}
 }({ box: "border-box" });
-function Hi(e, t, n) {
-	var r = Vi.observe(e, () => n(e[t]));
+function Ui(e, t, n) {
+	var r = Hi.observe(e, () => n(e[t]));
 	Sn(() => (G(() => n(e[t])), r));
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/dom/elements/bindings/this.js
-function Ui(e, t) {
-	return e === t || e?.[x] === t;
+function Wi(e, t) {
+	return e === t || e?.[ce] === t;
 }
-function Wi(e = qe(), t, n, r) {
-	var i = A.r, a = U;
+function Gi(e = qe(), t, n, r) {
+	var i = j.r, a = U;
 	return Sn(() => {
 		var o, s;
 		return wn(() => {
 			o = s, s = r?.() || [], G(() => {
-				Ui(n(...s), e) || (t(e, ...s), o && Ui(n(...o), e) && t(null, ...o));
+				Wi(n(...s), e) || (t(e, ...s), o && Wi(n(...o), e) && t(null, ...o));
 			});
 		}), () => {
 			let r = a;
 			for (; r !== i && r.parent !== null && r.parent.f & 33554432;) r = r.parent;
 			let o = () => {
-				s && Ui(n(...s), e) && t(null, ...s);
+				s && Wi(n(...s), e) && t(null, ...s);
 			}, c = r.teardown;
 			r.teardown = () => {
 				o(), c?.();
@@ -2499,26 +2502,26 @@ function Wi(e = qe(), t, n, r) {
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/reactivity/store.js
-var Gi = !1;
-function Ki(e) {
-	var t = Gi;
+var Ki = !1;
+function qi(e) {
+	var t = Ki;
 	try {
-		return Gi = !1, [e(), Gi];
+		return Ki = !1, [e(), Ki];
 	} finally {
-		Gi = t;
+		Ki = t;
 	}
 }
 //#endregion
 //#region ui/node_modules/svelte/src/internal/client/reactivity/props.js
-function qi(e, t, n, r) {
+function Ji(e, t, n, r) {
 	var i = !0, o = !!(n & 8), s = !!(n & 16), c = r, l = !0, u = void 0, d = () => s && i ? (u ??= /* @__PURE__ */ ft(r), W(u)) : (l && (l = !1, c = s ? G(r) : r), c);
 	let f;
 	if (o) {
-		var p = x in e || ue in e;
+		var p = ce in e || ue in e;
 		f = a(e, t)?.set ?? (p && t in e ? (n) => e[t] = n : void 0);
 	}
 	var m, h = !1;
-	o ? [m, h] = Ki(() => e[t]) : m = e[t], m === void 0 && r !== void 0 && (m = d(), f && (i && k(t), f(m)));
+	o ? [m, h] = qi(() => e[t]) : m = e[t], m === void 0 && r !== void 0 && (m = d(), f && (i && Be(t), f(m)));
 	var g = i ? () => {
 		var n = e[t];
 		return n === void 0 ? d() : (l = !0, n);
@@ -2535,17 +2538,17 @@ function qi(e, t, n, r) {
 	}
 	var v = !1, y = (n & 1 ? ft : ht)(() => (v = !1, g()));
 	o && W(y);
-	var ee = U;
+	var b = U;
 	return (function(e, t) {
 		if (arguments.length > 0) {
-			let n = t ? W(y) : i && o ? I(e) : e;
-			return F(y, n), v = !0, c !== void 0 && (c = n), e;
+			let n = t ? W(y) : i && o ? L(e) : e;
+			return I(y, n), v = !0, c !== void 0 && (c = n), e;
 		}
-		return Bn && v || ee.f & 16384 ? y.v : W(y);
+		return Vn && v || b.f & 16384 ? y.v : W(y);
 	});
 }
-function Ji(e) {
-	A === null && Ne("onMount"), yn(() => {
+function Yi(e) {
+	j === null && Ne("onMount"), yn(() => {
 		let t = G(e);
 		if (typeof t == "function") return t;
 	});
@@ -2555,7 +2558,7 @@ function Ji(e) {
 typeof window < "u" && ((window.__svelte ??= {}).v ??= /* @__PURE__ */ new Set()).add("5");
 //#endregion
 //#region ui/src/lib/prefs.ts
-function Yi(e, t) {
+function Xi(e, t) {
 	try {
 		let n = localStorage.getItem(e);
 		return n === null ? t : JSON.parse(n);
@@ -2563,39 +2566,39 @@ function Yi(e, t) {
 		return t;
 	}
 }
-function Xi(e, t) {
+function Zi(e, t) {
 	try {
 		localStorage.setItem(e, JSON.stringify(t));
 	} catch {}
 }
 //#endregion
 //#region ui/src/lib/text.ts
-var Zi = (e) => String(e instanceof Error ? e.message : e), Qi = new Intl.Collator(void 0, {
+var Qi = (e) => String(e instanceof Error ? e.message : e), $i = new Intl.Collator(void 0, {
 	numeric: !0,
 	sensitivity: "base"
 });
-function $i(e, t) {
+function ea(e, t) {
 	let n = (e) => e.sort[t.id] ?? "";
 	return [...e].sort((e, r) => {
-		let i = n(e), a = n(r), o = typeof i == "number" && typeof a == "number" ? i - a : Qi.compare(String(i), String(a));
+		let i = n(e), a = n(r), o = typeof i == "number" && typeof a == "number" ? i - a : $i.compare(String(i), String(a));
 		return (t.desc ? -o : o) || e.id.localeCompare(r.id);
 	});
 }
-function ea(e, t) {
+function ta(e, t) {
 	return e.filter((e) => typeof e.lastUsed == "number" && e.lastUsed > 0 && (e.progress ?? 0) < 1).sort((e, t) => t.lastUsed - e.lastUsed || e.id.localeCompare(t.id)).slice(0, t);
 }
-var ta = /* @__PURE__ */ new Map(), na = /* @__PURE__ */ new Map();
-function ra(e, t) {
+var na = /* @__PURE__ */ new Map(), ra = /* @__PURE__ */ new Map();
+function ia(e, t) {
 	let n = e.text.toLowerCase();
 	return t.toLowerCase().split(/\s+/).filter(Boolean).every((e) => n.includes(e));
 }
-var ia = " › ", aa = (e, t) => (e ?? []).some((e) => e === t || e.startsWith(t + " › "));
-function oa(e, t) {
+var aa = " › ", oa = (e, t) => (e ?? []).some((e) => e === t || e.startsWith(t + " › "));
+function sa(e, t) {
 	let n = /* @__PURE__ */ new Map();
 	for (let [t, r] of e) {
-		let e = t.split(ia);
+		let e = t.split(aa);
 		e.forEach((t, i) => {
-			let a = e.slice(0, i + 1).join(ia), o = n.get(a) ?? {
+			let a = e.slice(0, i + 1).join(aa), o = n.get(a) ?? {
 				path: a,
 				name: t,
 				depth: i,
@@ -2606,17 +2609,17 @@ function oa(e, t) {
 		});
 	}
 	return [...n.values()].sort((e, t) => e.path.localeCompare(t.path)).filter((e) => {
-		let n = e.path.split(ia);
-		return n.slice(0, -1).every((e, r) => t.has(n.slice(0, r + 1).join(ia)));
+		let n = e.path.split(aa);
+		return n.slice(0, -1).every((e, r) => t.has(n.slice(0, r + 1).join(aa)));
 	});
 }
-function sa(e, t, n = []) {
+function ca(e, t, n = []) {
 	let r = /* @__PURE__ */ new Map();
 	for (let n of e) for (let e of t(n) ?? []) r.set(e, (r.get(e) ?? 0) + 1);
 	let i = [...r].filter(([e]) => !n.includes(e)).sort((e, t) => e[0].localeCompare(t[0]));
 	return [...n.map((e) => [e, r.get(e) ?? 0]), ...i];
 }
-function ca(e, t, n, r) {
+function la(e, t, n, r) {
 	let i = /* @__PURE__ */ new Map(), a = (e) => i.get(e.id), o = (e) => (typeof e.tabs == "function" ? e.tabs() : e.tabs) ?? [], s = (e, t) => {
 		if (e.from) return [];
 		let n = o(e);
@@ -2677,6 +2680,7 @@ function ca(e, t, n, r) {
 		search: r[0].search,
 		empty: r.map((e) => e.empty).join(" "),
 		emptyActions: u("emptyActions")?.emptyActions,
+		initialTools: r.flatMap((e) => e.initialTools ?? []),
 		detail: (e) => {
 			let t = a(e);
 			return t ? t.part.detail(t.item) : {
@@ -2711,15 +2715,15 @@ function ca(e, t, n, r) {
 		}
 	};
 }
-var la = (e) => e.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), ua = (e) => e.subject ?? la(e.title), da = /* @__PURE__ */ new Map();
-function fa(e) {
+var ua = (e) => e.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), da = (e) => e.subject ?? ua(e.title), fa = /* @__PURE__ */ new Map();
+function pa(e) {
 	let t = /* @__PURE__ */ new Map();
-	for (let n of e) t.set(ua(n), [...t.get(ua(n)) ?? [], n]);
+	for (let n of e) t.set(da(n), [...t.get(da(n)) ?? [], n]);
 	return [...t].map(([e, t]) => {
 		if (t.length === 1) return t[0];
-		let n = t.map((e) => e.id).join("\n"), r = da.get(n);
+		let n = t.map((e) => e.id).join("\n"), r = fa.get(n);
 		if (!r || t.some((e, t) => r.members[t] !== e.id)) {
-			let i = t.find((t) => la(t.title) === e)?.title ?? t[0].title, a = t[0].icon;
+			let i = t.find((t) => ua(t.title) === e)?.title ?? t[0].title, a = t[0].icon;
 			r = {
 				id: t[0].id,
 				title: i,
@@ -2728,30 +2732,30 @@ function fa(e) {
 				subject: e,
 				members: t.map((e) => e.id),
 				from: t.every((e) => e.from) ? t[0].from : void 0,
-				source: async () => ca(t[0].id, i, a, await Promise.all(t.map((e) => e.source())))
-			}, da.set(n, r);
+				source: async () => la(t[0].id, i, a, await Promise.all(t.map((e) => e.source())))
+			}, fa.set(n, r);
 		}
 		return r;
 	});
 }
 //#endregion
 //#region ui/src/lib/keys.ts
-var pa = !1, ma = /^(Meta|OS|Super|Hyper)(Left|Right)?$/;
+var ma = !1, ha = /^(Meta|OS|Super|Hyper)(Left|Right)?$/;
 if (typeof window < "u") {
 	let e = (e) => (t) => {
-		(ma.test(t.key) || ma.test(t.code)) && (pa = e);
+		(ha.test(t.key) || ha.test(t.code)) && (ma = e);
 	};
 	window.addEventListener("keydown", e(!0), !0), window.addEventListener("keyup", e(!1), !0), window.addEventListener("blur", () => {
-		pa = !1;
+		ma = !1;
 	});
 }
-function ha(e) {
-	return e.metaKey || pa || e.getModifierState?.("Super") || e.getModifierState?.("OS") || !1;
+function ga(e) {
+	return e.metaKey || ma || e.getModifierState?.("Super") || e.getModifierState?.("OS") || !1;
 }
 //#endregion
 //#region ui/src/lib/marquee.ts
-var ga = 5;
-function _a(e, t) {
+var _a = 5;
+function va(e, t) {
 	let n = t, r = null, i = null, a = {
 		x: 0,
 		y: 0
@@ -2799,7 +2803,7 @@ function _a(e, t) {
 			y: t.clientY
 		}, !i) {
 			let n = o(t.clientX, t.clientY);
-			if (Math.hypot(n.x - r.x, n.y - r.y) < ga) return;
+			if (Math.hypot(n.x - r.x, n.y - r.y) < _a) return;
 			i = document.createElement("div"), i.className = "marquee", e.append(i), e.setPointerCapture(t.pointerId), window.getSelection()?.removeAllRanges();
 		}
 		let n = e.getBoundingClientRect();
@@ -2831,35 +2835,35 @@ function _a(e, t) {
 }
 //#endregion
 //#region ui/src/lib/back.ts
-var va = globalThis, ya = va.kandinskyBackStack ??= va.atlasBackStack ?? [];
-va.atlasBackStack = ya;
-function ba(e, t) {
+var ya = globalThis, ba = ya.kandinskyBackStack ??= ya.atlasBackStack ?? [];
+ya.atlasBackStack = ba;
+function xa(e, t) {
 	let n = {
 		close: e,
 		shown: t
 	};
-	return ya.push(n), () => {
-		let e = ya.lastIndexOf(n);
-		e >= 0 && ya.splice(e, 1);
+	return ba.push(n), () => {
+		let e = ba.lastIndexOf(n);
+		e >= 0 && ba.splice(e, 1);
 	};
 }
 //#endregion
 //#region ui/src/components/Select.svelte
-var xa = /* @__PURE__ */ q("<span class=\"n svelte-ifm9j5\"> </span>"), Sa = /* @__PURE__ */ q("<li role=\"option\"><span class=\"l svelte-ifm9j5\"> </span><!></li>"), Ca = /* @__PURE__ */ q("<ul class=\"menu svelte-ifm9j5\" role=\"listbox\" tabindex=\"-1\"></ul>"), wa = /* @__PURE__ */ q("<div class=\"select svelte-ifm9j5\"><button type=\"button\" class=\"trigger svelte-ifm9j5\" aria-haspopup=\"listbox\"><span class=\"cur svelte-ifm9j5\"> </span> <svg viewBox=\"0 0 16 16\" width=\"12\" height=\"12\" aria-hidden=\"true\" class=\"svelte-ifm9j5\"><path d=\"M4 6l4 4 4-4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path></svg></button> <!></div>"), Ta = {
+var Sa = /* @__PURE__ */ q("<span class=\"n svelte-ifm9j5\"> </span>"), Ca = /* @__PURE__ */ q("<li role=\"option\"><span class=\"l svelte-ifm9j5\"> </span><!></li>"), wa = /* @__PURE__ */ q("<ul class=\"menu svelte-ifm9j5\" role=\"listbox\" tabindex=\"-1\"></ul>"), Ta = /* @__PURE__ */ q("<div class=\"select svelte-ifm9j5\"><button type=\"button\" class=\"trigger svelte-ifm9j5\" aria-haspopup=\"listbox\"><span class=\"cur svelte-ifm9j5\"> </span> <svg viewBox=\"0 0 16 16\" width=\"12\" height=\"12\" aria-hidden=\"true\" class=\"svelte-ifm9j5\"><path d=\"M4 6l4 4 4-4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path></svg></button> <!></div>"), Ea = {
 	hash: "svelte-ifm9j5",
 	code: ".select.svelte-ifm9j5 {position:relative;display:inline-block;min-width:180px;max-width:100%;}.trigger.svelte-ifm9j5 {display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;font:inherit;font-size:calc(13px * var(--ui-scale, 1));color:var(--text);background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:5px 9px;text-align:left;}.trigger.svelte-ifm9j5:hover {border-color:var(--text-faint);}.trigger.svelte-ifm9j5:focus-visible, .trigger[aria-expanded=\"true\"].svelte-ifm9j5 {outline:none;border-color:var(--accent);}.cur.svelte-ifm9j5 {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}svg.svelte-ifm9j5 {flex:none;color:var(--text-muted);}.menu.svelte-ifm9j5 {position:absolute;z-index:50;top:calc(100% + 4px);left:0;min-width:100%;max-width:460px;max-height:300px;overflow:auto;margin:0;padding:4px;list-style:none;background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:var(--radius-sm);box-shadow:var(--shadow-pop);}li.svelte-ifm9j5 {display:flex;flex-direction:column;gap:1px;padding:5px 9px;border-radius:4px;cursor:pointer;color:var(--text);font-size:calc(13px * var(--ui-scale, 1));}li.on.svelte-ifm9j5 {background:var(--bg-hover);}li.cur.svelte-ifm9j5 .l:where(.svelte-ifm9j5) {color:var(--accent);font-weight:600;}.n.svelte-ifm9j5 {color:var(--text-muted);font-size:.86em;}"
 };
-function Ea(e, t) {
-	Ge(t, !0), ii(e, Ta);
-	let n = /* @__PURE__ */ P(!1), r = /* @__PURE__ */ P(0), i, a = /* @__PURE__ */ P(void 0), o = /* @__PURE__ */ M(() => t.options.find((e) => e.value === t.value));
+function Da(e, t) {
+	Ge(t, !0), ai(e, Ea);
+	let n = /* @__PURE__ */ F(!1), r = /* @__PURE__ */ F(0), i, a = /* @__PURE__ */ F(void 0), o = /* @__PURE__ */ N(() => t.options.find((e) => e.value === t.value));
 	yn(() => {
-		if (W(n)) return ba(() => F(n, !1));
+		if (W(n)) return xa(() => I(n, !1));
 	});
 	function s() {
-		F(r, Math.max(0, t.options.findIndex((e) => e.value === t.value)), !0), F(n, !0), requestAnimationFrame(() => W(a)?.querySelector(".on")?.scrollIntoView({ block: "nearest" }));
+		I(r, Math.max(0, t.options.findIndex((e) => e.value === t.value)), !0), I(n, !0), requestAnimationFrame(() => W(a)?.querySelector(".on")?.scrollIntoView({ block: "nearest" }));
 	}
 	function c(e) {
-		F(n, !1), t.options[e] && t.options[e].value !== t.value && t.onchange(t.options[e].value), i.querySelector("button")?.focus();
+		I(n, !1), t.options[e] && t.options[e].value !== t.value && t.onchange(t.options[e].value), i.querySelector("button")?.focus();
 	}
 	function l(e) {
 		if (!W(n)) {
@@ -2871,49 +2875,49 @@ function Ea(e, t) {
 			].includes(e.key) && (e.preventDefault(), s());
 			return;
 		}
-		if (e.key === "Escape") e.preventDefault(), e.stopPropagation(), F(n, !1);
-		else if (e.key === "ArrowDown") e.preventDefault(), F(r, Math.min(t.options.length - 1, W(r) + 1), !0);
-		else if (e.key === "ArrowUp") e.preventDefault(), F(r, Math.max(0, W(r) - 1), !0);
+		if (e.key === "Escape") e.preventDefault(), e.stopPropagation(), I(n, !1);
+		else if (e.key === "ArrowDown") e.preventDefault(), I(r, Math.min(t.options.length - 1, W(r) + 1), !0);
+		else if (e.key === "ArrowUp") e.preventDefault(), I(r, Math.max(0, W(r) - 1), !0);
 		else if (e.key === "Enter" || e.key === " ") e.preventDefault(), c(W(r));
 		else if (e.key.length === 1) {
 			let n = t.options.findIndex((t) => t.label.toLowerCase().startsWith(e.key.toLowerCase()));
-			n >= 0 && F(r, n, !0);
+			n >= 0 && I(r, n, !0);
 		} else return;
 		requestAnimationFrame(() => W(a)?.children[W(r)]?.scrollIntoView({ block: "nearest" }));
 	}
 	function u(e) {
-		i.contains(e.relatedTarget) || F(n, !1);
+		i.contains(e.relatedTarget) || I(n, !1);
 	}
-	var d = wa(), f = L(d), p = R(L(f), !0);
-	De(2), O(f);
-	var m = z(f, 2), h = (e) => {
-		var n = Ca();
+	var d = Ta(), f = R(d), p = z(R(f), !0);
+	Oe(2), O(f);
+	var m = B(f, 2), h = (e) => {
+		var n = wa();
 		Z(n, 23, () => t.options, (e) => e.value, (e, n, i) => {
-			var a = Sa();
+			var a = Ca();
 			let o;
-			var s = L(a), l = R(s, !0), u = z(s), d = (e) => {
-				var t = xa(), r = R(t, !0);
-				B(() => Y(r, W(n).note)), J(e, t);
+			var s = R(a), l = z(s, !0), u = B(s), d = (e) => {
+				var t = Sa(), r = z(t, !0);
+				V(() => Y(r, W(n).note)), J(e, t);
 			};
 			X(u, (e) => {
 				W(n).note && e(d);
-			}), O(a), B(() => {
+			}), O(a), V(() => {
 				$(a, "aria-selected", W(n).value === t.value), o = Q(a, 1, "svelte-ifm9j5", null, o, {
 					on: W(i) === W(r),
 					cur: W(n).value === t.value
 				}), Y(l, W(n).label);
 			}), K("mousedown", a, (e) => {
 				e.preventDefault(), c(W(i));
-			}), K("mousemove", a, () => F(r, W(i), !0)), J(e, a);
-		}), O(n), Wi(n, (e) => F(a, e), () => W(a)), J(e, n);
+			}), K("mousemove", a, () => I(r, W(i), !0)), J(e, a);
+		}), O(n), Gi(n, (e) => I(a, e), () => W(a)), J(e, n);
 	};
 	X(m, (e) => {
 		W(n) && e(h);
-	}), O(d), Wi(d, (e) => i = e, () => i), B(() => {
+	}), O(d), Gi(d, (e) => i = e, () => i), V(() => {
 		$(f, "id", t.id), $(f, "aria-expanded", W(n)), $(f, "aria-label", t.label), $(f, "title", W(o)?.note), Y(p, W(o)?.label ?? t.value);
-	}), K("focusout", d, u), K("click", f, () => W(n) ? F(n, !1) : s()), K("keydown", f, l), J(e, d), Ke();
+	}), K("focusout", d, u), K("click", f, () => W(n) ? I(n, !1) : s()), K("keydown", f, l), J(e, d), Ke();
 }
-Dr([
+Or([
 	"focusout",
 	"click",
 	"keydown",
@@ -2922,7 +2926,7 @@ Dr([
 ]);
 //#endregion
 //#region ui/src/lib/icons.ts
-var Da = {
+var Oa = {
 	mic: "<rect x=\"9\" y=\"3\" width=\"6\" height=\"11\" rx=\"3\"/><path d=\"M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7\"/>",
 	camera: "<path d=\"M4 8.5A2 2 0 0 1 6 6.5h2l1.5-2h5l1.5 2h2a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z\"/><circle cx=\"12\" cy=\"13\" r=\"3.5\"/>",
 	indent: "<path d=\"M11 6h9M11 12h9M11 18h9\"/><path d=\"m4 9 3 3-3 3\"/>",
@@ -3039,34 +3043,34 @@ var Da = {
 	sticky: "<path d=\"M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z\"/><path d=\"M15 3v6h6\"/>",
 	crop: "<path d=\"M6 2.5V16a2 2 0 0 0 2 2h13.5\"/><path d=\"M18 21.5V8a2 2 0 0 0-2-2H2.5\"/>",
 	stamp: "<path d=\"m12 2.5 2.9 5.9 6.6 1-4.8 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5-4.8-4.6 6.6-1z\"/>"
-}, Oa = (e) => Object.hasOwn(Da, e);
-function ka(e, t = 16) {
-	return `<svg xmlns="http://www.w3.org/2000/svg" width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Da[e]}</svg>`;
+}, ka = (e) => Object.hasOwn(Oa, e);
+function Aa(e, t = 16) {
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Oa[e]}</svg>`;
 }
 //#endregion
 //#region ui/src/components/Icon.svelte
-var Aa = /* @__PURE__ */ q("<span class=\"icon svelte-1yrfdk4\"></span>"), ja = {
+var ja = /* @__PURE__ */ q("<span class=\"icon svelte-1yrfdk4\"></span>"), Ma = {
 	hash: "svelte-1yrfdk4",
 	code: "\n  /* sized by the interface's scale (Settings → font size, a tab's zoom), as the text beside it */.icon.svelte-1yrfdk4 {display:inline-flex;align-items:center;justify-content:center;flex:none;line-height:0;}.icon.svelte-1yrfdk4 svg {width:100%;height:100%;}"
 };
-function Ma(e, t) {
-	Ge(t, !0), ii(e, ja);
-	let n = qi(t, "size", 3, 16);
-	var r = Aa();
+function Na(e, t) {
+	Ge(t, !0), ai(e, Ma);
+	let n = Ji(t, "size", 3, 16);
+	var r = ja();
 	let i;
-	ri(r, () => ka(t.name, n()), !0), O(r), B(() => i = gi(r, "", i, {
+	ii(r, () => Aa(t.name, n()), !0), O(r), V(() => i = _i(r, "", i, {
 		width: `calc(${n() ?? ""}px * var(--ui-scale, 1))`,
 		height: `calc(${n() ?? ""}px * var(--ui-scale, 1))`
 	})), J(e, r), Ke();
 }
 //#endregion
 //#region plugins/beta/catalog/ui/src/Icon.svelte
-function Na(e, t) {
+function Pa(e, t) {
 	Ge(t, !0);
-	let n = qi(t, "size", 3, 16);
+	let n = Ji(t, "size", 3, 16);
 	{
-		let r = /* @__PURE__ */ M(() => Oa(t.name) ? t.name : "library");
-		Ma(e, {
+		let r = /* @__PURE__ */ N(() => ka(t.name) ? t.name : "library");
+		Na(e, {
 			get name() {
 				return W(r);
 			},
@@ -3079,13 +3083,13 @@ function Na(e, t) {
 }
 //#endregion
 //#region plugins/beta/catalog/ui/src/LibraryCover.svelte
-var Pa = /* @__PURE__ */ q("<img alt=\"\"/>"), Fa = /* @__PURE__ */ q("<div aria-hidden=\"true\"> </div>"), Ia = /* @__PURE__ */ q("<div><!></div>"), La = {
+var Fa = /* @__PURE__ */ q("<img alt=\"\"/>"), Ia = /* @__PURE__ */ q("<div aria-hidden=\"true\"> </div>"), La = /* @__PURE__ */ q("<div><!></div>"), Ra = {
 	hash: "svelte-enia8e",
-	code: ".cover.svelte-enia8e {width:100%;aspect-ratio:2 / 3;object-fit:cover;border-radius:var(--radius-sm);background:var(--bg-alt);box-shadow:var(--shadow-sm);}.cover.big.svelte-enia8e {aspect-ratio:auto;max-height:280px;width:auto;max-width:100%;margin-bottom:10px;}.tile.svelte-enia8e {display:grid;place-items:center;font-size:2.2em;font-weight:600;box-shadow:none;background:hsl(var(--hue) 32% 50% / .22);color:hsl(var(--hue) 40% 42%);} /* literal: a hue per title */\n  /* the panel's: a tile its column's width while the picture is missing or on its way, not a blank column */.tile.big.svelte-enia8e {aspect-ratio:2 / 3;width:100%;max-height:240px;font-size:3em;}.wrap.svelte-enia8e {width:100%;min-height:1px;}"
+	code: ".cover.svelte-enia8e {display:block;width:100%;aspect-ratio:2 / 3;object-fit:cover;border-radius:2px 6px 6px 2px;background:var(--bg-alt);box-shadow:var(--shadow-sm);}.cover.big.svelte-enia8e {aspect-ratio:auto;max-height:280px;width:auto;max-width:100%;margin-bottom:10px;}.tile.svelte-enia8e {--cloth: #235d4c;--ring: #789d82;display:grid;place-items:center;color:#fffaf0;font:500 2.4em var(--journal-serif, Georgia, serif);background:var(--journal-binding, linear-gradient(90deg, #0003, transparent 9%)),\n      radial-gradient(circle at 54% 50%, transparent 28%, var(--ring) 29% 30%, transparent 31% 35%, var(--ring) 36% 37%, transparent 38%),\n      var(--cloth);}.tile[data-design=\"1\"].svelte-enia8e {--cloth: #304d80;--ring: #91a1c3;}.tile[data-design=\"2\"].svelte-enia8e {--cloth: #913e2e;--ring: #dfab83;}.tile[data-design=\"3\"].svelte-enia8e {--cloth: #4a5441;--ring: #aab082;}\n  /* the panel's: a tile its column's width while the picture is missing or on its way, not a blank column */.tile.big.svelte-enia8e {aspect-ratio:2 / 3;width:100%;max-height:240px;font-size:3em;}.wrap.svelte-enia8e {width:100%;min-height:1px;}html.eink .cover.svelte-enia8e {outline:1px solid var(--border);outline-offset:-1px;box-shadow:none;}html.eink .tile.svelte-enia8e {background:var(--accent-soft);color:var(--text);}"
 };
-function Ra(e, t) {
-	Ge(t, !0), ii(e, La);
-	let n = qi(t, "big", 3, !1), r = /* @__PURE__ */ P(null), i = /* @__PURE__ */ P(void 0);
+function za(e, t) {
+	Ge(t, !0), ai(e, Ra);
+	let n = Ji(t, "big", 3, !1), r = /* @__PURE__ */ F(null), i = /* @__PURE__ */ F(void 0);
 	async function a(e) {
 		let r = typeof e == "function" ? await e() : e;
 		return r ? /^(https?:|data:|blob:)/i.test(r) ? r : t.kandinsky.thumbUrl(r.replace(/^!?\[\[|\]\]$/g, "").split("|")[0], n() ? 520 : 260) : null;
@@ -3094,50 +3098,50 @@ function Ra(e, t) {
 		let e = t.cover, n = W(i);
 		if (!n) return;
 		let o = !0;
-		F(r, null);
+		I(r, null);
 		let s = new IntersectionObserver((t) => {
 			t.some((e) => e.isIntersecting) && (s.disconnect(), a(e).then((e) => {
-				o && F(r, e, !0);
+				o && I(r, e, !0);
 			}, () => {}));
 		}, { rootMargin: "400px" });
 		return s.observe(n), () => {
 			o = !1, s.disconnect();
 		};
 	});
-	let o = /* @__PURE__ */ M(() => t.title.replace(/[^\p{L}\p{N}]/gu, "").charAt(0).toUpperCase() || "?"), s = /* @__PURE__ */ M(() => [...t.title].reduce((e, t) => (e * 31 + t.charCodeAt(0)) % 360, 7));
-	var c = Ia();
+	let o = /* @__PURE__ */ N(() => t.title.replace(/[^\p{L}\p{N}]/gu, "").charAt(0).toUpperCase() || "?"), s = /* @__PURE__ */ N(() => [...t.title].reduce((e, t) => (e * 31 + t.charCodeAt(0)) % 360, 7) % 4);
+	var c = La();
 	let l;
-	var u = L(c), d = (e) => {
-		var t = Pa();
+	var u = R(c), d = (e) => {
+		var t = Fa();
 		let i;
-		B(() => {
+		V(() => {
 			i = Q(t, 1, "cover svelte-enia8e", null, i, { big: n() }), $(t, "src", W(r));
 		}), J(e, t);
 	}, f = (e) => {
-		var t = Fa();
-		let r, i;
-		var a = R(t, !0);
-		B(() => {
-			r = Q(t, 1, "cover tile svelte-enia8e", null, r, { big: n() }), i = gi(t, "", i, { "--hue": W(s) }), Y(a, W(o));
+		var t = Ia();
+		let r;
+		var i = z(t, !0);
+		V(() => {
+			r = Q(t, 1, "cover tile svelte-enia8e", null, r, { big: n() }), $(t, "data-design", W(s)), Y(i, W(o));
 		}), J(e, t);
 	};
 	X(u, (e) => {
 		W(r) ? e(d) : e(f, -1);
-	}), O(c), Wi(c, (e) => F(i, e), () => W(i)), B(() => l = Q(c, 1, "wrap svelte-enia8e", null, l, { big: n() })), J(e, c), Ke();
+	}), O(c), Gi(c, (e) => I(i, e), () => W(i)), V(() => l = Q(c, 1, "wrap svelte-enia8e", null, l, { big: n() })), J(e, c), Ke();
 }
 //#endregion
 //#region plugins/beta/catalog/ui/src/Library.svelte
-var za = /* @__PURE__ */ q("<button><!> </button>"), Ba = /* @__PURE__ */ q("<div class=\"drop-hint svelte-7gk24t\"> </div>"), Va = /* @__PURE__ */ q("<button role=\"radio\"> </button>"), Ha = /* @__PURE__ */ q("<div class=\"seg svelte-7gk24t\" role=\"radiogroup\" aria-label=\"Layout\"></div>"), Ua = /* @__PURE__ */ q("<button class=\"btn home svelte-7gk24t\"><!> <!></button>"), Wa = /* @__PURE__ */ q("<form class=\"add svelte-7gk24t\"><input spellcheck=\"false\" class=\"svelte-7gk24t\"/> <button class=\"btn primary svelte-7gk24t\"> </button></form>"), Ga = /* @__PURE__ */ q("<button> <span class=\"c svelte-7gk24t\"> </span></button>"), Ka = /* @__PURE__ */ q("<div class=\"types svelte-7gk24t\" role=\"toolbar\" aria-label=\"Type\"><button>All <span class=\"c svelte-7gk24t\"> </span></button> <!></div>"), qa = /* @__PURE__ */ q("<button class=\"btn primary svelte-7gk24t\"> </button>"), Ja = /* @__PURE__ */ q("<p class=\"muted pad svelte-7gk24t\"> <!></p>"), Ya = /* @__PURE__ */ q("<span class=\"bar svelte-7gk24t\"></span>"), Xa = /* @__PURE__ */ q("<button class=\"go svelte-7gk24t\"><!> <span class=\"t svelte-7gk24t\"></span> <!></button>"), Za = /* @__PURE__ */ q("<section class=\"continue svelte-7gk24t\" aria-label=\"Continue\"><h4 class=\"svelte-7gk24t\">Continue</h4> <div class=\"strip svelte-7gk24t\"></div></section>"), Qa = /* @__PURE__ */ q("<button class=\"twisty svelte-7gk24t\"><!></button>"), $a = /* @__PURE__ */ q("<span class=\"twisty svelte-7gk24t\"></span>"), eo = /* @__PURE__ */ q("<div class=\"tree-row svelte-7gk24t\"><!> <button><!><span class=\"n svelte-7gk24t\"> </span><span class=\"c svelte-7gk24t\"> </span></button></div>"), to = /* @__PURE__ */ q("<button><!><span class=\"n svelte-7gk24t\"> </span><span class=\"c svelte-7gk24t\"> </span></button>"), no = /* @__PURE__ */ q("<h4 class=\"svelte-7gk24t\"> </h4> <!>", 1), ro = /* @__PURE__ */ q("<button><span class=\"hash svelte-7gk24t\">#</span><span class=\"n svelte-7gk24t\"> </span><span class=\"c svelte-7gk24t\"> </span></button>"), io = /* @__PURE__ */ q("<button class=\"h4 svelte-7gk24t\"><!>Tags <span class=\"c svelte-7gk24t\"> </span></button> <!>", 1), ao = /* @__PURE__ */ q("<nav class=\"side svelte-7gk24t\"><button><!><span class=\"n svelte-7gk24t\"> </span><span class=\"c svelte-7gk24t\"> </span></button> <!> <!></nav>"), oo = /* @__PURE__ */ q("<th scope=\"col\"><button type=\"button\" class=\"th-btn svelte-7gk24t\"><span class=\"svelte-7gk24t\"> </span><span class=\"sort-ind svelte-7gk24t\" aria-hidden=\"true\"> </span></button></th>"), so = /* @__PURE__ */ q("<td class=\"c-title svelte-7gk24t\"><button type=\"button\" class=\"row-focus svelte-7gk24t\"><span class=\"t svelte-7gk24t\"></span></button></td>"), co = /* @__PURE__ */ q("<span class=\"flag green svelte-7gk24t\">PDF</span>"), lo = /* @__PURE__ */ q("<span class=\"flag red svelte-7gk24t\">no PDF</span>"), uo = /* @__PURE__ */ q("<span class=\"muted\">—</span>"), fo = /* @__PURE__ */ q("<td class=\"c-pdf svelte-7gk24t\"><!></td>"), po = /* @__PURE__ */ q("<td> </td>"), mo = /* @__PURE__ */ q("<tr></tr>"), ho = /* @__PURE__ */ q("<div class=\"sr-only svelte-7gk24t\" role=\"status\"> </div> <table class=\"zot-table svelte-7gk24t\"><caption class=\"sr-only svelte-7gk24t\"> </caption><thead class=\"svelte-7gk24t\"><tr></tr></thead><tbody></tbody></table>", 1), go = /* @__PURE__ */ q("<button class=\"btn from-home svelte-7gk24t\"> <!></button>"), _o = /* @__PURE__ */ q("<div class=\"from-head svelte-7gk24t\" role=\"heading\" aria-level=\"3\"><!><span class=\"fh svelte-7gk24t\"> </span> <span class=\"fc svelte-7gk24t\"> </span> <!></div>"), vo = /* @__PURE__ */ q("<span class=\"m svelte-7gk24t\"> </span>"), yo = /* @__PURE__ */ q("<button><!> <!> <span class=\"t svelte-7gk24t\"></span> <!></button>"), bo = /* @__PURE__ */ q("<span> </span>"), xo = /* @__PURE__ */ q("<span class=\"flags svelte-7gk24t\"></span>"), So = /* @__PURE__ */ q("<button><span class=\"t svelte-7gk24t\"></span> <!> <!> <!></button>"), Co = /* @__PURE__ */ q("<!> <!>", 1), wo = /* @__PURE__ */ q("<div class=\"empty-actions svelte-7gk24t\"><!> <!></div>"), To = /* @__PURE__ */ q("<div class=\"empty-state pad none svelte-7gk24t\"><p class=\"muted svelte-7gk24t\"> </p> <!></div>"), Eo = /* @__PURE__ */ q("<li class=\"svelte-7gk24t\"></li>"), Do = /* @__PURE__ */ q("<li class=\"muted svelte-7gk24t\"> </li>"), Oo = /* @__PURE__ */ q("<aside class=\"detail many svelte-7gk24t\" aria-label=\"Picked\"><div class=\"kind svelte-7gk24t\"> </div> <ul class=\"picked svelte-7gk24t\"><!><!></ul> <div class=\"actions svelte-7gk24t\"><!><button class=\"btn svelte-7gk24t\">Clear</button></div></aside>"), ko = /* @__PURE__ */ q("<button class=\"scrim svelte-7gk24t\" aria-label=\"Close\"></button>"), Ao = /* @__PURE__ */ q("<button class=\"close icon-btn svelte-7gk24t\" aria-label=\"Close\" title=\"Close\"><!></button>"), jo = /* @__PURE__ */ q("<span class=\"hint svelte-7gk24t\"> </span>"), Mo = /* @__PURE__ */ q("<textarea class=\"svelte-7gk24t\"></textarea>"), No = /* @__PURE__ */ q("<input class=\"svelte-7gk24t\"/>"), Po = /* @__PURE__ */ q("<label> <!> <!></label>"), Fo = /* @__PURE__ */ q("<form class=\"edit svelte-7gk24t\"><!> <div class=\"actions svelte-7gk24t\"><button class=\"btn primary svelte-7gk24t\">Save</button><button type=\"button\" class=\"btn svelte-7gk24t\">Cancel</button></div></form>"), Io = /* @__PURE__ */ q("<div class=\"kind svelte-7gk24t\"> </div>"), Lo = /* @__PURE__ */ q("<p> </p>"), Ro = /* @__PURE__ */ q("<button class=\"btn svelte-7gk24t\" aria-label=\"More\"><!></button>"), zo = /* @__PURE__ */ q("<div class=\"facts-pic svelte-7gk24t\"><!></div>"), Bo = /* @__PURE__ */ q("<dt class=\"svelte-7gk24t\"> </dt><dd class=\"svelte-7gk24t\"> </dd>", 1), Vo = /* @__PURE__ */ q("<dl class=\"svelte-7gk24t\"></dl>"), Ho = /* @__PURE__ */ q("<div><!> <!></div>"), Uo = /* @__PURE__ */ q("<div class=\"choice svelte-7gk24t\" role=\"radiogroup\"><span class=\"svelte-7gk24t\"> </span> <!></div>"), Wo = /* @__PURE__ */ q("<a target=\"_blank\" rel=\"noreferrer\" class=\"svelte-7gk24t\"><!> </a>"), Go = /* @__PURE__ */ q("<div class=\"links svelte-7gk24t\"></div>"), Ko = /* @__PURE__ */ q("<button class=\"tag coll svelte-7gk24t\"><!> </button>"), qo = /* @__PURE__ */ q("<button class=\"tag svelte-7gk24t\"> </button>"), Jo = /* @__PURE__ */ q("<div class=\"tags svelte-7gk24t\"><!> <!></div>"), Yo = /* @__PURE__ */ q("<h3 class=\"svelte-7gk24t\"> </h3><p class=\"abstract svelte-7gk24t\"> </p>", 1), Xo = /* @__PURE__ */ q("<h3 class=\"svelte-7gk24t\">Your notes</h3><p class=\"abstract own svelte-7gk24t\"> </p><button class=\"kandinsky-btn more-notes svelte-7gk24t\">Open the notes</button>", 1), Zo = /* @__PURE__ */ q("<div></div>"), Qo = /* @__PURE__ */ q("<div class=\"links-bar svelte-7gk24t\"><!></div>"), $o = /* @__PURE__ */ q("<!> <aside class=\"detail svelte-7gk24t\"><!> <!> <!> <h2 class=\"svelte-7gk24t\"></h2> <!> <div class=\"actions svelte-7gk24t\"><!> <!></div> <!> <!> <!> <!> <!> <!> <!></aside>", 1), es = /* @__PURE__ */ q("<aside class=\"detail none svelte-7gk24t\" aria-label=\"Details\"><p> <span class=\"keys-only\"><br/>↑ ↓ move, Enter opens.</span></p></aside>"), ts = /* @__PURE__ */ q("<div tabindex=\"0\" role=\"application\"><!> <header class=\"svelte-7gk24t\"><h1 class=\"svelte-7gk24t\"><!> <span class=\"count svelte-7gk24t\"> </span></h1> <input class=\"search svelte-7gk24t\" spellcheck=\"false\"/> <!> <!> <!> <!> <!></header> <!> <!> <!> <div><!> <div><!></div> <!></div></div>"), ns = {
+var Ba = /* @__PURE__ */ q("<button><!> </button>"), Va = /* @__PURE__ */ q("<span class=\"svelte-7gk24t\"> </span>"), Ha = /* @__PURE__ */ q("<button><!><span class=\"svelte-7gk24t\"> </span></button>"), Ua = /* @__PURE__ */ q("<details class=\"disclosure svelte-7gk24t\"><summary class=\"btn svelte-7gk24t\"><!><!></summary> <div class=\"action-list svelte-7gk24t\" role=\"group\"></div></details>"), Wa = /* @__PURE__ */ q("<div class=\"drop-hint svelte-7gk24t\"> </div>"), Ga = /* @__PURE__ */ q("<button class=\"btn home svelte-7gk24t\"> <!></button>"), Ka = /* @__PURE__ */ q("<button role=\"radio\"> </button>"), qa = /* @__PURE__ */ q("<div class=\"seg svelte-7gk24t\" role=\"radiogroup\" aria-label=\"Layout\"></div>"), Ja = /* @__PURE__ */ q("<div class=\"view-controls svelte-7gk24t\"><!> <!></div>"), Ya = /* @__PURE__ */ q("<form class=\"add svelte-7gk24t\"><input spellcheck=\"false\" class=\"svelte-7gk24t\"/> <button class=\"btn primary svelte-7gk24t\"> </button></form>"), Xa = /* @__PURE__ */ q("<button> <span class=\"c svelte-7gk24t\"> </span></button>"), Za = /* @__PURE__ */ q("<div class=\"types svelte-7gk24t\" role=\"toolbar\" aria-label=\"Type\"><button>All <span class=\"c svelte-7gk24t\"> </span></button> <!></div>"), Qa = /* @__PURE__ */ q("<button class=\"btn primary svelte-7gk24t\"> </button>"), $a = /* @__PURE__ */ q("<p class=\"muted pad svelte-7gk24t\"> <!></p>"), eo = /* @__PURE__ */ q("<span class=\"bar svelte-7gk24t\"></span>"), to = /* @__PURE__ */ q("<button class=\"go svelte-7gk24t\"><!> <span class=\"reading svelte-7gk24t\"><span class=\"t svelte-7gk24t\"></span> <!></span></button>"), no = /* @__PURE__ */ q("<section class=\"continue svelte-7gk24t\" aria-label=\"Continue\"><h2 class=\"svelte-7gk24t\">Continue</h2> <div class=\"strip svelte-7gk24t\"></div></section>"), ro = /* @__PURE__ */ q("<button class=\"twisty svelte-7gk24t\"><!></button>"), io = /* @__PURE__ */ q("<span class=\"twisty svelte-7gk24t\"></span>"), ao = /* @__PURE__ */ q("<div class=\"tree-row svelte-7gk24t\"><!> <button><!><span class=\"n svelte-7gk24t\"> </span><span class=\"c svelte-7gk24t\"> </span></button></div>"), oo = /* @__PURE__ */ q("<button><!><span class=\"n svelte-7gk24t\"> </span><span class=\"c svelte-7gk24t\"> </span></button>"), so = /* @__PURE__ */ q("<h4 class=\"svelte-7gk24t\"> </h4> <!>", 1), co = /* @__PURE__ */ q("<button><span class=\"hash svelte-7gk24t\">#</span><span class=\"n svelte-7gk24t\"> </span><span class=\"c svelte-7gk24t\"> </span></button>"), lo = /* @__PURE__ */ q("<button class=\"h4 svelte-7gk24t\"><!>Tags <span class=\"c svelte-7gk24t\"> </span></button> <!>", 1), uo = /* @__PURE__ */ q("<nav class=\"side svelte-7gk24t\"><button><!><span class=\"n svelte-7gk24t\"> </span><span class=\"c svelte-7gk24t\"> </span></button> <!> <!></nav>"), fo = /* @__PURE__ */ q("<th scope=\"col\"><button type=\"button\" class=\"th-btn svelte-7gk24t\"><span class=\"svelte-7gk24t\"> </span><span class=\"sort-ind svelte-7gk24t\" aria-hidden=\"true\"> </span></button></th>"), po = /* @__PURE__ */ q("<td class=\"c-title svelte-7gk24t\"><button type=\"button\" class=\"row-focus svelte-7gk24t\"><span class=\"t svelte-7gk24t\"></span></button></td>"), mo = /* @__PURE__ */ q("<span class=\"flag green svelte-7gk24t\">PDF</span>"), ho = /* @__PURE__ */ q("<span class=\"flag red svelte-7gk24t\">no PDF</span>"), go = /* @__PURE__ */ q("<span class=\"muted\">—</span>"), _o = /* @__PURE__ */ q("<td class=\"c-pdf svelte-7gk24t\"><!></td>"), vo = /* @__PURE__ */ q("<td> </td>"), yo = /* @__PURE__ */ q("<tr></tr>"), bo = /* @__PURE__ */ q("<div class=\"sr-only svelte-7gk24t\" role=\"status\"> </div> <table class=\"zot-table svelte-7gk24t\"><caption class=\"sr-only svelte-7gk24t\"> </caption><thead class=\"svelte-7gk24t\"><tr></tr></thead><tbody></tbody></table>", 1), xo = /* @__PURE__ */ q("<button class=\"btn from-home svelte-7gk24t\"> <!></button>"), So = /* @__PURE__ */ q("<div class=\"from-head svelte-7gk24t\" role=\"heading\" aria-level=\"3\"><!><span class=\"fh svelte-7gk24t\"> </span> <span class=\"fc svelte-7gk24t\"> </span> <!></div>"), Co = /* @__PURE__ */ q("<span class=\"m svelte-7gk24t\"> </span>"), wo = /* @__PURE__ */ q("<button><!> <!> <span class=\"t svelte-7gk24t\"></span> <!></button>"), To = /* @__PURE__ */ q("<span> </span>"), Eo = /* @__PURE__ */ q("<span class=\"flags svelte-7gk24t\"></span>"), Do = /* @__PURE__ */ q("<button><span class=\"t svelte-7gk24t\"></span> <!> <!> <!></button>"), Oo = /* @__PURE__ */ q("<!> <!>", 1), ko = /* @__PURE__ */ q("<div class=\"empty-actions svelte-7gk24t\"><!> <!></div>"), Ao = /* @__PURE__ */ q("<div class=\"empty-state pad none svelte-7gk24t\"><p class=\"muted svelte-7gk24t\"> </p> <!></div>"), jo = /* @__PURE__ */ q("<li class=\"svelte-7gk24t\"></li>"), Mo = /* @__PURE__ */ q("<li class=\"muted svelte-7gk24t\"> </li>"), No = /* @__PURE__ */ q("<aside class=\"detail many svelte-7gk24t\" aria-label=\"Picked\"><div class=\"kind svelte-7gk24t\"> </div> <ul class=\"picked svelte-7gk24t\"><!><!></ul> <div class=\"actions svelte-7gk24t\"><!><button class=\"btn svelte-7gk24t\">Clear</button></div></aside>"), Po = /* @__PURE__ */ q("<button class=\"scrim svelte-7gk24t\" aria-label=\"Close\"></button>"), Fo = /* @__PURE__ */ q("<button class=\"close icon-btn svelte-7gk24t\" aria-label=\"Close\" title=\"Close\"><!></button>"), Io = /* @__PURE__ */ q("<span class=\"hint svelte-7gk24t\"> </span>"), Lo = /* @__PURE__ */ q("<textarea class=\"svelte-7gk24t\"></textarea>"), Ro = /* @__PURE__ */ q("<input class=\"svelte-7gk24t\"/>"), zo = /* @__PURE__ */ q("<label> <!> <!></label>"), Bo = /* @__PURE__ */ q("<form class=\"edit svelte-7gk24t\"><!> <div class=\"actions svelte-7gk24t\"><button class=\"btn primary svelte-7gk24t\">Save</button><button type=\"button\" class=\"btn svelte-7gk24t\">Cancel</button></div></form>"), Vo = /* @__PURE__ */ q("<div class=\"kind svelte-7gk24t\"> </div>"), Ho = /* @__PURE__ */ q("<p> </p>"), Uo = /* @__PURE__ */ q("<div class=\"facts-pic svelte-7gk24t\"><!></div>"), Wo = /* @__PURE__ */ q("<dt class=\"svelte-7gk24t\"> </dt><dd class=\"svelte-7gk24t\"> </dd>", 1), Go = /* @__PURE__ */ q("<dl class=\"svelte-7gk24t\"></dl>"), Ko = /* @__PURE__ */ q("<div><!> <!></div>"), qo = /* @__PURE__ */ q("<div class=\"choice svelte-7gk24t\" role=\"radiogroup\"><span class=\"svelte-7gk24t\"> </span> <!></div>"), Jo = /* @__PURE__ */ q("<a target=\"_blank\" rel=\"noreferrer\" class=\"svelte-7gk24t\"><!> </a>"), Yo = /* @__PURE__ */ q("<div class=\"links svelte-7gk24t\"></div>"), Xo = /* @__PURE__ */ q("<button class=\"tag coll svelte-7gk24t\"><!> </button>"), Zo = /* @__PURE__ */ q("<button class=\"tag svelte-7gk24t\"> </button>"), Qo = /* @__PURE__ */ q("<div class=\"tags svelte-7gk24t\"><!> <!></div>"), $o = /* @__PURE__ */ q("<h3 class=\"svelte-7gk24t\"> </h3><p class=\"abstract svelte-7gk24t\"> </p>", 1), es = /* @__PURE__ */ q("<h3 class=\"svelte-7gk24t\">Your notes</h3><p class=\"abstract own svelte-7gk24t\"> </p><button class=\"kandinsky-btn more-notes svelte-7gk24t\">Open the notes</button>", 1), ts = /* @__PURE__ */ q("<div></div>"), ns = /* @__PURE__ */ q("<div class=\"links-bar svelte-7gk24t\"><!></div>"), rs = /* @__PURE__ */ q("<!> <aside class=\"detail svelte-7gk24t\"><!> <!> <!> <h2 class=\"svelte-7gk24t\"></h2> <!> <div class=\"actions svelte-7gk24t\"><!> <!></div> <!> <!> <!> <!> <!> <!> <!></aside>", 1), is = /* @__PURE__ */ q("<aside class=\"detail none svelte-7gk24t\" aria-label=\"Details\"><p> <span class=\"keys-only\"><br/>↑ ↓ move, Enter opens.</span></p></aside>"), as = /* @__PURE__ */ q("<div tabindex=\"0\" role=\"application\"><!> <header class=\"svelte-7gk24t\"><div class=\"masthead svelte-7gk24t\"><div class=\"svelte-7gk24t\"><h1 class=\"svelte-7gk24t\"> </h1> <span class=\"count svelte-7gk24t\"> </span></div> <div class=\"source-actions svelte-7gk24t\"><!> <!> <!></div></div> <div class=\"browse svelte-7gk24t\"><label class=\"search svelte-7gk24t\"><!> <input spellcheck=\"false\" class=\"svelte-7gk24t\"/></label> <!></div> <!></header> <!> <!> <!> <div><!> <div><!></div> <!></div></div>"), os = {
 	hash: "svelte-7gk24t",
-	code: ".types.svelte-7gk24t {display:flex;gap:6px;flex-wrap:wrap;padding:0 16px 10px;}.chip.svelte-7gk24t {display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;border:1px solid var(--border);color:var(--text-muted);font-size:calc(12.5px * var(--ui-scale, 1));}.chip.svelte-7gk24t:hover {background:var(--bg-hover);color:var(--text);}.chip.on.svelte-7gk24t {background:var(--accent-soft);border-color:color-mix(in srgb, var(--accent) 45%, transparent);color:var(--accent);}.chip.svelte-7gk24t .c:where(.svelte-7gk24t) {color:var(--text-faint);font-variant-numeric:tabular-nums;}.library.svelte-7gk24t {height:100%;display:flex;flex-direction:column;background:var(--bg);outline:none;position:relative;}.library.dragging.svelte-7gk24t {box-shadow:inset 0 0 0 2px var(--accent);}.drop-hint.svelte-7gk24t {position:absolute;inset:0;z-index:5;display:grid;place-items:center;pointer-events:none;background:color-mix(in srgb, var(--bg) 70%, transparent);color:var(--accent);font-size:calc(16px * var(--ui-scale, 1));font-weight:600;}header.svelte-7gk24t {display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--border);}h1.svelte-7gk24t {display:inline-flex;gap:8px;align-items:center;margin:0 8px 0 0;font-size:calc(17px * var(--ui-scale, 1));color:var(--heading);}.count.svelte-7gk24t {font-size:.7em;font-weight:500;color:var(--text-faint);}input.svelte-7gk24t {font:inherit;font-size:calc(13px * var(--ui-scale, 1));color:var(--text);background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:5px 9px;}input.svelte-7gk24t:focus {outline:none;border-color:var(--accent);}.search.svelte-7gk24t {flex:1;min-width:220px;}.add.svelte-7gk24t {display:flex;gap:6px;}.add.svelte-7gk24t input:where(.svelte-7gk24t) {width:270px;} /* the placeholder whole (clipped text is a bug) */.seg.svelte-7gk24t {display:inline-flex;border:1px solid var(--border-strong);border-radius:var(--radius-sm);overflow:hidden;}.seg.svelte-7gk24t button:where(.svelte-7gk24t) {padding:4px 10px;color:var(--text-muted);}.seg.svelte-7gk24t button.on:where(.svelte-7gk24t) {background:var(--accent-soft);color:var(--accent);}.btn.svelte-7gk24t {display:inline-flex;gap:6px;align-items:center;border:1px solid var(--border-strong);}.btn.svelte-7gk24t:hover:not(:disabled):not(.primary) {background:var(--bg-hover);}.btn.svelte-7gk24t:disabled {opacity:.45;cursor:default;}.btn.danger.svelte-7gk24t {color:var(--red);}.edit.svelte-7gk24t {display:grid;grid-template-columns:1fr 2fr;gap:8px;margin:0 0 14px;padding:12px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--bg-alt);}.edit.svelte-7gk24t label:where(.svelte-7gk24t) {grid-column:1 / -1;display:flex;flex-direction:column;gap:3px;color:var(--text-muted);font-size:calc(12px * var(--ui-scale, 1));}.edit.svelte-7gk24t label.half:where(.svelte-7gk24t) {grid-column:auto;}.edit.svelte-7gk24t .actions:where(.svelte-7gk24t) {grid-column:1 / -1;}.edit.svelte-7gk24t textarea:where(.svelte-7gk24t) {font:inherit;font-size:calc(13px * var(--ui-scale, 1));color:var(--text);background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:5px 9px;resize:vertical;}.hint.svelte-7gk24t {color:var(--text-faint);font-weight:400;}.body.svelte-7gk24t {flex:1;min-height:0;display:grid;grid-template-columns:210px minmax(300px, 1.15fr) minmax(280px, 1fr);}.body.bare.svelte-7gk24t {grid-template-columns:minmax(300px, 1.4fr) minmax(280px, 1fr);}.list.empty-list.svelte-7gk24t {grid-column:span 2;} /* nothing to list: its words get the detail's column too */.detail.none.svelte-7gk24t {display:grid;place-content:center;text-align:center;color:var(--text-faint);}.side.svelte-7gk24t {overflow:auto;border-right:1px solid var(--border);padding:8px 6px;background:var(--bg-alt);display:flex;flex-direction:column;gap:1px;}.side.svelte-7gk24t h4:where(.svelte-7gk24t), .side.svelte-7gk24t .h4:where(.svelte-7gk24t) {display:flex;align-items:center;gap:4px;margin:12px 8px 4px;padding:0;font-size:calc(10.5px * var(--ui-scale, 1));font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted);text-align:left;}.side.svelte-7gk24t .h4:where(.svelte-7gk24t):hover {color:var(--text);}.item.svelte-7gk24t {display:flex;align-items:center;gap:7px;width:100%;padding:4px 8px;border-radius:var(--radius-sm);color:var(--text);text-align:left;font-size:calc(12.5px * var(--ui-scale, 1));}.item.svelte-7gk24t:hover {background:var(--bg-hover);}.item.on.svelte-7gk24t {background:var(--accent-soft);color:var(--heading);box-shadow:inset 2px 0 0 var(--accent);}.item.drop.svelte-7gk24t {outline:2px dashed var(--accent);outline-offset:-2px;background:var(--accent-soft);}.item.svelte-7gk24t .n:where(.svelte-7gk24t) {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.c.svelte-7gk24t {color:var(--text-faint);font-size:.85em;font-variant-numeric:tabular-nums;}.hash.svelte-7gk24t {color:var(--text-faint);width:14px;text-align:center;}.tagitem.svelte-7gk24t {color:var(--text-muted);}.tag.coll.svelte-7gk24t {display:inline-flex;gap:4px;align-items:center;color:var(--text);}.list.svelte-7gk24t {overflow:hidden auto; /* the grid wraps: a horizontal offset only ever hid the first column */border-right:1px solid var(--border);padding:6px;position:relative;user-select:none;-webkit-user-select:none;}.list.svelte-7gk24t .marquee {position:absolute;z-index:2;pointer-events:none;border:1px solid var(--accent);background:color-mix(in srgb, var(--accent) 12%, transparent);border-radius:2px;}.tree-row.svelte-7gk24t {display:flex;align-items:center;min-width:0;}.tree-row.svelte-7gk24t .item:where(.svelte-7gk24t) {flex:1;min-width:0;}.twisty.svelte-7gk24t {flex:none;width:16px;height:22px;display:grid;place-items:center;color:var(--text-faint);padding:0;}.twisty.svelte-7gk24t:hover {color:var(--text);}.picked.svelte-7gk24t {margin:8px 0 12px;padding-left:18px;font-size:.9em;color:var(--text-muted);}.picked.svelte-7gk24t li:where(.svelte-7gk24t) {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.list.covers.svelte-7gk24t {display:grid;grid-template-columns:repeat(auto-fill, minmax(140px, 1fr));gap:16px 14px;align-content:start;padding:14px;}.sr-only.svelte-7gk24t {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;}.list.table-mode.svelte-7gk24t {padding:0;overflow:auto;}.zot-table.svelte-7gk24t {width:100%;border-collapse:collapse;table-layout:fixed;font-size:calc(12.5px * var(--ui-scale, 1));}.zot-table.svelte-7gk24t thead:where(.svelte-7gk24t) th:where(.svelte-7gk24t) {position:sticky;top:0;z-index:1;background:var(--bg-alt);border-bottom:1px solid var(--border-strong);padding:0;text-align:left;font-weight:600;color:var(--text-muted);}.th-btn.svelte-7gk24t {width:100%;display:flex;align-items:center;gap:4px;padding:7px 8px;text-align:left;font:inherit;font-size:calc(11.5px * var(--ui-scale, 1));color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}.th-btn.svelte-7gk24t:hover {background:var(--bg-hover);color:var(--text);}.sort-ind.svelte-7gk24t {color:var(--accent);flex:none;}.col-title.svelte-7gk24t {width:28%;}.col-author.svelte-7gk24t {width:17%;}.col-subtitle.svelte-7gk24t {width:24%;}.col-year.svelte-7gk24t {width:56px;}.col-venue.svelte-7gk24t {width:16%;}.col-publisher.svelte-7gk24t {width:14%;}.col-citekey.svelte-7gk24t {width:12%;font-family:var(--font-mono);}.col-kind.svelte-7gk24t, .col-type.svelte-7gk24t {width:10%;}.col-added.svelte-7gk24t {width:88px;}.col-pdf.svelte-7gk24t {width:54px;}.trow.svelte-7gk24t {cursor:pointer;}.trow.svelte-7gk24t td:where(.svelte-7gk24t) {padding:6px 8px;border-bottom:1px solid var(--border);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-muted);vertical-align:middle;}.trow.svelte-7gk24t:hover td:where(.svelte-7gk24t) {background:var(--bg-hover);}.trow.sel.svelte-7gk24t td:where(.svelte-7gk24t) {background:var(--accent-soft);}.trow.sel.svelte-7gk24t td:where(.svelte-7gk24t):first-child {box-shadow:inset 2px 0 0 var(--accent);}.row-focus.svelte-7gk24t {display:block;width:100%;text-align:left;padding:0;font:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.row-focus.svelte-7gk24t .t:where(.svelte-7gk24t) {display:block;}.c-year.svelte-7gk24t, .c-added.svelte-7gk24t {font-variant-numeric:tabular-nums;}.c-citekey.svelte-7gk24t {font-family:var(--font-mono);font-size:calc(11.5px * var(--ui-scale, 1));}.c-pdf.svelte-7gk24t {text-align:center;}\n  /* a service's things, apart from the vault's: a band across the list with the way into the service's own app */.from-head.svelte-7gk24t {grid-column:1 / -1;display:flex;align-items:center;gap:8px;margin:14px 0 2px;padding:8px 10px;border-radius:var(--radius-sm);background:var(--bg-alt);border:1px solid var(--border);color:var(--text-muted);font-size:calc(12px * var(--ui-scale, 1));}.from-head.svelte-7gk24t:first-child {margin-top:0;}.from-head.svelte-7gk24t .fh:where(.svelte-7gk24t) {font-weight:600;letter-spacing:.02em;color:var(--heading);}.from-head.svelte-7gk24t .fc:where(.svelte-7gk24t) {color:var(--text-faint);font-variant-numeric:tabular-nums;}.home.svelte-7gk24t {display:inline-flex;align-items:center;gap:6px;}.from-home.svelte-7gk24t {margin-left:auto;display:inline-flex;align-items:center;gap:5px;}.mine-none.svelte-7gk24t {grid-column:1 / -1;margin:4px 2px 0;color:var(--text-muted);}.row.svelte-7gk24t {display:grid;grid-template-columns:minmax(0, 1fr) auto;gap:2px 10px;width:100%;text-align:left;padding:8px 10px;border-radius:var(--radius-sm);}.row.svelte-7gk24t:hover {background:var(--bg-hover);}.row.sel.svelte-7gk24t {background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent);}.card.svelte-7gk24t {display:flex;flex-direction:column;gap:4px;text-align:left;padding:4px;border-radius:var(--radius-sm);min-width:0;}\n  /* a library of thousands: items out of view are not laid out or painted (still in the page, for the marquee and keys) */.row.svelte-7gk24t {content-visibility:auto;contain-intrinsic-size:auto 52px;}\n  /* never a card: its height (a cover's 2:3 at the column's width, then two lines) is not one number, and WebKit kept\n     the guessed one for cards laid out again after the pane came back (titles drawn over the covers); covers already\n     load only near the view (LibraryCover) */.card.svelte-7gk24t:hover {background:var(--bg-hover);}.card.sel.svelte-7gk24t {background:var(--accent-soft);box-shadow:0 0 0 2px var(--accent);}.card.svelte-7gk24t .t:where(.svelte-7gk24t) {font-size:.92em;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;}.card.svelte-7gk24t .m:where(.svelte-7gk24t) {font-size:.8em;}.t.svelte-7gk24t {grid-column:1;color:var(--heading);font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.m.svelte-7gk24t {grid-column:1;color:var(--text-muted);font-size:.9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}\n  /* how far along: a thin bar, the done part in the accent */.bar.svelte-7gk24t {display:block;height:3px;border-radius:2px;background:linear-gradient(to right, var(--accent) calc(var(--p) * 100%), var(--border) 0);}.row.svelte-7gk24t .bar:where(.svelte-7gk24t) {grid-column:1 / -1;margin-top:3px;}.continue.svelte-7gk24t {flex:none;padding:8px 16px 10px;border-bottom:1px solid var(--border);}.continue.svelte-7gk24t h4:where(.svelte-7gk24t) {margin:0 0 6px;font-size:calc(10.5px * var(--ui-scale, 1));font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted);}.strip.svelte-7gk24t {display:flex;gap:12px;overflow-x:auto;scrollbar-width:thin;padding-bottom:2px;}.go.svelte-7gk24t {flex:none;width:104px;display:flex;flex-direction:column;gap:4px;padding:3px;border-radius:var(--radius-sm);text-align:left;}.go.svelte-7gk24t:hover {background:var(--bg-hover);}.go.svelte-7gk24t .t:where(.svelte-7gk24t) {font-size:.82em;font-weight:500;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;}.narrow.svelte-7gk24t .continue:where(.svelte-7gk24t) {padding:6px 12px 8px;}.flags.svelte-7gk24t {grid-column:2;grid-row:1 / span 2;display:flex;gap:4px;align-items:center;}.flag.svelte-7gk24t {font-size:calc(11px * var(--ui-scale, 1));padding:1px 6px;border-radius:999px;background:var(--bg-hover);color:var(--text-muted);}.flag.red.svelte-7gk24t {color:var(--red);background:color-mix(in srgb, var(--red) 14%, transparent);}.flag.green.svelte-7gk24t {color:var(--green);background:color-mix(in srgb, var(--green) 14%, transparent);}.empty-state.svelte-7gk24t {display:flex;flex-direction:column;align-items:flex-start;gap:10px;}.empty-state.svelte-7gk24t p:where(.svelte-7gk24t) {margin:0;}.empty-actions.svelte-7gk24t {display:flex;flex-wrap:wrap;gap:8px;}\n  /* a column; the linked mentions follow the item (at the bottom of a short card they stood apart, the column blank) */.detail.svelte-7gk24t {overflow:auto;padding:18px 22px 40px;display:flex;flex-direction:column;container-type:inline-size;}.detail.svelte-7gk24t > * {flex-shrink:0;}.facts.svelte-7gk24t {display:grid;gap:14px;margin:8px 0 4px;}\n  /* the picture a fixed, modest width: the fields get the rest (beside a 42 % picture they broke letter by letter) */.facts.pic.svelte-7gk24t {grid-template-columns:120px minmax(0, 1fr);align-items:start;}.facts-pic.svelte-7gk24t .cover.big {width:120px;}.facts-pic.svelte-7gk24t .cover.big {max-height:240px;margin:0;}.facts.svelte-7gk24t dl:where(.svelte-7gk24t) {margin:0;}.narrow.svelte-7gk24t .facts.pic:where(.svelte-7gk24t) {grid-template-columns:96px minmax(0, 1fr);}\n  /* a narrow panel (the usual ~300 px column): the picture on its own line, the fields the panel's whole width —\n     beside it the values broke inside words */\n  @container (max-width: 460px) {.facts.pic.svelte-7gk24t {grid-template-columns:minmax(0, 1fr);}.facts-pic.svelte-7gk24t .cover.big {width:auto;max-width:140px;max-height:190px;}\n  }\n  /* the mentions follow the item, open (an item's panel is where they matter), never pinned under an empty column */.links-bar.svelte-7gk24t {margin:22px -22px 0;padding-top:4px;display:flex;flex-direction:column;}.abstract.own.svelte-7gk24t {white-space:pre-line;}.more-notes.svelte-7gk24t {align-self:flex-start;margin-top:4px;}.kind.svelte-7gk24t {text-transform:uppercase;letter-spacing:.07em;font-size:calc(11px * var(--ui-scale, 1));color:var(--text-faint);}h2.svelte-7gk24t {margin:4px 0 6px;font-size:calc(19px * var(--ui-scale, 1));color:var(--heading);line-height:1.3;}.authors.svelte-7gk24t {margin:0;color:var(--text);}.venue.svelte-7gk24t {margin:2px 0 0;color:var(--text-muted);font-style:italic;}dl.svelte-7gk24t {display:grid;grid-template-columns:max-content minmax(0, 1fr);gap:3px 12px;font-size:.9em;margin:10px 0;}dt.svelte-7gk24t {color:var(--text-faint);}dd.svelte-7gk24t {margin:0;overflow-wrap:anywhere;}.actions.svelte-7gk24t {display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 8px;}.choice.svelte-7gk24t {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 10px;}.choice.svelte-7gk24t span:where(.svelte-7gk24t) {color:var(--text-faint);font-size:.85em;margin-right:2px;}.links.svelte-7gk24t {display:flex;flex-wrap:wrap;gap:14px;margin:6px 0;}.links.svelte-7gk24t a:where(.svelte-7gk24t) {display:inline-flex;gap:5px;align-items:center;color:var(--link, var(--accent));text-decoration:none;font-size:.92em;}.links.svelte-7gk24t a:where(.svelte-7gk24t):hover {text-decoration:underline;}.tags.svelte-7gk24t {display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;}.tag.svelte-7gk24t {font-size:calc(11.5px * var(--ui-scale, 1));padding:2px 9px;border-radius:999px;border:1px solid var(--border-strong);color:var(--text-muted);}.tag.svelte-7gk24t:hover {color:var(--text);border-color:var(--accent);}h3.svelte-7gk24t {margin:18px 0 6px;font-size:calc(11px * var(--ui-scale, 1));text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted);}.abstract.svelte-7gk24t {margin:0;line-height:1.6;color:var(--text);}.pad.svelte-7gk24t {padding:12px 16px;}\n  /* the covers are a grid: the \"nothing here\" line spans all its columns (on a phone it sat in one, a word a line) */.list.svelte-7gk24t .none:where(.svelte-7gk24t) {grid-column:1 / -1;} /* only the list's: the detail's empty column must stay in its own column */\n\n  /* narrow: one column; groups as a row of chips; the card as a sheet over the list */.narrow.svelte-7gk24t header:where(.svelte-7gk24t) {padding:10px 12px;gap:8px;}.narrow.svelte-7gk24t .search:where(.svelte-7gk24t) {flex:1 1 100%;min-width:0;order:1;}.narrow.svelte-7gk24t .add:where(.svelte-7gk24t) {flex:1 1 100%;order:2;}.narrow.svelte-7gk24t .add:where(.svelte-7gk24t) input:where(.svelte-7gk24t) {flex:1;width:auto;min-width:0;}.narrow.svelte-7gk24t .types:where(.svelte-7gk24t) {padding:0 12px 8px;flex-wrap:nowrap;overflow-x:auto;}.narrow.svelte-7gk24t .body:where(.svelte-7gk24t), .narrow.svelte-7gk24t .body.bare:where(.svelte-7gk24t) {display:flex;flex-direction:column;}.narrow.svelte-7gk24t .side:where(.svelte-7gk24t) {flex:none;flex-direction:row;align-items:center;gap:6px;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid var(--border);padding:6px 12px;}.narrow.svelte-7gk24t .side:where(.svelte-7gk24t) h4:where(.svelte-7gk24t), .narrow.svelte-7gk24t .side:where(.svelte-7gk24t) .h4:where(.svelte-7gk24t) {margin:0 2px 0 6px;flex:none;}.narrow.svelte-7gk24t .side:where(.svelte-7gk24t) .item:where(.svelte-7gk24t) {width:auto;flex:none;max-width:70vw;padding:5px 10px;border-radius:999px;border:1px solid var(--border);}.narrow.svelte-7gk24t .side:where(.svelte-7gk24t) .item.on:where(.svelte-7gk24t) {box-shadow:none;border-color:color-mix(in srgb, var(--accent) 45%, transparent);}.narrow.svelte-7gk24t .list:where(.svelte-7gk24t) {flex:1;border-right:0;}.narrow.svelte-7gk24t .zot-table:where(.svelte-7gk24t) {min-width:640px;}.narrow.svelte-7gk24t .list.covers:where(.svelte-7gk24t) {grid-template-columns:repeat(auto-fill, minmax(104px, 1fr));gap:12px 10px;padding:10px 12px;}.scrim.svelte-7gk24t {position:absolute;inset:0;z-index:6;background:var(--scrim);border:0;padding:0;cursor:default;}.narrow.svelte-7gk24t .detail:where(.svelte-7gk24t) {position:absolute;left:0;right:0;bottom:0;z-index:7;max-height:80%;padding:18px 16px calc(24px + env(safe-area-inset-bottom, 0px));background:var(--bg-elev);border-top:1px solid var(--border-strong);border-radius:14px 14px 0 0;box-shadow:var(--shadow-pop);}.narrow.svelte-7gk24t .detail:where(.svelte-7gk24t) .cover.big {max-height:180px;}\n  /* stays at the sheet's top right while its card scrolls */.close.svelte-7gk24t {position:sticky;top:0;float:right;z-index:1;margin:-8px -6px 0 8px;width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:var(--bg-hover);}"
+	code: ".library.svelte-7gk24t {--library-green: var(--journal-green, var(--accent));--library-ink: var(--journal-ink, var(--heading, var(--text)));--library-wash: var(--journal-wash, var(--accent-soft, var(--bg-hover)));--library-serif: var(--journal-serif, Georgia, serif);--library-gutter: clamp(14px, 3.5%, 44px);height:100%;display:flex;flex-direction:column;background:var(--bg);outline:none;position:relative;min-width:0;}.library.dragging.svelte-7gk24t {box-shadow:inset 0 0 0 2px var(--library-green);}.drop-hint.svelte-7gk24t {position:absolute;inset:0;z-index:5;display:grid;place-items:center;pointer-events:none;background:color-mix(in srgb, var(--bg) 70%, transparent);color:var(--library-green);font-size:calc(16px * var(--ui-scale, 1));font-weight:600;}header.svelte-7gk24t {display:grid;gap:14px;padding:20px var(--library-gutter) 16px;}.masthead.svelte-7gk24t, .browse.svelte-7gk24t, .view-controls.svelte-7gk24t, .source-actions.svelte-7gk24t {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}.masthead.svelte-7gk24t {align-items:flex-start;justify-content:space-between;gap:8px 18px;}.masthead.svelte-7gk24t > div:where(.svelte-7gk24t):first-child {min-width:0;}.source-actions.svelte-7gk24t {justify-content:flex-end;align-self:center;}h1.svelte-7gk24t {margin:0;font:500 calc(39px * var(--ui-scale, 1))/1.12 var(--library-serif);letter-spacing:-.035em;color:var(--library-ink);overflow-wrap:anywhere;}.count.svelte-7gk24t {display:block;margin-top:3px;font-size:calc(12px * var(--ui-scale, 1));color:var(--text-muted);}input.svelte-7gk24t {font:inherit;font-size:calc(13px * var(--ui-scale, 1));color:var(--text);background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:6px 9px;}input.svelte-7gk24t:focus {outline:none;border-color:var(--library-green);}.search.svelte-7gk24t {flex:1 1 180px;display:flex;align-items:center;gap:8px;min-width:0;padding-inline:10px 4px;background:var(--bg);border:1px solid var(--border-strong);border-radius:var(--radius-lg, 8px);color:var(--text-muted);}.search.svelte-7gk24t:focus-within {border-color:var(--library-green);}.search.svelte-7gk24t input:where(.svelte-7gk24t) {flex:1;min-width:0;border:0;background:transparent;padding-left:0;}.view-controls.svelte-7gk24t {justify-content:flex-end;}.view-controls.svelte-7gk24t .select {min-width:0;}.view-controls.svelte-7gk24t .trigger {background:transparent;border-color:transparent;}.add.svelte-7gk24t {display:flex;max-width:440px;gap:6px;}.add.svelte-7gk24t input:where(.svelte-7gk24t) {flex:1;min-width:0;}.seg.svelte-7gk24t {display:inline-flex;gap:1px;border-radius:var(--radius-lg, 8px);padding:2px;background:var(--bg-alt);}.seg.svelte-7gk24t button:where(.svelte-7gk24t) {padding:4px 9px;border-radius:var(--radius-sm, 4px);color:var(--text-muted);}.seg.svelte-7gk24t button:where(.svelte-7gk24t):hover {color:var(--text);}.seg.svelte-7gk24t button.on:where(.svelte-7gk24t) {background:var(--library-wash);color:var(--library-green);font-weight:600;}.btn.svelte-7gk24t {display:inline-flex;gap:6px;align-items:center;flex-shrink:0;border:1px solid transparent;}.btn.svelte-7gk24t:hover:enabled {background:var(--bg-hover);}.btn.primary.svelte-7gk24t {color:var(--bg);background:var(--library-green);}.btn.primary.svelte-7gk24t:hover:enabled {background:var(--library-green);filter:brightness(.92);}.btn.svelte-7gk24t:disabled {opacity:.45;cursor:default;}.btn.danger.svelte-7gk24t {color:var(--red);}.disclosure.svelte-7gk24t {position:relative;}.disclosure.svelte-7gk24t summary:where(.svelte-7gk24t) {list-style:none;cursor:pointer;}.disclosure.svelte-7gk24t summary:where(.svelte-7gk24t)::-webkit-details-marker {display:none;}.disclosure.svelte-7gk24t summary:where(.svelte-7gk24t):hover, .disclosure[open].svelte-7gk24t summary:where(.svelte-7gk24t) {background:var(--library-wash);color:var(--library-green);}.action-list.svelte-7gk24t {position:absolute;z-index:4;inset:calc(100% + 3px) 0 auto auto;width:max-content;max-width:min(250px, 80vw);max-height:min(320px, 48vh);overflow:auto;display:grid;gap:2px;padding:5px;background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:var(--radius-lg, 8px);box-shadow:var(--shadow-pop);}.disclosure.svelte-7gk24t:not([open]) .action-list:where(.svelte-7gk24t) {display:none;}.action-list.svelte-7gk24t button:where(.svelte-7gk24t) {width:100%;height:auto;min-height:calc(30px * var(--ui-scale, 1));white-space:normal;text-align:left;padding:5px 8px;}.detail.svelte-7gk24t .actions:where(.svelte-7gk24t) {position:relative;}.detail.svelte-7gk24t .disclosure:where(.svelte-7gk24t) {position:static;}.detail.svelte-7gk24t .action-list:where(.svelte-7gk24t) {inset-inline:0 auto;max-width:min(235px, 100%);}html.phone .disclosure.svelte-7gk24t summary:where(.svelte-7gk24t), html.phone .action-list.svelte-7gk24t button:where(.svelte-7gk24t) {min-height:40px;}.types.svelte-7gk24t {display:flex;gap:6px;flex-wrap:wrap;padding:0 var(--library-gutter) 12px;}.chip.svelte-7gk24t {display:inline-flex;align-items:center;gap:6px;min-height:calc(28px * var(--ui-scale, 1));padding:3px 10px;border-radius:999px;border:1px solid transparent;color:var(--text-muted);font-size:calc(12.5px * var(--ui-scale, 1));}.chip.svelte-7gk24t:hover {background:var(--bg-hover);color:var(--text);}.chip.on.svelte-7gk24t {background:var(--library-wash);color:var(--library-green);}.chip.svelte-7gk24t .c:where(.svelte-7gk24t) {font-variant-numeric:tabular-nums;}.chip.on.svelte-7gk24t .c:where(.svelte-7gk24t) {color:inherit;}.edit.svelte-7gk24t {display:grid;grid-template-columns:1fr 2fr;gap:8px;margin:0 0 14px;padding:12px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--bg-alt);}.edit.svelte-7gk24t label:where(.svelte-7gk24t) {grid-column:1 / -1;display:flex;flex-direction:column;gap:3px;color:var(--text-muted);font-size:calc(12px * var(--ui-scale, 1));}.edit.svelte-7gk24t label.half:where(.svelte-7gk24t) {grid-column:auto;}.edit.svelte-7gk24t .actions:where(.svelte-7gk24t) {grid-column:1 / -1;}.edit.svelte-7gk24t textarea:where(.svelte-7gk24t) {font:inherit;font-size:calc(13px * var(--ui-scale, 1));color:var(--text);background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:5px 9px;resize:vertical;}.hint.svelte-7gk24t {color:var(--text-faint);font-weight:400;}.body.svelte-7gk24t {flex:1;min-height:0;display:grid;grid-template-columns:minmax(132px, 18%) minmax(0, 1fr) clamp(238px, 34%, 400px);border-top:1px solid var(--border);}.body.bare.svelte-7gk24t {grid-template-columns:minmax(0, 1fr) clamp(238px, 36%, 420px);}.list.empty-list.svelte-7gk24t {grid-column:span 2;} /* nothing to list: its words get the detail's column too */.detail.none.svelte-7gk24t {display:grid;place-content:center;text-align:center;color:var(--text-faint);}.side.svelte-7gk24t {overflow:auto;padding:14px 10px 18px;background:color-mix(in srgb, var(--library-wash) 48%, var(--bg));display:flex;flex-direction:column;gap:1px;}.side.svelte-7gk24t h4:where(.svelte-7gk24t), .side.svelte-7gk24t .h4:where(.svelte-7gk24t) {display:flex;align-items:center;gap:4px;margin:12px 8px 4px;padding:0;font-size:calc(10.5px * var(--ui-scale, 1));font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted);text-align:left;}.side.svelte-7gk24t .h4:where(.svelte-7gk24t):hover {color:var(--text);}.item.svelte-7gk24t {display:flex;align-items:center;gap:7px;width:100%;padding:8px;border-radius:var(--radius-lg, 8px);color:var(--text);text-align:left;font-size:calc(12.5px * var(--ui-scale, 1));}.item.svelte-7gk24t:hover {background:var(--bg-hover);}.item.on.svelte-7gk24t {background:var(--library-wash);color:var(--library-green);}.item.drop.svelte-7gk24t {outline:2px dashed var(--library-green);outline-offset:-2px;background:var(--library-wash);}.item.svelte-7gk24t .n:where(.svelte-7gk24t) {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.c.svelte-7gk24t {color:var(--text-faint);font-size:.85em;font-variant-numeric:tabular-nums;}.hash.svelte-7gk24t {color:var(--text-faint);width:14px;text-align:center;}.tagitem.svelte-7gk24t {color:var(--text-muted);}.tag.coll.svelte-7gk24t {display:inline-flex;gap:4px;align-items:center;color:var(--text);}.list.svelte-7gk24t {overflow:hidden auto; /* the grid wraps: a horizontal offset only ever hid the first column */padding:6px clamp(8px, 2%, 22px);position:relative;min-width:0;user-select:none;-webkit-user-select:none;}.list.svelte-7gk24t .marquee {position:absolute;z-index:2;pointer-events:none;border:1px solid var(--library-green);background:color-mix(in srgb, var(--library-green) 12%, transparent);border-radius:2px;}.tree-row.svelte-7gk24t {display:flex;align-items:center;min-width:0;}.tree-row.svelte-7gk24t .item:where(.svelte-7gk24t) {flex:1;min-width:0;}.twisty.svelte-7gk24t {flex:none;width:16px;height:22px;display:grid;place-items:center;color:var(--text-faint);padding:0;}.twisty.svelte-7gk24t:hover {color:var(--text);}.picked.svelte-7gk24t {margin:8px 0 12px;padding-left:18px;font-size:.9em;color:var(--text-muted);}.picked.svelte-7gk24t li:where(.svelte-7gk24t) {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.list.covers.svelte-7gk24t {display:grid;grid-template-columns:repeat(auto-fill, minmax(min(126px, 100%), 1fr));gap:16px 14px;align-content:start;padding:14px;}.sr-only.svelte-7gk24t {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;}.list.table-mode.svelte-7gk24t {padding:0;overflow:auto;}.zot-table.svelte-7gk24t {width:100%;min-width:570px;border-collapse:collapse;table-layout:fixed;font-size:calc(12.5px * var(--ui-scale, 1));}.zot-table.svelte-7gk24t thead:where(.svelte-7gk24t) th:where(.svelte-7gk24t) {position:sticky;top:0;z-index:1;background:var(--bg);border-bottom:1px solid var(--border-strong);padding:0;text-align:left;font-weight:600;color:var(--text-muted);}.th-btn.svelte-7gk24t {width:100%;display:flex;align-items:center;gap:4px;padding:7px 8px;text-align:left;font:inherit;font-size:calc(11.5px * var(--ui-scale, 1));color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}.th-btn.svelte-7gk24t:hover {background:var(--bg-hover);color:var(--text);}.sort-ind.svelte-7gk24t {color:var(--library-green);flex:none;}.col-title.svelte-7gk24t {width:28%;}.col-author.svelte-7gk24t {width:17%;}.col-subtitle.svelte-7gk24t {width:24%;}.col-year.svelte-7gk24t {width:56px;}.col-venue.svelte-7gk24t {width:16%;}.col-publisher.svelte-7gk24t {width:14%;}.col-citekey.svelte-7gk24t {width:12%;font-family:var(--font-mono);}.col-kind.svelte-7gk24t, .col-type.svelte-7gk24t {width:10%;}.col-added.svelte-7gk24t {width:88px;}.col-pdf.svelte-7gk24t {width:54px;}.trow.svelte-7gk24t {cursor:pointer;}.trow.svelte-7gk24t td:where(.svelte-7gk24t) {padding:6px 8px;border-bottom:1px solid var(--border);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-muted);vertical-align:middle;}.trow.svelte-7gk24t:hover td:where(.svelte-7gk24t) {background:var(--bg-hover);}.trow.sel.svelte-7gk24t td:where(.svelte-7gk24t) {background:var(--library-wash);}.trow.sel.svelte-7gk24t td:where(.svelte-7gk24t):first-child {box-shadow:inset 2px 0 0 var(--library-green);}.row-focus.svelte-7gk24t {display:block;width:100%;text-align:left;padding:0;font:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.row-focus.svelte-7gk24t .t:where(.svelte-7gk24t) {display:block;}.c-year.svelte-7gk24t, .c-added.svelte-7gk24t {font-variant-numeric:tabular-nums;}.c-citekey.svelte-7gk24t {font-family:var(--font-mono);font-size:calc(11.5px * var(--ui-scale, 1));}.c-pdf.svelte-7gk24t {text-align:center;}\n  /* a service's things, apart from the vault's: a band across the list with the way into the service's own app */.from-head.svelte-7gk24t {grid-column:1 / -1;display:flex;align-items:center;gap:8px;margin:14px 0 2px;padding:8px 10px;border-radius:var(--radius-sm);background:var(--bg-alt);border:1px solid var(--border);color:var(--text-muted);font-size:calc(12px * var(--ui-scale, 1));}.from-head.svelte-7gk24t:first-child {margin-top:0;}.from-head.svelte-7gk24t .fh:where(.svelte-7gk24t) {font-weight:600;letter-spacing:.02em;color:var(--heading);}.from-head.svelte-7gk24t .fc:where(.svelte-7gk24t) {color:var(--text-faint);font-variant-numeric:tabular-nums;}.home.svelte-7gk24t {display:inline-flex;align-items:center;gap:6px;}.from-home.svelte-7gk24t {margin-left:auto;display:inline-flex;align-items:center;gap:5px;}.row.svelte-7gk24t {display:grid;grid-template-columns:minmax(0, 1fr) auto;gap:4px 10px;width:100%;text-align:left;padding:11px 9px;border-radius:0;border-bottom:1px solid var(--border);}.row.svelte-7gk24t:hover {background:var(--bg-hover);}.row.sel.svelte-7gk24t {background:var(--library-wash);box-shadow:inset 2px 0 0 var(--library-green);}.card.svelte-7gk24t {display:flex;flex-direction:column;gap:4px;text-align:left;padding:4px;border-radius:var(--radius-sm);min-width:0;}\n  /* a library of thousands: items out of view are not laid out or painted (still in the page, for the marquee and keys) */.row.svelte-7gk24t {content-visibility:auto;contain-intrinsic-size:auto 52px;}\n  /* never a card: its height (a cover's 2:3 at the column's width, then two lines) is not one number, and WebKit kept\n     the guessed one for cards laid out again after the pane came back (titles drawn over the covers); covers already\n     load only near the view (LibraryCover) */.card.svelte-7gk24t:hover {background:var(--bg-hover);}.card.sel.svelte-7gk24t {background:var(--library-wash);box-shadow:inset 0 -3px 0 var(--library-green);}.card.svelte-7gk24t .t:where(.svelte-7gk24t) {font:500 calc(16px * var(--ui-scale, 1))/1.25 var(--library-serif);letter-spacing:-.02em;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;}.card.svelte-7gk24t .m:where(.svelte-7gk24t) {font-size:.8em;}.t.svelte-7gk24t {grid-column:1;color:var(--library-ink);font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.m.svelte-7gk24t {grid-column:1;color:var(--text-muted);font-size:.9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}\n  /* how far along: a thin bar, the done part in the accent */.bar.svelte-7gk24t {display:block;height:3px;border-radius:2px;background:linear-gradient(to right, var(--library-green) calc(var(--p) * 100%), var(--border) 0);}.row.svelte-7gk24t .bar:where(.svelte-7gk24t) {grid-column:1 / -1;margin-top:3px;}.continue.svelte-7gk24t {flex:none;padding:0 var(--library-gutter) 12px;}.continue.svelte-7gk24t h2:where(.svelte-7gk24t) {margin:0 0 7px;font-size:calc(20px * var(--ui-scale, 1));}.strip.svelte-7gk24t {display:flex;gap:10px;overflow-x:auto;scrollbar-width:thin;padding:2px 2px 4px;}.go.svelte-7gk24t {flex:0 0 160px;max-width:73%;display:grid;grid-template-columns:34px minmax(0, 1fr);align-items:center;gap:9px;padding:6px 8px 6px 6px;border-radius:var(--radius-lg, 8px);background:var(--library-wash);text-align:left;}.go.svelte-7gk24t:hover {background:var(--bg-hover);}.reading.svelte-7gk24t {min-width:0;display:grid;gap:5px;}.go.svelte-7gk24t .t:where(.svelte-7gk24t) {font:500 calc(15px * var(--ui-scale, 1))/1.2 var(--library-serif);white-space:normal;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;}.go.svelte-7gk24t .tile {font-size:1em;}.flags.svelte-7gk24t {grid-column:2;grid-row:1 / span 2;display:flex;gap:4px;align-items:center;}.flag.svelte-7gk24t {font-size:calc(11px * var(--ui-scale, 1));padding:1px 6px;border-radius:999px;background:var(--bg-hover);color:var(--text-muted);}.flag.red.svelte-7gk24t {color:var(--red);background:color-mix(in srgb, var(--red) 14%, transparent);}.flag.green.svelte-7gk24t {color:var(--green);background:color-mix(in srgb, var(--green) 14%, transparent);}.empty-state.svelte-7gk24t {display:flex;flex-direction:column;align-items:flex-start;gap:10px;}.empty-state.svelte-7gk24t p:where(.svelte-7gk24t) {margin:0;}.empty-actions.svelte-7gk24t {display:flex;flex-wrap:wrap;gap:8px;}\n  /* a column; the linked mentions follow the item (at the bottom of a short card they stood apart, the column blank) */.detail.svelte-7gk24t {overflow:auto;min-width:0;padding:22px clamp(14px, 2.4%, 27px) 40px;border-left:1px solid var(--border);background:color-mix(in srgb, var(--library-wash) 26%, var(--bg));display:flex;flex-direction:column;container-type:inline-size;}.detail.svelte-7gk24t > * {flex-shrink:0;}.facts.svelte-7gk24t {display:grid;gap:14px;margin:8px 0 4px;}\n  /* the picture a fixed, modest width: the fields get the rest (beside a 42 % picture they broke letter by letter) */.facts.pic.svelte-7gk24t {grid-template-columns:120px minmax(0, 1fr);align-items:start;}.facts-pic.svelte-7gk24t .cover.big {width:120px;}.facts-pic.svelte-7gk24t .cover.big {max-height:240px;margin:0;}.facts.svelte-7gk24t dl:where(.svelte-7gk24t) {margin:0;}.narrow.svelte-7gk24t .facts.pic:where(.svelte-7gk24t) {grid-template-columns:96px minmax(0, 1fr);}\n  /* a narrow panel (the usual ~300 px column): the picture on its own line, the fields the panel's whole width —\n     beside it the values broke inside words */\n  @container (max-width: 460px) {.facts.pic.svelte-7gk24t {grid-template-columns:minmax(0, 1fr);}.facts-pic.svelte-7gk24t .cover.big {width:auto;max-width:140px;max-height:190px;}\n  }\n  /* the mentions follow the item, open (an item's panel is where they matter), never pinned under an empty column */.links-bar.svelte-7gk24t {margin:22px 0 0;padding-top:4px;display:flex;flex-direction:column;}.abstract.own.svelte-7gk24t {white-space:pre-line;}.more-notes.svelte-7gk24t {align-self:flex-start;margin-top:4px;}.kind.svelte-7gk24t {text-transform:uppercase;letter-spacing:.08em;font-size:calc(11px * var(--ui-scale, 1));font-weight:600;color:var(--library-green);}h2.svelte-7gk24t {margin:6px 0 8px;font:500 calc(26px * var(--ui-scale, 1))/1.13 var(--library-serif);letter-spacing:-.026em;color:var(--library-ink);overflow-wrap:anywhere;}.authors.svelte-7gk24t {margin:0;color:var(--text);}.venue.svelte-7gk24t {margin:2px 0 0;color:var(--text-muted);font-style:italic;}dl.svelte-7gk24t {display:grid;grid-template-columns:max-content minmax(0, 1fr);gap:3px 12px;font-size:.9em;margin:10px 0;}dt.svelte-7gk24t {color:var(--text-faint);}dd.svelte-7gk24t {margin:0;overflow-wrap:anywhere;}.actions.svelte-7gk24t {display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 8px;}.choice.svelte-7gk24t {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 10px;}.choice.svelte-7gk24t span:where(.svelte-7gk24t) {color:var(--text-faint);font-size:.85em;margin-right:2px;}.links.svelte-7gk24t {display:flex;flex-wrap:wrap;gap:14px;margin:6px 0;}.links.svelte-7gk24t a:where(.svelte-7gk24t) {display:inline-flex;gap:5px;align-items:center;color:var(--link, var(--library-green));text-decoration:none;font-size:.92em;}.links.svelte-7gk24t a:where(.svelte-7gk24t):hover {text-decoration:underline;}.tags.svelte-7gk24t {display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;}.tag.svelte-7gk24t {font-size:calc(11.5px * var(--ui-scale, 1));padding:2px 9px;border-radius:999px;border:1px solid var(--border);color:var(--text-muted);}.tag.svelte-7gk24t:hover {color:var(--text);border-color:var(--library-green);}h3.svelte-7gk24t {margin:18px 0 6px;font-size:calc(11px * var(--ui-scale, 1));text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted);}.abstract.svelte-7gk24t {margin:0;line-height:1.6;color:var(--text);}.pad.svelte-7gk24t {padding:12px 16px;}\n  /* the covers are a grid: the \"nothing here\" line spans all its columns (on a phone it sat in one, a word a line) */.list.svelte-7gk24t .none:where(.svelte-7gk24t) {grid-column:1 / -1;} /* only the list's: the detail's empty column must stay in its own column */\n\n  /* narrow: one column; groups as a row of chips; the card as a sheet over the list */.narrow.svelte-7gk24t header:where(.svelte-7gk24t) {padding:14px var(--library-gutter) 10px;gap:9px;}.narrow.svelte-7gk24t h1:where(.svelte-7gk24t) {font-size:calc(30px * var(--ui-scale, 1));}.narrow.svelte-7gk24t .view-controls:where(.svelte-7gk24t) {justify-content:flex-start;}.narrow.svelte-7gk24t .search:where(.svelte-7gk24t) input:where(.svelte-7gk24t) {font-size:max(16px, calc(13px * var(--ui-scale, 1)));}.narrow.svelte-7gk24t .types:where(.svelte-7gk24t) {padding:0 var(--library-gutter) 8px;flex-wrap:nowrap;overflow-x:auto;}.narrow.svelte-7gk24t .body:where(.svelte-7gk24t), .narrow.svelte-7gk24t .body.bare:where(.svelte-7gk24t) {display:flex;flex-direction:column;}.narrow.svelte-7gk24t .side:where(.svelte-7gk24t) {flex:none;flex-direction:row;align-items:center;gap:6px;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid var(--border);padding:6px 12px;}.narrow.svelte-7gk24t .side:where(.svelte-7gk24t) h4:where(.svelte-7gk24t), .narrow.svelte-7gk24t .side:where(.svelte-7gk24t) .h4:where(.svelte-7gk24t) {margin:0 2px 0 6px;flex:none;}.narrow.svelte-7gk24t .side:where(.svelte-7gk24t) .item:where(.svelte-7gk24t) {width:auto;flex:none;max-width:70vw;padding:5px 10px;border-radius:999px;border:1px solid var(--border);}.narrow.svelte-7gk24t .side:where(.svelte-7gk24t) .item.on:where(.svelte-7gk24t) {box-shadow:none;border-color:var(--library-green);}.narrow.svelte-7gk24t .list:where(.svelte-7gk24t) {flex:1;border-right:0;}.narrow.svelte-7gk24t .zot-table:where(.svelte-7gk24t) {min-width:640px;}.narrow.svelte-7gk24t .list.covers:where(.svelte-7gk24t) {grid-template-columns:repeat(auto-fill, minmax(104px, 1fr));gap:12px 10px;padding:10px 12px;}.scrim.svelte-7gk24t {position:absolute;inset:0;z-index:6;background:var(--scrim);border:0;padding:0;cursor:default;}.narrow.svelte-7gk24t .detail:where(.svelte-7gk24t) {position:absolute;left:0;right:0;bottom:0;z-index:7;max-height:80%;padding:18px 16px calc(24px + env(safe-area-inset-bottom, 0px));background:var(--bg-elev);border-top:1px solid var(--border-strong);border-radius:14px 14px 0 0;box-shadow:var(--shadow-pop);}.narrow.svelte-7gk24t .detail:where(.svelte-7gk24t) .cover.big {max-height:180px;}\n  /* stays at the sheet's top right while its card scrolls */.close.svelte-7gk24t {position:sticky;top:0;align-self:flex-end;z-index:1;margin:-8px -6px 0 8px;width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:var(--bg-hover);}"
 };
-function rs(e, t) {
-	Ge(t, !0), ii(e, ns);
+function ss(e, t) {
+	Ge(t, !0), ai(e, os);
 	let n = (e, t = d) => {
-		var n = za();
+		var n = Ba();
 		let r;
-		var i = L(n), a = (e) => {
-			Na(e, {
+		var i = R(n), a = (e) => {
+			Pa(e, {
 				get name() {
 					return t().icon;
 				},
@@ -3147,14 +3151,55 @@ function rs(e, t) {
 		X(i, (e) => {
 			t().icon && e(a);
 		});
-		var o = z(i);
-		O(n), B(() => {
+		var o = B(i);
+		O(n), V(() => {
 			r = Q(n, 1, "btn svelte-7gk24t", null, r, {
 				primary: t().primary,
 				danger: t().danger
 			}), n.disabled = t().disabled, $(n, "title", t().title), Y(o, ` ${t().label ?? ""}`);
-		}), K("click", n, () => void Ee(t())), J(e, n);
-	}, r = /* @__PURE__ */ M(() => t.source), i = (e, n, r = "info", i) => t.kandinsky.toast(e, n, r, { timeout: i }), a = (e) => t.kandinsky.richTitle(e), o = /* @__PURE__ */ P(I(G(() => ta.get(t.source.id) ?? []))), s = /* @__PURE__ */ P(""), c = /* @__PURE__ */ P(I(G(() => na.get(t.source.id)?.q ?? ""))), l = G(() => na.get(t.source.id)), u = /* @__PURE__ */ P(I(l?.scope ?? { kind: "all" })), f = /* @__PURE__ */ P(I(l?.tab ?? null)), p = /* @__PURE__ */ P(I(!!l?.tagsOpen)), h = /* @__PURE__ */ P(I(G(() => na.get(t.source.id)?.selId ?? null))), g = /* @__PURE__ */ P(I(G(() => na.get(t.source.id)?.sortId ?? t.source.sorts[0]?.id ?? ""))), _ = /* @__PURE__ */ P(I(G(() => na.get(t.source.id)?.sortDesc ?? null))), v = /* @__PURE__ */ P(""), y = /* @__PURE__ */ P(I(G(() => na.get(t.source.id)?.layout ?? t.source.layouts[0]))), ee = /* @__PURE__ */ P(I([])), b, te = [
+		}), K("click", n, () => void ke(t())), J(e, n);
+	}, r = (e, t = d, n = d, r) => {
+		let i = /* @__PURE__ */ ht(() => m(r?.(), !1));
+		var a = Ua(), o = R(a), s = R(o);
+		Pa(s, {
+			name: "more",
+			size: 15
+		});
+		var c = B(s), l = (e) => {
+			var n = Va(), r = z(n, !0);
+			V(() => Y(r, t())), J(e, n);
+		};
+		X(c, (e) => {
+			W(i) && e(l);
+		}), O(o);
+		var u = B(o, 2);
+		Z(u, 21, n, (e) => e.label, (e, t) => {
+			var n = Ha();
+			let r;
+			var i = R(n), a = (e) => {
+				Pa(e, {
+					get name() {
+						return W(t).icon;
+					},
+					size: 14
+				});
+			};
+			X(i, (e) => {
+				W(t).icon && e(a);
+			});
+			var o = z(B(i), !0);
+			O(n), V(() => {
+				r = Q(n, 1, "btn svelte-7gk24t", null, r, { danger: W(t).danger }), n.disabled = W(t).disabled, $(n, "title", W(t).title), Y(o, W(t).label);
+			}), K("click", n, (e) => {
+				let n = e.currentTarget.closest("details");
+				n && (n.open = !1, n.querySelector("summary")?.focus()), ke(W(t));
+			}), J(e, n);
+		}), O(u), O(a), V(() => {
+			$(o, "aria-label", t()), $(o, "title", t()), $(u, "aria-label", t());
+		}), K("focusout", a, (e) => {
+			e.currentTarget.contains(e.relatedTarget) || (e.currentTarget.open = !1);
+		}), J(e, a);
+	}, i = /* @__PURE__ */ N(() => t.source), a = (e, n, r = "info", i) => t.kandinsky.toast(e, n, r, { timeout: i }), o = (e) => t.kandinsky.richTitle(e), s = /* @__PURE__ */ F(L(G(() => na.get(t.source.id) ?? []))), c = /* @__PURE__ */ F(""), l = /* @__PURE__ */ F(L(G(() => ra.get(t.source.id)?.q ?? ""))), u = G(() => ra.get(t.source.id)), f = /* @__PURE__ */ F(L(u?.scope ?? { kind: "all" })), p = /* @__PURE__ */ F(L(u?.tab ?? null)), g = /* @__PURE__ */ F(L(!!u?.tagsOpen)), _ = /* @__PURE__ */ F(L(G(() => ra.get(t.source.id)?.selId ?? null))), v = /* @__PURE__ */ F(L(G(() => ra.get(t.source.id)?.sortId ?? t.source.sorts[0]?.id ?? ""))), y = /* @__PURE__ */ F(L(G(() => ra.get(t.source.id)?.sortDesc ?? null))), b = /* @__PURE__ */ F(""), x = /* @__PURE__ */ F(L(G(() => ra.get(t.source.id)?.layout ?? t.source.layouts[0]))), ee = /* @__PURE__ */ F(L(G(() => W(i).initialTools ?? []))), te = /* @__PURE__ */ N(() => W(ee).filter((e) => e.more)), S, ne = [
 		{
 			id: "title",
 			label: "Title"
@@ -3175,8 +3220,8 @@ function rs(e, t) {
 			id: "added",
 			label: "Added"
 		}
-	], ne = /* @__PURE__ */ M(() => W(r).tableColumns?.length ? W(r).tableColumns : te);
-	function re(e, t) {
+	], re = /* @__PURE__ */ N(() => W(i).tableColumns?.length ? W(i).tableColumns : ne);
+	function ie(e, t) {
 		let n = e, r = n.columns, i = t.key ?? t.id;
 		switch (i) {
 			case "title": return n.title;
@@ -3196,72 +3241,72 @@ function rs(e, t) {
 			}
 		}
 	}
-	function ie(e) {
+	function ae(e) {
 		return e.columns?.hasPdf === void 0 ? !e.flags?.some((e) => e.label === "no PDF") && !!e.flags?.some((e) => e.label === "PDF") : e.columns.hasPdf;
 	}
-	async function ae() {
+	async function oe() {
 		try {
-			let e = new Map(W(o).map((e) => [e.id, e])), n = await t.source.load();
-			F(o, (t.source.from ? n : n.filter((e) => !e.from)).map((t) => {
+			let e = new Map(W(s).map((e) => [e.id, e])), n = await t.source.load();
+			I(s, (t.source.from ? n : n.filter((e) => !e.from)).map((t) => {
 				let n = e.get(t.id);
 				return n && JSON.stringify(n) === JSON.stringify(t) ? n : t;
-			}), !0), ta.set(t.source.id, W(o)), F(s, "");
+			}), !0), na.set(t.source.id, W(s)), I(c, "");
 		} catch (e) {
-			F(s, Zi(e), !0);
+			I(c, Qi(e), !0);
 		}
 	}
-	let oe = /* @__PURE__ */ M(() => sa(W(o), (e) => e.groups, t.source.groupOrder)), se = /* @__PURE__ */ M(() => W(oe).some(([e]) => e.includes(ia))), ce = /* @__PURE__ */ P(I([])), x = /* @__PURE__ */ P(I([])), le = /* @__PURE__ */ M(() => new Set([...W(ce), ...W(oe).map(([e]) => e.split(ia)[0])].filter((e) => !W(x).includes(e)))), ue = /* @__PURE__ */ M(() => W(se) ? oa(W(oe), W(le)) : []);
-	function de(e) {
-		W(le).has(e) ? (F(ce, W(ce).filter((t) => t !== e), !0), F(x, [...W(x), e], !0)) : (F(x, W(x).filter((t) => t !== e), !0), F(ce, [...W(ce), e], !0));
+	let se = /* @__PURE__ */ N(() => ca(W(s), (e) => e.groups, t.source.groupOrder)), ce = /* @__PURE__ */ N(() => W(se).some(([e]) => e.includes(aa))), le = /* @__PURE__ */ F(L([])), ue = /* @__PURE__ */ F(L([])), de = /* @__PURE__ */ N(() => new Set([...W(le), ...W(se).map(([e]) => e.split(aa)[0])].filter((e) => !W(ue).includes(e)))), fe = /* @__PURE__ */ N(() => W(ce) ? sa(W(se), W(de)) : []);
+	function pe(e) {
+		W(de).has(e) ? (I(le, W(le).filter((t) => t !== e), !0), I(ue, [...W(ue), e], !0)) : (I(ue, W(ue).filter((t) => t !== e), !0), I(le, [...W(le), e], !0));
 	}
-	let fe = /* @__PURE__ */ M(() => sa(W(o), (e) => e.tags)), pe = /* @__PURE__ */ M(() => {
-		let e = W(o);
+	let me = /* @__PURE__ */ N(() => ca(W(s), (e) => e.tags)), he = /* @__PURE__ */ N(() => {
+		let e = W(s);
 		return (typeof t.source.tabs == "function" ? t.source.tabs() : t.source.tabs ?? []).map((t) => ({
 			...t,
 			n: e.filter((e) => e.tab === t.id).length
 		})).filter((e) => e.n || e.always);
-	}), me = (e, t) => W(u).kind === e && (e === "all" || W(u).name === t), he = (e) => (!W(f) || e.tab === W(f)) && (W(u).kind === "all" || (W(u).kind === "group" ? aa(e.groups, W(u).name) : (e.tags ?? []).includes(W(u).name))), ge = /* @__PURE__ */ M(() => W(o).filter((e) => he(e) && ra(e, W(c)))), _e = /* @__PURE__ */ M(() => t.source.sorts.find((e) => e.id === W(g))), ve = /* @__PURE__ */ M(() => W(_) ?? !!W(_e)?.desc), S = (e) => e ? e.from ?? t.source.from ?? "" : "", C = /* @__PURE__ */ M(() => {
-		let e = $i(W(ge), {
-			id: W(g),
-			desc: W(ve)
-		}), t = [...new Set(e.map(S).filter(Boolean))];
-		return [...e.filter((e) => !S(e)), ...t.flatMap((t) => e.filter((e) => S(e) === t))];
-	}), ye = /* @__PURE__ */ M(() => W(o).filter((e) => !S(e)).length), be = (e) => t.source.homes?.find((t) => t.from === e), w = /* @__PURE__ */ M(() => W(C).find((e) => e.id === W(h)) ?? W(C)[0] ?? null);
-	function xe(e) {
+	}), ge = (e, t) => W(f).kind === e && (e === "all" || W(f).name === t), _e = (e) => (!W(p) || e.tab === W(p)) && (W(f).kind === "all" || (W(f).kind === "group" ? oa(e.groups, W(f).name) : (e.tags ?? []).includes(W(f).name))), ve = /* @__PURE__ */ N(() => W(s).filter((e) => _e(e) && ia(e, W(l)))), ye = /* @__PURE__ */ N(() => t.source.sorts.find((e) => e.id === W(v))), C = /* @__PURE__ */ N(() => W(y) ?? !!W(ye)?.desc), be = (e) => e ? e.from ?? t.source.from ?? "" : "", xe = /* @__PURE__ */ N(() => {
+		let e = ea(W(ve), {
+			id: W(v),
+			desc: W(C)
+		}), t = [...new Set(e.map(be).filter(Boolean))];
+		return [...e.filter((e) => !be(e)), ...t.flatMap((t) => e.filter((e) => be(e) === t))];
+	}), Se = /* @__PURE__ */ N(() => W(s).filter((e) => !be(e)).length), Ce = (e) => t.source.homes?.find((t) => t.from === e), w = /* @__PURE__ */ N(() => W(xe).find((e) => e.id === W(_)) ?? W(xe)[0] ?? null);
+	function we(e) {
 		let n;
-		W(g) === e ? n = !W(ve) : (F(g, e, !0), n = t.source.sorts.find((t) => t.id === e)?.desc ?? (e === "year" || e === "added" || e === "pdf")), F(_, n, !0);
-		let r = W(ne).find((t) => t.id === e)?.label ?? e;
-		F(v, `Sorted by ${r}, ${n ? "descending" : "ascending"}`);
+		W(v) === e ? n = !W(C) : (I(v, e, !0), n = t.source.sorts.find((t) => t.id === e)?.desc ?? (e === "year" || e === "added" || e === "pdf")), I(y, n, !0);
+		let r = W(re).find((t) => t.id === e)?.label ?? e;
+		I(b, `Sorted by ${r}, ${n ? "descending" : "ascending"}`);
 	}
-	let Se = /* @__PURE__ */ M(() => W(c) || W(u).kind !== "all" ? [] : ea(W(o).filter((e) => (!W(f) || e.tab === W(f)) && (!W(ye) || !S(e))), 8));
-	function Ce(e) {
-		t.source.open ? t.source.open(e) : (F(h, e.id, !0), F(k, [e.id], !0));
+	let Te = /* @__PURE__ */ N(() => W(l) || W(f).kind !== "all" ? [] : ta(W(s).filter((e) => (!W(p) || e.tab === W(p)) && (!W(Se) || !be(e))), 8));
+	function T(e) {
+		t.source.open ? t.source.open(e) : (I(_, e.id, !0), I(A, [e.id], !0));
 	}
-	let we = /* @__PURE__ */ P(1e3), T = /* @__PURE__ */ M(() => W(we) < 700), Te = /* @__PURE__ */ M(() => W(T) ? W(h) !== null && W(w)?.id === W(h) ? W(w) : null : W(w)), E = /* @__PURE__ */ P(null);
+	let Ee = /* @__PURE__ */ F(1e3), E = /* @__PURE__ */ N(() => W(Ee) < 700), De = /* @__PURE__ */ N(() => W(E) ? W(_) !== null && W(w)?.id === W(_) ? W(w) : null : W(w)), D = /* @__PURE__ */ F(null);
 	yn(() => {
 		let e = W(w);
 		if (!e) {
-			F(E, null);
+			I(D, null);
 			return;
 		}
 		let n = G(() => t.source.detail(e));
 		if (!(n instanceof Promise)) {
-			F(E, n, !0);
+			I(D, n, !0);
 			return;
 		}
 		let r = !0;
 		return n.then((e) => {
-			r && F(E, e, !0);
+			r && I(D, e, !0);
 		}, (e) => {
-			r && F(s, Zi(e), !0);
+			r && I(c, Qi(e), !0);
 		}), () => {
 			r = !1;
 		};
 	});
-	let D = /* @__PURE__ */ P(null);
-	async function Ee(e) {
+	let k = /* @__PURE__ */ F(null);
+	async function ke(e) {
 		if ("edit" in e) {
-			F(D, {
+			I(k, {
 				def: e.edit,
 				values: Object.fromEntries(e.edit.fields.map((e) => [e.key, e.value]))
 			}, !0);
@@ -3271,105 +3316,105 @@ function rs(e, t) {
 			hint: e.confirm.hint,
 			ok: e.confirm.button,
 			danger: !0
-		}) || await Oe(e.run);
+		}) || await Ae(e.run);
 	}
-	async function Oe(e) {
+	async function Ae(e) {
 		let t;
 		try {
 			t = await e();
 		} catch (e) {
-			i("It did not work", Zi(e), "error");
+			a("It did not work", Qi(e), "error");
 		}
-		await ae(), typeof t == "string" && t && (F(h, t, !0), F(k, [t], !0));
+		await oe(), typeof t == "string" && t && (I(_, t, !0), I(A, [t], !0));
 	}
-	async function ke() {
-		if (W(D)) try {
-			await W(D).def.save(W(D).values), F(D, null), await ae();
+	async function je() {
+		if (W(k)) try {
+			await W(k).def.save(W(k).values), I(k, null), await oe();
 		} catch (e) {
-			i("Could not save", Zi(e), "error");
+			a("Could not save", Qi(e), "error");
 		}
 	}
-	let Ae = /* @__PURE__ */ M(() => W(w)?.id);
+	let Me = /* @__PURE__ */ N(() => W(w)?.id);
 	yn(() => {
-		W(Ae), F(D, null);
+		W(Me), I(k, null);
 	});
-	let je = /* @__PURE__ */ P(!1), Me = /* @__PURE__ */ P("");
-	async function Ne() {
-		if (t.source.add && W(Me).trim() && !W(je)) {
-			F(je, !0);
+	let Ne = /* @__PURE__ */ F(!1), Pe = /* @__PURE__ */ F("");
+	async function Fe() {
+		if (t.source.add && W(Pe).trim() && !W(Ne)) {
+			I(Ne, !0);
 			try {
-				let e = await t.source.add.run(W(Me).trim());
-				await ae(), e && F(h, e, !0), F(Me, "");
+				let e = await t.source.add.run(W(Pe).trim());
+				await oe(), e && I(_, e, !0), I(Pe, "");
 			} catch (e) {
-				i("Could not add it", Zi(e), "error", 9e3);
+				a("Could not add it", Qi(e), "error", 9e3);
 			} finally {
-				F(je, !1);
+				I(Ne, !1);
 			}
 		}
 	}
-	let Pe = /* @__PURE__ */ P(!1);
-	async function Fe(e) {
-		if (e.preventDefault(), F(Pe, !1), !t.source.drop) return;
+	let Ie = /* @__PURE__ */ F(!1);
+	async function Le(e) {
+		if (e.preventDefault(), I(Ie, !1), !t.source.drop) return;
 		let n = [...e.dataTransfer?.files ?? []].filter((e) => t.source.drop.accept.test(e.name));
 		if (!n.length) {
-			i("Nothing here can take these files");
+			a("Nothing here can take these files");
 			return;
 		}
-		let r = await t.source.drop.run(n, W(u).kind === "group" ? W(u).name : void 0);
-		await ae(), r && (F(h, r, !0), F(k, [r], !0));
+		let r = await t.source.drop.run(n, W(f).kind === "group" ? W(f).name : void 0);
+		await oe(), r && (I(_, r, !0), I(A, [r], !0));
 	}
-	let Ie = "text/x-kandinsky-library", Le = /* @__PURE__ */ P(null);
-	function Re(e, t) {
-		let n = W(k).length > 1 && W(Ve).has(t.id) ? W(k) : [t.id];
-		e.dataTransfer?.setData(Ie, JSON.stringify(n)), e.dataTransfer && (e.dataTransfer.effectAllowed = "move");
+	let Re = "text/x-kandinsky-library", ze = /* @__PURE__ */ F(null);
+	function Be(e, t) {
+		let n = W(A).length > 1 && W(Ue).has(t.id) ? W(A) : [t.id];
+		e.dataTransfer?.setData(Re, JSON.stringify(n)), e.dataTransfer && (e.dataTransfer.effectAllowed = "move");
 	}
-	let ze = (e) => ({
+	let Ve = (e) => ({
 		ondragover: (n) => {
-			t.source.regroup && n.dataTransfer?.types.includes(Ie) && (n.preventDefault(), F(Le, e, !0));
+			t.source.regroup && n.dataTransfer?.types.includes(Re) && (n.preventDefault(), I(ze, e, !0));
 		},
 		ondragleave: () => {
-			W(Le) === e && F(Le, null);
+			W(ze) === e && I(ze, null);
 		},
 		ondrop: async (n) => {
-			let r = JSON.parse(n.dataTransfer?.getData(Ie) || "[]");
+			let r = JSON.parse(n.dataTransfer?.getData(Re) || "[]");
 			if (t.source.regroup && r.length) {
-				n.preventDefault(), n.stopPropagation(), F(Le, null);
+				n.preventDefault(), n.stopPropagation(), I(ze, null);
 				try {
-					await t.source.regroup(W(o).filter((e) => r.includes(e.id)), e);
+					await t.source.regroup(W(s).filter((e) => r.includes(e.id)), e);
 				} catch (e) {
-					i("Not moved", Zi(e), "error");
+					a("Not moved", Qi(e), "error");
 				}
-				await ae();
+				await oe();
 			}
 		}
-	}), k = /* @__PURE__ */ P(I([])), Be = null, Ve = /* @__PURE__ */ M(() => new Set(W(k))), He = /* @__PURE__ */ M(() => W(C).filter((e) => W(Ve).has(e.id))), Ue = (e) => W(k).length > 1 ? W(Ve).has(e.id) : W(Te)?.id === e.id;
-	function A(e, n) {
-		if (W(T) && t.source.open && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.target.closest(".wrap")) {
+	}), A = /* @__PURE__ */ F(L([])), He = null, Ue = /* @__PURE__ */ N(() => new Set(W(A))), j = /* @__PURE__ */ N(() => W(xe).filter((e) => W(Ue).has(e.id))), We = (e) => W(A).length > 1 ? W(Ue).has(e.id) : W(De)?.id === e.id;
+	function qe(e, n) {
+		if (W(E) && t.source.open && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.target.closest(".wrap")) {
 			t.source.open(n);
 			return;
 		}
 		if (e.ctrlKey || e.metaKey) {
-			let e = W(k).length ? W(k) : W(w) ? [W(w).id] : [];
-			F(k, e.includes(n.id) ? e.filter((e) => e !== n.id) : [...e, n.id], !0);
-		} else if (e.shiftKey && Be) {
-			let e = W(C).findIndex((e) => e.id === Be), t = W(C).indexOf(n);
-			F(k, e < 0 ? [n.id] : W(C).slice(Math.min(e, t), Math.max(e, t) + 1).map((e) => e.id), !0);
-		} else F(k, [n.id], !0);
-		e.shiftKey || (Be = n.id), F(h, n.id, !0);
+			let e = W(A).length ? W(A) : W(w) ? [W(w).id] : [];
+			I(A, e.includes(n.id) ? e.filter((e) => e !== n.id) : [...e, n.id], !0);
+		} else if (e.shiftKey && He) {
+			let e = W(xe).findIndex((e) => e.id === He), t = W(xe).indexOf(n);
+			I(A, e < 0 ? [n.id] : W(xe).slice(Math.min(e, t), Math.max(e, t) + 1).map((e) => e.id), !0);
+		} else I(A, [n.id], !0);
+		e.shiftKey || (He = n.id), I(_, n.id, !0);
 	}
-	async function We(e, n) {
+	async function Je(e, n) {
 		if (typeof t.kandinsky.shell.popMenu != "function") return;
-		if (W(k).length > 1 && W(Ve).has(n.id)) {
-			t.kandinsky.shell.popMenu(e, W(Xe).map((e) => ({
+		if (W(A).length > 1 && W(Ue).has(n.id)) {
+			t.kandinsky.shell.popMenu(e, W(Ze).map((e) => ({
 				label: e.label,
 				icon: e.icon,
 				danger: e.danger,
 				disabled: e.disabled,
-				run: () => Ee(e)
+				run: () => ke(e)
 			})));
 			return;
 		}
-		F(k, [n.id], !0), Be = n.id, F(h, n.id, !0);
+		I(A, [n.id], !0), He = n.id, I(_, n.id, !0);
 		let r = t.source.detail(n), i = r instanceof Promise ? null : r, a = [];
 		if (t.source.open && !i?.actions.some((e) => e.primary) && a.push({
 			label: "Open",
@@ -3381,7 +3426,7 @@ function rs(e, t) {
 				icon: e.icon,
 				danger: e.danger,
 				disabled: e.disabled,
-				run: () => Ee(e)
+				run: () => ke(e)
 			});
 			if (a.push(...i.actions.filter((e) => !e.more && !e.danger).map(e)), i.choice) {
 				a.push(null);
@@ -3389,7 +3434,7 @@ function rs(e, t) {
 					label: `${e.on ? "✓ " : ""}${e.label}`,
 					detail: i.choice.label,
 					disabled: e.on,
-					run: () => Oe(e.run)
+					run: () => Ae(e.run)
 				});
 			}
 			a.push(null, ...i.actions.filter((e) => e.more && !e.danger).map(e)), a.push(null, ...i.actions.filter((e) => e.danger).map(e));
@@ -3404,23 +3449,12 @@ function rs(e, t) {
 			openLabel: t.source.open ? "Open its note" : "Open"
 		});
 	}
-	function qe(e, n) {
-		typeof t.kandinsky.shell.popMenu == "function" && t.kandinsky.shell.popMenu(e, n.map((e) => ({
-			label: e.label,
-			icon: e.icon,
-			danger: e.danger,
-			disabled: e.disabled,
-			run: async () => {
-				await Ee(e);
-			}
-		})));
+	let Ye = [];
+	function Xe(e, t) {
+		t ? Ye.length || (Ye = W(A)) : Ye = [], I(A, [.../* @__PURE__ */ new Set([...Ye, ...e])], !0), e.length && I(_, e.at(-1), !0);
 	}
-	let Je = [];
-	function Ye(e, t) {
-		t ? Je.length || (Je = W(k)) : Je = [], F(k, [.../* @__PURE__ */ new Set([...Je, ...e])], !0), e.length && F(h, e.at(-1), !0);
-	}
-	let Xe = /* @__PURE__ */ M(() => {
-		let e = W(He);
+	let Ze = /* @__PURE__ */ N(() => {
+		let e = W(j);
 		if (e.length < 2) return [];
 		let n = t.source.open;
 		return [...n ? [{
@@ -3432,36 +3466,46 @@ function rs(e, t) {
 			}
 		}] : [], ...t.source.many?.(e) ?? []];
 	});
-	function Ze(e) {
-		if (!W(C).length) return;
-		let t = Math.max(0, Math.min(W(C).length - 1, (W(w) ? W(C).indexOf(W(w)) : -1) + e));
-		F(h, W(C)[t].id, !0), F(k, [W(h)], !0), Be = W(h);
-		let n = !!b?.contains(document.activeElement);
+	function Qe(e) {
+		if (!W(xe).length) return;
+		let t = Math.max(0, Math.min(W(xe).length - 1, (W(w) ? W(xe).indexOf(W(w)) : -1) + e));
+		I(_, W(xe)[t].id, !0), I(A, [W(_)], !0), He = W(_);
+		let n = !!S?.contains(document.activeElement);
 		requestAnimationFrame(() => {
-			let e = b?.querySelector(".row.sel, .card.sel, .trow.sel");
+			let e = S?.querySelector(".row.sel, .card.sel, .trow.sel");
 			e?.scrollIntoView({ block: "nearest" }), n && (e?.querySelector(".row-focus") ?? e)?.focus();
 		});
 	}
-	function Qe(e) {
-		if (e.target.closest("input, select, textarea")) return;
+	function $e(e) {
+		let n = e.target;
+		if (e.defaultPrevented || n.closest("input, select, textarea")) return;
+		let r = n.closest(".disclosure[open]");
+		if (r) {
+			e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), r.open = !1, r.querySelector("summary")?.focus());
+			return;
+		}
 		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
-			e.preventDefault(), F(k, W(C).map((e) => e.id), !0);
+			e.preventDefault(), I(A, W(xe).map((e) => e.id), !0);
 			return;
 		}
-		if (e.key === "Escape" && W(k).length > 1) {
-			e.preventDefault(), F(k, W(w) ? [W(w).id] : [], !0);
+		if (e.key === "Escape" && W(A).length > 1) {
+			e.preventDefault(), I(A, W(w) ? [W(w).id] : [], !0);
 			return;
 		}
-		if (e.ctrlKey || ha(e) || e.altKey) return;
-		let n = e.key;
-		if (n === "ArrowDown" || n === "j" || W(y) === "covers" && n === "ArrowRight") Ze(1);
-		else if (n === "ArrowUp" || n === "k" || W(y) === "covers" && n === "ArrowLeft") Ze(-1);
-		else if (n === "Enter" && W(w) && t.source.open) t.source.open(W(w));
-		else if (W(w) && t.source.keys?.[n]) t.source.keys[n](W(w));
+		if (e.key === "Escape" && W(E) && W(_)) {
+			e.preventDefault(), I(_, null);
+			return;
+		}
+		if (e.ctrlKey || ga(e) || e.altKey) return;
+		let i = e.key;
+		if (i === "ArrowDown" || i === "j" || W(x) === "covers" && i === "ArrowRight") Qe(1);
+		else if (i === "ArrowUp" || i === "k" || W(x) === "covers" && i === "ArrowLeft") Qe(-1);
+		else if (i === "Enter" && W(w) && t.source.open && !n.closest("button:not(.row, .card, .row-focus), a, summary")) t.source.open(W(w));
+		else if (W(w) && t.source.keys?.[i]) t.source.keys[i](W(w));
 		else return;
 		e.preventDefault();
 	}
-	function $e(e, n) {
+	function M(e, n) {
 		return { destroy: t.kandinsky.mountBlock(e, {
 			type: "backlinks",
 			path: n,
@@ -3469,158 +3513,164 @@ function rs(e, t) {
 		}) };
 	}
 	yn(() => {
-		na.set(t.source.id, {
-			scope: W(u),
-			tab: W(f),
-			q: W(c),
-			selId: W(h),
-			sortId: W(g),
-			sortDesc: W(_),
-			tagsOpen: W(p),
-			layout: W(y),
-			scroll: G(() => na.get(t.source.id)?.scroll ?? 0)
+		ra.set(t.source.id, {
+			scope: W(f),
+			tab: W(p),
+			q: W(l),
+			selId: W(_),
+			sortId: W(v),
+			sortDesc: W(y),
+			tagsOpen: W(g),
+			layout: W(x),
+			scroll: G(() => ra.get(t.source.id)?.scroll ?? 0)
 		});
 	});
-	let j = () => {
-		let e = na.get(t.source.id);
-		e && b && (e.scroll = b.scrollTop);
+	let et = () => {
+		let e = ra.get(t.source.id);
+		e && S && (e.scroll = S.scrollTop);
 	};
-	Ji(() => {
-		let e = na.get(t.source.id)?.scroll ?? 0;
-		e && b && requestAnimationFrame(() => {
-			b.scrollTop = e;
-		}), b?.addEventListener("scroll", j, { passive: !0 }), ae(), t.source.tools?.().then((e) => F(ee, e, !0), () => {});
+	Yi(() => {
+		let e = ra.get(t.source.id)?.scroll ?? 0;
+		e && S && requestAnimationFrame(() => {
+			S.scrollTop = e;
+		}), S?.addEventListener("scroll", et, { passive: !0 }), oe(), t.source.tools?.().then((e) => I(ee, e, !0), () => {});
 		let n, r = t.source.watch?.(() => {
-			clearTimeout(n), n = setTimeout(ae, 1200);
+			clearTimeout(n), n = setTimeout(oe, 1200);
 		});
 		return () => {
-			r?.(), clearTimeout(n), b?.removeEventListener("scroll", j);
+			r?.(), clearTimeout(n), S?.removeEventListener("scroll", et);
 		};
 	});
-	var et = ts();
-	let tt;
-	var nt = L(et), it = (e) => {
-		var n = Ba(), r = R(n, !0);
-		B(() => Y(r, t.source.drop.hint)), J(e, n);
+	var tt = as();
+	let nt;
+	var it = R(tt), at = (e) => {
+		var n = Wa(), r = z(n, !0);
+		V(() => Y(r, t.source.drop.hint)), J(e, n);
 	};
-	X(nt, (e) => {
-		W(Pe) && t.source.drop && e(it);
+	X(it, (e) => {
+		W(Ie) && t.source.drop && e(at);
 	});
-	var at = z(nt, 2), ot = L(at), st = L(ot);
-	Na(st, {
-		get name() {
-			return t.source.icon;
-		},
-		size: 18
-	});
-	var ct = z(st), lt = R(z(ct), !0);
-	O(ot);
-	var ut = z(ot, 2);
-	Mi(ut);
-	var dt = z(ut, 2), ft = (e) => {
-		{
-			let n = /* @__PURE__ */ M(() => t.source.sorts.map((e) => ({
-				value: e.id,
-				label: `Sort: ${e.label}`
-			})));
-			Ea(e, {
-				get value() {
-					return W(g);
-				},
-				label: "Sort by",
-				onchange: (e) => {
-					F(g, e, !0), F(_, null);
-				},
-				get options() {
-					return W(n);
-				}
-			});
-		}
-	};
-	X(dt, (e) => {
-		t.source.sorts.length > 1 && e(ft);
-	});
-	var pt = z(dt, 2), mt = (e) => {
-		var n = Ha();
-		Z(n, 20, () => t.source.layouts, (e) => e, (e, t) => {
-			var n = Va();
-			let r;
-			var i = R(n, !0);
-			B(() => {
-				$(n, "aria-checked", W(y) === t), r = Q(n, 1, "svelte-7gk24t", null, r, { on: W(y) === t }), Y(i, t === "covers" ? "Covers" : t === "table" ? "Table" : "List");
-			}), K("click", n, () => F(y, t, !0)), J(e, n);
-		}), O(n), J(e, n);
-	};
-	X(pt, (e) => {
-		t.source.layouts.length > 1 && e(mt);
-	});
-	var ht = z(pt, 2);
-	Z(ht, 17, () => t.source.homes ?? [], (e) => e.from, (e, t) => {
-		var n = Ua(), r = L(n);
-		Na(r, {
-			name: "server",
-			size: 14
-		});
-		var i = z(r);
-		Na(z(i), {
+	var ot = B(it, 2), st = R(ot), ct = R(st), lt = R(ct), ut = z(lt, !0), dt = z(B(lt, 2));
+	O(ct);
+	var ft = B(ct, 2), pt = R(ft);
+	Z(pt, 17, () => t.source.homes ?? [], (e) => e.from, (e, t) => {
+		var n = Ga(), r = R(n);
+		Pa(B(r), {
 			name: "external-link",
 			size: 12
-		}), O(n), B(() => {
-			$(n, "title", `Open ${W(t).from ?? ""} in its own tab: what is there, yours or not`), Y(i, ` ${W(t).label ?? ""} `);
-		}), K("click", n, () => void Oe(W(t).run)), J(e, n);
+		}), O(n), V(() => {
+			$(n, "title", `Open ${W(t).from ?? ""} in its own tab`), Y(r, `${W(t).label ?? ""} `);
+		}), K("click", n, () => void Ae(W(t).run)), J(e, n);
 	});
-	var gt = z(ht, 2), _t = (e) => {
-		var n = Wa(), r = L(n);
-		Mi(r);
-		var i = z(r, 2), a = R(i, !0);
-		O(n), B((e) => {
-			$(r, "placeholder", t.source.add.placeholder), r.disabled = W(je), i.disabled = e, Y(a, W(je) ? t.source.add.busy : "Add");
-		}, [() => !W(Me).trim() || W(je)]), Er("submit", n, (e) => {
-			e.preventDefault(), Ne();
-		}), Ri(r, () => W(Me), (e) => F(Me, e)), J(e, n);
+	var mt = B(pt, 2);
+	Z(mt, 17, () => W(ee).filter((e) => !e.more), (e) => e.label, (e, t) => {
+		n(e, () => W(t));
+	});
+	var gt = B(mt, 2), _t = (e) => {
+		r(e, () => "Library actions", () => W(te), () => !0);
 	};
 	X(gt, (e) => {
-		t.source.add && e(_t);
-	}), Z(z(gt, 2), 17, () => W(ee), (e) => e.label, (e, t) => {
-		n(e, () => W(t));
-	}), O(at);
-	var vt = z(at, 2), yt = (e) => {
-		var t = Ka(), n = L(t);
-		let r;
-		var i = R(z(L(n)), !0);
-		O(n), Z(z(n, 2), 17, () => W(pe), (e) => e.id, (e, t) => {
-			var n = Ga();
-			let r;
-			var i = L(n), a = R(z(i), !0);
-			O(n), B(() => {
-				r = Q(n, 1, "chip svelte-7gk24t", null, r, { on: W(f) === W(t).id }), $(n, "aria-pressed", W(f) === W(t).id), Y(i, `${W(t).title ?? ""} `), Y(a, W(t).n);
-			}), K("click", n, () => F(f, W(f) === W(t).id ? null : W(t).id, !0)), J(e, n);
-		}), O(t), B(() => {
-			r = Q(n, 1, "chip svelte-7gk24t", null, r, { on: !W(f) }), Y(i, W(o).length);
-		}), K("click", n, () => F(f, null)), J(e, t);
-	};
-	X(vt, (e) => {
-		W(pe).length > 1 && e(yt);
+		W(te).length && e(_t);
+	}), O(ft), O(st);
+	var vt = B(st, 2), yt = R(vt), bt = R(yt);
+	Pa(bt, {
+		name: "search",
+		size: 15
 	});
-	var bt = z(vt, 2), xt = (e) => {
-		var n = Ja(), r = L(n, !0), i = z(r), a = (e) => {
-			var n = qa(), r = R(n, !0);
-			B(() => Y(r, t.source.setup.label)), K("click", n, () => void Oe(async () => {
-				await t.source.setup?.run(), await ae();
+	var xt = B(bt, 2);
+	Ni(xt), O(yt);
+	var P = B(yt, 2), St = (e) => {
+		var n = Ja(), r = R(n), i = (e) => {
+			{
+				let n = /* @__PURE__ */ N(() => t.source.sorts.map((e) => ({
+					value: e.id,
+					label: `Sort: ${e.label}`
+				})));
+				Da(e, {
+					get value() {
+						return W(v);
+					},
+					label: "Sort by",
+					onchange: (e) => {
+						I(v, e, !0), I(y, null);
+					},
+					get options() {
+						return W(n);
+					}
+				});
+			}
+		};
+		X(r, (e) => {
+			t.source.sorts.length > 1 && e(i);
+		});
+		var a = B(r, 2), o = (e) => {
+			var n = qa();
+			Z(n, 20, () => t.source.layouts, (e) => e, (e, t) => {
+				var n = Ka();
+				let r;
+				var i = z(n, !0);
+				V(() => {
+					$(n, "aria-checked", W(x) === t), r = Q(n, 1, "svelte-7gk24t", null, r, { on: W(x) === t }), Y(i, t === "covers" ? "Covers" : t === "table" ? "Table" : "List");
+				}), K("click", n, () => I(x, t, !0)), J(e, n);
+			}), O(n), J(e, n);
+		};
+		X(a, (e) => {
+			t.source.layouts.length > 1 && e(o);
+		}), O(n), J(e, n);
+	};
+	X(P, (e) => {
+		(t.source.sorts.length > 1 || t.source.layouts.length > 1) && e(St);
+	}), O(vt);
+	var Ct = B(vt, 2), wt = (e) => {
+		var n = Ya(), r = R(n);
+		Ni(r);
+		var i = B(r, 2), a = z(i, !0);
+		O(n), V((e) => {
+			$(r, "aria-label", t.source.add.placeholder), $(r, "placeholder", t.source.add.placeholder), r.disabled = W(Ne), i.disabled = e, Y(a, W(Ne) ? t.source.add.busy : "Add");
+		}, [() => !W(Pe).trim() || W(Ne)]), Dr("submit", n, (e) => {
+			e.preventDefault(), Fe();
+		}), zi(r, () => W(Pe), (e) => I(Pe, e)), J(e, n);
+	};
+	X(Ct, (e) => {
+		t.source.add && e(wt);
+	}), O(ot);
+	var Tt = B(ot, 2), Et = (e) => {
+		var t = Za(), n = R(t);
+		let r;
+		var i = z(B(R(n)), !0);
+		O(n), Z(B(n, 2), 17, () => W(he), (e) => e.id, (e, t) => {
+			var n = Xa();
+			let r;
+			var i = R(n), a = z(B(i), !0);
+			O(n), V(() => {
+				r = Q(n, 1, "chip svelte-7gk24t", null, r, { on: W(p) === W(t).id }), $(n, "aria-pressed", W(p) === W(t).id), Y(i, `${W(t).title ?? ""} `), Y(a, W(t).n);
+			}), K("click", n, () => I(p, W(p) === W(t).id ? null : W(t).id, !0)), J(e, n);
+		}), O(t), V(() => {
+			r = Q(n, 1, "chip svelte-7gk24t", null, r, { on: !W(p) }), $(n, "aria-pressed", !W(p)), Y(i, W(s).length);
+		}), K("click", n, () => I(p, null)), J(e, t);
+	};
+	X(Tt, (e) => {
+		W(he).length > 1 && e(Et);
+	});
+	var Dt = B(Tt, 2), Ot = (e) => {
+		var n = $a(), r = R(n, !0), i = B(r), a = (e) => {
+			var n = Qa(), r = z(n, !0);
+			V(() => Y(r, t.source.setup.label)), K("click", n, () => void Ae(async () => {
+				await t.source.setup?.run(), await oe();
 			})), J(e, n);
 		};
 		X(i, (e) => {
 			t.source.setup && e(a);
-		}), O(n), B(() => Y(r, t.source.setup ? t.source.empty : W(s))), J(e, n);
+		}), O(n), V(() => Y(r, t.source.setup ? t.source.empty : W(c))), J(e, n);
 	};
-	X(bt, (e) => {
-		W(s) && e(xt);
+	X(Dt, (e) => {
+		W(c) && e(Ot);
 	});
-	var N = z(bt, 2), St = (e) => {
-		var n = Za(), r = z(L(n), 2);
-		Z(r, 21, () => W(Se), (e) => e.id, (e, n) => {
-			var r = Xa(), i = L(r);
-			Ra(i, {
+	var kt = B(Dt, 2), At = (e) => {
+		var n = no(), r = B(R(n), 2);
+		Z(r, 21, () => W(Te), (e) => e.id, (e, n) => {
+			var r = to(), i = R(r);
+			za(i, {
 				get kandinsky() {
 					return t.kandinsky;
 				},
@@ -3631,259 +3681,259 @@ function rs(e, t) {
 					return W(n).title;
 				}
 			});
-			var o = z(i, 2);
-			ri(o, () => a(W(n).title), !0), O(o);
-			var s = z(o, 2), c = (e) => {
-				var t = Ya();
+			var a = B(i, 2), s = R(a);
+			ii(s, () => o(W(n).title), !0), O(s);
+			var c = B(s, 2), l = (e) => {
+				var t = eo();
 				let r;
-				B((e) => {
-					$(t, "aria-label", `${e ?? ""} %`), r = gi(t, "", r, { "--p": W(n).progress });
+				V((e) => {
+					$(t, "aria-label", `${e ?? ""} %`), r = _i(t, "", r, { "--p": W(n).progress });
 				}, [() => Math.round(W(n).progress * 100)]), J(e, t);
 			};
-			X(s, (e) => {
-				W(n).progress && e(c);
-			}), O(r), B(() => $(r, "title", t.source.open ? `Open ${W(n).title}` : W(n).title)), K("click", r, () => Ce(W(n))), J(e, r);
+			X(c, (e) => {
+				W(n).progress && e(l);
+			}), O(a), O(r), V(() => $(r, "title", t.source.open ? `Open ${W(n).title}` : W(n).title)), K("click", r, () => T(W(n))), J(e, r);
 		}), O(r), O(n), J(e, n);
 	};
-	X(N, (e) => {
-		W(Se).length && e(St);
+	X(kt, (e) => {
+		W(Te).length && e(At);
 	});
-	var Ct = z(N, 2);
-	let wt;
-	var Tt = L(Ct), Et = (e) => {
-		var n = ao(), r = L(n);
+	var jt = B(kt, 2);
+	let Mt;
+	var Nt = R(jt), Pt = (e) => {
+		var n = uo(), r = R(n);
 		let i;
-		var a = L(r);
-		Na(a, {
+		var a = R(r);
+		Pa(a, {
 			get name() {
 				return t.source.icon;
 			},
 			size: 14
 		});
-		var s = z(a), c = R(s), l = R(z(s), !0);
+		var o = B(a), c = z(o), l = z(B(o), !0);
 		O(r);
-		var d = z(r, 2), f = (e) => {
-			var n = no(), r = sn(n), i = R(r, !0), a = z(r, 2), o = (e) => {
-				var t = Fr();
-				Z(sn(t), 17, () => W(ue), (e) => e.path, (e, t) => {
-					var n = eo();
+		var u = B(r, 2), d = (e) => {
+			var n = so(), r = sn(n), i = z(r, !0), a = B(r, 2), o = (e) => {
+				var t = Ir();
+				Z(sn(t), 17, () => W(fe), (e) => e.path, (e, t) => {
+					var n = ao();
 					let r;
-					var i = L(n), a = (e) => {
-						var n = Qa(), r = L(n);
+					var i = R(n), a = (e) => {
+						var n = ro(), r = R(n);
 						{
-							let e = /* @__PURE__ */ M(() => W(le).has(W(t).path) ? "chevron-down" : "chevron");
-							Na(r, {
+							let e = /* @__PURE__ */ N(() => W(de).has(W(t).path) ? "chevron-down" : "chevron");
+							Pa(r, {
 								get name() {
 									return W(e);
 								},
 								size: 12
 							});
 						}
-						O(n), B((e, t) => {
+						O(n), V((e, t) => {
 							$(n, "aria-label", e), $(n, "aria-expanded", t);
-						}, [() => W(le).has(W(t).path) ? `Close ${W(t).name}` : `Open ${W(t).name}`, () => W(le).has(W(t).path)]), K("click", n, () => de(W(t).path)), J(e, n);
+						}, [() => W(de).has(W(t).path) ? `Close ${W(t).name}` : `Open ${W(t).name}`, () => W(de).has(W(t).path)]), K("click", n, () => pe(W(t).path)), J(e, n);
 					}, o = (e) => {
-						J(e, $a());
+						J(e, io());
 					};
 					X(i, (e) => {
 						W(t).kids ? e(a) : e(o, -1);
 					});
-					var s = z(i, 2), c = () => F(u, {
+					var s = B(i, 2), c = () => I(f, {
 						kind: "group",
 						name: W(t).path
-					}, !0), l = () => W(t).kids && de(W(t).path);
-					Pi(s, (e, n) => ({
+					}, !0), l = () => W(t).kids && pe(W(t).path);
+					Fi(s, (e, n) => ({
 						class: "item",
 						onclick: c,
 						ondblclick: l,
 						title: W(t).path,
 						...e,
-						[wi]: {
+						[Ti]: {
 							on: n,
-							drop: W(Le) === W(t).path
+							drop: W(ze) === W(t).path
 						}
-					}), [() => ze(W(t).path), () => me("group", W(t).path)], void 0, void 0, "svelte-7gk24t");
-					var d = L(s);
+					}), [() => Ve(W(t).path), () => ge("group", W(t).path)], void 0, void 0, "svelte-7gk24t");
+					var u = R(s);
 					{
-						let e = /* @__PURE__ */ M(() => W(le).has(W(t).path) && W(t).kids ? "folder-open" : "folder");
-						Na(d, {
+						let e = /* @__PURE__ */ N(() => W(de).has(W(t).path) && W(t).kids ? "folder-open" : "folder");
+						Pa(u, {
 							get name() {
 								return W(e);
 							},
 							size: 14
 						});
 					}
-					var f = z(d), p = R(f, !0), m = R(z(f), !0);
-					O(s), O(n), B(() => {
-						r = gi(n, "", r, { "padding-left": `${W(t).depth * 12}px` }), Y(p, W(t).name), Y(m, W(t).count);
+					var d = B(u), p = z(d, !0), m = z(B(d), !0);
+					O(s), O(n), V(() => {
+						r = _i(n, "", r, { "padding-left": `${W(t).depth * 12}px` }), Y(p, W(t).name), Y(m, W(t).count);
 					}), J(e, n);
 				}), J(e, t);
 			}, s = (e) => {
-				var t = Fr();
-				Z(sn(t), 17, () => W(oe), ([e, t]) => e, (e, t) => {
-					var n = /* @__PURE__ */ M(() => m(W(t), 2));
+				var t = Ir();
+				Z(sn(t), 17, () => W(se), ([e, t]) => e, (e, t) => {
+					var n = /* @__PURE__ */ N(() => h(W(t), 2));
 					let r = () => W(n)[0], i = () => W(n)[1];
-					var a = to(), o = () => F(u, {
+					var a = oo(), o = () => I(f, {
 						kind: "group",
 						name: r()
 					}, !0);
-					Pi(a, (e, t) => ({
+					Fi(a, (e, t) => ({
 						class: "item",
 						onclick: o,
 						title: r(),
 						...e,
-						[wi]: {
+						[Ti]: {
 							on: t,
-							drop: W(Le) === r()
+							drop: W(ze) === r()
 						}
-					}), [() => ze(r()), () => me("group", r())], void 0, void 0, "svelte-7gk24t");
-					var s = L(a);
-					Na(s, {
+					}), [() => Ve(r()), () => ge("group", r())], void 0, void 0, "svelte-7gk24t");
+					var s = R(a);
+					Pa(s, {
 						name: "folder",
 						size: 14
 					});
-					var c = z(s), l = R(c, !0), d = R(z(c), !0);
-					O(a), B(() => {
-						Y(l, r()), Y(d, i());
+					var c = B(s), l = z(c, !0), u = z(B(c), !0);
+					O(a), V(() => {
+						Y(l, r()), Y(u, i());
 					}), J(e, a);
 				}), J(e, t);
 			};
 			X(a, (e) => {
-				W(se) ? e(o) : e(s, -1);
-			}), B(() => Y(i, t.source.groupsTitle ?? "Groups")), J(e, n);
+				W(ce) ? e(o) : e(s, -1);
+			}), V(() => Y(i, t.source.groupsTitle ?? "Groups")), J(e, n);
 		};
-		X(d, (e) => {
-			W(oe).length && e(f);
+		X(u, (e) => {
+			W(se).length && e(d);
 		});
-		var h = z(d, 2), g = (e) => {
-			var t = io(), n = sn(t), r = L(n);
+		var p = B(u, 2), m = (e) => {
+			var t = lo(), n = sn(t), r = R(n);
 			{
-				let e = /* @__PURE__ */ M(() => W(p) ? "chevron-down" : "chevron");
-				Na(r, {
+				let e = /* @__PURE__ */ N(() => W(g) ? "chevron-down" : "chevron");
+				Pa(r, {
 					get name() {
 						return W(e);
 					},
 					size: 12
 				});
 			}
-			var i = R(z(r, 2), !0);
+			var i = z(B(r, 2), !0);
 			O(n);
-			var a = z(n, 2), o = (e) => {
-				var t = Fr();
-				Z(sn(t), 17, () => W(fe), ([e, t]) => e, (e, t) => {
-					var n = /* @__PURE__ */ M(() => m(W(t), 2));
+			var a = B(n, 2), o = (e) => {
+				var t = Ir();
+				Z(sn(t), 17, () => W(me), ([e, t]) => e, (e, t) => {
+					var n = /* @__PURE__ */ N(() => h(W(t), 2));
 					let r = () => W(n)[0], i = () => W(n)[1];
-					var a = Fr(), o = sn(a), s = (e) => {
-						var t = ro();
+					var a = Ir(), o = sn(a), s = (e) => {
+						var t = co();
 						let n;
-						var a = z(L(t)), o = R(a, !0), s = R(z(a), !0);
-						O(t), B((e) => {
+						var a = B(R(t)), o = z(a, !0), s = z(B(a), !0);
+						O(t), V((e) => {
 							n = Q(t, 1, "item tagitem svelte-7gk24t", null, n, { on: e }), $(t, "title", r()), Y(o, r()), Y(s, i());
-						}, [() => me("tag", r())]), K("click", t, () => F(u, {
+						}, [() => ge("tag", r())]), K("click", t, () => I(f, {
 							kind: "tag",
 							name: r()
 						}, !0)), J(e, t);
-					}, c = /* @__PURE__ */ M(() => W(p) || me("tag", r()));
+					}, c = /* @__PURE__ */ N(() => W(g) || ge("tag", r()));
 					X(o, (e) => {
 						W(c) && e(s);
 					}), J(e, a);
 				}), J(e, t);
 			};
 			X(a, (e) => {
-				(W(p) || W(u).kind === "tag") && e(o);
-			}), B(() => {
-				$(n, "aria-expanded", W(p)), Y(i, W(fe).length);
-			}), K("click", n, () => F(p, !W(p))), J(e, t);
+				(W(g) || W(f).kind === "tag") && e(o);
+			}), V(() => {
+				$(n, "aria-expanded", W(g)), Y(i, W(me).length);
+			}), K("click", n, () => I(g, !W(g))), J(e, t);
 		};
-		X(h, (e) => {
-			W(fe).length && e(g);
-		}), O(n), B((e) => {
-			$(n, "aria-label", t.source.groupsTitle ?? "Groups"), i = Q(r, 1, "item svelte-7gk24t", null, i, { on: e }), Y(c, `All ${t.source.noun ?? ""}`), Y(l, W(o).length);
-		}, [() => me("all")]), K("click", r, () => F(u, { kind: "all" }, !0)), J(e, n);
+		X(p, (e) => {
+			W(me).length && e(m);
+		}), O(n), V((e) => {
+			$(n, "aria-label", t.source.groupsTitle ?? "Groups"), i = Q(r, 1, "item svelte-7gk24t", null, i, { on: e }), Y(c, `All ${t.source.noun ?? ""}`), Y(l, W(s).length);
+		}, [() => ge("all")]), K("click", r, () => I(f, { kind: "all" }, !0)), J(e, n);
 	};
-	X(Tt, (e) => {
-		(W(oe).length || W(fe).length) && e(Et);
+	X(Nt, (e) => {
+		(W(se).length || W(me).length) && e(Pt);
 	});
-	var Dt = z(Tt, 2);
-	let Ot;
-	var kt = L(Dt), At = (e) => {
-		var n = ho(), r = sn(n), i = R(r, !0), o = z(r, 2), s = L(o), c = R(s, !0), l = z(s), u = L(l);
-		Z(u, 21, () => W(ne), (e) => e.id, (e, t) => {
-			var n = oo(), r = L(n), i = L(r), a = R(i, !0), o = R(z(i), !0);
-			O(r), O(n), B(() => {
-				Q(n, 1, `col-${W(t).id ?? ""}`, "svelte-7gk24t"), $(n, "aria-sort", W(g) === W(t).id ? W(ve) ? "descending" : "ascending" : void 0), Y(a, W(t).label), Y(o, W(g) === W(t).id ? W(ve) ? " ↓" : " ↑" : "");
-			}), K("click", r, () => xe(W(t).id)), J(e, n);
+	var Ft = B(Nt, 2);
+	let It;
+	var Lt = R(Ft), Rt = (e) => {
+		var n = bo(), r = sn(n), i = z(r, !0), a = B(r, 2), s = R(a), c = z(s, !0), l = B(s), u = R(l);
+		Z(u, 21, () => W(re), (e) => e.id, (e, t) => {
+			var n = fo(), r = R(n), i = R(r), a = z(i, !0), o = z(B(i), !0);
+			O(r), O(n), V(() => {
+				Q(n, 1, `col-${W(t).id ?? ""}`, "svelte-7gk24t"), $(n, "aria-sort", W(v) === W(t).id ? W(C) ? "descending" : "ascending" : void 0), Y(a, W(t).label), Y(o, W(v) === W(t).id ? W(C) ? " ↓" : " ↑" : "");
+			}), K("click", r, () => we(W(t).id)), J(e, n);
 		}), O(u), O(l);
-		var d = z(l);
-		Z(d, 21, () => W(C), (e) => e.id, (e, n) => {
-			var r = mo();
+		var d = B(l);
+		Z(d, 21, () => W(xe), (e) => e.id, (e, n) => {
+			var r = yo();
 			let i;
-			Z(r, 21, () => W(ne), (e) => e.id, (e, r) => {
-				var i = Fr(), o = sn(i), s = (e) => {
-					var r = so(), i = L(r), o = L(i);
-					ri(o, () => a(W(n).title), !0), O(o), O(i), O(r), B(() => $(r, "title", W(n).title)), K("click", i, (e) => {
-						e.stopPropagation(), A(e, W(n));
+			Z(r, 21, () => W(re), (e) => e.id, (e, r) => {
+				var i = Ir(), a = sn(i), s = (e) => {
+					var r = po(), i = R(r), a = R(i);
+					ii(a, () => o(W(n).title), !0), O(a), O(i), O(r), V(() => $(r, "title", W(n).title)), K("click", i, (e) => {
+						e.stopPropagation(), qe(e, W(n));
 					}), K("dblclick", i, (e) => {
 						e.stopPropagation(), t.source.open?.(W(n));
 					}), J(e, r);
 				}, c = (e) => {
-					var t = fo(), r = L(t), i = (e) => {
-						J(e, co());
-					}, a = /* @__PURE__ */ M(() => ie(W(n))), o = (e) => {
-						J(e, lo());
-					}, s = /* @__PURE__ */ M(() => W(n).flags?.some((e) => e.label === "no PDF")), c = (e) => {
-						J(e, uo());
+					var t = _o(), r = R(t), i = (e) => {
+						J(e, mo());
+					}, a = /* @__PURE__ */ N(() => ae(W(n))), o = (e) => {
+						J(e, ho());
+					}, s = /* @__PURE__ */ N(() => W(n).flags?.some((e) => e.label === "no PDF")), c = (e) => {
+						J(e, go());
 					};
 					X(r, (e) => {
 						W(a) ? e(i) : W(s) ? e(o, 1) : e(c, -1);
 					}), O(t), J(e, t);
 				}, l = (e) => {
-					let t = /* @__PURE__ */ M(() => re(W(n), W(r)));
-					var i = po(), a = R(i, !0);
-					B(() => {
+					let t = /* @__PURE__ */ N(() => ie(W(n), W(r)));
+					var i = vo(), a = z(i, !0);
+					V(() => {
 						Q(i, 1, `c-${W(r).id ?? ""}`, "svelte-7gk24t"), $(i, "title", W(t) || void 0), Y(a, W(t));
 					}), J(e, i);
 				};
-				X(o, (e) => {
+				X(a, (e) => {
 					W(r).id === "title" ? e(s) : W(r).id === "pdf" ? e(c, 1) : e(l, -1);
 				}), J(e, i);
-			}), O(r), B((e) => {
+			}), O(r), V((e) => {
 				i = Q(r, 1, "trow svelte-7gk24t", null, i, { sel: e }), $(r, "data-pick", W(n).id), $(r, "draggable", t.source.regroup ? "true" : void 0);
-			}, [() => Ue(W(n))]), Er("dragstart", r, (e) => Re(e, W(n))), K("click", r, (e) => A(e, W(n))), K("dblclick", r, () => t.source.open?.(W(n))), K("contextmenu", r, (e) => void We(e, W(n))), J(e, r);
-		}), O(d), O(o), B(() => {
-			Y(i, W(v)), Y(c, t.source.title);
+			}, [() => We(W(n))]), Dr("dragstart", r, (e) => Be(e, W(n))), K("click", r, (e) => qe(e, W(n))), K("dblclick", r, () => t.source.open?.(W(n))), K("contextmenu", r, (e) => void Je(e, W(n))), J(e, r);
+		}), O(d), O(a), V(() => {
+			Y(i, W(b)), Y(c, t.source.title);
 		}), J(e, n);
-	}, jt = (e) => {
-		var i = Fr();
-		Z(sn(i), 19, () => W(C), (e) => e.id, (e, n, r) => {
-			var i = Co(), o = sn(i), s = (e) => {
-				let t = /* @__PURE__ */ M(() => be(S(W(n))));
-				var r = _o(), i = L(r);
-				Na(i, {
+	}, zt = (e) => {
+		var r = Ir();
+		Z(sn(r), 19, () => W(xe), (e) => e.id, (e, n, r) => {
+			var i = Oo(), a = sn(i), s = (e) => {
+				let t = /* @__PURE__ */ N(() => Ce(be(W(n))));
+				var r = So(), i = R(r);
+				Pa(i, {
 					name: "server",
 					size: 14
 				});
-				var a = z(i), o = R(a), s = z(a, 2), c = R(s, !0), l = z(s, 2), u = (e) => {
-					var n = go(), r = L(n);
-					Na(z(r), {
+				var a = B(i), o = z(a), s = B(a, 2), c = z(s, !0), l = B(s, 2), u = (e) => {
+					var n = xo(), r = R(n);
+					Pa(B(r), {
 						name: "external-link",
 						size: 12
-					}), O(n), B(() => Y(r, `${W(t).label ?? ""} `)), K("click", n, () => void Oe(W(t).run)), J(e, n);
+					}), O(n), V(() => Y(r, `${W(t).label ?? ""} `)), K("click", n, () => void Ae(W(t).run)), J(e, n);
 				};
 				X(l, (e) => {
 					W(t) && e(u);
-				}), O(r), B((e, t) => {
+				}), O(r), V((e, t) => {
 					Y(o, `From ${e ?? ""}`), Y(c, t);
-				}, [() => S(W(n)), () => W(C).filter((e) => S(e) === S(W(n))).length]), J(e, r);
-			}, c = /* @__PURE__ */ M(() => S(W(n)) && S(W(n)) !== S(W(C)[W(r) - 1]));
-			X(o, (e) => {
+				}, [() => be(W(n)), () => W(xe).filter((e) => be(e) === be(W(n))).length]), J(e, r);
+			}, c = /* @__PURE__ */ N(() => be(W(n)) && be(W(n)) !== be(W(xe)[W(r) - 1]));
+			X(a, (e) => {
 				W(c) && e(s);
 			});
-			var l = z(o, 2), u = (e) => {
-				var r = yo();
+			var l = B(a, 2), u = (e) => {
+				var r = wo();
 				let i;
-				var o = L(r);
-				Ra(o, {
+				var a = R(r);
+				za(a, {
 					get kandinsky() {
 						return t.kandinsky;
 					},
@@ -3894,46 +3944,46 @@ function rs(e, t) {
 						return W(n).title;
 					}
 				});
-				var s = z(o, 2), c = (e) => {
-					var t = Ya();
+				var s = B(a, 2), c = (e) => {
+					var t = eo();
 					let r;
-					B((e) => {
-						$(t, "aria-label", `${e ?? ""} %`), r = gi(t, "", r, { "--p": W(n).progress });
+					V((e) => {
+						$(t, "aria-label", `${e ?? ""} %`), r = _i(t, "", r, { "--p": W(n).progress });
 					}, [() => Math.round(W(n).progress * 100)]), J(e, t);
 				};
 				X(s, (e) => {
 					W(n).progress && e(c);
 				});
-				var l = z(s, 2);
-				ri(l, () => a(W(n).title), !0), O(l);
-				var u = z(l, 2), d = (e) => {
-					var t = vo(), r = R(t, !0);
-					B(() => Y(r, W(n).sub)), J(e, t);
+				var l = B(s, 2);
+				ii(l, () => o(W(n).title), !0), O(l);
+				var u = B(l, 2), d = (e) => {
+					var t = Co(), r = z(t, !0);
+					V(() => Y(r, W(n).sub)), J(e, t);
 				};
 				X(u, (e) => {
 					W(n).sub && e(d);
-				}), O(r), B((e) => {
+				}), O(r), V((e) => {
 					i = Q(r, 1, "card svelte-7gk24t", null, i, { sel: e }), $(r, "data-pick", W(n).id), $(r, "draggable", t.source.regroup ? "true" : void 0), $(r, "title", W(n).sub);
-				}, [() => Ue(W(n))]), Er("dragstart", r, (e) => Re(e, W(n))), K("click", r, (e) => A(e, W(n))), K("dblclick", r, () => t.source.open?.(W(n))), K("contextmenu", r, (e) => void We(e, W(n))), J(e, r);
+				}, [() => We(W(n))]), Dr("dragstart", r, (e) => Be(e, W(n))), K("click", r, (e) => qe(e, W(n))), K("dblclick", r, () => t.source.open?.(W(n))), K("contextmenu", r, (e) => void Je(e, W(n))), J(e, r);
 			}, d = (e) => {
-				var r = So();
+				var r = Do();
 				let i;
-				var o = L(r);
-				ri(o, () => a(W(n).title), !0), O(o);
-				var s = z(o, 2), c = (e) => {
-					var t = vo(), r = R(t, !0);
-					B(() => Y(r, W(n).sub)), J(e, t);
+				var a = R(r);
+				ii(a, () => o(W(n).title), !0), O(a);
+				var s = B(a, 2), c = (e) => {
+					var t = Co(), r = z(t, !0);
+					V(() => Y(r, W(n).sub)), J(e, t);
 				};
 				X(s, (e) => {
 					W(n).sub && e(c);
 				});
-				var l = z(s, 2), u = (e) => {
-					var t = xo();
+				var l = B(s, 2), u = (e) => {
+					var t = Eo();
 					Z(t, 21, () => W(n).flags, (e) => e.label, (e, t) => {
-						var n = bo();
+						var n = To();
 						let r;
-						var i = R(n, !0);
-						B(() => {
+						var i = z(n, !0);
+						V(() => {
 							r = Q(n, 1, "flag svelte-7gk24t", null, r, { red: W(t).tone === "red" }), Y(i, W(t).label);
 						}), J(e, n);
 					}), O(t), J(e, t);
@@ -3941,154 +3991,152 @@ function rs(e, t) {
 				X(l, (e) => {
 					W(n).flags?.length && e(u);
 				});
-				var d = z(l, 2), f = (e) => {
-					var t = Ya();
+				var d = B(l, 2), f = (e) => {
+					var t = eo();
 					let r;
-					B((e) => {
-						$(t, "aria-label", `${e ?? ""} %`), r = gi(t, "", r, { "--p": W(n).progress });
+					V((e) => {
+						$(t, "aria-label", `${e ?? ""} %`), r = _i(t, "", r, { "--p": W(n).progress });
 					}, [() => Math.round(W(n).progress * 100)]), J(e, t);
 				};
 				X(d, (e) => {
 					W(n).progress && e(f);
-				}), O(r), B((e) => {
+				}), O(r), V((e) => {
 					i = Q(r, 1, "row svelte-7gk24t", null, i, { sel: e }), $(r, "data-pick", W(n).id), $(r, "draggable", t.source.regroup ? "true" : void 0);
-				}, [() => Ue(W(n))]), Er("dragstart", r, (e) => Re(e, W(n))), K("click", r, (e) => A(e, W(n))), K("dblclick", r, () => t.source.open?.(W(n))), K("contextmenu", r, (e) => void We(e, W(n))), J(e, r);
+				}, [() => We(W(n))]), Dr("dragstart", r, (e) => Be(e, W(n))), K("click", r, (e) => qe(e, W(n))), K("dblclick", r, () => t.source.open?.(W(n))), K("contextmenu", r, (e) => void Je(e, W(n))), J(e, r);
 			};
 			X(l, (e) => {
-				W(y) === "covers" ? e(u) : e(d, -1);
+				W(x) === "covers" ? e(u) : e(d, -1);
 			}), J(e, i);
 		}, (e) => {
-			var i = To(), a = L(i), s = R(a, !0), c = z(a, 2), l = (e) => {
-				var i = wo(), a = L(i), o = (e) => {
-					var n = qa(), r = R(n, !0);
-					B(() => Y(r, t.source.setup.label)), K("click", n, () => void Oe(async () => {
-						await t.source.setup?.run(), await ae();
+			var r = Ao(), a = R(r), o = z(a, !0), c = B(a, 2), l = (e) => {
+				var r = ko(), a = R(r), o = (e) => {
+					var n = Qa(), r = z(n, !0);
+					V(() => Y(r, t.source.setup.label)), K("click", n, () => void Ae(async () => {
+						await t.source.setup?.run(), await oe();
 					})), J(e, n);
 				};
 				X(a, (e) => {
 					t.source.setup && e(o);
-				}), Z(z(a, 2), 17, () => W(r).emptyActions ?? [], (e) => e.label, (e, t) => {
+				}), Z(B(a, 2), 17, () => W(i).emptyActions ?? [], (e) => e.label, (e, t) => {
 					n(e, () => W(t));
-				}), O(i), J(e, i);
+				}), O(r), J(e, r);
 			};
 			X(c, (e) => {
-				!W(o).length && (t.source.setup || W(r).emptyActions?.length) && e(l);
-			}), O(i), B((e) => Y(s, e), [() => W(o).length ? "Nothing matches." : t.source.homes?.length ? `Nothing of yours yet. What is on ${t.source.homes.map((e) => e.from).join(" or ")} is in its own tab (the button above); a thing comes here once you read it or write about it.` : t.source.empty]), J(e, i);
-		}), J(e, i);
+				!W(s).length && (t.source.setup || W(i).emptyActions?.length) && e(l);
+			}), O(r), V((e) => Y(o, e), [() => W(s).length ? "Nothing matches." : t.source.homes?.length ? `Nothing of yours yet. What is on ${t.source.homes.map((e) => e.from).join(" or ")} is in its own tab (the button above); a thing comes here once you read it or write about it.` : t.source.empty]), J(e, r);
+		}), J(e, r);
 	};
-	X(kt, (e) => {
-		W(y) === "table" && W(C).length ? e(At) : e(jt, -1);
-	}), O(Dt), Wi(Dt, (e) => b = e, () => b), ai(Dt, (e, t) => _a?.(e, t), () => ({ pick: Ye }));
-	var Mt = z(Dt, 2), Nt = (e) => {
-		var r = Oo(), i = L(r), o = R(i), s = z(i, 2), c = L(s);
-		Z(c, 17, () => W(He).slice(0, 12), (e) => e.id, (e, t) => {
-			var n = Eo();
-			ri(n, () => a(W(t).title), !0), O(n), J(e, n);
+	X(Lt, (e) => {
+		W(x) === "table" && W(xe).length ? e(Rt) : e(zt, -1);
+	}), O(Ft), Gi(Ft, (e) => S = e, () => S), oi(Ft, (e, t) => va?.(e, t), () => ({ pick: Xe }));
+	var Bt = B(Ft, 2), Vt = (e) => {
+		var r = No(), i = R(r), a = z(i), s = B(i, 2), c = R(s);
+		Z(c, 17, () => W(j).slice(0, 12), (e) => e.id, (e, t) => {
+			var n = jo();
+			ii(n, () => o(W(t).title), !0), O(n), J(e, n);
 		});
-		var l = z(c), u = (e) => {
-			var t = Do(), n = R(t);
-			B(() => Y(n, `and ${W(He).length - 12} more`)), J(e, t);
+		var l = B(c), u = (e) => {
+			var t = Mo(), n = z(t);
+			V(() => Y(n, `and ${W(j).length - 12} more`)), J(e, t);
 		};
 		X(l, (e) => {
-			W(He).length > 12 && e(u);
+			W(j).length > 12 && e(u);
 		}), O(s);
-		var d = z(s, 2), f = L(d);
-		Z(f, 17, () => W(Xe), (e) => e.label, (e, t) => {
+		var d = B(s, 2), f = R(d);
+		Z(f, 17, () => W(Ze), (e) => e.label, (e, t) => {
 			n(e, () => W(t));
 		});
-		var p = z(f);
-		O(d), O(r), B(() => Y(o, `${W(He).length ?? ""} ${t.source.noun ?? ""} picked`)), K("click", p, () => F(k, W(w) ? [W(w).id] : [], !0)), J(e, r);
-	}, Pt = (e) => {
-		var r = $o(), i = sn(r), o = (e) => {
-			var t = ko();
-			K("click", t, () => F(h, null)), J(e, t);
+		var p = B(f);
+		O(d), O(r), V(() => Y(a, `${W(j).length ?? ""} ${t.source.noun ?? ""} picked`)), K("click", p, () => I(A, W(w) ? [W(w).id] : [], !0)), J(e, r);
+	}, Ht = (e) => {
+		var i = rs(), a = sn(i), s = (e) => {
+			var t = Po();
+			K("click", t, () => I(_, null)), J(e, t);
 		};
-		X(i, (e) => {
-			W(T) && e(o);
+		X(a, (e) => {
+			W(E) && e(s);
 		});
-		var s = z(i, 2), c = L(s), l = (e) => {
-			var t = Ao();
-			Na(L(t), {
+		var c = B(a, 2), l = R(c), u = (e) => {
+			var t = Fo();
+			Pa(R(t), {
 				name: "close",
 				size: 16
-			}), O(t), K("click", t, () => F(h, null)), J(e, t);
+			}), O(t), K("click", t, () => I(_, null)), J(e, t);
 		};
-		X(c, (e) => {
-			W(T) && e(l);
+		X(l, (e) => {
+			W(E) && e(u);
 		});
-		var d = z(c, 2), f = (e) => {
-			var t = Fo(), n = L(t);
-			Z(n, 17, () => W(D).def.fields, (e) => e.key, (e, t) => {
-				var n = Po();
+		var d = B(l, 2), p = (e) => {
+			var t = Bo(), n = R(t);
+			Z(n, 17, () => W(k).def.fields, (e) => e.key, (e, t) => {
+				var n = zo();
 				let r;
-				var i = L(n, !0), a = z(i), o = (e) => {
-					var n = jo(), r = R(n, !0);
-					B(() => Y(r, W(t).hint)), J(e, n);
+				var i = R(n, !0), a = B(i), o = (e) => {
+					var n = Io(), r = z(n, !0);
+					V(() => Y(r, W(t).hint)), J(e, n);
 				};
 				X(a, (e) => {
 					W(t).hint && e(o);
 				});
-				var s = z(a, 2), c = (e) => {
-					var n = Mo();
-					rt(n), B(() => $(n, "rows", W(t).rows)), Ri(n, () => W(D).values[W(t).key], (e) => W(D).values[W(t).key] = e), J(e, n);
+				var s = B(a, 2), c = (e) => {
+					var n = Lo();
+					rt(n), V(() => $(n, "rows", W(t).rows)), zi(n, () => W(k).values[W(t).key], (e) => W(k).values[W(t).key] = e), J(e, n);
 				}, l = (e) => {
-					var n = No();
-					Mi(n), Ri(n, () => W(D).values[W(t).key], (e) => W(D).values[W(t).key] = e), J(e, n);
+					var n = Ro();
+					Ni(n), zi(n, () => W(k).values[W(t).key], (e) => W(k).values[W(t).key] = e), J(e, n);
 				};
 				X(s, (e) => {
 					W(t).rows ? e(c) : e(l, -1);
-				}), O(n), B(() => {
+				}), O(n), V(() => {
 					r = Q(n, 1, "svelte-7gk24t", null, r, { half: W(t).half }), Y(i, W(t).label);
 				}), J(e, n);
 			});
-			var r = z(n, 2), i = z(L(r));
-			O(r), O(t), Er("submit", t, (e) => {
-				e.preventDefault(), ke();
+			var r = B(n, 2), i = B(R(r));
+			O(r), O(t), Dr("submit", t, (e) => {
+				e.preventDefault(), je();
 			}), K("keydown", t, (e) => {
-				e.key === "Escape" && (e.stopPropagation(), F(D, null));
-			}), K("click", i, () => F(D, null)), J(e, t);
+				e.key === "Escape" && (e.stopPropagation(), I(k, null));
+			}), K("click", i, () => I(k, null)), J(e, t);
 		};
 		X(d, (e) => {
-			W(D) && e(f);
+			W(k) && e(p);
 		});
-		var p = z(d, 2), g = (e) => {
-			var t = Io(), n = R(t, !0);
-			B(() => Y(n, W(E).kind)), J(e, t);
+		var m = B(d, 2), g = (e) => {
+			var t = Vo(), n = z(t, !0);
+			V(() => Y(n, W(D).kind)), J(e, t);
 		};
-		X(p, (e) => {
-			W(E).kind && e(g);
+		X(m, (e) => {
+			W(D).kind && e(g);
 		});
-		var _ = z(p, 2);
-		ri(_, () => a(W(E).title), !0), O(_);
-		var v = z(_, 2);
-		Z(v, 17, () => W(E).lines ?? [], Jr, (e, t) => {
-			var n = Lo(), r = R(n, !0);
-			B(() => {
-				Q(n, 1, li(W(t).muted ? "venue" : "authors"), "svelte-7gk24t"), Y(r, W(t).text);
+		var v = B(m, 2);
+		ii(v, () => o(W(D).title), !0), O(v);
+		var y = B(v, 2);
+		Z(y, 17, () => W(D).lines ?? [], Yr, (e, t) => {
+			var n = Ho(), r = z(n, !0);
+			V(() => {
+				Q(n, 1, ui(W(t).muted ? "venue" : "authors"), "svelte-7gk24t"), Y(r, W(t).text);
 			}), J(e, n);
 		});
-		var y = z(v, 2), ee = L(y);
-		Z(ee, 17, () => W(E).actions.filter((e) => !e.more), (e) => e.label, (e, t) => {
+		var b = B(y, 2), x = R(b);
+		Z(x, 17, () => W(D).actions.filter((e) => !e.more), (e) => e.label, (e, t) => {
 			n(e, () => W(t));
 		});
-		var b = z(ee, 2), te = (e) => {
-			let t = /* @__PURE__ */ M(() => W(E).actions.filter((e) => e.more));
-			var n = Ro();
-			Na(L(n), {
-				name: "more",
-				size: 14
-			}), O(n), B((e) => $(n, "title", `More: ${e ?? ""}`), [() => W(t).map((e) => e.label).join(", ")]), K("click", n, (e) => qe(e, W(t))), J(e, n);
-		}, ne = /* @__PURE__ */ M(() => W(E).actions.some((e) => e.more));
-		X(b, (e) => {
-			W(ne) && e(te);
-		}), O(y);
-		var re = z(y, 2), ie = (e) => {
-			var n = Ho();
+		var ee = B(x, 2), te = (e) => {
+			{
+				let t = /* @__PURE__ */ N(() => W(D).actions.filter((e) => e.more));
+				r(e, () => "More", () => W(t));
+			}
+		}, S = /* @__PURE__ */ N(() => W(D).actions.some((e) => e.more));
+		X(ee, (e) => {
+			W(S) && e(te);
+		}), O(b);
+		var ne = B(b, 2), re = (e) => {
+			var n = Ko();
 			let r;
-			var i = L(n), a = (e) => {
-				var n = zo();
-				qr(L(n), () => W(w).id, (e) => {
-					Ra(e, {
+			var i = R(n), a = (e) => {
+				var n = Uo();
+				Jr(R(n), () => W(w).id, (e) => {
+					za(e, {
 						get kandinsky() {
 							return t.kandinsky;
 						},
@@ -4105,188 +4153,189 @@ function rs(e, t) {
 			X(i, (e) => {
 				W(w).cover && e(a);
 			});
-			var o = z(i, 2), s = (e) => {
-				var t = Vo();
-				Z(t, 21, () => W(E).fields, ([e, t]) => e, (e, t) => {
-					var n = /* @__PURE__ */ M(() => m(W(t), 2));
+			var o = B(i, 2), s = (e) => {
+				var t = Go();
+				Z(t, 21, () => W(D).fields, ([e, t]) => e, (e, t) => {
+					var n = /* @__PURE__ */ N(() => h(W(t), 2));
 					let r = () => W(n)[0], i = () => W(n)[1];
-					var a = Bo(), o = sn(a), s = R(o, !0), c = R(z(o), !0);
-					B(() => {
+					var a = Wo(), o = sn(a), s = z(o, !0), c = z(B(o), !0);
+					V(() => {
 						Y(s, r()), Y(c, i());
 					}), J(e, a);
 				}), O(t), J(e, t);
 			};
 			X(o, (e) => {
-				W(E).fields?.length && e(s);
-			}), O(n), B(() => r = Q(n, 1, "facts svelte-7gk24t", null, r, { pic: !!W(w).cover })), J(e, n);
+				W(D).fields?.length && e(s);
+			}), O(n), V(() => r = Q(n, 1, "facts svelte-7gk24t", null, r, { pic: !!W(w).cover })), J(e, n);
 		};
-		X(re, (e) => {
-			(W(w).cover || W(E).fields?.length) && e(ie);
+		X(ne, (e) => {
+			(W(w).cover || W(D).fields?.length) && e(re);
 		});
-		var ae = z(re, 2), oe = (e) => {
-			var t = Uo(), n = L(t), r = R(n, !0);
-			Z(z(n, 2), 17, () => W(E).choice.options, (e) => e.label, (e, t) => {
-				var n = Va();
+		var ie = B(ne, 2), ae = (e) => {
+			var t = qo(), n = R(t), r = z(n, !0);
+			Z(B(n, 2), 17, () => W(D).choice.options, (e) => e.label, (e, t) => {
+				var n = Ka();
 				let r;
-				var i = R(n, !0);
-				B(() => {
+				var i = z(n, !0);
+				V(() => {
 					r = Q(n, 1, "chip svelte-7gk24t", null, r, { on: W(t).on }), $(n, "aria-checked", W(t).on), Y(i, W(t).label);
-				}), K("click", n, () => void Oe(W(t).run)), J(e, n);
-			}), O(t), B(() => {
-				$(t, "aria-label", W(E).choice.label), Y(r, W(E).choice.label);
+				}), K("click", n, () => void Ae(W(t).run)), J(e, n);
+			}), O(t), V(() => {
+				$(t, "aria-label", W(D).choice.label), Y(r, W(D).choice.label);
 			}), J(e, t);
 		};
-		X(ae, (e) => {
-			W(E).choice && e(oe);
+		X(ie, (e) => {
+			W(D).choice && e(ae);
 		});
-		var se = z(ae, 2), ce = (e) => {
-			var t = Go();
-			Z(t, 21, () => W(E).links, (e) => e.url, (e, t) => {
-				var n = Wo(), r = L(n);
-				Na(r, {
+		var oe = B(ie, 2), se = (e) => {
+			var t = Yo();
+			Z(t, 21, () => W(D).links, (e) => e.url, (e, t) => {
+				var n = Jo(), r = R(n);
+				Pa(r, {
 					name: "link",
 					size: 13
 				});
-				var i = z(r);
-				O(n), B(() => {
+				var i = B(r);
+				O(n), V(() => {
 					$(n, "href", W(t).url), Y(i, ` ${W(t).label ?? ""}`);
 				}), J(e, n);
 			}), O(t), J(e, t);
 		};
-		X(se, (e) => {
-			W(E).links?.length && e(ce);
+		X(oe, (e) => {
+			W(D).links?.length && e(se);
 		});
-		var x = z(se, 2), le = (e) => {
-			var t = Jo(), n = L(t);
+		var ce = B(oe, 2), le = (e) => {
+			var t = Qo(), n = R(t);
 			Z(n, 16, () => W(w).groups ?? [], (e) => e, (e, t) => {
-				var n = Ko(), r = L(n);
-				Na(r, {
+				var n = Xo(), r = R(n);
+				Pa(r, {
 					name: "folder",
 					size: 12
 				});
-				var i = z(r, 1, !0);
-				O(n), B(() => Y(i, t)), K("click", n, () => F(u, {
+				var i = B(r, 1, !0);
+				O(n), V(() => Y(i, t)), K("click", n, () => I(f, {
 					kind: "group",
 					name: t
 				}, !0)), J(e, n);
-			}), Z(z(n, 2), 16, () => W(w).tags ?? [], (e) => e, (e, t) => {
-				var n = qo(), r = R(n);
-				B(() => Y(r, `#${t ?? ""}`)), K("click", n, () => F(u, {
+			}), Z(B(n, 2), 16, () => W(w).tags ?? [], (e) => e, (e, t) => {
+				var n = Zo(), r = z(n);
+				V(() => Y(r, `#${t ?? ""}`)), K("click", n, () => I(f, {
 					kind: "tag",
 					name: t
 				}, !0)), J(e, n);
 			}), O(t), J(e, t);
 		};
-		X(x, (e) => {
+		X(ce, (e) => {
 			(W(w).groups?.length || W(w).tags?.length) && e(le);
 		});
-		var ue = z(x, 2), de = (e) => {
-			var t = Yo(), n = sn(t), r = R(n, !0), i = R(z(n), !0);
-			B(() => {
-				Y(r, W(E).body.title), Y(i, W(E).body.text);
+		var ue = B(ce, 2), de = (e) => {
+			var t = $o(), n = sn(t), r = z(n, !0), i = z(B(n), !0);
+			V(() => {
+				Y(r, W(D).body.title), Y(i, W(D).body.text);
 			}), J(e, t);
 		};
 		X(ue, (e) => {
-			W(E).body && e(de);
+			W(D).body && e(de);
 		});
-		var fe = z(ue, 2), pe = (e) => {
-			var t = Xo(), n = z(sn(t)), r = R(n, !0), i = z(n);
-			B(() => Y(r, W(E).notes.text)), K("click", i, () => W(E)?.notes?.open()), J(e, t);
+		var fe = B(ue, 2), pe = (e) => {
+			var t = es(), n = B(sn(t)), r = z(n, !0), i = B(n);
+			V(() => Y(r, W(D).notes.text)), K("click", i, () => W(D)?.notes?.open()), J(e, t);
 		};
 		X(fe, (e) => {
-			W(E).notes && e(pe);
+			W(D).notes && e(pe);
 		});
-		var me = z(fe, 2), he = (e) => {
-			var t = Qo();
-			qr(L(t), () => W(w).note, (e) => {
-				var t = Zo();
-				ai(t, (e, t) => $e?.(e, t), () => W(w).note), J(e, t);
+		var me = B(fe, 2), he = (e) => {
+			var t = ns();
+			Jr(R(t), () => W(w).note, (e) => {
+				var t = ts();
+				oi(t, (e, t) => M?.(e, t), () => W(w).note), J(e, t);
 			}), O(t), J(e, t);
 		};
 		X(me, (e) => {
 			W(w).note && e(he);
-		}), O(s), J(e, r);
-	}, Ft = (e) => {
-		var n = es(), r = L(n), i = L(r);
-		De(), O(r), O(n), B(() => Y(i, `Pick one of the ${t.source.noun ?? ""} to see it here.`)), J(e, n);
+		}), O(c), J(e, i);
+	}, Ut = (e) => {
+		var n = is(), r = R(n), i = R(r);
+		Oe(), O(r), O(n), V(() => Y(i, `Pick one of the ${t.source.noun ?? ""} to see it here.`)), J(e, n);
 	};
-	X(Mt, (e) => {
-		W(He).length > 1 ? e(Nt) : W(Te) && W(E) ? e(Pt, 1) : !W(T) && W(o).length && e(Ft, 2);
-	}), O(Ct), O(et), B(() => {
-		tt = Q(et, 1, "library svelte-7gk24t", null, tt, {
-			dragging: W(Pe),
-			narrow: W(T)
-		}), $(et, "aria-label", t.source.title), $(et, "data-source", t.source.id), Y(ct, ` ${t.source.title ?? ""} `), Y(lt, W(ge).length === W(o).length ? W(o).length : `${W(ge).length} / ${W(o).length}`), $(ut, "placeholder", t.source.search), wt = Q(Ct, 1, "body svelte-7gk24t", null, wt, { bare: !W(oe).length && !W(fe).length }), Ot = Q(Dt, 1, "list svelte-7gk24t", null, Ot, {
-			covers: W(y) === "covers",
-			"table-mode": W(y) === "table",
-			"empty-list": !W(o).length
+	X(Bt, (e) => {
+		W(j).length > 1 ? e(Vt) : W(De) && W(D) ? e(Ht, 1) : !W(E) && W(s).length && e(Ut, 2);
+	}), O(jt), O(tt), V(() => {
+		nt = Q(tt, 1, "library svelte-7gk24t", null, nt, {
+			dragging: W(Ie),
+			narrow: W(E)
+		}), $(tt, "aria-label", t.source.title), $(tt, "data-source", t.source.id), Y(ut, t.source.title), Y(dt, `${(W(ve).length === W(s).length ? W(s).length : `${W(ve).length} / ${W(s).length}`) ?? ""} ${t.source.noun ?? ""}`), $(xt, "aria-label", t.source.search), $(xt, "placeholder", t.source.search), Mt = Q(jt, 1, "body svelte-7gk24t", null, Mt, { bare: !W(se).length && !W(me).length }), It = Q(Ft, 1, "list svelte-7gk24t", null, It, {
+			covers: W(x) === "covers",
+			"table-mode": W(x) === "table",
+			"empty-list": !W(s).length
 		});
-	}), K("keydown", et, Qe), Er("dragover", et, (e) => {
-		t.source.drop && e.dataTransfer?.types.includes("Files") && (e.preventDefault(), F(Pe, !0));
-	}), Er("dragleave", et, (e) => {
-		e.currentTarget === e.target && F(Pe, !1);
-	}), Er("drop", et, Fe), Ri(ut, () => W(c), (e) => F(c, e)), Hi(et, "clientWidth", (e) => F(we, e)), J(e, et), Ke();
+	}), K("keydown", tt, $e), Dr("dragover", tt, (e) => {
+		t.source.drop && e.dataTransfer?.types.includes("Files") && (e.preventDefault(), I(Ie, !0));
+	}), Dr("dragleave", tt, (e) => {
+		e.currentTarget === e.target && I(Ie, !1);
+	}), Dr("drop", tt, Le), zi(xt, () => W(l), (e) => I(l, e)), Ui(tt, "clientWidth", (e) => I(Ee, e)), J(e, tt), Ke();
 }
-Dr([
+Or([
 	"click",
+	"focusout",
 	"keydown",
 	"dblclick",
 	"contextmenu"
 ]);
 //#endregion
 //#region plugins/beta/catalog/ui/src/Libraries.svelte
-var is = /* @__PURE__ */ q("<button role=\"tab\"><!> </button>"), as = /* @__PURE__ */ q("<span class=\"apart svelte-1hozhyt\" aria-hidden=\"true\"></span><span class=\"label svelte-1hozhyt\">On your servers</span> <!>", 1), os = /* @__PURE__ */ q("<div class=\"which svelte-1hozhyt\" role=\"tablist\" aria-label=\"Libraries\"><!> <!></div>"), ss = /* @__PURE__ */ q("<p class=\"none svelte-1hozhyt\">No library in this vault yet. Show a folder as a library from its menu in the file explorer (“Show as a library”), or add one in Settings → Libraries.</p>"), cs = /* @__PURE__ */ q("<p class=\"none svelte-1hozhyt\"> </p>"), ls = /* @__PURE__ */ q("<div class=\"libraries svelte-1hozhyt\"><!> <!></div>"), us = {
+var cs = /* @__PURE__ */ q("<button role=\"tab\"><!> </button>"), ls = /* @__PURE__ */ q("<span class=\"apart svelte-1hozhyt\" aria-hidden=\"true\"></span><span class=\"label svelte-1hozhyt\">On your servers</span> <!>", 1), us = /* @__PURE__ */ q("<div class=\"which svelte-1hozhyt\" role=\"tablist\" aria-label=\"Libraries\"><!> <!></div>"), ds = /* @__PURE__ */ q("<p class=\"none svelte-1hozhyt\">No library in this vault yet. Show a folder as a library from its menu in the file explorer (“Show as a library”), or add one in Settings → Libraries.</p>"), fs = /* @__PURE__ */ q("<p class=\"none svelte-1hozhyt\"> </p>"), ps = /* @__PURE__ */ q("<div class=\"libraries svelte-1hozhyt\"><!> <!></div>"), ms = {
 	hash: "svelte-1hozhyt",
-	code: ".libraries.svelte-1hozhyt {display:flex;flex-direction:column;height:100%;min-height:0;}.which.svelte-1hozhyt {display:flex;gap:4px;padding:6px 10px 0;overflow-x:auto;flex:none;border-bottom:1px solid var(--border);}.which.svelte-1hozhyt button:where(.svelte-1hozhyt) {display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:none;background:none;color:var(--text-muted);border-bottom:2px solid transparent;white-space:nowrap;font:inherit;cursor:pointer;}.which.svelte-1hozhyt button:where(.svelte-1hozhyt):hover {color:var(--text);}.which.svelte-1hozhyt button.on:where(.svelte-1hozhyt) {color:var(--text);border-bottom-color:var(--accent);}.which.svelte-1hozhyt .apart:where(.svelte-1hozhyt) {flex:none;width:1px;margin:6px 6px 8px;background:var(--border-strong);}.which.svelte-1hozhyt .label:where(.svelte-1hozhyt) {flex:none;align-self:center;padding:0 4px 2px;color:var(--text-faint);font-size:calc(11px * var(--ui-scale, 1));text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;}.libraries.svelte-1hozhyt > :last-child {flex:1;min-height:0;}.none.svelte-1hozhyt {padding:24px;color:var(--text-muted);}"
+	code: ".libraries.svelte-1hozhyt {display:flex;flex-direction:column;height:100%;min-height:0;}.which.svelte-1hozhyt {display:flex;gap:3px;padding:3px clamp(8px, 3%, 40px) 0;overflow-x:auto;flex:none;border-bottom:1px solid var(--border);}.which.svelte-1hozhyt button:where(.svelte-1hozhyt) {display:inline-flex;align-items:center;gap:7px;padding:9px 10px 8px;border:0;background:none;color:var(--text-muted);border-bottom:2px solid transparent;border-radius:0;white-space:nowrap;font:inherit;cursor:pointer;}.which.svelte-1hozhyt button:where(.svelte-1hozhyt):hover {color:var(--text);}.which.svelte-1hozhyt button.on:where(.svelte-1hozhyt) {color:var(--journal-green, var(--accent));border-bottom-color:currentColor;}.which.svelte-1hozhyt .apart:where(.svelte-1hozhyt) {flex:none;width:1px;margin:6px 6px 8px;background:var(--border-strong);}.which.svelte-1hozhyt .label:where(.svelte-1hozhyt) {flex:none;align-self:center;padding:0 4px 2px;color:var(--text-faint);font-size:calc(11px * var(--ui-scale, 1));text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;}.libraries.svelte-1hozhyt > :last-child {flex:1;min-height:0;}.none.svelte-1hozhyt {padding:28px clamp(14px, 3.5%, 44px);color:var(--text-muted);}"
 };
-function ds(e, t) {
-	Ge(t, !0), ii(e, us);
-	let n = "kandinsky.libraries.last", r = /* @__PURE__ */ P(G(() => t.kandinsky.libraries.list())), i = /* @__PURE__ */ M(() => fa(W(r))), a = /* @__PURE__ */ M(() => W(i).filter((e) => !e.from)), o = /* @__PURE__ */ M(() => W(i).filter((e) => e.from)), s = /* @__PURE__ */ P(I(G(() => t.kandinsky.anchor) || Yi(n, "")));
-	Ji(() => {
-		let e = t.kandinsky.libraries.onChange((e) => F(r, e)), n = t.kandinsky.pane?.onAnchor((e) => F(s, e, !0));
+function hs(e, t) {
+	Ge(t, !0), ai(e, ms);
+	let n = "kandinsky.libraries.last", r = /* @__PURE__ */ F(G(() => t.kandinsky.libraries.list())), i = /* @__PURE__ */ N(() => pa(W(r))), a = /* @__PURE__ */ N(() => W(i).filter((e) => !e.from)), o = /* @__PURE__ */ N(() => W(i).filter((e) => e.from)), s = /* @__PURE__ */ F(L(G(() => t.kandinsky.anchor) || Xi(n, "")));
+	Yi(() => {
+		let e = t.kandinsky.libraries.onChange((e) => I(r, e)), n = t.kandinsky.pane?.onAnchor((e) => I(s, e, !0));
 		return () => {
 			e(), n?.();
 		};
 	});
-	let c = /* @__PURE__ */ M(() => W(i).find((e) => e.id === W(s) || e.members?.includes(W(s))) ?? W(i)[0]), l = /* @__PURE__ */ P(null), u = /* @__PURE__ */ P("");
+	let c = /* @__PURE__ */ N(() => W(i).find((e) => e.id === W(s) || e.members?.includes(W(s))) ?? W(i)[0]), l = /* @__PURE__ */ F(null), u = /* @__PURE__ */ F("");
 	yn(() => {
 		let e = W(c);
-		if (F(l, null), F(u, ""), !e) return;
-		Xi(n, e.id);
+		if (I(l, null), I(u, ""), !e) return;
+		Zi(n, e.id);
 		let t = !0;
 		return Promise.resolve(e.source()).then((e) => {
-			t && F(l, e, !0);
+			t && I(l, e, !0);
 		}, (n) => {
-			t && F(u, `${e.title}: ${Zi(n)}`);
+			t && I(u, `${e.title}: ${Qi(n)}`);
 		}), () => {
 			t = !1;
 		};
 	});
-	var f = ls();
+	var f = ps();
 	{
 		let e = (e, t = d) => {
-			var n = is();
+			var n = cs();
 			let r;
-			var i = L(n);
-			Na(i, {
+			var i = R(n);
+			Pa(i, {
 				get name() {
 					return t().icon;
 				},
 				size: 14
 			});
-			var a = z(i, 1, !0);
-			O(n), B(() => {
+			var a = B(i, 1, !0);
+			O(n), V(() => {
 				$(n, "aria-selected", t() === W(c)), r = Q(n, 1, "svelte-1hozhyt", null, r, { on: t() === W(c) }), Y(a, t().title);
-			}), K("click", n, () => F(s, t().id, !0)), J(e, n);
+			}), K("click", n, () => I(s, t().id, !0)), J(e, n);
 		};
-		var p = L(f), m = (t) => {
-			var n = os(), r = L(n);
+		var p = R(f), m = (t) => {
+			var n = us(), r = R(n);
 			Z(r, 17, () => W(a), (e) => e.id, (t, n) => {
 				e(t, () => W(n));
 			});
-			var i = z(r, 2), s = (t) => {
-				var n = as();
-				Z(z(sn(n), 3), 17, () => W(o), (e) => e.id, (t, n) => {
+			var i = B(r, 2), s = (t) => {
+				var n = ls();
+				Z(B(sn(n), 3), 17, () => W(o), (e) => e.id, (t, n) => {
 					e(t, () => W(n));
 				}), J(t, n);
 			};
@@ -4297,15 +4346,15 @@ function ds(e, t) {
 		X(p, (e) => {
 			W(i).length > 1 && e(m);
 		});
-		var h = z(p, 2), g = (e) => {
-			J(e, ss());
+		var h = B(p, 2), g = (e) => {
+			J(e, ds());
 		}, _ = (e) => {
-			var t = cs(), n = R(t, !0);
-			B(() => Y(n, W(u))), J(e, t);
+			var t = fs(), n = z(t, !0);
+			V(() => Y(n, W(u))), J(e, t);
 		}, v = (e) => {
-			var n = Fr();
-			qr(sn(n), () => W(l), (e) => {
-				rs(e, {
+			var n = Ir();
+			Jr(sn(n), () => W(l), (e) => {
+				ss(e, {
 					get kandinsky() {
 						return t.kandinsky;
 					},
@@ -4321,27 +4370,27 @@ function ds(e, t) {
 	}
 	J(e, f), Ke();
 }
-Dr(["click"]);
+Or(["click"]);
 //#endregion
 //#region plugins/beta/catalog/ui/src/view.ts
-function fs(e, t) {
+function gs(e, t) {
 	e.style.height = "100%";
-	let n = Br(ds, {
+	let n = Vr(hs, {
 		target: e,
 		props: { kandinsky: t }
 	});
-	return () => void Wr(n);
+	return () => void Gr(n);
 }
-function ps(e, t, n) {
+function _s(e, t, n) {
 	e.style.height = "100%";
-	let r = Br(rs, {
+	let r = Vr(ss, {
 		target: e,
 		props: {
 			kandinsky: n,
 			source: t
 		}
 	});
-	return () => void Wr(r);
+	return () => void Gr(r);
 }
 //#endregion
-export { fs as default, ps as mountLibrary };
+export { gs as default, _s as mountLibrary };

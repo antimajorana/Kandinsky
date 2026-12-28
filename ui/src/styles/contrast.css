@@ -4,7 +4,7 @@
    outranks palettes.css by coming after it with one more attribute; e-ink keeps its own black on white. */
 
 :root:not(.eink)[data-contrast="high"]:not([data-theme="light"]) {
-  --bg-app: #000000;
+  --bg-app: #000000; --bg-side: #000000; --journal-wash: #0a0a0a;
   --bg: #000000;
   --bg-alt: #0a0a0a;
   --card-bg: #0e0e0e;
@@ -24,7 +24,7 @@
 }
 
 :root:not(.eink)[data-contrast="high"][data-theme="light"] {
-  --bg-app: #ffffff;
+  --bg-app: #ffffff; --bg-side: #ffffff; --journal-wash: #f6f6f6;
   --bg: #ffffff;
   --bg-alt: #f6f6f6;
   --card-bg: #f6f6f6;

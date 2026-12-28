@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
-import android.graphics.Typeface;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.LruCache;
@@ -95,7 +94,7 @@ final class LibraryScreen {
         this.look = look;
         root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(look.app);
+        root.setBackgroundColor(look.paper);
         // the servers' apps first, a row of their own always in view (Manga, Audiobooks: their things are theirs, not
         // the vault's); then the vault's libraries as chips, then the page's
         apps = new LinearLayout(a);
@@ -115,11 +114,11 @@ final class LibraryScreen {
         tools.setPadding(look.dp(12), look.dp(4), look.dp(8), look.dp(6));
         search = new EditText(a);
         search.setSingleLine(true);
-        search.setTextSize(15);
+        search.setTextSize(look.eink ? 15 * Look.EINK_SCALE : 15);
         search.setTextColor(look.text);
         search.setHintTextColor(look.faint);
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        search.setBackground(look.round(look.bg, 22, look.border));
+        search.setBackground(look.round(look.bg, 12, look.border));
         search.setPadding(look.dp(16), 0, look.dp(16), 0);
         search.setCompoundDrawablesRelativeWithIntrinsicBounds(look.icon(a, "search", look.faint), null, null, null);
         search.setCompoundDrawablePadding(look.dp(10));
@@ -128,24 +127,20 @@ final class LibraryScreen {
             public void onTextChanged(CharSequence s, int st, int b, int c) {}
             public void afterTextChanged(Editable e) { query = e.toString(); showThings(); }
         });
-        tools.addView(search, new LinearLayout.LayoutParams(0, look.dp(44), 1));
+        search.setMinimumHeight(look.dp(48));
+        tools.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
         sortButton = look.label(a, "", 13.5f, look.muted);
         sortButton.setGravity(Gravity.CENTER);
         sortButton.setPadding(look.dp(12), 0, look.dp(12), 0);
-        sortButton.setMinHeight(look.dp(44));
-        sortButton.setBackground(look.pressable(0, 22, 0));
+        sortButton.setMinHeight(look.dp(48));
+        sortButton.setBackground(look.pressable(0, 10, 0));
         sortButton.setOnClickListener(v -> { sort = LibraryRows.nextSort(sort); prefs.edit().putString(vault + "/" + chosen + "/sort", sort).apply(); loadThings(); });
-        tools.addView(sortButton, new LinearLayout.LayoutParams(-2, look.dp(44)));
-        layoutButton = new ImageView(a);
-        layoutButton.setScaleType(ImageView.ScaleType.CENTER);
-        layoutButton.setBackground(look.pressable(0, 22, 0));
-        layoutButton.setOnClickListener(v -> { grid = !grid; prefs.edit().putBoolean(vault + "/" + chosen + "/grid", grid).apply(); drawBody(); });
-        tools.addView(layoutButton, new LinearLayout.LayoutParams(look.dp(44), look.dp(44)));
+        tools.addView(sortButton, new LinearLayout.LayoutParams(-2, -2));
+        layoutButton = look.iconButton(a, "grid", "Show as covers", v -> { grid = !grid; prefs.edit().putBoolean(vault + "/" + chosen + "/grid", grid).apply(); drawBody(); });
+        tools.addView(layoutButton);
         root.addView(tools, new LinearLayout.LayoutParams(-1, -2));
         // what you were in the middle of
-        continueLabel = look.label(a, "Continue", 12, look.muted);
-        continueLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        continueLabel.setLetterSpacing(0.06f);
+        continueLabel = look.title(a, "Continue", 21);
         continueLabel.setPadding(look.dp(16), look.dp(6), look.dp(16), look.dp(4));
         root.addView(continueLabel);
         continueRow = new LinearLayout(a);
@@ -300,7 +295,9 @@ final class LibraryScreen {
 
     private void drawBody() {
         layoutButton.setImageDrawable(look.icon(a, grid ? "menu" : "grid", look.muted));
-        layoutButton.setContentDescription(grid ? "Show as a list" : "Show as covers");
+        String layoutAction = grid ? "Show as a list" : "Show as covers";
+        layoutButton.setContentDescription(layoutAction);
+        layoutButton.setTooltipText(layoutAction);
         body.removeAllViews();
         if (shownView == null) return;
         if (shownThings.isEmpty()) {

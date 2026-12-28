@@ -33,7 +33,7 @@
 
 <div class="graph-controls" role="region" aria-label="Graph settings">
   <div class="head">
-    <span class="title">Graph settings</span>
+    <h2 class="title">Graph settings</h2>
     <button class="icon-btn" title="Back to the defaults (Obsidian's)" aria-label="Restore defaults" onclick={reset}><Icon name="refresh" size={14} /></button>
     <button class="icon-btn" title="Close" aria-label="Close graph settings" onclick={onclose}><Icon name="close" size={14} /></button>
   </div>
@@ -78,9 +78,9 @@
 </div>
 
 <style>
-  .graph-controls { position: absolute; top: 10px; right: 10px; width: 260px; max-height: calc(100% - 20px); overflow: auto; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-pop); font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text); padding: 6px 0; z-index: 2; }
+  .graph-controls { position: absolute; top: 10px; right: 10px; width: min(260px, calc(100% - 20px)); max-height: calc(100% - 20px); overflow: auto; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-pop); font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text); padding: 6px 0; z-index: 2; }
   .head { display: flex; align-items: center; gap: 4px; padding: 2px 8px 6px 12px; }
-  .title { flex: 1; font-weight: 600; color: var(--heading); }
+  .title { flex: 1; margin: 0; font: 500 calc(18px * var(--ui-scale, 1))/1.25 var(--journal-serif); letter-spacing: -.02em; color: var(--heading); }
   .from { margin: 0 12px 6px; color: var(--text-muted); font-size: 0.92em; line-height: 1.35; }
   .icon-btn { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; color: var(--text-muted); }
   .icon-btn:hover { background: var(--bg-hover); color: var(--text); }

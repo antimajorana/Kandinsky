@@ -27,7 +27,7 @@
 
 <style>
   .dialog { width: min(460px, 92vw); background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: 10px; padding: 14px; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; gap: 10px; }
-  .q { margin: 0; color: var(--text); font-weight: 600; }
+  .q { margin: 0; color: var(--heading); font: var(--journal-section); letter-spacing: -.02em; }
   .btns { display: flex; justify-content: flex-end; gap: 8px; }
   .btn { border: 1px solid var(--border-strong); padding: 4px 12px; border-radius: var(--radius-sm); }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); }

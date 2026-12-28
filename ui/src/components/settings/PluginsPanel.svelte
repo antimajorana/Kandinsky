@@ -176,19 +176,19 @@
   <div class="hub-bar">
     <div class="search-box">
       <Icon name="search" size={14} />
-      <input type="search" bind:value={query} placeholder="Filter installed, Obsidian, or catalog plugins…" aria-label="Filter plugins" />
+      <input type="search" bind:value={query} placeholder="Find a plugin…" aria-label="Filter plugins" />
       {#if query}<button class="clear-btn" onclick={() => (query = "")} aria-label="Clear filter"><Icon name="close" size={12} /></button>{/if}
     </div>
-    <div class="tabs" role="tablist">
-      <button class="pill" class:active={tab === "installed"} onclick={() => (tab = "installed")}>
-        Installed <span class="cnt">{BUILTINS.length + plugins.list.length}</span>
+    <div class="tabs" role="group" aria-label="Plugin lists">
+      <button class="pill" class:active={tab === "installed"} aria-pressed={tab === "installed"} onclick={() => (tab = "installed")}>
+        Installed <span class="cnt">{shownBuiltins.length + shownInstalled.length}</span>
       </button>
       {#if adapterCandidates.length || relatedObsidian.length}
-        <button class="pill" class:active={tab === "obsidian"} onclick={() => (tab = "obsidian")}>
-          Your Obsidian Plugins <span class="cnt">{obsidianList.length}</span>
+        <button class="pill" class:active={tab === "obsidian"} aria-pressed={tab === "obsidian"} onclick={() => (tab = "obsidian")}>
+          Your Obsidian Plugins <span class="cnt">{shownObsidian.length + shownRelated.length}</span>
         </button>
       {/if}
-      <button class="pill" class:active={tab === "catalog"} onclick={() => (tab = "catalog")} data-testid="browse-extensions-tab">
+      <button class="pill" class:active={tab === "catalog"} aria-pressed={tab === "catalog"} onclick={() => (tab = "catalog")} data-testid="browse-extensions-tab">
         Browse Plugins <span class="cnt">{sortedCatalog.length}</span>
       </button>
     </div>
@@ -196,7 +196,7 @@
 
   {#if tab === "installed"}
     <div class="group-head">
-      <h3>Installed &amp; Core Plugins <span class="n">{shownBuiltins.length + shownInstalled.length}</span></h3>
+      <h3>Installed &amp; Core Plugins</h3>
       {#if devMode}
         <span class="group-acts">
           <button class="btn small" onclick={installPlugin} title="Install from a folder, git repository, or archive"><Icon name="arrow-down" size={13} /> Install from path…</button>
@@ -225,13 +225,14 @@
           <button class="switch" class:on={!isOff(p.id)} role="switch" aria-checked={!isOff(p.id)} aria-label="Plugin {p.title}" disabled={!!p.error} onclick={() => switchPlugin(p.id, isOff(p.id))}><span></span></button>
           <div class="main">
             <button class="name" aria-label="The page of {p.title}" title="Its settings, problems and actions" onclick={() => void openPluginSettings(p.id)}><b>{p.title}</b></button>
-            <code>{p.id}</code>{#if p.version} <code>v{p.version}</code>{/if}
+            {#if devMode}<code>{p.id}</code>{/if}
+            {#if p.version}<code>v{p.version}</code>{/if}
             {#if p.description}<span class="d">{p.description}</span>{/if}
             {#if mayOf(p.permissions, p.has_helper)}<span class="d may" data-plugin-may={p.id}>May {mayOf(p.permissions, p.has_helper)}.</span>{/if}
             {#if p.error ?? plugins.errors[p.id]}<span class="err">{p.error ?? plugins.errors[p.id]}</span>
             {:else if !isOff(p.id) && pluginBlocked(p)}<span class="err">Not loaded — {pluginBlocked(p)}</span>{/if}
             {#if pluginLog[p.id]?.length}<button class="d problems" onclick={() => void openPluginSettings(p.id)}>{pluginLog[p.id].length} problem{pluginLog[p.id].length === 1 ? "" : "s"} since Kandinsky started</button>{/if}
-            <span class="d">{partsOf(p).join(" · ") || "active"}</span>
+            {#if devMode}<span class="d">{partsOf(p).join(" · ") || "active"}</span>{/if}
             <span class="d"><PlatformChips {p} /></span>
             {#if changedSettings(p).length}
               {@const changed = changedSettings(p)}
@@ -247,7 +248,7 @@
           </span>
         </li>
       {:else}
-        {#if !q}<li class="muted">No extra vault plugins installed yet — switch on any Obsidian or Catalog plugin below.</li>{/if}
+        {#if q && !shownBuiltins.length}<li class="muted">No installed plugins match your search.</li>{/if}
       {/each}
     </ul>
   {/if}
@@ -439,24 +440,33 @@
 
 <style>
   .hub-bar { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 12px; }
-  .search-box { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg); color: var(--text-muted); }
-  .search-box input { flex: 1; border: none; background: transparent; color: var(--text); font-size: calc(13px * var(--ui-scale, 1)); outline: none; }
+  .search-box:focus-within { border-color: var(--accent); }
+  .search-box { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card-bg); color: var(--text-muted); }
+  .search-box input { flex: 1; min-width: 0; border: none; background: transparent; color: var(--text); font-size: calc(13px * var(--ui-scale, 1)); outline: none; }
   .clear-btn { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; color: var(--text-muted); }
   .clear-btn:hover { background: var(--bg-hover); color: var(--text); }
-  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
-  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--border-strong); font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted); background: var(--bg); }
-  .pill:hover { background: var(--bg-hover); color: var(--text); }
-  .pill.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
-  .pill .cnt { opacity: .8; font-size: calc(11px * var(--ui-scale, 1)); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 0 16px; border-bottom: 1px solid var(--border); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 9px 2px; border-bottom: 2px solid transparent; font-size: calc(13px * var(--ui-scale, 1)); color: var(--text-muted); }
+  .pill:hover { color: var(--heading); }
+  .pill.active { border-bottom-color: var(--accent); color: var(--accent-strong); font-weight: 600; }
+  .pill .cnt { font-variant-numeric: tabular-nums; color: var(--text-muted); font-weight: 400; }
+  :global(html.phone) .pill { min-height: 44px; }
   .group-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 4px; }
-  .group-head.spaced { margin-top: 22px; padding-top: 12px; border-top: 2px solid var(--border); }
+  .group-head.spaced { margin-top: 18px; }
   .group-acts { display: flex; flex-wrap: wrap; gap: 6px; }
   h3 { margin: 2px 0; }
   .n { color: var(--text-faint); font-weight: 400; }
   .desc, .muted { margin: 2px 0 6px; color: var(--text-faint); font-size: calc(12.5px * var(--ui-scale, 1)); }
   ul { list-style: none; margin: 0; padding: 0; }
   li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
-  li.off .main { opacity: .65; }
+  li.off .main { color: var(--text-muted); }
+  li:has(> .switch) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; padding: 14px 0; gap: 8px 14px; }
+  li > .switch { margin-top: 2px; }
+  li .main { overflow-wrap: anywhere; }
+  @container (max-width: 560px) {
+    li:has(> .switch) { grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; }
+    li:has(> .switch) > :is(.acts, .btn) { grid-column: 2; justify-self: start; margin: 0; flex-wrap: wrap; }
+  }
   .main { flex: 1 1 320px; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
   .acts { display: flex; gap: 4px; align-items: center; margin-left: auto; }
   .props .more { color: var(--text-faint); }

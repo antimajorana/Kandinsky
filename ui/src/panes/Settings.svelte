@@ -124,8 +124,14 @@
 
 <div class="settings" class:phone={phone.on} class:reading={reading && !words.length} class:searching={words.length > 0}>
   <nav aria-label="Settings pages" bind:this={navEl}>
-    <h1>Settings</h1>
-    <input class="filter" placeholder="Search settings…" bind:this={search} bind:value={filter} onkeydown={searchKeys} spellcheck="false" aria-label="Search settings" />
+    <h1 class="phone-duplicate">Settings</h1>
+    <div class="filter-line">
+      <Icon name="search" size={15}/>
+      <input class="filter" placeholder="Search settings…" bind:this={search} bind:value={filter} onkeydown={searchKeys} spellcheck="false" aria-label="Search settings"/>
+      {#if filter}
+        <button type="button" class="icon-btn" aria-label="Clear settings search" onclick={() => { filter = ""; search?.focus(); }}><Icon name="close" size={15}/></button>
+      {/if}
+    </div>
     {#if devMode}
       <button class="nav accounts" class:on={!words.length && accounts} onclick={() => go(ACCOUNTS)} aria-current={!words.length && accounts ? "page" : undefined}>
         <span class="ico acc"><Icon name="user" size={14} /></span> <span>Accounts</span>{#if accountTrouble}<b class="bad" title="An account has a problem"></b>{:else if accountCount}<i>{accountCount}</i>{/if}
@@ -165,7 +171,8 @@
       <p class="muted">Loading…</p>
     {:else if words.length}
       {@const n = hits.reduce((n, h) => n + h.opts.length, 0)}
-      {#if hits.length}<p class="muted">{n} {n === 1 ? "option matches" : "options match"} “{filter}”</p>{/if}
+      {@const actions = hits.reduce((n, h) => n + h.feats.length, 0)}
+      {#if hits.length}<p class="match-count" role="status">{#if actions}{n + actions} {n + actions === 1 ? "result" : "results"} for “{filter}”{:else}{n} {n === 1 ? "option matches" : "options match"} “{filter}”{/if}</p>{/if}
       {#each hits as h (h.page.page)}
         <section class="hit">
           <button class="hit-h" onclick={() => go(h.page.page)}><Icon name={h.page.icon} size={14} /> {h.page.title} →</button>
@@ -191,13 +198,16 @@
 </div>
 
 <style>
-  .settings { height: 100%; display: flex; background: var(--bg-alt); }
-  nav { flex: none; width: 236px; display: flex; flex-direction: column; gap: 1px; padding: 14px 8px; border-right: 1px solid var(--border); overflow-y: auto; }
-  .filter { margin: 0 2px 10px; font: inherit; font-size: calc(13px * var(--ui-scale, 1)); color: var(--text); background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 6px 9px; }
-  .filter:focus { outline: none; border-color: var(--accent); }
-  .nav { display: flex; gap: 10px; align-items: center; padding: 5px 8px; border-radius: 8px; color: var(--text); text-align: left; }
+  .settings { height: 100%; display: flex; background: var(--bg); container-type: inline-size; }
+  nav { flex: none; width: clamp(196px, 26cqw, 250px); display: flex; flex-direction: column; gap: 2px; padding: 26px 14px; border-right: 1px solid var(--border); overflow-y: auto; }
+  .filter-line { display: flex; align-items: center; flex: none; gap: 8px; margin: 0 0 12px; color: var(--text-muted); padding: 0 8px; border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-lg); }
+  .filter-line:focus-within { border-color: var(--accent); background: var(--bg); }
+  .filter { min-width: 0; width: 100%; padding: 8px 0; font: inherit; font-size: calc(13px * var(--ui-scale, 1)); color: var(--text); background: transparent; border: 0; outline: none; }
+  .filter-line :global(svg) { flex-shrink: 0; }
+  .match-count { font: var(--journal-section); color: var(--heading); overflow-wrap: anywhere; }
+  .nav { display: flex; gap: 8px; align-items: center; padding: 7px 8px; border-radius: var(--radius-lg); color: var(--text); text-align: left; overflow-wrap: anywhere; }
   /* each entry's icon on a small tile, as System Settings does: the eye finds an area by its colour and shape */
-  .nav .ico { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--text-muted); background: var(--bg-elev); border: 1px solid var(--border); }
+  .nav .ico { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--text-muted); }
   .ico.acc { color: var(--accent-fg); border-color: transparent; background: var(--accent); }
   .ico.plug { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
   .nav.on .ico:not(.acc) { color: var(--accent); border-color: var(--accent); }
@@ -205,13 +215,18 @@
   .bad { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
   .nav > span:not(.ico) { flex: 1; }
   .nav:hover { background: var(--bg-hover); color: var(--text); }
-  .nav.on { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+  .nav.on { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
   .group { margin: 14px 10px 4px; font-size: calc(10.5px * var(--ui-scale, 1)); letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); font-weight: 600; }
   .nav i { font-style: normal; font-size: calc(10.5px * var(--ui-scale, 1)); color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 0 6px; }
-  main { flex: 1; min-width: 0; overflow-y: auto; padding: 28px max(24px, calc(50% - 420px)) 80px; }
+  main { flex: 1; min-width: 0; overflow-y: auto; padding: 32px clamp(18px, 4cqw, 64px) 80px; }
+  main > :global(article), .hit, .match-count { max-width: 780px; margin-inline: auto; }
+  @container (max-width: 680px) {
+    .settings:not(.phone) nav { width: 168px; padding: 16px 8px; }
+    .settings:not(.phone) main { padding-inline: 14px; }
+  }
   .back-ext { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; padding: 4px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg); color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); cursor: pointer; }
   .back-ext:hover { background: var(--bg-hover); color: var(--text); }
-  h1 { margin: 0 10px 10px; font-size: calc(17px * var(--ui-scale, 1)); color: var(--heading); letter-spacing: -.01em; }
+  h1 { margin: 0 6px 16px; font: 500 calc(26px * var(--ui-scale, 1))/1.2 var(--journal-serif); color: var(--heading); letter-spacing: -.025em; }
   .muted { color: var(--text-muted); }
   .where { margin-top: 18px; color: var(--text-faint); font-size: calc(12px * var(--ui-scale, 1)); }
   .hit { margin-top: 14px; padding: 6px 18px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
@@ -224,7 +239,7 @@
   .all { display: none; }
   .phone nav { width: 100%; border-right: 0; padding: 12px 12px 24px; }
   .phone .nav { min-height: 48px; padding: 0 12px; gap: 14px; font-size: calc(15px * var(--ui-scale, 1)); }
-  .phone .filter { min-height: 44px; font-size: 16px; margin: 0 0 10px; } /* 16 px: the phone's browser does not zoom in on focus */
+  .phone .filter { min-height: 44px; font-size: 16px; } /* 16 px: the phone's browser does not zoom in on focus */
   .phone h1 { font-size: calc(22px * var(--ui-scale, 1)); margin: 4px 4px 12px; }
   .phone main { display: none; padding: 8px 16px 96px; }
   .phone.reading nav { display: none; }

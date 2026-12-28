@@ -21,13 +21,12 @@ public final class SettingsActivity extends Activity {
         Shell.edgeToEdge(this, look);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(look.app);
+        page.setBackgroundColor(look.paper);
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(look.dp(20), look.dp(18), look.dp(20), look.dp(4));
-        top.addView(look.brand(this, 30), new LinearLayout.LayoutParams(look.dp(30), look.dp(30)));
-        TextView name = look.label(this, getApplicationInfo().loadLabel(getPackageManager()).toString(), 22, look.text);
-        name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        top.addView(look.vaultMark(this, 30), new LinearLayout.LayoutParams(look.dp(30), look.dp(30)));
+        TextView name = look.title(this, getApplicationInfo().loadLabel(getPackageManager()).toString(), 24);
         name.setPaddingRelative(look.dp(12), 0, 0, 0);
         top.addView(name);
         page.addView(top);
@@ -35,7 +34,7 @@ public final class SettingsActivity extends Activity {
         page.addView(setup.view);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(look.readable(this, page));
-        scroll.setBackgroundColor(look.app);
+        scroll.setBackgroundColor(look.paper);
         Shell.padForBars(scroll);
         setContentView(scroll);
     }

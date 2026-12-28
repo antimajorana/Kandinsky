@@ -39,6 +39,7 @@
   import { errText } from "../lib/text";
   import type { TreeEntry } from "../lib/types";
   import Icon from "./Icon.svelte";
+  import PlaceIcon from "./PlaceIcon.svelte";
   import FileTree from "./FileTree.svelte";
   import ContextMenu from "./ContextMenu.svelte";
   import type { MenuItem } from "../lib/menu";
@@ -436,7 +437,9 @@
             aria-label={a.title} title={a.command ? tipFor(a.title, a.command) : a.title}
             data-app-id={a.key === "home" ? "today" : a.ids[0] ?? a.key} data-testid={`nav-${a.key}`}
             onclick={() => launchApp(a)} oncontextmenu={e => onAppMenu(e, a)}>
-            <span class="nav-left"><Icon name={a.icon} size={16} />{#if wide}<span>{a.title}</span>{/if}</span>
+            <span class="nav-left">
+              {#if wide}<PlaceIcon place={a}/><span>{a.title}</span>{:else}<Icon name={a.icon} size={16}/>{/if}
+            </span>
           </button>
         {/each}
       </div>
@@ -626,7 +629,7 @@
   .vault-btn { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 3px 4px; margin-left: -4px; border-radius: var(--radius); font-weight: 650; font-size: calc(14px * var(--ui-scale, 1)); letter-spacing: -0.01em; color: var(--heading); text-align: left; }
   .vault-btn:hover { background: var(--bg-hover); }
   .brand-emblem { flex: none; width: 26px; height: 26px; }
-  .vault-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vault-name { font: 600 calc(18px * var(--ui-scale, 1))/1.3 var(--journal-serif); color: var(--heading); letter-spacing: -.025em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vault-chev { display: inline-flex; flex: none; color: var(--text-muted); }
   .head-btns { display: inline-flex; align-items: center; gap: 2px; }
   .head-icon { width: 27px; height: 30px; border-radius: 5px; display: grid; place-items: center; color: var(--text-faint); }
@@ -641,7 +644,10 @@
   .wide .tree-scroll { min-height: 100px; }
   .wide .side-foot { margin-top: auto; position: sticky; bottom: -10px; padding-bottom: 10px; margin-bottom: -10px; background: var(--bg-side, var(--bg-alt)); }
   .notion-sidebar.wide .nav-apps .nav-row.app.active { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
-  .wide .nav-row.app.active :global(svg) { color: var(--accent-strong); }
+  .wide .nav-row.app { min-height: 36px; border-radius: var(--radius-lg); }
+  .wide .nav-row.app.active { box-shadow: inset 3px 0 var(--accent); }
+  .wide .nav-row.app .nav-left { gap: 11px; }
+  .wide .more-row .nav-left { padding-left: 2px; gap: 13px; }
   .wide .nav-row.app:not(.active) { color: var(--text); }
   .wide .nav-row.app:hover { color: var(--heading); }
   .nav-apps { display: flex; flex-direction: column; gap: 2px; }
@@ -657,7 +663,7 @@
   .nav-left :global(.icon) { color: var(--text-muted); flex: none; }
   .nav-row:hover .nav-left :global(.icon), .nav-row.active .nav-left :global(.icon) { color: currentColor; }
   .trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .wide .search-row { min-height: 36px; margin-bottom: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+  .wide .search-row { min-height: 36px; margin-bottom: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text-muted); border-radius: var(--radius-lg); }
   .wide .search-row:is(:hover, :focus-visible) { border-color: var(--border-strong); }
   .kbd { flex: none; font-size: calc(10.5px * var(--ui-scale, 1)); padding: 1px 4px; border-radius: var(--radius-sm); background: var(--bg-hover); color: var(--text-muted); font-family: var(--font-mono); }
   .nav-badge { flex: none; font-size: calc(10.5px * var(--ui-scale, 1)); font-weight: 600; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-variant-numeric: tabular-nums; }

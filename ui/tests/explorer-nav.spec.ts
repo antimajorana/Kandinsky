@@ -65,7 +65,8 @@ test("the explorer follows its folder deleted elsewhere, keeps its place after a
   await expect(page.locator(".explorer .msg")).toContainText("“sub” was moved or deleted");
   await expect(page.locator(".explorer .crumbs button").last()).toHaveText("nav-c");
   // a path typed with slashes around it; a folder that is not there, said plainly
-  await page.locator(".explorer .crumbs").click();
+  await page.locator('.explorer .crumbs [aria-current="location"]').click();
+  await expect(page.getByRole("textbox", { name: "Go to a folder" })).toBeFocused();
   await page.keyboard.press("Control+a");
   await page.keyboard.type("/nav-d/");
   await page.keyboard.press("Enter");

@@ -3,7 +3,7 @@
    Left rail, Explorer side-panes, and status bar sit on `--bg-side`, while document sheets sit on `--bg`. */
 
 :root[data-shape="paper"] {
-  --radius-sm: 5px; --radius: 6px; --radius-lg: 8px; --radius-xl: 10px;
+  --radius-sm: 5px; --radius: 7px; --radius-lg: 10px; --radius-xl: 14px;
   --bg-app: var(--bg-side, var(--bg-alt));
   --shadow-sm: none;
 }
@@ -53,14 +53,14 @@
 :root[data-shape="paper"] :not(.props-panel) > .side-head > :is(.side-title, span:first-child)::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 
 /* the command bar and other popovers: a sheet with a rule, not a floating bubble; the chosen row barred */
-:root[data-shape="paper"] .palette { border-radius: var(--radius-lg); box-shadow: var(--shadow-pop), 0 0 0 1px var(--border-strong); border-color: transparent; }
-:root[data-shape="paper"] .palette .item.sel { box-shadow: inset 2px 0 0 var(--accent); border-radius: 0; }
+:root[data-shape="paper"] .palette { border-radius: var(--radius-xl); box-shadow: var(--shadow-pop), 0 0 0 1px var(--border-strong); border-color: transparent; }
+:root[data-shape="paper"] .palette .item.sel { box-shadow: inset 3px 0 0 var(--accent); border-radius: var(--radius); }
 :root[data-shape="paper"] .palette .section { display: flex; align-items: center; gap: 8px; }
 :root[data-shape="paper"] .palette .section::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 
 /* a note reads as a page: its format bar quiet until the pointer comes near (its buttons only: the hairline under it,
    which also closes the Properties panel's top, stays) */
-:root[data-shape="paper"] .format-bar > * { opacity: .55; transition: opacity .15s; }
+:root[data-shape="paper"] .format-bar > * { opacity: .85; transition: opacity .15s; }
 :root[data-shape="paper"] .format-bar:is(:hover, :focus-within) > * { opacity: 1; }
 
 /* buttons: flat, a rule instead of a fill where they are secondary */

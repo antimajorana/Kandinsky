@@ -13,6 +13,7 @@
   import { plugins, loadPlugins, loadView, pluginApi, pluginOn, type PluginPane } from "../lib/plugins.svelte";
   import { logPlugin } from "../lib/plugin-log.svelte";
   import { paneScope } from "../lib/plugin-registry.svelte";
+  import { openSettingsAt } from "../lib/settings-nav.svelte";
   import { on, touches } from "../lib/bus";
 
   let { spec, panel }: PaneProps<"plugin"> = $props();
@@ -89,7 +90,7 @@
     const p = plugins.list.find((x) => x.id === spec.id);
     if (!p) { error = `No plugin "${spec.id}" in .kandinsky/plugins/.`; return; }
     if (p.error) { error = p.error; return; }
-    if (!pluginOn(p)) { error = `"${p.title}" is switched off (Settings → Plugins).`; return; }
+    if (!pluginOn(p)) { error = `"${p.title}" is switched off (Settings → Extensions).`; return; }
     try {
       viewPath = p.view ?? "";
       const [mod, text] = await Promise.all([
@@ -154,9 +155,13 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="plugin-pane" onkeydown={onKey}>
   {#if error}
-    <div class="plugin-error"><strong>Plugin “{spec.id}” could not load</strong><pre>{error}</pre><p class="faint">Edit the plugin's files; this pane reloads by itself.</p></div>
+    <div class="plugin-error" role="alert">
+      <strong>Plugin “{spec.id}” could not load</strong>
+      <pre>{error}</pre>
+      <button class="btn btn-ghost" onclick={() => openSettingsAt("plugins")}>Open Extensions</button>
+    </div>
   {/if}
-  <div class="plugin-host" bind:this={host}></div>
+  <div class="plugin-host" role="region" aria-label={spec.title ?? spec.id} bind:this={host}></div>
 </div>
 
 <style>
@@ -164,6 +169,7 @@
   .plugin-host { flex: 1; min-height: 0; overflow: auto; }
   /* a view drawn as a block (view.js → mountBlock) is a tab already: no "open as a tab" button, which also sat past the edge */
   .plugin-host > :global(.block-pop) { display: none; }
-  .plugin-error { margin: 18px; padding: 12px 14px; border: 1px solid var(--red); border-radius: var(--radius); }
+  .plugin-error { margin: 18px; padding: 18px; border-inline-start: 3px solid var(--red); border-radius: var(--radius-lg); background: var(--card-bg); overflow: auto; }
+  .plugin-error strong { font: var(--journal-section); color: var(--heading); }
   .plugin-error pre { white-space: pre-wrap; font: 12px var(--font-mono, monospace); margin: 8px 0; }
 </style>

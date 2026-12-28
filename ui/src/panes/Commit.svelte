@@ -41,7 +41,7 @@
 
 <style>
   .commit-pane { height: 100%; overflow-y: auto; padding: 24px max(20px, calc(50% - 520px)) 60px; }
-  h1 { margin: 0 0 8px; font-size: calc(20px * var(--ui-scale, 1)); color: var(--heading); letter-spacing: -.01em; }
+  h1 { margin: 0 0 8px; font: var(--journal-section); letter-spacing: -.02em; color: var(--heading); overflow-wrap: anywhere; }
   .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); }
   .badge { padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-strong); font-weight: 600; font-size: calc(11px * var(--ui-scale, 1)); }
   .badge.claude { background: color-mix(in srgb, var(--purple) 18%, transparent); color: var(--purple); }
