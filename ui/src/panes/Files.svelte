@@ -21,6 +21,7 @@
   import { pluginMenu } from "../lib/plugin-menus";
   import InputDialog from "../components/InputDialog.svelte";
   import { open, openPath } from "../lib/dock";
+  import { materialsPane } from "../lib/materials";
   import { movedTabs } from "../lib/gone-files";
   import { openWith } from "../lib/actions";
   import { toast } from "../lib/state.svelte";
@@ -86,6 +87,7 @@
       { label: "New folder…", icon: "folder", run: () => newFolder(dir) },
     ];
     items.push(...revealItems(path || dir, isDir));
+    if (isDir) items.push({ label: "View as Base", icon: "table", run: () => open(materialsPane(dir)) });
     if (path && !isDir) items.push("sep", { label: "Open with…", icon: "plugin", run: () => openWith(path) });
     // a folder of books, comics, films… or a Base, as one of the vault's libraries (libraries.rs guesses its kind)
     if (path && (isDir || path.endsWith(".base"))) items.push({ label: "Show as a library", icon: "library", run: () => void addLibrary(isDir ? { folder: path } : { base: path }).then((l) => l && openLibraries(l.id)) });

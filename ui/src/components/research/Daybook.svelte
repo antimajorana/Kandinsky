@@ -14,7 +14,8 @@
   import { errText } from "../../lib/text";
   import { dirOf, shownName } from "../../lib/paths";
   import { load, save } from "../../lib/prefs";
-  import { openPath } from "../../lib/dock";
+  import { open, openPath } from "../../lib/dock";
+  import { materialsPane } from "../../lib/materials";
   import { reloadOnChange } from "../../lib/reload-on-change";
   import { resolveLink, vaultReady } from "../../lib/vault";
   import DaybookCalendar from "./DaybookCalendar.svelte";
@@ -216,6 +217,7 @@
         </div>
         <div class="byline">
           <span>{selected.name}</span><span>·</span><span>{rows.length} {rows.length===1 ? "entry" : "entries"}</span>
+          <button onclick={() => selected && open(materialsPane("", selected.name))} title="Open project files and notes">Project files</button>
           {#if date!==today}<button onclick={() => selectDate(today)}>Today</button>{/if}
         </div>
         {#if selected.questionPath || question}

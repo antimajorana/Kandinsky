@@ -170,6 +170,14 @@ A right-click menu opened from plain TypeScript (an editor widget) goes through 
 
 **An item a view draws gets its own menu, through `partMenu(e, rows, path?, openLabel?, line?)`** (`lib/app-menu.ts`; a plugin's `kandinsky.shell.popMenu` is the same function): the item's own rows first — what its buttons and keys do, on that item — then, when it is or has a vault file, the rows every file has (at `line` when given), its own rows never repeated. The rows come from where the item's actions already live, never a second list: the mail pane's from its command table (`keys.ts`: title and key), a PDF page's from its tools (`markSelection`, `toggleBookmark`, `remove`). A menu acts on the item clicked, not on what is open or selected elsewhere (the mail row passes its rows to the pickers: `ui.pick(kind, rows)`); one that must wait for something (the PDF reader's selection) calls `preventDefault()` first, then builds the menu. Done for a calendar event, a task row, a search hit, a mail conversation and a PDF page — each with a spec.
 
+## Files and Bases
+
+`MaterialBrowser.svelte` opens from a local explorer pane or a saved Base. A folder uses the same query for preview and save. An existing Base passes its active view, including its filters and limit. `fileSource: { folder: experiments, recursive: true }` opts a Base into mixed rows. Optional `search` matches a relative path and `project` selects a Daybook notebook, its journal folder and the `project` or `projects` properties. Other Bases retain the Markdown query.
+
+`bases/materials.rs` adds file rows before evaluation, keeping each asset's path, size and timestamps. Explicit file links and recognized companion conventions associate a note with an asset. Ambiguous owners block editing. `GET /api/base/material` returns the metadata note path, properties and resolved links. `PUT` checks the expected owner and property value and applies form rules. The first edit without an owner creates a hidden Markdown companion with an explicit file link in a single create-only write. The original file is never a frontmatter write target.
+
+`GET /api/fs/move-preview` shares the move planner in `relink.rs` with the actual move. It compares current and projected link resolution, including stationary sources whose targets could change, and returns counts and up to eight examples. The inspector rechecks the preview before submitting. The move computes its own plan under the vault move lock. See `ui/tests/materials.spec.ts` and the unit tests in both Rust modules.
+
 ## Bases: editing a view
 
 A view's settings panel is `components/BaseViewEditor.svelte`, opened with the sliders button on a Base's bar. Filter groups are drawn recursively by `BaseFilterGroup.svelte`. Every change goes through one call, `POST /api/base/view` with a `ViewEdit` (core `bases/edit.rs`): `hide` / `show` / `board` / `filters` / `sort` / `order` / `rename` / `duplicate` / `remove`.

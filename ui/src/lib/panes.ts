@@ -13,6 +13,8 @@ export type PaneSpec =
   | { kind: "files" }
   // the file explorer (Dolphin-like): a folder of a file source — the vault, an SSH host, a copyparty server (lib/file-sources.svelte.ts)
   | { kind: "explorer"; source: string; place: string; path?: string; /** the entry to select there (a file shown in it) */ select?: string;
+    /** A local folder or Daybook project viewed as a live Base. */
+    materials?: boolean; project?: string;
     /** a second explorer on the same place (split beside the first) */ n?: number }
   | { kind: "search"; q?: string }
   | { kind: "pdf"; path: RelPath; /** open at this page (a search hit inside the PDF) */ page?: number; /** and select these words on it (lib/pdf-place.ts) */ quote?: string; /** or flash this annotation */ annotation?: string }
@@ -95,6 +97,7 @@ export function paneId(s: PaneSpec): string {
     case "terminal":
       return `terminal:${s.preset}:${s.n}`;
     case "explorer":
+      if (s.materials) return "materials:" + JSON.stringify([s.path ?? "", s.project]);
       return `explorer:${s.source}:${s.place}${s.n ? `:${s.n}` : ""}`; // where it opened: it may wander since (its title says where it is)
     case "web":
       return `web:${s.url}`;
@@ -118,7 +121,7 @@ export function paneTitle(s: PaneSpec): string {
     case "today": return "Today";
     case "calendar": return s.date ? `Calendar · ${s.date}` : "Calendar";
     case "files": return "Files";
-    case "explorer": return s.path ? basename(s.path) : s.place || "Files";
+    case "explorer": return s.materials ? (s.project || (s.path && basename(s.path)) || "Files & Bases") : s.path ? basename(s.path) : s.place || "Files";
     case "search": return "Search";
     case "editor":
     case "pdf":
@@ -166,7 +169,7 @@ export function paneIcon(s: PaneSpec): IconName {
     case "today": return "today";
     case "calendar": return "calendar";
     case "files": return "files";
-    case "explorer": return s.source === "vault" ? "folder-open" : "server";
+    case "explorer": return s.materials ? "table" : s.source === "vault" ? "folder-open" : "server";
     case "search": return "search";
     case "editor": return fileIcon(s.path);
     case "pdf": return "pdf";
@@ -327,6 +330,8 @@ export function specFromOptions(kind: PaneKind, o: Record<string, unknown>): Pan
     case "terminal": return { kind, preset: o.preset === "agent" || o.preset === "claude" ? "claude" : "shell", n: typeof o.n === "number" ? o.n : ++embeddedTerminals, title: str(o.title) };
     case "plugin": return str(o.id) ? { kind, id: str(o.id)!, path, title: str(o.title), icon: str(o.icon), arg: str(o.arg), anchor: str(o.anchor) } : "a plugin block needs `id:`";
     case "block": return "a block cannot embed itself";
-    case "explorer": return { kind, source: str(o.source) ?? "vault", place: str(o.place) ?? "", path, n: typeof o.n === "number" ? o.n : undefined };
+    case "explorer": return { kind, source: str(o.source) ?? "vault", place: str(o.place) ?? "", path,
+      ...(o.materials === true ? { materials: true, project: str(o.project), select: str(o.select) } : {}),
+      n: typeof o.n === "number" ? o.n : undefined };
   }
 }

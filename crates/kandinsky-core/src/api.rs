@@ -1965,6 +1965,10 @@ pub struct BaseRowCreated {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct BaseResult {
+    /// A mixed-file Base's source label. Absent for ordinary note-only Bases.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub file_source: Option<String>,
     #[serde(default)]
     pub form: Vec<BaseField>,
     pub views: Vec<BaseView>,

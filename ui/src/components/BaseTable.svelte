@@ -12,6 +12,9 @@
   import BaseCalendar from "./bases/BaseCalendar.svelte";
   import BaseTimeline from "./bases/BaseTimeline.svelte";
   import BaseTools from "./bases/BaseTools.svelte";
+  import MaterialBrowser from "./bases/MaterialBrowser.svelte";
+  import { readMaterial, writeMaterial } from "../lib/materials";
+  import Icon from "./Icon.svelte";
   import type { JsonValue } from "../lib/gen/serde_json/JsonValue";
   import NewRowDialog from "./bases/NewRowDialog.svelte";
   import { errText } from "../lib/text";
@@ -40,6 +43,7 @@
   let viewName = $state(initialView ?? "");
   let host: HTMLElement;
   let width = $state(0);
+  let inspecting = $state(false);
 
   // loads overlap (an edit's reload and the file watcher's): only the latest one's answer is kept, or an older
   // answer arriving last would put back columns just changed
@@ -57,7 +61,11 @@
   const narrow = $derived(embedded && width > 0 && width < 140 * (view?.columns.length ?? 1));
   const fields = $derived(view && res ? allProps(view, res).map((id) => ({ id, label: propLabel(id, view) })) : []);
   const typeOf = (id: string) => fieldType(id, res, propertySpec.spec);
-  const kindFor = (id: string) => kindOf(id, res, propertySpec.spec);
+  const kindFor = (id: string) => {
+    const kind = kindOf(id, res, propertySpec.spec);
+    if (res?.file_source && /^(note\.)?source$/.test(id) && kind === "text" && !propertySpec.spec?.properties.source) return "link";
+    return kind;
+  };
 
   const fail = (what: string) => (e: unknown) => toast(what, errText(e), "error");
   async function editView(edit: ViewEdit, then?: () => void) {
@@ -66,7 +74,18 @@
     catch (e) { fail("Could not change the base")(e); }
   }
   async function write(note: string, key: string, value: unknown) {
-    try { await api.setProperty({ base: path, path: note, key, text: "", list: Array.isArray(value), value }); await load(); }
+    try {
+      if (res?.file_source && !/\.md$/i.test(note)) {
+        const index = view?.columns.findIndex(c => c.key === key) ?? -1;
+        const row = view?.rows.find(r => r.path === note);
+        const record = await readMaterial(note);
+        if (row && index >= 0) record.properties[key] = row.values[index];
+        await writeMaterial(note, record, key, value, path, value == null);
+      } else {
+        await api.setProperty({ base: path, path: note, key, text: "", list: Array.isArray(value), value });
+      }
+      await load();
+    }
     catch (e) { fail(`Could not change ${key}`)(e); }
   }
   let newViewName = $state<string | null>(null);
@@ -94,17 +113,18 @@
     watchPropertySpec();
     void load();
     // out of the page (a background tab, a widget scrolled away): reloaded once it is seen again
-    return reloadOnChange(() => void load(), { wait: 500, wants: (p) => /\.(md|base)$/i.test(p), host: () => host });
+    return reloadOnChange(() => void load(), { wait: 500, wants: (p) => !!res?.file_source || /\.(md|base)$/i.test(p), host: () => host });
   });
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="base" class:embedded class:tall-embed={embedded && (view?.kind === "calendar" || view?.kind === "timeline")} bind:this={host} bind:clientWidth={width} onmousedown={(e) => embedded && e.stopPropagation()}>
-  {#if res && view}
+  {#if res && view && !inspecting}
     <div class="top">
       <Toolbar basePath={path} {thisPath} {res} {view} {pinned} compact={embedded && width < 560} props={fields} {typeOf} onpick={(n) => (viewName = n)} onedit={(e, then) => void editView(e, then)} onnew={startNewRow}>
         {#snippet tools()}
           {#if !embedded}
+            <button type="button" class="inspect" aria-label="Inspect files" title="Inspect files and compare records" onclick={() => inspecting = true}><Icon name="columns" size={14}/><span>Inspect files</span></button>
             <BaseTools {path} rows={view.rows} fields={res?.form ?? []} properties={fields.map(p=>p.id)} onedit={(e,done)=>void editView(e,done)} reload={load}/>
           {/if}
         {/snippet}
@@ -114,6 +134,8 @@
   {/if}
   {#if error}
     <p class="err">{error}</p>
+  {:else if inspecting && view && !embedded}
+    <MaterialBrowser basePath={path} {view} reload={load} onback={() => inspecting = false}/>
   {:else if view && view.kind === "board"}
     <BaseBoard {view} onwrite={(p, k, v) => void write(p, k, v)} />
   {:else if view && view.kind === "cards"}
@@ -147,6 +169,9 @@
   .base:not(.embedded) { --base-gutter: clamp(14px, 3.6cqw, 48px); }
   .base:not(.embedded) .top { padding: 0 var(--base-gutter); }
   .top > :global(.toolbar) { flex: 1; }
+  .inspect { display: flex; gap: 5px; align-items: center; padding: 5px 7px; color: var(--text-muted); font: inherit; border-radius: var(--radius); }
+  .inspect:hover { background: var(--bg-hover); color: var(--text); }
+  @container base (max-width: 930px) { .inspect span { display: none; } }
   .embedded .top { border-bottom: 1px solid var(--border); }
   .embedded .top > :global(.toolbar) { border-bottom: 0; }
   .open { flex: 0 1 auto; max-width: 28%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-right: 8px; color: var(--text-faint); font-size: .88em; padding: 2px 6px; border-radius: 4px; }

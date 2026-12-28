@@ -8,6 +8,15 @@ upstream Atlas releases and keep the names that release used.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
+- Choose **View as Base** on a vault folder to work with notes, PDFs, figures and data files together. Switch between Files and Base without losing your selection. **Save as Base** keeps the folder and search live as files change.
+- Open **Project files** in Daybook to collect files from different folders. **Add file** links existing material to a project in place.
+- Use **Inspect files** in a Base to preview a record, change its status or source, and follow links and backlinks. The first property edit on a file without a companion creates a Markdown note for its metadata.
+- **Compare** shows two to four records side by side, highlights different properties, displays linked figures and plots shared numeric columns from delimited files.
+- The inspector previews link changes before moving a file and offers Undo for the last move or property edit. Moves now account for duplicate filenames that could change the target of an existing link.
+- Link cells in a Base now include a searchable file picker with folder paths.
+
 ## [0.5.1] - 2026-12-27
 
 - Extended Daybook’s typography and light and dark palettes to the editor, Calendar, Bases, tables, Library, PDF reader, Settings, bundled plugin views and phone controls. Existing palette, contrast, e-ink and text settings still apply.

@@ -332,6 +332,10 @@ export const api = {
   /** Changes a PDF's marks (its note made with the first one); the marks after. */
   changePdfMarks: (pdf: string, ops: import("./gen/Op").Op[]) => request<import("./gen/PdfMarks").PdfMarks>("POST", "/api/pdf-marks", { query: { pdf }, body: ops }),
   refsNote: (key: string) => papers<import("./types").CompanionNote>("note", { key }),
+  material: (path: string) => request<import("./materials").Material>("GET", "/api/base/material", { query: { path } }),
+  editMaterial: (body: import("./materials").MaterialEdit) => request<null>("PUT", "/api/base/material", { body }),
+  movePreview: (from: string, to: string) =>
+    request<import("./materials").MovePreview>("GET", "/api/fs/move-preview", { query: { from, to } }),
   base: (path: string, thisPath?: string) =>
     request<import("./types").BaseResult>("GET", "/api/base", { query: thisPath ? { path, this: thisPath } : { path } }),
   keys: () => request<import("./types").Keymap>("GET", "/api/keys"),

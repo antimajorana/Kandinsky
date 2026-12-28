@@ -467,7 +467,7 @@
               tabindex={kind ? 0 : undefined} aria-label={kind ? `${col.label} of ${r.path}` : undefined}
               onclick={() => activate(r, i)} onkeydown={(e) => cellKey(e, r, i)} ondblclick={() => { if (!kind && col.id !== "file.name") openPath(r.path); }}>
               {#if isEditing(r, i) && kind}
-                <CellEditor {kind} column={col} value={r.values[i]} label={col.label} oncommit={(v) => onwrite(r.path, col.key!, v)} onclose={closeEditor} />
+                <CellEditor {kind} fromPath={r.path} column={col} value={r.values[i]} label={col.label} oncommit={(v) => onwrite(r.path, col.key!, v)} onclose={closeEditor} />
               {:else if col.id === "file.name" && c.t === "link"}
                 <span class="name" style:padding-left={l.depth ? `${l.depth * 18}px` : undefined}>
                   {#if l.childCount > 0}
