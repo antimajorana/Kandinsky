@@ -6,6 +6,7 @@
   import { app, toast } from "../lib/state.svelte";
   import { context } from "../lib/context.svelte";
   import { open, openPath } from "../lib/dock";
+  import { materialsPane } from "../lib/materials";
   import { homeDoc, openWith } from "../lib/actions";
   import { builtinOn } from "../lib/builtin-plugins";
   import { openPalette } from "../lib/palette.svelte";
@@ -290,6 +291,7 @@
       items.push({ label: starred ? "Remove from Favorites" : "Add to Favorites", icon: "stamp", run: () => toggleFileStar(path) });
     }
     if (isDir && path) {
+      items.push({ label: "View as Base", icon: "table", run: () => open(materialsPane(path)) });
       const cur = getCustomFolderColor(path);
       items.push("sep", ...FOLDER_COLOR_PALETTE.map((c): MenuItem => ({
         label: `${cur === c.id ? "● " : ""}Color: ${c.label}`, icon: "circle", run: () => void setCustomFolderColor(path, c.id),

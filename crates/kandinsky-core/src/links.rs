@@ -725,9 +725,9 @@ impl Index {
         self.incoming.get_or_init(|| self.link_stats(None).incoming)
     }
 
-    /// The files each note's links resolve to (unresolved links left out).
-    pub fn targets<'a>(&'a self, src: &'a str) -> impl Iterator<Item = String> + 'a {
-        self.links_of(src).filter_map(|(_, t)| t.map(str::to_string))
+    /// Written targets and the file each names, for comparing link identities before and after a move.
+    pub(crate) fn written_targets<'a>(&'a self, src: &'a str) -> impl Iterator<Item = (&'a str, bool, &'a str)> + 'a {
+        self.links_of(src).filter_map(|(link, resolved)| resolved.map(|path| (link.target.as_str(), link.wiki, path)))
     }
 
     /// How many files share this file name (any case) — more than one: a link needs the path.
@@ -986,6 +986,10 @@ pub(crate) struct Vault {
 }
 
 impl Vault {
+    pub fn files(&self) -> &[String] {
+        self.names.files()
+    }
+
     /// Any file a `[[link]]` written in `from` points at (a picture as well as a note).
     pub fn resolve(&self, target: &str, from: &str) -> Option<String> {
         self.names.resolve_target(target, true, from)

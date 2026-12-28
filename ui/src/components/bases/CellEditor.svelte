@@ -2,17 +2,22 @@
   // A Bases cell being edited, by the property's kind and column format: text, number (incl. progress/%/currency), date,
   // floating Notion-style status picker with grouped To do / In progress / Done options + cycle + custom input, or a list as chips.
   import Icon from "../Icon.svelte";
+  import RecordPicker from "./RecordPicker.svelte";
   import type { BaseColumn } from "../../lib/gen/BaseColumn";
   import type { PropertyKind } from "../../lib/gen/PropertyKind";
+  import { closable, onScreen } from "../../lib/back";
   import { effectiveColumnFormat, groupStatusOptions, nextStatusValue } from "../../lib/base-format";
-  import { asLink, asNumber, asTag, fromInput, isListKind, linkLabel, listOf, scalarText, toInput } from "../../lib/property-model";
+  import { dirOf } from "../../lib/paths";
+  import { asLink, asNumber, asTag, fromInput, isListKind, linkLabel, linkTarget, listOf, scalarText, toInput } from "../../lib/property-model";
   import { propertySpec } from "../../lib/property-spec.svelte";
+  import { resolveLink, vaultReady } from "../../lib/vault";
 
-  let { kind, value, label, column, oncommit, onclose }: {
+  let { kind, value, label, column, fromPath, oncommit, onclose }: {
     kind: PropertyKind;
     value: unknown;
     label: string;
     column?: BaseColumn;
+    fromPath?: string;
     oncommit: (v: unknown) => void;
     onclose: () => void;
   } = $props();
@@ -24,6 +29,7 @@
   });
 
   const list = $derived(isListKind(kind));
+  const isLink = $derived(kind === "link" || kind === "links");
   const isDate = $derived(kind === "date" || kind === "datetime");
   const colFmt = $derived(effectiveColumnFormat(column, undefined, colSpec));
   const isStatus = $derived(!list && !isDate && (kind === "status" || colFmt === "status"));
@@ -36,6 +42,10 @@
   let text = $state(isDate ? toInput(value, kind as "date" | "datetime") : scalarText(value));
   let draft = $state("");
   let root = $state<HTMLElement>();
+  let pickerOpen = $state(false);
+  let picker = $state<HTMLDivElement>();
+  let pickerBox = $state<{ left: number; top?: number; bottom?: number; width: number; height: number }>();
+  let linkedPaths = $state<string[]>([]);
   let done = false;
 
   const statusSections = $derived(
@@ -44,6 +54,74 @@
 
   // The rating editor has no input, so its root takes focus: Escape and click-away then reach it.
   $effect(() => { (root?.querySelector<HTMLElement>("input") ?? (isRating ? root : null))?.focus(); });
+  $effect(() => { if (pickerOpen) return closable(closePicker, () => onScreen(picker)); });
+  $effect(() => {
+    if (!picker) return;
+    placePicker();
+    // The top layer keeps the picker visible even in a scrolled or clipped grid.
+    picker.showPopover?.();
+    window.addEventListener("resize", placePicker);
+    window.addEventListener("scroll", placePicker, true);
+    window.visualViewport?.addEventListener("resize", placePicker);
+    window.visualViewport?.addEventListener("scroll", placePicker);
+    return () => {
+      window.removeEventListener("resize", placePicker);
+      window.removeEventListener("scroll", placePicker, true);
+      window.visualViewport?.removeEventListener("resize", placePicker);
+      window.visualViewport?.removeEventListener("scroll", placePicker);
+    };
+  });
+
+  function placePicker(e?: Event) {
+    if (e?.target instanceof Node && picker?.contains(e.target)) return;
+    const anchor = root?.getBoundingClientRect();
+    if (!anchor) return;
+    const viewport = window.visualViewport;
+    const left = (viewport?.offsetLeft ?? 0) + 8;
+    const top = (viewport?.offsetTop ?? 0) + 8;
+    const right = left + (viewport?.width ?? window.innerWidth) - 16;
+    const bottom = top + (viewport?.height ?? window.innerHeight) - 16;
+    const width = Math.min(320, right - left);
+    const before = Math.min(anchor.top - 4, bottom);
+    const after = Math.max(anchor.bottom + 4, top);
+    const above = Math.max(0, before - top);
+    const below = Math.max(0, bottom - after);
+    const up = below < 300 && above > below;
+    pickerBox = {
+      left: Math.max(left, Math.min(anchor.left, right - width)),
+      top: up ? undefined : after,
+      bottom: up ? window.innerHeight - before : undefined,
+      width,
+      height: up ? above : below,
+    };
+  }
+
+  const linkedPath = (s: string) => resolveLink(linkTarget(s), dirOf(fromPath ?? ""));
+  function openPicker() {
+    if (pickerOpen) return;
+    linkedPaths = items.map(linkedPath).filter((path): path is string => path !== null);
+    pickerOpen = true;
+    void vaultReady().then(() => {
+      if (pickerOpen) linkedPaths = items.map(linkedPath).filter((path): path is string => path !== null);
+    });
+  }
+  function closePicker() {
+    pickerOpen = false;
+    root?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
+  }
+  function pickFile(path: string) {
+    const link = `[[${path.replace(/[%|\[\]]/g, encodeURIComponent)}]]`;
+    if (!list) {
+      text = link;
+      finish(true);
+      return;
+    }
+    if (!items.some((item) => item === link || linkedPath(item) === path)) {
+      items = [...items, link];
+      oncommit(items);
+    }
+    closePicker();
+  }
 
   const shape = (s: string) => (kind === "links" ? asLink(s) : kind === "tags" ? asTag(s) : s.trim());
   function scalar(): unknown {
@@ -82,7 +160,13 @@
   }
   function onkeydown(e: KeyboardEvent) {
     e.stopPropagation();
-    if (e.key === "Escape") { e.preventDefault(); finish(false); }
+    if (e.isComposing) return;
+    if (isLink && e.key === "ArrowDown" && (e.target as HTMLElement).tagName === "INPUT") {
+      e.preventDefault();
+      openPicker();
+    }
+    else if (e.key === "Escape") { e.preventDefault(); if (pickerOpen) closePicker(); else finish(false); }
+    else if ((e.target as HTMLElement).classList.contains("browse-files")) return;
     else if (e.key === "Enter" && !(list && draft.trim())) { e.preventDefault(); finish(true); }
     else if (list && (e.key === "Enter" || e.key === ",")) { e.preventDefault(); add(); }
     else if (list && e.key === "Backspace" && !draft && items.length) { e.preventDefault(); remove(items.length - 1); }
@@ -93,7 +177,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
-<div class="cell-editor" class:list class:status-pop={isStatus} tabindex={isRating ? -1 : undefined} bind:this={root} {onkeydown} {onfocusout} onclick={(e) => e.stopPropagation()}>
+<div class="cell-editor" class:list class:link-pop={isLink} class:status-pop={isStatus} tabindex={isRating ? -1 : undefined} bind:this={root} {onkeydown} {onfocusout} onclick={(e) => e.stopPropagation()}>
   {#if list}
     {#each items as it, i (it)}
       <span class="chip"><span class="t">{linkLabel(it)}</span><button type="button" class="x" aria-label="Remove {it}" onmousedown={(e) => e.preventDefault()} onclick={() => remove(i)}><Icon name="close" size={10} /></button></span>
@@ -142,14 +226,32 @@
   {:else}
     <input class="cell-edit" aria-label="Edit {label}" bind:value={text} spellcheck="false" />
   {/if}
+  {#if isLink}
+    <button type="button" class="browse-files" aria-label="Browse files for {label}" title="Browse files (↓)" aria-expanded={pickerOpen}
+      onmousedown={(e) => e.preventDefault()} onclick={() => { if (pickerOpen) closePicker(); else openPicker(); }}><Icon name="link" size={14} /></button>
+    {#if pickerOpen}
+      <div class="record-pop" popover="manual" bind:this={picker}
+        style:left={pickerBox && `${pickerBox.left}px`} style:width={pickerBox && `${pickerBox.width}px`}
+        style:top={pickerBox?.top == null ? undefined : `${pickerBox.top}px`}
+        style:bottom={pickerBox?.bottom == null ? undefined : `${pickerBox.bottom}px`}
+        style:max-height={pickerBox && `${pickerBox.height}px`}>
+        <RecordPicker exclude={list ? linkedPaths : []} onpick={pickFile} onclose={closePicker} />
+      </div>
+    {/if}
+  {/if}
 </div>
 
 <style>
   .cell-editor { display: flex; align-items: center; gap: 4px; min-width: 0; width: 100%; }
   /* floating cards keep the 32px table row height intact */
-  .cell-editor.list, .cell-editor.status-pop { position: absolute; top: 0; left: 0; z-index: 4; min-width: 100%; width: max-content; max-width: 340px; min-height: 100%;
+  .cell-editor.list, .cell-editor.status-pop, .cell-editor.link-pop { position: absolute; top: 0; left: 0; z-index: 4; min-width: 100%; width: max-content; max-width: 340px; min-height: 100%;
     padding: 5px 6px; background: var(--bg-elev); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow-pop); }
   .cell-editor.list { flex-wrap: wrap; }
+  .cell-editor.link-pop { min-width: max(100%, 130px); }
+  .link-pop .cell-edit { flex: 1 1 60px; }
+  .browse-files { display: grid; place-items: center; flex: none; width: 25px; height: 24px; color: var(--text-muted); border-radius: var(--radius-sm); }
+  .browse-files:hover, .browse-files[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
+  .record-pop { position: fixed; inset: auto; margin: 0; padding: 0; overflow: auto; border: 0; border-radius: var(--radius); background: transparent; box-shadow: var(--shadow-pop); z-index: 60; }
   .cell-editor.status-pop { flex-direction: column; align-items: stretch; gap: 6px; min-width: max(100%, 248px); }
   .status-groups { display: flex; flex-direction: column; gap: 5px; }
   .status-group { display: flex; flex-direction: column; gap: 3px; }

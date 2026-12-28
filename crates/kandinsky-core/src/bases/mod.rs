@@ -7,6 +7,7 @@ pub mod automations;
 mod edit;
 mod expr;
 pub mod form;
+pub(crate) mod materials;
 mod relations;
 mod summary;
 mod value;
@@ -25,6 +26,8 @@ use value::{from_yaml, Val};
 
 #[derive(Debug, Deserialize, Default)]
 struct BaseFile {
+    #[serde(default, rename = "fileSource")]
+    file_source: Option<materials::Source>,
     #[serde(default)]
     form: Vec<crate::api::BaseField>,
     #[serde(default)]
@@ -574,6 +577,7 @@ pub fn evaluate(root: &Path, cfg: &Config, base_src: &str, this: Option<&str>) -
         Ok(b) => b,
         Err(e) => {
             return BaseResult {
+                file_source: None,
                 views: Vec::new(),
                 error: Some(format!("could not read the base: {e}")),
                 filters: None,
@@ -587,7 +591,8 @@ pub fn evaluate(root: &Path, cfg: &Config, base_src: &str, this: Option<&str>) -
         }
     };
     let _names = dates::names(cfg.editor.date_names == crate::config::DateNames::Spanish);
-    let vault = links::vault(root, cfg);
+    let mut vault = links::vault(root, cfg);
+    let members = base.file_source.as_ref().map(|s| s.include_files(root, cfg, &mut vault));
     let none: Vec<String> = Vec::new();
     let notes: Vec<Note> = vault
         .notes
@@ -614,6 +619,7 @@ pub fn evaluate(root: &Path, cfg: &Config, base_src: &str, this: Option<&str>) -
         .map(|view| {
             let mut rows: Vec<Ctx> = notes
                 .iter()
+                .filter(|note| members.as_ref().is_none_or(|m| m.contains(note.path)))
                 .filter_map(|note| {
                     let mut ctx = Ctx {
                         note,
@@ -795,6 +801,7 @@ pub fn evaluate(root: &Path, cfg: &Config, base_src: &str, this: Option<&str>) -
         kinds_map.insert(k, spec.kind);
     }
     BaseResult {
+        file_source: base.file_source.as_ref().map(materials::Source::title),
         views,
         error: None,
         filters: base.filters.as_ref().and_then(crate::api::Filter::from_yaml),

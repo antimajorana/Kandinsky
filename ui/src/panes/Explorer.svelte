@@ -17,6 +17,7 @@
   import { atPointer, below, type MenuAt } from "../lib/menu";
   import type { PaneProps } from "../lib/dock";
   import { open, openPath } from "../lib/dock";
+  import { materialsPane } from "../lib/materials";
   import { hydrateEmbeds } from "../lib/embeds";
   import { embedClass } from "../lib/markdown";
   import { fileIcon, type IconName } from "../lib/panes";
@@ -284,6 +285,8 @@
       return;
     }
     if (e) items.push({ label: "Open", icon: e.kind === "dir" ? "folder-open" : "file", hint: "Enter", run: () => void enter(e) });
+    if (isVault && (!e || e.kind === "dir")) items.push({ label: "View as Base", icon: "table", run: () => open(materialsPane(path)) });
+    if (isVault && e?.kind === "file" && !path.endsWith(".base")) items.push({ label: "Inspect in Base", icon: "table", run: () => open(materialsPane(loc.path, undefined, path)) });
     if (e && isVault && e.kind !== "dir") items.push({ label: "Quick look", icon: "eye", hint: "Space", run: () => { looking = true; } });
     if (e && isVault && e.kind !== "dir") items.push({ label: "Open with…", icon: "plugin", run: () => openWith(path) });
     if (e && remote) items.push({ label: "Download into the vault…", icon: "arrow-down", run: () => run(act.download, e) });
@@ -483,6 +486,9 @@
       <div class="seg" role="group" aria-label="View">
         <button class="icon-btn" class:on={view === "list"} aria-pressed={view === "list"} title="List: names, sizes and dates" aria-label="List" onclick={() => setView("list")}><Icon name="rows" size={14} /></button>
         <button class="icon-btn" class:on={view === "thumbs"} aria-pressed={view === "thumbs"} title="Thumbnails: pictures, the first page of PDFs" aria-label="Thumbnails" onclick={() => setView("thumbs")}><Icon name="grid" size={14} /></button>
+        {#if isVault}
+          <button class="icon-btn" title="View as Base" aria-label="View as Base" onclick={() => open(materialsPane(loc.path, undefined, b.selName ? joinPath(loc.path, b.selName) : undefined))}><Icon name="table" size={14} /></button>
+        {/if}
       </div>
       <span class="div roomy"></span>
       {#if src?.mkdir}<button class="icon-btn roomy" title="New folder here" aria-label="New folder" onclick={() => (editing = { kind: "new" })}><Icon name="folder-plus" size={15} /></button>{/if}

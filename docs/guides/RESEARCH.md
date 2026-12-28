@@ -63,6 +63,20 @@ To bring your preferences along, check **Include my sidebar, keyboard shortcuts 
 
 On import, review the differences and select the changes you want. **Apply selected preferences** changes the current vault immediately. Existing keyboard conflicts and missing extensions are flagged. An extension that needs permission still asks for it. **Import workspace** saves the layout separately. Opening the saved layout leaves the vault’s shortcuts and extensions alone.
 
+## Work with project files
+
+In the vault explorer, choose the table icon beside **Thumbnails** or right-click a folder and choose **View as Base**. Switch between **Files** and **Base** to see locations or properties. Search by filename or relative path. **Include subfolders** widens the collection. **Save as Base** saves these choices in a live `.base` file. New matching files appear automatically.
+
+To collect material from several folders, open **Daybook → Project files → Add file**. Choose an existing file to add this notebook to its `projects` property. A file can belong to several projects. The notebook and its journal entries are included automatically.
+
+Select a row to preview its contents, change its status, link a source, or follow its backlinks. From a saved Base, choose **Inspect files**. **Full view** returns to the table, board or other view. The inspector uses the rows in the selected view.
+
+Browsing leaves your files alone. Markdown notes store their own properties. Other files use their linked companion note. If a data file has no companion, its first edit creates one beside it, such as `signal.csv.md` for `signal.csv`. An existing note with that name is protected. **Undo** reverses the latest property edit and keeps the companion. Bulk editing and validation in **Data tools** apply to Markdown rows.
+
+Choose **Move…** in the inspector and enter a folder path, or `/` for the vault root. Review the proposed changes to indexed Markdown links before choosing **Move file**. An existing file at the destination stops the move. A linked metadata note can stay in its original folder. **Undo** moves the file back and updates links again.
+
+**Compare** starts with the selected file and a second file, preferring a matching filename. Change the selection to compare up to four records, their properties, linked figures and measurements. For a plot, choose numeric columns with matching headers. Check that the runs use the same units.
+
 ## Edit a database
 
 Open a `.base` file and choose **Data tools**. Build a form with ordered fields, labels, types, choices and required values. **New** uses this form alongside template questions. **Validation** checks Markdown notes in the current view. An external editor can still write arbitrary Markdown.

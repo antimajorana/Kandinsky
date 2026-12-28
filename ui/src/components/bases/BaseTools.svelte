@@ -91,6 +91,9 @@
     <div class="tools-body">
       <header><h2>Data tools</h2><button class="btn" disabled={busy} onclick={()=>active=false}>Close</button></header>
       <div class="row">{#each ["Bulk edit","Form","Validation"] as t}<button class="btn" class:primary={tab===t} disabled={busy} onclick={()=>{tab=t;reset();}}>{t}</button>{/each}</div>
+      {#if tab !== "Form" && rows.some(r => !/\.md$/i.test(r.path))}
+        <p>Bulk edits and validation apply to Markdown rows only. Edit other files individually in the table or inspector.</p>
+      {/if}
       {#if tab==="Form"}
         <p>Set the order and rules for New row across this Base. Existing notes keep their values.</p>
         {#each draft as f,i}

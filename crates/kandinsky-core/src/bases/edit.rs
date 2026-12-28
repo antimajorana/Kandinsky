@@ -119,7 +119,14 @@ pub(super) fn new_row_with(
     root: &Path, cfg: &Config, base_rel: &str, base_src: &str, view: Option<&str>, init: RowInit<'_>,
 ) -> Result<BaseRowCreated> {
     let this = init.this;
-    let (folder, props) = prefill(base_src, view);
+    let (folder, mut props) = prefill(base_src, view);
+    let base: BaseFile = serde_yaml::from_str(base_src).map_err(|e| Error::BadRequest(format!("base: {e}")))?;
+    if let Some(project) = base.file_source.as_ref().and_then(|s| s.project.as_ref()) {
+        if !props.iter().any(|(k, _)| k == "project") {
+            props.push(("project".into(), Value::String(project.clone())));
+        }
+    }
+    let folder = folder.or_else(|| base.file_source.as_ref().map(|source| source.new_folder()));
     let folder = folder.or_else(|| {
         // no folder in the filters: where most of the view's notes already are, else beside the base
         let r = evaluate(root, cfg, base_src, this);
@@ -132,7 +139,6 @@ pub(super) fn new_row_with(
         count.into_iter().max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(a.0))).map(|(d, _)| d.to_string())
     });
     let folder = folder.unwrap_or_else(|| base_rel.rsplit_once('/').map_or(String::new(), |(d, _)| d.to_string()));
-    let base: BaseFile = serde_yaml::from_str(base_src).map_err(|e| Error::BadRequest(format!("base: {e}")))?;
     let selected_view = pick(&base.views, view);
     let mut keys: Vec<(String, Option<Value>)> = props.into_iter().map(|(k, v)| (k, Some(v))).collect();
     let title = init.title.trim();

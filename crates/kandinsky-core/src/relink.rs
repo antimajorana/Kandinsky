@@ -1,44 +1,74 @@
-//! Links follow a move. Before a file or folder
-//! moves, [`plan`] notes which notes link into it (and which notes move); after, [`apply`] rewrites those links for the
-//! new place — and a moved note's relative markdown links for its new folder. Obsidian's style is kept: a bare name
-//! while it still finds the file, a path otherwise, `#anchor` and `|alias` untouched, `.md` written only if it was.
+//! Preserve the files that local links name when vault paths move. The same plan drives preview and rewrites.
+//! Link targets keep their spelling where it still resolves to the same file, and their anchors and aliases throughout.
 use crate::config::Config;
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::links::{self, Names};
 use crate::vault_write;
 use crate::workspace::Workspace;
 use std::collections::HashMap;
+use std::fmt::Write;
 use std::path::Path;
 
-/// What a move will touch, taken before it.
-pub struct Plan {
-    /// the files before the move, resolved (shared with the link index)
+struct Plan {
     old: std::sync::Arc<Names>,
-    /// old path → new path of every file that moves
+    new: Names,
     moved: HashMap<String, String>,
-    /// notes (old paths) that may hold a link to rewrite
     sources: Vec<String>,
+    preview: MovePreview,
 }
 
-/// What [`apply`] changed: links rewritten, in which notes (their paths after the move).
+/// Links rewritten by a move, with the paths of the affected notes after the move.
 #[derive(Debug, Default, PartialEq)]
 pub struct Relinked {
     pub links: usize,
     pub notes: Vec<String>,
 }
 
-/// A move with every link to what moved rewritten: the window's move and an agent's (`kandinsky mcp`) both come here.
-/// Never over an existing file ([`crate::files::move_path`] refuses it).
-pub fn move_with_links(ws: &Workspace, from: &str, to: &str) -> Result<Relinked> {
-    let plan = plan(ws.root(), &ws.config()?, from, to);
-    crate::files::move_path(ws, from, to)?;
-    apply(ws, &plan)
+/// A move's prospective link rewrites, with note paths after the move.
+#[derive(Debug, Default, PartialEq, serde::Serialize)]
+pub struct MovePreview {
+    pub links: usize,
+    pub notes: Vec<String>,
+    pub samples: Vec<MoveSample>,
 }
 
-/// The move `from` → `to` (a file or a folder) as seen by the links, before it happens.
-pub fn plan(root: &Path, cfg: &Config, from: &str, to: &str) -> Plan {
+/// A link target as written before and after the move, without its surrounding markup.
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub struct MoveSample {
+    pub note: String,
+    pub from: String,
+    pub to: String,
+}
+
+// Two moves in one vault must each plan against the names left by the previous move.
+static MOVES: crate::key_lock::KeyLocks = crate::key_lock::KeyLocks::new();
+const PREVIEW_SAMPLES: usize = 8;
+
+/// Read what links a move would rewrite, leaving the files and notes in place.
+pub fn preview_move(ws: &Workspace, from: &str, to: &str) -> Result<MovePreview> {
+    let vault = MOVES.get(ws.root());
+    let _held = vault.lock().unwrap_or_else(|e| e.into_inner());
+    Ok(prepare(ws, from, to)?.preview)
+}
+
+/// Move and preserve local link targets. The window and an agent's `kandinsky mcp` both come here.
+pub fn move_with_links(ws: &Workspace, from: &str, to: &str) -> Result<Relinked> {
+    let vault = MOVES.get(ws.root());
+    let _held = vault.lock().unwrap_or_else(|e| e.into_inner());
+    let plan = prepare(ws, from, to)?;
+    crate::files::move_path(ws, from, to)?;
+    Ok(apply(ws, &plan))
+}
+
+fn prepare(ws: &Workspace, from: &str, to: &str) -> Result<Plan> {
+    let (a, b) = crate::files::move_paths(ws, from, to)?;
+    let from = crate::paths::rel_path(ws.root(), &a).ok_or_else(|| Error::BadPath(from.into()))?;
+    let to = crate::paths::rel_path(ws.root(), &b).ok_or_else(|| Error::BadPath(to.into()))?;
+    plan(ws.root(), &ws.config()?, &from, &to)
+}
+
+fn plan(root: &Path, cfg: &Config, from: &str, to: &str) -> Result<Plan> {
     let snap = links::snapshot(root, cfg);
-    let (from, to) = (from.trim_matches('/'), to.trim_matches('/'));
     let moved: HashMap<String, String> = snap
         .files()
         .iter()
@@ -47,53 +77,87 @@ pub fn plan(root: &Path, cfg: &Config, from: &str, to: &str) -> Plan {
             Some((f.clone(), format!("{to}{rest}")))
         })
         .collect();
-    let sources = snap.parsed.keys().filter(|src| moved.contains_key(*src) || snap.targets(src).any(|t| moved.contains_key(&t))).cloned().collect();
-    Plan { old: snap.names.clone(), moved, sources }
+    let new = Names::new(snap.files().iter().map(|path| moved.get(path).unwrap_or(path).clone()).collect());
+    let mut plan = Plan { old: snap.names.clone(), new, moved, sources: Vec::new(), preview: MovePreview::default() };
+    if plan.moved.is_empty() {
+        return Ok(plan);
+    }
+    let mut notes: Vec<_> = snap.parsed.keys().collect();
+    notes.sort_unstable_by(|a, b| plan.destination(a).cmp(plan.destination(b)));
+    let mut preview = MovePreview::default();
+    for src_old in notes {
+        let src_new = plan.destination(src_old);
+        let count_before = preview.links;
+        for (written, wiki, was) in snap.written_targets(src_old) {
+            let Some(next) = plan.replacement(written, wiki, was, src_new) else { continue };
+            let next = next?;
+            preview.links += 1;
+            if preview.samples.len() < PREVIEW_SAMPLES {
+                preview.samples.push(MoveSample { note: src_new.to_string(), from: written.to_string(), to: next });
+            }
+        }
+        if preview.links > count_before {
+            preview.notes.push(src_new.to_string());
+        }
+        if preview.links > count_before || src_old.as_str() != src_new {
+            plan.sources.push(src_old.clone());
+        }
+    }
+    plan.preview = preview;
+    Ok(plan)
 }
 
-/// After the move: every planned note read again and its links rewritten (written only where one changed). The move
-/// is done by then: a note that cannot be rewritten is passed over (and logged), not the end of the others.
-pub fn apply(ws: &Workspace, plan: &Plan) -> Result<Relinked> {
-    let new_files: Vec<String> = plan.old.files().iter().map(|f| plan.moved.get(f).unwrap_or(f).clone()).collect();
-    let new = Names::new(new_files);
+/// Read the planned notes again so that edits since planning are kept.
+fn apply(ws: &Workspace, plan: &Plan) -> Relinked {
     let mut out = Relinked::default();
     for src_old in &plan.sources {
-        let src_new = plan.moved.get(src_old).unwrap_or(src_old);
+        let src_new = plan.destination(src_old);
         let Ok(abs) = ws.resolve(src_new) else { continue };
         let mut n = 0;
         let done = vault_write::modify(&abs, |text| {
-            let (next, changed) = rewrite(text, src_old, src_new, plan, &new);
+            let (next, changed) = rewrite(text, src_old, src_new, plan)?;
             n = changed;
             Ok(next)
         });
         match done {
             Ok(()) if n > 0 => {
                 out.links += n;
-                out.notes.push(src_new.clone());
+                out.notes.push(src_new.to_string());
             }
             Ok(()) => {}
             Err(e) => eprintln!("kandinsky: the links of {src_new} were not rewritten after the move: {e}"),
         }
     }
-    out.notes.sort();
-    Ok(out)
+    out
 }
 
-/// One note's text with its links pointing at the moved files rewritten → (text, links changed).
-fn rewrite(text: &str, src_old: &str, src_new: &str, plan: &Plan, new: &Names) -> (String, usize) {
-    let mut edits: Vec<(usize, usize, String)> = Vec::new();
+impl Plan {
+    fn destination<'a>(&'a self, path: &'a str) -> &'a str {
+        self.moved.get(path).map_or(path, String::as_str)
+    }
+
+    fn replacement(&self, written: &str, wiki: bool, was: &str, src_new: &str) -> Option<Result<String>> {
+        let target = self.destination(was);
+        if self.new.resolve_target(written, wiki, src_new).as_deref() == Some(target) {
+            return None;
+        }
+        let next = if wiki { wiki_target(written, target, src_new, &self.new) } else { markdown_target(written, target, src_new) };
+        Some(if self.new.resolve_target(&next, wiki, src_new).as_deref() == Some(target) {
+            Ok(next)
+        } else {
+            Err(Error::BadRequest(format!("moving would break the link {written:?} in {src_new:?} to {target:?}")))
+        })
+    }
+}
+
+/// One note's text with the links that would change targets rewritten → (text, links changed).
+fn rewrite(text: &str, src_old: &str, src_new: &str, plan: &Plan) -> Result<(String, usize)> {
+    let mut edits = Vec::new();
     links::link_lines(text, |_, offset, line, _| {
         for sp in links::link_spans(line) {
             let written = &line[sp.start..sp.end];
             let Some(was) = plan.old.resolve_target(written, sp.wiki, src_old) else { continue };
-            let now = plan.moved.get(&was);
-            // a link whose file stays put changes only when it is relative and its note moved
-            if now.is_none() && (sp.wiki || src_old == src_new) {
-                continue;
-            }
-            let target = now.unwrap_or(&was);
-            let next = if sp.wiki { wiki_target(written, target, src_new, new) } else { markdown_target(written, target, src_new) };
-            if next != written {
+            if let Some(next) = plan.replacement(written, sp.wiki, &was, src_new) {
                 edits.push((offset + sp.start, offset + sp.end, next));
             }
         }
@@ -101,9 +165,9 @@ fn rewrite(text: &str, src_old: &str, src_new: &str, plan: &Plan, new: &Names) -
     let n = edits.len();
     let mut out = text.to_string();
     for (a, b, t) in edits.into_iter().rev() {
-        out.replace_range(a..b, &t);
+        out.replace_range(a..b, &t?);
     }
-    (out, n)
+    Ok((out, n))
 }
 
 /// `(base, "#anchor")` of a written target.
@@ -111,27 +175,50 @@ fn split_anchor(written: &str) -> (&str, &str) {
     written.find('#').map_or((written, ""), |i| written.split_at(i))
 }
 
-/// A wikilink's target for `target`: the bare name when it still finds it from `src` (and the link had no folder), else
-/// the path from the vault's top; `.md` only when the link wrote it.
+/// Prefer the name and extension style already used, then a path that resolves to the intended file.
 fn wiki_target(written: &str, target: &str, src: &str, new: &Names) -> String {
     let (base, anchor) = split_anchor(written);
-    let with_md = base.to_lowercase().ends_with(".md");
-    let shown = |p: &str| if !with_md && p.to_lowercase().ends_with(".md") { p[..p.len() - 3].to_string() } else { p.to_string() };
-    let name = shown(target.rsplit('/').next().unwrap_or(target));
+    let with_md = base.to_ascii_lowercase().ends_with(".md");
+    let full = link_path(target, true);
+    let shown = if !with_md && full.to_ascii_lowercase().ends_with(".md") { &full[..full.len() - 3] } else { &full };
+    let name = shown.rsplit('/').next().unwrap_or(shown);
     // a bare name only when it can mean nothing else: the one file of that name, or the one beside the note (Obsidian's
     // first choice) — a tie between folders is decided by nothing a reader sees
     let file = target.rsplit('/').next().unwrap_or(target);
     let unique = new.sharing(file) == 1 || links::dir_of(target) == links::dir_of(src);
-    let by_name = !base.contains('/') && unique && new.resolve_target(&name, true, src).as_deref() == Some(target);
-    format!("{}{anchor}", if by_name { name } else { shown(target) })
+    let resolves = |path| new.resolve_target(path, true, src).as_deref() == Some(target);
+    let path = if !base.contains('/') && unique && resolves(name) {
+        name
+    } else if resolves(shown) {
+        shown
+    } else {
+        &full
+    };
+    format!("{path}{anchor}")
 }
 
-/// A markdown link's target for `target`: relative to `src`'s folder, spaces written as the link wrote them.
+/// A markdown link's target for `target`: relative to `src`'s folder.
 fn markdown_target(written: &str, target: &str, src: &str) -> String {
-    let (base, anchor) = split_anchor(written);
+    let (_, anchor) = split_anchor(written);
     let rel = relative(links::dir_of(src), target);
-    let rel = if base.contains(' ') { rel } else { rel.replace(' ', "%20") };
-    format!("{rel}{anchor}")
+    format!("{}{anchor}", link_path(&rel, false))
+}
+
+fn link_path(path: &str, wiki: bool) -> String {
+    let mut out = String::new();
+    for c in path.chars() {
+        let escape = c.is_control()
+            || matches!(c, '%' | '\\' | '\'' | '"')
+            || if wiki { matches!(c, '[' | ']' | '|') } else { c.is_whitespace() || matches!(c, '(' | ')' | '<' | '>') };
+        if escape {
+            for byte in c.encode_utf8(&mut [0; 4]).bytes() {
+                let _ = write!(out, "%{byte:02X}");
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// `to` (from the vault's top) as seen from the folder `from_dir`: `a/b` → `a/c/x.md` = `c/x.md`, → `d.md` = `../../d.md`.
@@ -243,12 +330,7 @@ mod tests {
     }
 
     fn mv(ws: &Workspace, from: &str, to: &str) -> Relinked {
-        let cfg = ws.config().unwrap();
-        let plan = plan(ws.root(), &cfg, from, to);
-        let (a, b) = (ws.resolve(from).unwrap(), ws.resolve(to).unwrap());
-        std::fs::create_dir_all(b.parent().unwrap()).unwrap();
-        std::fs::rename(a, b).unwrap();
-        apply(ws, &plan).unwrap()
+        move_with_links(ws, from, to).unwrap()
     }
 
     fn read(ws: &Workspace, p: &str) -> String {
@@ -286,6 +368,104 @@ mod tests {
         let (_d, ws) = vault(&[("a/Plan.md", ""), ("b/Plan 2.md", ""), ("c.md", "[[Plan 2]]\n")]);
         mv(&ws, "b/Plan 2.md", "b/Plan.md");
         assert_eq!(read(&ws, "c.md"), "[[b/Plan]]\n");
+    }
+
+    #[test]
+    fn preview_and_move_keep_a_moving_notes_original_figure() {
+        let original = "![[dispersion.svg#peak|the figure]]\n![curve](dispersion.svg#peak)\n![[Run 07/dispersion.svg]]\n";
+        let (_d, ws) = vault(&[
+            ("Run 07/Wave speed.md", original),
+            ("Run 07/dispersion.svg", "first"),
+            ("Run 08/dispersion.svg", "second"),
+            ("overview.md", "[[Run 07/Wave speed#Summary]]\n"),
+        ]);
+        let (from, to) = ("Run 07/Wave speed.md", "Run 08/Wave speed.md");
+        let preview = preview_move(&ws, from, to).unwrap();
+        assert_eq!(preview.links, 3);
+        assert_eq!(preview.notes, [to, "overview.md"]);
+        let changes: Vec<_> = preview.samples.iter().map(|s| (s.note.as_str(), s.from.as_str(), s.to.as_str())).collect();
+        assert_eq!(
+            changes,
+            [
+                (to, "dispersion.svg#peak", "Run 07/dispersion.svg#peak"),
+                (to, "dispersion.svg#peak", "../Run%2007/dispersion.svg#peak"),
+                ("overview.md", "Run 07/Wave speed#Summary", "Run 08/Wave speed#Summary"),
+            ]
+        );
+        assert_eq!(read(&ws, from), original);
+        assert!(!ws.resolve(to).unwrap().exists());
+        let result = mv(&ws, from, to);
+        assert_eq!(result, Relinked { links: preview.links, notes: preview.notes });
+        assert_eq!(
+            read(&ws, to),
+            "![[Run 07/dispersion.svg#peak|the figure]]\n![curve](../Run%2007/dispersion.svg#peak)\n![[Run 07/dispersion.svg]]\n"
+        );
+        assert_eq!(read(&ws, "overview.md"), "[[Run 08/Wave speed#Summary]]\n");
+    }
+
+    #[test]
+    fn incoming_files_cannot_hijack_stationary_links() {
+        let (_d, ws) = vault(&[
+            ("Archive/chart.svg", "archived"),
+            ("Imports/figure.svg", "new"),
+            ("Imports/data.csv", "new"),
+            ("data.csv", "original"),
+            ("Notes/index.md", "![[chart.svg|original figure]] and [original data](data.csv)\n"),
+        ]);
+        assert_eq!(mv(&ws, "Imports/figure.svg", "Notes/chart.svg").links, 1);
+        assert_eq!(mv(&ws, "Imports/data.csv", "Notes/data.csv").links, 1);
+        assert_eq!(read(&ws, "Notes/index.md"), "![[Archive/chart.svg|original figure]] and [original data](../data.csv)\n");
+    }
+
+    #[test]
+    fn a_moved_file_updates_its_companions_explicit_links() {
+        let (_d, ws) = vault(&[
+            ("data/file.csv", "x\n1\n"),
+            ("data/file.md", "---\nfile: \"[[data/file.csv]]\"\n---\n![[data/file.csv]]\n"),
+        ]);
+        let (from, to) = ("./data//file.csv", "./archive//file.csv");
+        let preview = preview_move(&ws, from, to).unwrap();
+        assert_eq!(preview.links, 2);
+        assert_eq!(preview.notes, ["data/file.md"]);
+        assert!(!ws.resolve("archive").unwrap().exists());
+        assert_eq!(mv(&ws, from, to).links, 2);
+        assert_eq!(read(&ws, "data/file.md"), "---\nfile: \"[[archive/file.csv]]\"\n---\n![[archive/file.csv]]\n");
+    }
+
+    #[test]
+    fn preview_and_move_reject_an_occupied_destination() {
+        let (_d, ws) = vault(&[("a.md", "[[b]]\n"), ("b.md", "original")]);
+        assert!(matches!(preview_move(&ws, "a.md", "b.md"), Err(Error::Conflict { .. })));
+        assert!(matches!(move_with_links(&ws, "a.md", "b.md"), Err(Error::Conflict { .. })));
+        assert_eq!(read(&ws, "a.md"), "[[b]]\n");
+        assert_eq!(read(&ws, "b.md"), "original");
+    }
+
+    #[test]
+    fn preview_and_move_reject_a_rename_that_would_break_a_link() {
+        let (_d, ws) = vault(&[("chart.svg", "original"), ("index.md", "![[chart.svg]]\n")]);
+        let to = "chart#1.svg";
+        assert!(matches!(preview_move(&ws, "chart.svg", to), Err(Error::BadRequest(_))));
+        assert!(matches!(move_with_links(&ws, "chart.svg", to), Err(Error::BadRequest(_))));
+        assert_eq!(read(&ws, "chart.svg"), "original");
+        assert_eq!(read(&ws, "index.md"), "![[chart.svg]]\n");
+        assert!(!ws.resolve(to).unwrap().exists());
+    }
+
+    #[test]
+    fn rewritten_links_keep_ambiguous_extensions_and_encode_filename_punctuation() {
+        let (_d, ws) = vault(&[
+            ("assets/a.md", "note"),
+            ("assets/A (100%).svg", "image"),
+            ("index.md", "[[assets/a#Point]]\n[reference](assets/a.md \"title\")\n"),
+        ]);
+        let target = "assets/A (100%).svg.md";
+        let result = mv(&ws, "assets/a.md", target);
+        assert_eq!(result.links, 2);
+        assert_eq!(
+            read(&ws, "index.md"),
+            "[[assets/A (100%25).svg.md#Point]]\n[reference](assets/A%20%28100%25%29.svg.md \"title\")\n"
+        );
     }
 
     #[test]

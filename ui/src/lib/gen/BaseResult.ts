@@ -9,7 +9,11 @@ import type { PropertyKind } from "./PropertyKind";
 /**
  * `GET /api/base?path=<.base>&this=<embedding note>`.
  */
-export type BaseResult = { form: Array<BaseField>, views: Array<BaseView>, error: string | null, 
+export type BaseResult = { 
+/**
+ * A mixed-file Base's source label. Absent for ordinary note-only Bases.
+ */
+file_source?: string, form: Array<BaseField>, views: Array<BaseView>, error: string | null, 
 /**
  * The base's own filter (Obsidian's "All views"): every view applies it before its own.
  */

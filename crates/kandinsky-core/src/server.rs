@@ -1557,7 +1557,7 @@ async fn backlinks_get(State(st): S, Query(q): Query<PathQuery>) -> Result<Json<
     Ok(Json(with_ws(&st, move |ws| Ok(crate::links::backlinks(ws.root(), &ws.config()?, &path))).await?))
 }
 
-fn apply_note_property(
+pub(crate) fn apply_note_property(
     ws: &Workspace,
     cfg: Option<&crate::config::Config>,
     rel_path: &str,
@@ -1774,8 +1774,12 @@ async fn fs_upload(State(st): S, Query(q): Query<UploadQuery>, body: Bytes) -> R
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// A move, and every link to what moved rewritten for its new place (relink.rs): always, then the answer says what
-/// changed.
+/// A move's prospective local link rewrites (relink.rs).
+async fn fs_move_preview(State(st): S, Query(m): Query<MoveRequest>) -> Result<Json<crate::relink::MovePreview>> {
+    Ok(Json(with_ws(&st, move |ws| crate::relink::preview_move(&ws, &m.from, &m.to)).await?))
+}
+
+/// A move with local link targets preserved (relink.rs), reporting the links it rewrote.
 async fn fs_move(State(st): S, Json(m): Json<MoveRequest>) -> Result<Json<Moved>> {
     let mut paths = vec![m.from.clone(), m.to.clone()];
     let relinked = with_ws(&st, move |ws| crate::relink::move_with_links(&ws, &m.from, &m.to)).await?;
@@ -2390,6 +2394,19 @@ async fn view_post(State(st): S, Json(q): Json<ViewBlock>) -> Result<Json<ViewRe
         return Ok(Json(r?));
     }
     Ok(Json(with_ws(&st, move |ws| crate::views::evaluate(&ws, &q.path, &q.src)).await?))
+}
+
+async fn material_get(State(st): S, Query(q): Query<PathQuery>) -> Result<Json<serde_json::Value>> {
+    let path = required_path(q)?;
+    Ok(Json(with_ws(&st, move |ws| crate::bases::materials::inspect(&ws, &path)).await?))
+}
+
+async fn material_put(State(st): S, Json(edit): Json<crate::bases::materials::Edit>) -> Result<StatusCode> {
+    let paths = with_ws(&st, move |ws| crate::bases::materials::write(&ws, &edit)).await?;
+    if !paths.is_empty() {
+        st.bus.publish(Event::Fs { paths });
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn base_query_post(State(st): S, Json(q): Json<BaseInline>) -> Result<Json<BaseResult>> {
@@ -3739,6 +3756,7 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/api/backlinks", get(backlinks_get))
         .route("/api/link-targets", get(link_targets_get))
         .route("/api/base", get(base_get))
+        .route("/api/base/material", get(material_get).put(material_put))
         .route("/api/base/row", post(base_row_post))
         .route("/api/base/query", post(base_query_post))
         .route("/api/base/formula-preview", post(base_formula_preview_post))
@@ -3782,6 +3800,7 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/api/fs/mkdir", post(fs_mkdir))
         .route("/api/fs/upload", post(fs_upload).layer(DefaultBodyLimit::max(1024 * 1024 * 1024)))
         .route("/api/fs/move", post(fs_move))
+        .route("/api/fs/move-preview", get(fs_move_preview))
         .route("/api/fs/trash", post(fs_trash))
         .route("/api/sync/conflicts", get(sync_conflicts_get))
         .route("/api/sync/state", get(sync_state_get))

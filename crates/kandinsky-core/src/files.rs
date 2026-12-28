@@ -482,15 +482,7 @@ pub fn put_bytes(ws: &Workspace, rel: &str, bytes: &[u8], replace: bool) -> Resu
 
 /// Move / rename inside the workspace; never overwrites (409).
 pub fn move_path(ws: &Workspace, from: &str, to: &str) -> Result<()> {
-    left_twin(ws, from)?;
-    left_twin(ws, to)?;
-    let (a, b) = (ws.resolve(from)?, ws.resolve(to)?);
-    if !a.exists() || a == ws.root() {
-        return Err(Error::NotFound(from.into()));
-    }
-    if b.exists() && !case_only(&a, &b) {
-        return Err(Error::Conflict { current: None });
-    }
+    let (a, b) = move_paths(ws, from, to)?;
     vault_write::rename(&a, &b)?;
     // a drawing's companion note follows it; a failure there never undoes the move
     if let Err(e) = crate::drawing_note::moved(ws, from, to) {
@@ -498,6 +490,26 @@ pub fn move_path(ws: &Workspace, from: &str, to: &str) -> Result<()> {
     }
     let _ = comments_follow(ws, b.is_dir(), from, to);
     Ok(())
+}
+
+/// A checked source and destination for a move. Preview uses the same path rules as the actual rename.
+pub(crate) fn move_paths(ws: &Workspace, from: &str, to: &str) -> Result<(std::path::PathBuf, std::path::PathBuf)> {
+    left_twin(ws, from)?;
+    left_twin(ws, to)?;
+    let (a, b) = (ws.resolve(from)?, ws.resolve(to)?);
+    if !a.exists() || a == ws.root() {
+        return Err(Error::NotFound(from.into()));
+    }
+    if b.symlink_metadata().is_ok() && !case_only(&a, &b) {
+        return Err(Error::Conflict { current: None });
+    }
+    if a.is_dir() && b.starts_with(&a) {
+        return Err(Error::BadRequest("a folder cannot be moved into itself".into()));
+    }
+    if b.ancestors().skip(1).find(|p| p.exists()).is_some_and(|p| !p.is_dir()) {
+        return Err(Error::BadRequest("the move destination has a file in its folder path".into()));
+    }
+    Ok((a, b))
 }
 
 /// A note's margin comments go where the note went; a folder's notes each keep theirs.
