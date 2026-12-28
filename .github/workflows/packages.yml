@@ -76,7 +76,8 @@ jobs:
   desktop:
     name: desktop (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # A cold Windows build can take an hour before the final artifact and cache uploads.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
