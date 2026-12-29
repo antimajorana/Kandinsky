@@ -4,7 +4,10 @@ import { test, expect, type Page } from "@playwright/test";
 // panel is shown / hidden with its key (Super+J) and moved by the palette's command, as the side tools are opened.
 const command = async (page: Page, title: string) => {
   await page.keyboard.press("Meta+e");
+  const input = page.getByTestId("palette").getByRole("textbox");
+  await expect(input).toBeFocused();
   await page.keyboard.type(title);
+  await expect(input).toHaveValue(title);
   await page.getByTestId("palette").getByText(title).first().click();
 };
 const MOVE = "Move terminal panel (bottom ↔ right)";

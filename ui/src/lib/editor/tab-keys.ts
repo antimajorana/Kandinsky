@@ -5,7 +5,7 @@ import { EditorView, keymap, runScopeHandlers, type KeyBinding } from "@codemirr
 import { EditorSelection, Prec } from "@codemirror/state";
 import { indentLess, indentMore, insertTab } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
-import { acceptCompletion, closeCompletion, completionStatus, currentCompletions, selectedCompletionIndex, moveCompletionSelection, hasNextSnippetField, hasPrevSnippetField } from "@codemirror/autocomplete";
+import { acceptCompletion, closeCompletion, completionStatus, currentCompletions, selectedCompletionIndex, setSelectedCompletion, moveCompletionSelection, hasNextSnippetField, hasPrevSnippetField } from "@codemirror/autocomplete";
 import type { TaskCompletion } from "./md-complete";
 import { tabOverList, tabWhileAsking } from "./plugin-hooks";
 
@@ -105,22 +105,27 @@ const walkList = (down: boolean, take = false) => (v: EditorView): boolean => {
   // on its way: Tab goes to the new list
   const statusOf = (view: EditorView) => (take && shown(view) ? "active" : completionStatus(view.state));
   const status = statusOf(v);
-  const act = (view: EditorView) => (take && down ? acceptCompletion(view) : moveCompletionSelection(down)(view));
+  const act = (view: EditorView) => {
+    if (take) return down ? acceptCompletion(view) : moveCompletionSelection(down)(view);
+    // CodeMirror ignores navigation during its initial interaction delay. Tab may already
+    // be waiting when the list opens, so move the selection explicitly without accepting it.
+    const count = currentCompletions(view.state).length;
+    if (!count) return false;
+    const index = selectedCompletionIndex(view.state) ?? (down ? -1 : 0);
+    view.dispatch({ effects: setSelectedCompletion((index + (down ? 1 : -1) + count) % count) });
+    return true;
+  };
   if (status === "active" && browsingTasks(v)) return false;
   if (status === "active") return act(v);
   // code (VS Code): no list on screen, Tab indents at once — a language server asked at every key kept a list
   // "pending", and a key typed during the wait dropped the Tab
   if (status !== "pending" || take || tabWhileAsking(v)) return false;
   const t0 = performance.now(), doc = v.state.doc;
-  let frames = 0; // frames the list has been open: a later source's answer would reset the selection
   const settle = () => {
-    if (v.state.doc !== doc) return; // typed on meanwhile: that key wins
+    if (!v.hasFocus || v.state.doc !== doc) return; // moved away or typed on meanwhile
     const now = statusOf(v);
-    if (now === "active" && browsingTasks(v)) frames = -1; // replayed below: the Tab indents
-    else if (now === "active" && ++frames >= 6) { act(v); return; }
-    if (now === "active" && frames >= 0) { requestAnimationFrame(settle); return; }
     if (now === "pending" && performance.now() - t0 < LIST_WAIT_MS) { requestAnimationFrame(settle); return; }
-    if (now === "pending" && shown(v)) { act(v); return; } // the answer is late: the list on screen is what there is
+    if (now && !browsingTasks(v) && act(v)) return;
     if (now === "pending") closeCompletion(v);
     replaying = true;
     try { runScopeHandlers(v, new KeyboardEvent("keydown", { key: "Tab", shiftKey: !down }), "editor"); } finally { replaying = false; }

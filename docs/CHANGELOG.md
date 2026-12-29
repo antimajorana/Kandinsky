@@ -16,6 +16,7 @@ upstream Atlas releases and keep the names that release used.
 - Files puts locations under **Places** and opens the filter with Ctrl+F. Use **Folder actions** for display options or to view a folder as a Base.
 - Bases keep **Filter** and **New** beside the view name. **View options** opens sorting, properties, inspection and data tools. File details open when you select a row. **Back to files** returns to the list.
 - Settings opens on the controls for the selected section. Search keeps its most common filters in one row. Narrow PDF panes show annotation tools on demand.
+- Tab now moves to the next task suggestion even when the list is still loading. Opening the command palette while the terminal appears keeps keyboard focus in search.
 
 ## [0.6.0] - 2026-12-28
 

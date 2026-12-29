@@ -8,6 +8,7 @@
   import { WebglAddon } from "@xterm/addon-webgl";
   import { openPty, ptyResize, ptyEnd, vaultScoped } from "../lib/api";
   import { app } from "../lib/state.svelte";
+  import { palette } from "../lib/palette.svelte";
   import { settings, onSettings } from "../lib/settings.svelte";
   import type { PaneProps } from "../lib/dock";
   import { terminals } from "../lib/registry";
@@ -204,8 +205,10 @@
     // the keys into this terminal; a pane just switched to may still be hidden for a frame (another
     // terminal of its group was in front), and a hidden textarea refuses focus: try again then
     const focus = () => {
+      // Activation runs on a later frame. A palette opened meanwhile owns the keys.
+      if (disposed || palette.open) return;
       term.focus();
-      if (!host.contains(document.activeElement)) requestAnimationFrame(() => { if (!disposed && !typingElsewhere()) term.focus(); });
+      if (!host.contains(document.activeElement)) requestAnimationFrame(() => { if (!disposed && !palette.open && !typingElsewhere()) term.focus(); });
     };
     terminals.set(panel.id, {
       preset: spec.preset,
@@ -247,7 +250,7 @@
       } catch { /* no WebGL here */ }
       ro.observe(host);
       connect();
-      if (panel.isActive && !typingElsewhere()) term.focus();
+      if (panel.isActive && !typingElsewhere()) focus();
     });
 
     const offActive = panel.onDidActiveChange((e) => {

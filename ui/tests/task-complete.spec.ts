@@ -87,8 +87,15 @@ test("a field by name, then a day as typed; the list draws icons and plain names
 test("a Tab typed before the list arrives waits for it and moves down; no indent", async ({ page }) => {
   await note(page, "todo-tab");
   const list = page.locator(".cm-tooltip-autocomplete");
-  await page.keyboard.type("- [ ] call bob d", { delay: 10 });
-  await page.keyboard.press("Tab"); // at once
+  const line = "- [ ] call bob d";
+  const match = (url: URL) => url.pathname === "/api/tasks/suggest" && url.searchParams.get("before") === line;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route(match, async route => { await held; await route.continue(); });
+  const asked = page.waitForRequest(request => match(new URL(request.url())));
+  await page.keyboard.type(line, { delay: 10 });
+  await asked;
+  try { await page.keyboard.press("Tab"); } finally { release(); }
   await expect(list.locator("li[aria-selected]")).toContainText("due date");
   await expect.poll(() => text(page)).toBe("# Todo\n\n- [ ] call bob d");
   // with no list coming, Tab still indents a list line
