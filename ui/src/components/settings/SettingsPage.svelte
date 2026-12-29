@@ -15,7 +15,6 @@
   import LibrariesPanel from "./LibrariesPanel.svelte";
   import TemplatesPanel from "./TemplatesPanel.svelte";
   import KeysPanel from "./KeysPanel.svelte";
-  import { renderInlineMarkdown } from "../../lib/markdown";
   import PluginsPanel from "./PluginsPanel.svelte";
   import ScriptsPanel from "./ScriptsPanel.svelte";
   import OpenWithPanel from "./OpenWithPanel.svelte";
@@ -32,7 +31,6 @@
   import { settings, change } from "../../lib/settings.svelte";
   import { openPath } from "../../lib/dock";
   import { newSnippet, newPlugin, newBlock, editHome, copyViewExample } from "../../lib/settings-actions";
-  import ShelfArt from "../research/ShelfArt.svelte";
   import { api } from "../../lib/api";
   import { onMount } from "svelte";
   import type { ObsidianThemeInfo } from "../../lib/types";
@@ -76,11 +74,7 @@
 
 <article class="page" class:embedded data-page={page.page}>
   <header>
-    {#if page.page === "appearance" && !embedded}
-      <div class="landscape" aria-hidden="true"><ShelfArt/></div>
-    {/if}
     <h2>{page.title}</h2>
-    {#if page.blurb}<p class="blurb">{@html renderInlineMarkdown(page.blurb)}</p>{/if}
   </header>
 
   {#if page.page === "appearance" && obsidianThemes.length > 0}
@@ -103,26 +97,8 @@
     </section>
   {/if}
 
-  {#if features.length}
-    {#key page.page}
-      <details class="quick-actions">
-        <summary><Icon name="chevron" size={14}/> Quick actions <span class="number">{features.length}</span></summary>
-        <div class="features">
-          {#each features as a (a.id)}
-            {@const k = keysOf(a.id)}
-            <button type="button" class="feature" onclick={() => void a.run()} title={a.title}>
-              <span class="t">{a.title}</span>
-              {#if k}<span class="k keys-only">{#each chordLabel(k) as c}<kbd>{c}</kbd>{/each}</span>{/if}
-            </button>
-          {/each}
-        </div>
-      </details>
-    {/key}
-  {/if}
-
-  {#each mainPanels as panel (panel)}
+  {#each mainPanels.filter(p => p !== "preview") as panel (panel)}
     {#if panel === "overview"}<OverviewPanel {pages} {go} />
-    {:else if panel === "preview"}<PreviewPanel />
     {:else if panel === "device"}<DeviceLookPanel />
     {:else if panel === "snippets"}<SnippetsPanel onnew={() => (naming = "snippet")} />
     {:else if panel === "templates"}<TemplatesPanel />
@@ -138,12 +114,33 @@
 
   {#if shownFields.length}
     <section class="fields" aria-label="{page.title} options">
-      {#if mainPanels.length || features.length}<h3>Options</h3>{/if}
+      {#if mainPanels.some(p => p !== "preview")}<h3>Options</h3>{/if}
       {#each shownFields as path (path)}
         {@const s = fields.get(path)}
         {#if s}<SettingField {path} schema={s} />{/if}
       {/each}
     </section>
+  {/if}
+
+  {#if mainPanels.includes("preview")}
+    <details class="preview-disclosure"><summary>Appearance preview</summary><PreviewPanel /></details>
+  {/if}
+
+  {#if features.length}
+    {#key page.page}
+      <details class="quick-actions">
+        <summary><Icon name="chevron" size={14}/> Quick actions <span class="number">{features.length}</span></summary>
+        <div class="features">
+          {#each features as a (a.id)}
+            {@const k = keysOf(a.id)}
+            <button type="button" class="feature" onclick={() => void a.run()} title={a.title}>
+              <span class="t">{a.title}</span>
+              {#if k}<span class="k keys-only">{#each chordLabel(k) as c}<kbd>{c}</kbd>{/each}</span>{/if}
+            </button>
+          {/each}
+        </div>
+      </details>
+    {/key}
   {/if}
 
   {#if shownAdvFields.length || advPanels.length}
@@ -181,12 +178,12 @@
   {/if}
 
   {#if shownNext.length && !embedded}
-    <section class="next" aria-label="Go further">
-      <h3>Go further</h3>
+    <details class="next" aria-label="Go further" open={devMode}>
+      <summary>Go further</summary>
       {#each shownNext as n (n.label)}
         <button class="rung" onclick={() => next(n)}><b>{n.label} →</b><span>{n.why}</span></button>
       {/each}
-    </section>
+    </details>
   {/if}
   {#if page.page === "appearance"}<BuildInfo />{/if}
 </article>
@@ -196,18 +193,17 @@
 {#if naming === "plugin"}<InputDialog title="New plugin" hint="A name, e.g. Reading list" onsubmit={(n) => { naming = null; void newPlugin(n); }} oncancel={() => (naming = null)} />{/if}
 
 <style>
-  .page { display: flex; flex-direction: column; gap: 18px; min-width: 0; container-type: inline-size; }
+  .page { display: flex; flex-direction: column; gap: 12px; min-width: 0; container-type: inline-size; }
   header { overflow-wrap: anywhere; }
   header h2 { margin: 0; font: var(--journal-title); color: var(--journal-ink); letter-spacing: -.03em; }
   .embedded header h2 { font: var(--journal-section); }
-  .landscape { float: right; width: min(30%, 172px); margin-inline-start: 18px; overflow: hidden; border-radius: var(--radius-lg); }
-  @container (max-width: 490px) { .landscape { display: none; } }
-  .blurb { margin: 4px 0 0; color: var(--text-muted); }
   .what { margin: 0 0 8px; color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); line-height: 1.45; }
   /* A section heading in any panel on the page: one look (a panel keeps only its margin). */
   .page :global(h3) { font: 500 calc(19px * var(--ui-scale, 1))/1.25 var(--journal-serif); letter-spacing: -.018em; color: var(--journal-ink); }
   h3 { margin: 6px 0; }
-  .quick-actions { border-block: 1px solid var(--border); }
+  .quick-actions, .preview-disclosure { border-block: 1px solid var(--border); }
+  .preview-disclosure summary, .next summary { cursor: pointer; color: var(--text-muted); font-weight: 600; padding: 10px 0; }
+  .preview-disclosure :global(.preview) { margin-bottom: 12px; }
   .quick-actions summary { display: flex; gap: 8px; align-items: center; min-height: 40px; font-size: .94em; font-weight: 550; color: var(--text-muted); cursor: pointer; list-style: none; }
   .quick-actions summary::-webkit-details-marker { display: none; }
   .quick-actions summary:hover { color: var(--accent-strong); }
@@ -221,7 +217,8 @@
   kbd { font-family: var(--font-mono); font-size: calc(10.5px * var(--ui-scale, 1)); padding: 0 4px; border-radius: 4px; border: 1px solid var(--border-strong); background: var(--bg-elev); color: var(--text-muted); margin-left: 2px; }
   .fields, :global(:where(.settings-panel)), .panel { padding: 4px 0 8px; min-width: 0; }
   .fields h3 + :global(.row) { border-top: 0; }
-  .next { display: flex; flex-direction: column; gap: 6px; }
+  .next { border-top: 1px solid var(--border); }
+  .next[open] { display: flex; flex-direction: column; gap: 6px; }
   .rung { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; text-align: left; border-block-start: 1px solid var(--border); }
   .rung:hover { border-color: var(--accent); background: var(--accent-soft); }
   .rung b { color: var(--accent); }
@@ -229,7 +226,7 @@
   .shell-panel { display: flex; flex-direction: column; gap: 10px; padding: 12px 18px 14px; }
   .obs-theme-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text); }
   .obs-theme-row select { padding: 4px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); font: inherit; }
-  .adv-box { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card-bg); padding: 10px 16px; }
+  .adv-box { border-block: 1px solid var(--border); padding: 4px 0; }
   .adv-box summary { cursor: pointer; font-size: calc(12.5px * var(--ui-scale, 1)); font-weight: 600; color: var(--text-muted); padding: 4px 0; }
   .adv-inner { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
 </style>

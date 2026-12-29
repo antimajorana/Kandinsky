@@ -1,12 +1,12 @@
 <script lang="ts">
   // The file explorer, a tab like Dolphin: the vault, SSH hosts, copyparty servers… in one list (lib/file-sources.svelte.ts).
-  // Places at the left; a folder's entries with size and date. Its parts (docs/refactor/REFACTOR-explorer.md): the folder
-  // and its loading lib/explorer/browse, the places column lib/explorer/places + components/explorer/Places, the keys
+  // A folder's entries with size and date. Its parts (docs/refactor/REFACTOR-explorer.md): the folder
+  // and its loading lib/explorer/browse, the places picker lib/explorer/places + components/explorer/Places, the keys
   // lib/explorer/keys, what is done to entries lib/explorer/actions, dragging lib/explorer/drag. This file wires them.
   // Like a file manager: a filter over the folder (Ctrl+F; "below" searches every folder under it, in the vault), a
   // preview of the selected file at the right — drawn as a note embeds it (lib/embeds.ts), so every kind of file
   // previews as its own view — and Split, a second explorer beside this one to drag between.
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { loadRaw, saveRaw } from "../lib/prefs";
   import { basename } from "../lib/paths";
   import { vaultReady, vaultFiles, onVaultChange } from "../lib/vault";
@@ -23,6 +23,7 @@
   import { fileIcon, type IconName } from "../lib/panes";
   import Icon from "../components/Icon.svelte";
   import ContextMenu from "../components/ContextMenu.svelte";
+  import Popover from "../components/Popover.svelte";
   import type { MenuItem } from "../lib/menu";
   import Places from "../components/explorer/Places.svelte";
   import { pluginMenu } from "../lib/plugin-menus";
@@ -72,6 +73,7 @@
   $effect(() => saveRaw(SORT, JSON.stringify(sort)));
   // the filter: names containing it, here; with `deep` ("Below"), every file under this folder (the vault's own list)
   let filter = $state("");
+  let filtering = $state(false);
   let deep = $state(false);
   let filterEl = $state<HTMLInputElement>();
   let underHere = $state<Entry[] | null>(null);
@@ -81,6 +83,7 @@
   const setPreview = (v: boolean) => { preview = v; saveRaw(PREVIEW, v ? "1" : "0"); };
   let typing = $state(false);
   let menu = $state<MenuAt | null>(null);
+  let placesAnchor = $state<HTMLElement | null>(null);
   let dropDir = $state<string | null>(null);
   let listEl = $state<HTMLDivElement>();
   let fileInput = $state<HTMLInputElement>();
@@ -192,6 +195,17 @@
   const iconOf = (e: Entry): IconName => (e.kind === "dir" ? "folder" : e.kind === "link" ? "link" : fileIcon(e.name));
   const go = (to: Loc) => void b.go(to);
   const focusList = () => listEl?.focus();
+  async function showFilter() {
+    filtering = true;
+    await tick();
+    filterEl?.focus();
+    filterEl?.select();
+  }
+  function closeFilter() {
+    filtering = false;
+    filter = "";
+    focusList();
+  }
 
   /** The tab as it is now, for an action (none while its source is not loaded). */
   function here(): Here | null {
@@ -239,36 +253,47 @@
   $effect(() => { void sources.list.length; return untrack(() => places.watch([...sources.list])); });
 
   // ---- menus ----------------------------------------------------------------------------------------
-  function uploadMenu(ev: MouseEvent): void {
-    const items: MenuItem[] = [{ label: "From this computer…", icon: "arrow-up", run: () => fileInput?.click() }];
-    if (!isVault) items.push({ label: "A file of this vault…", icon: "files", run: () => run(act.uploadVaultFile) });
-    menu = below(ev, items);
-  }
-  /** The bar's less-used buttons as one menu: what a narrow pane (a phone) shows instead of three rows of buttons. */
-  function moreMenu(ev: MouseEvent): void {
+  function newMenu(ev: MouseEvent): void {
     const items: MenuItem[] = [];
-    items.push({ label: treeView.showAll ? "Hide hidden files" : "Show hidden files", icon: "eye", run: toggleShowAll });
+    if (isVault) items.push({ label: "New note here", icon: "file-text", run: newNoteHere });
     if (src?.mkdir) items.push({ label: "New folder", icon: "folder-plus", run: () => (editing = { kind: "new" }) });
     if (src && (src.upload || isVault)) {
+      if (items.length) items.push("sep");
       items.push({ label: "Upload from this computer…", icon: "upload", run: () => fileInput?.click() });
       if (!isVault) items.push({ label: "Upload a file of this vault…", icon: "files", run: () => run(act.uploadVaultFile) });
     }
-    // what the bar hides when the pane is narrow (Preview, Split) is here too
-    items.push({ label: preview ? "Hide the preview" : "Preview the selected file", icon: "panel-right", run: () => setPreview(!preview) });
-    items.push({ label: "Split: another explorer beside", icon: "columns", run: split });
-    items.push({ label: "Refresh", hint: "F5", icon: "refresh", run: () => void b.reload() });
     menu = below(ev, items);
   }
-  /** The places as a menu: what the narrow pane shows instead of the column (hidden under 620 px). */
-  function placesMenu(ev: MouseEvent): void {
-    const items: MenuItem[] = [];
-    for (const g of places.groups) {
-      if (items.length) items.push("sep");
-      for (const p of g.list) items.push({ label: p.title, detail: g.src.title, icon: g.src.icon, run: () => go({ source: g.src.id, place: p.id, path: "" }) });
-    }
-    menu = below(ev, items);
+
+  const sortOptions = [["name", "Name"], ["size", "Size"], ["modified", "Modified"]] as const;
+  function changeSort(by: typeof sort.by) {
+    sort = { by, desc: sort.by === by ? !sort.desc : by !== "name" };
   }
-  function rowMenu(ev: MouseEvent, e: Entry | null): void {
+
+  function moreMenu(ev: MouseEvent): void {
+    const items: MenuItem[] = [
+      { label: "List", icon: view === "list" ? "check" : "rows", run: () => setView("list") },
+      { label: "Thumbnails", icon: view === "thumbs" ? "check" : "grid", run: () => setView("thumbs") },
+      { label: preview ? "Hide preview" : "Show preview", icon: "panel-right", run: () => setPreview(!preview) },
+    ];
+    if (isVault) items.push({ label: "View as Base", icon: "table", run: () => open(materialsPane(loc.path)) });
+    items.push("sep",
+      { label: "Sort by…", icon: "arrow-down", run: () => {
+        menu = { ...at, items: sortOptions.map(([by, label]) => ({
+          label, icon: by === sort.by ? "check" : undefined, hint: by === sort.by ? (sort.desc ? "↓" : "↑") : undefined,
+          run: () => changeSort(by),
+        })) };
+      } },
+      { label: treeView.showAll ? "Hide hidden files" : "Show hidden files", icon: "eye", run: toggleShowAll },
+      { label: "Go to a folder…", icon: "folder-open", run: () => (typing = true) },
+      { label: "Forward", icon: "arrow-right", disabled: !b.history.fwd.length, run: () => b.travel("fwd") },
+      { label: "Split: another explorer beside", icon: "columns", run: split },
+      { label: "Refresh", hint: "F5", icon: "refresh", run: () => void b.reload() },
+    );
+    const at = below(ev, items);
+    menu = at;
+  }
+  function rowMenu(ev: MouseEvent, e: Entry | null, anchored = false): void {
     ev.preventDefault();
     const s = src;
     if (!s) return;
@@ -281,7 +306,7 @@
       if (s.rename && isVault) items.push({ label: `Move ${many.length} items to…`, icon: "folder-open", run: () => moveTo(many) });
       if (s.remove) items.push({ label: isVault ? `Move ${many.length} items to Trash…` : `Delete ${many.length} items…`, icon: "close", danger: true, run: () => run(act.askDeleteMany, many) });
       items.push({ label: "Clear the picks", icon: "close", hint: "Esc", run: () => { picked = []; } });
-      menu = atPointer(ev, items);
+      menu = anchored ? below(ev, items) : atPointer(ev, items);
       return;
     }
     if (e) items.push({ label: "Open", icon: e.kind === "dir" ? "folder-open" : "file", hint: "Enter", run: () => void enter(e) });
@@ -300,7 +325,7 @@
       if (s.remove) items.push("sep", { label: isVault ? "Move to Trash…" : "Delete…", icon: "close", hint: "Del", danger: true, run: () => run(act.askDelete, e) });
       if (isVault) items.push(...pluginMenu("file", { path, dir: e.kind === "dir" }));
     }
-    menu = atPointer(ev, items);
+    menu = anchored ? below(ev, items) : atPointer(ev, items);
   }
 
   /** "Move to…": a folder of the vault chosen in the palette (the folders the vault has, this one's first), the entry
@@ -355,7 +380,7 @@
   const ahead = new TypeAhead();
   function onKey(e: KeyboardEvent): void {
     if (b.mode !== "ready" || editing || typing) return;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") { e.preventDefault(); e.stopPropagation(); filterEl?.focus(); filterEl?.select(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") { e.preventDefault(); e.stopPropagation(); void showFilter(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") { e.preventDefault(); e.stopPropagation(); picked = shown.map((x) => x.name); return; }
     if (e.key === "Escape" && picked.length) { e.preventDefault(); e.stopPropagation(); picked = []; return; }
     if (e.key === "Delete" && pickedEntries.length > 1) { e.preventDefault(); e.stopPropagation(); run(act.askDeleteMany, pickedEntries); return; }
@@ -450,14 +475,11 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="explorer" bind:this={rootEl}>
-  <Places groups={places.groups} {loc} onpick={go} />
-
   <section class="main">
-    <div class="bar">
-      <button class="icon-btn places-btn" title="Places" aria-label="Places" onclick={placesMenu}><Icon name="folder" size={14} /></button>
-      <button class="icon-btn" title="Back (Alt+←)" aria-label="Back" disabled={!b.history.back.length} onclick={() => b.travel("back")}><span class="flip"><Icon name="chevron" size={14} /></span></button>
-      <button class="icon-btn" title="Forward (Alt+→)" aria-label="Forward" disabled={!b.history.fwd.length} onclick={() => b.travel("fwd")}><Icon name="chevron" size={14} /></button>
-      <button class="icon-btn" title="The folder above (Backspace)" aria-label="The folder above" disabled={b.atTop} onclick={() => b.up()}><Icon name="arrow-up" size={14} /></button>
+    <header class="bar">
+      <button class="icon-btn places-btn" title="Places" aria-label="Places" aria-haspopup="dialog" aria-expanded={!!placesAnchor} onclick={(e) => placesAnchor = placesAnchor ? null : e.currentTarget}><Icon name="folder-open" size={16} /></button>
+      {#if b.history.back.length}<button class="icon-btn" title="Back (Alt+←)" aria-label="Back" onclick={() => b.travel("back")}><Icon name="arrow-left" size={15} /></button>{/if}
+      {#if !b.atTop}<button class="icon-btn" title="The folder above (Backspace)" aria-label="The folder above" onclick={() => b.up()}><Icon name="arrow-up" size={15} /></button>{/if}
       {#if typing}
         <input class="path" value={loc.path} aria-label="Go to a folder" use:focusInput={null}
           onkeydown={(e) => { e.stopPropagation(); if (e.key === "Enter") { typing = false; const v = (e.currentTarget as HTMLInputElement).value.trim(); go({ ...loc, path: isVault ? v.replace(/^\/+|\/+$/g, "") : v }); } else if (e.key === "Escape") { typing = false; listEl?.focus(); } }}
@@ -475,31 +497,21 @@
           {/each}
         </div>
       {/if}
-      <!-- the filter, with its "also in the folders below" switch inside it -->
-      <div class="filter-box" class:on={!!filter}>
-        <Icon name="search" size={13} />
-        <input class="filter" bind:this={filterEl} bind:value={filter} placeholder="Filter" aria-label="Filter this folder" spellcheck="false"
-          onkeydown={(e) => { e.stopPropagation(); if (e.key === "Escape") { filter = ""; focusList(); } else if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); focusList(); } }} />
-        {#if isVault}<button class="in-filter" class:on={deep} aria-pressed={deep} aria-label="Below" title={deep ? "Looking in every folder under this one (click: only this folder)" : "Only this folder (click: every folder under it too)"} onclick={() => (deep = !deep)}><Icon name="folder-tree" size={13} /></button>{/if}
+      <button class="icon-btn" class:active={filtering} aria-expanded={filtering} title="Filter files (Ctrl+F)" aria-label="Filter files" onclick={() => filtering ? closeFilter() : void showFilter()}><Icon name="search" size={16} /></button>
+      {#if isVault || src?.mkdir || src?.upload}
+        <button class="new" title="New or upload" aria-label="New or upload" aria-haspopup="menu" onclick={newMenu}><Icon name="plus" size={15} /><span>New</span></button>
+      {/if}
+      <button class="icon-btn more-btn" title="Folder actions" aria-label="Folder actions" aria-haspopup="menu" onclick={moreMenu}><Icon name="more" size={16} /></button>
+    </header>
+    {#if filtering}
+      <div class="filter-box">
+        <Icon name="search" size={14} />
+        <input class="filter" bind:this={filterEl} bind:value={filter} placeholder="Filter this folder…" aria-label="Filter this folder" spellcheck="false"
+          onkeydown={(e) => { e.stopPropagation(); if (e.key === "Escape") closeFilter(); else if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); focusList(); } }} />
+        {#if isVault}<button class="in-filter" class:on={deep} aria-pressed={deep} aria-label="Below" title="Include subfolders" onclick={() => (deep = !deep)}><Icon name="folder-tree" size={14} /><span>Include subfolders</span></button>{/if}
+        <button class="icon-btn" aria-label="Close filter" onclick={closeFilter}><Icon name="close" size={15} /></button>
       </div>
-      <span class="gap"></span>
-      <div class="seg" role="group" aria-label="View">
-        <button class="icon-btn" class:on={view === "list"} aria-pressed={view === "list"} title="List: names, sizes and dates" aria-label="List" onclick={() => setView("list")}><Icon name="rows" size={14} /></button>
-        <button class="icon-btn" class:on={view === "thumbs"} aria-pressed={view === "thumbs"} title="Thumbnails: pictures, the first page of PDFs" aria-label="Thumbnails" onclick={() => setView("thumbs")}><Icon name="grid" size={14} /></button>
-        {#if isVault}
-          <button class="icon-btn" title="View as Base" aria-label="View as Base" onclick={() => open(materialsPane(loc.path, undefined, b.selName ? joinPath(loc.path, b.selName) : undefined))}><Icon name="table" size={14} /></button>
-        {/if}
-      </div>
-      <span class="div roomy"></span>
-      {#if src?.mkdir}<button class="icon-btn roomy" title="New folder here" aria-label="New folder" onclick={() => (editing = { kind: "new" })}><Icon name="folder-plus" size={15} /></button>{/if}
-      {#if src && (src.upload || isVault)}<button class="icon-btn roomy" title="Upload files into this folder" aria-label="Upload…" onclick={uploadMenu}><Icon name="upload" size={15} /></button>{/if}
-      <button class="icon-btn roomy toggle" class:on={treeView.showAll} aria-pressed={treeView.showAll} aria-label="Hidden" title="Hidden files: dotfiles, companions (a mail's files, a PDF's ink), notes with shown: false — the same in the sidebar tree (Ctrl+H)" onclick={toggleShowAll}><Icon name="eye" size={15} /></button>
-      <span class="div roomy wide"></span>
-      <button class="icon-btn roomy wide toggle" class:on={preview} aria-pressed={preview} aria-label="Preview" title="Preview: the selected file at the right" onclick={() => setPreview(!preview)}><Icon name="panel-right" size={15} /></button>
-      <button class="icon-btn roomy wide" aria-label="Split" title="Split: another explorer beside this one, to drag files between" onclick={split}><Icon name="columns" size={15} /></button>
-      <button class="icon-btn roomy" title="Refresh (F5)" aria-label="Refresh" onclick={() => void b.reload()}><Icon name="refresh" size={14} /></button>
-      <button class="icon-btn more-btn" title="More: hidden files, new folder, upload, refresh" aria-label="More" onclick={moreMenu}><Icon name="more" size={14} /></button>
-    </div>
+    {/if}
     {#if confirm}
       {@const c = confirm}
       <div class="confirm" role="alertdialog" tabindex="-1" onkeydown={(e) => { if (e.key === "Escape") { e.stopPropagation(); confirm = null; listEl?.focus(); } }}>
@@ -512,7 +524,7 @@
     <!-- the folder's README, or its own note (<folder>/<folder>.md), above its files: what the folder is for, as copyparty shows
          a prologue -->
     {#if readme}
-      <details class="x-readme" open><summary>{readme.split("/").pop()}</summary><div class="x-readme-body" use:previewOf={readme}></div></details>
+      <details class="x-readme"><summary>{readme.split("/").pop()}</summary><div class="x-readme-body" use:previewOf={readme}></div></details>
     {/if}
     <div class="list" class:thumbs={view === "thumbs"} bind:this={listEl} tabindex="0" role="listbox" aria-label="Files in {loc.path || placeTitle}" class:drop-here={dropDir === loc.path}
       onkeydown={onKey} oncontextmenu={(e) => rowMenu(e, null)} ondragover={dragOver} ondragleave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) dropDir = null; }} ondrop={drop}>
@@ -529,8 +541,8 @@
         </div>
       {:else}
         <div class="head">
-          {#each [["name", "Name"], ["size", "Size"], ["modified", "Modified"]] as [by, label] (by)}
-            <button class="col {by}" onclick={() => (sort = { by: by as typeof sort.by, desc: sort.by === by ? !sort.desc : by !== "name" })}>
+          {#each sortOptions as [by, label] (by)}
+            <button class="col {by}" onclick={() => changeSort(by)}>
               {label}{#if sort.by === by}<span class="arrow">{sort.desc ? "↓" : "↑"}</span>{/if}
             </button>
           {/each}
@@ -567,18 +579,18 @@
             </span>
             <span class="num">{e.kind === "dir" ? "" : bytes(e.size)}</span>
             <span class="when" title={e.modified ? dateTip(e.modified * 1000) : undefined}>{e.modified ? showDate(e.modified * 1000) : ""}</span>
-            <!-- a row's actions: words in the list; in the grid, small icons in the tile's corner (a click on a tile opens it) -->
-            <span class="acts">
-              {#if e.kind !== "dir" && view !== "thumbs"}<button title="Open it in a tab" onclick={(ev) => { ev.stopPropagation(); void enter(e); }}>Open</button>{/if}
-              {#if remote}<button title="Download into a folder of this vault" aria-label="Download… {e.name}" onclick={(ev) => { ev.stopPropagation(); run(act.download, e); }}>{#if view === "thumbs"}<Icon name="download" size={13} />{:else}Download…{/if}</button>{/if}
-              {#if src?.rename}<button title="Rename (F2)" aria-label="Rename {e.name}" onclick={(ev) => { ev.stopPropagation(); rename(e); }}>{#if view === "thumbs"}<Icon name="edit" size={13} />{:else}Rename{/if}</button>{/if}
-              {#if src?.remove}<button class="danger" title="Delete (asks first)" aria-label="Delete {e.name}" onclick={(ev) => { ev.stopPropagation(); b.selName = e.name; run(act.askDelete, e); }}>{#if view === "thumbs"}<Icon name="trash" size={13} />{:else}Delete{/if}</button>{/if}
-            </span>
+            {#if !renaming}
+              <button class="entry-actions" title="File actions" aria-label="Actions for {e.name}" aria-haspopup="menu"
+                onclick={(ev) => { ev.stopPropagation(); rowMenu(ev, e, true); }}
+                ondblclick={(ev) => ev.stopPropagation()} onkeydown={(ev) => ev.stopPropagation()}>
+                <Icon name="more" size={15} />
+              </button>
+            {/if}
           </div>
         {/each}
         </div>
         {#if !shown.length && editing?.kind !== "new"}
-          <div class="note">{filter.trim() ? `Nothing here matches “${filter.trim()}”${isVault && !deep ? ": “Below” looks in the folders under this one too" : ""}.` : b.entries.length ? "Only hidden files here: “Hidden” shows them." : "This folder is empty. Drop files here, or make a folder."}</div>
+          <div class="note">{filter.trim() ? `Nothing here matches “${filter.trim()}”${isVault && !deep ? ": “Below” looks in the folders under this one too" : ""}.` : b.entries.length ? "Use Folder actions to show hidden files." : "This folder is empty. Drop files here, or make a folder."}</div>
         {/if}
       {/if}
     </div>
@@ -594,6 +606,7 @@
   {#if preview}
     {@const cur = current}
     <aside class="preview" aria-label="Preview">
+      <button class="icon-btn close-preview" aria-label="Close preview" title="Close preview" onclick={() => { setPreview(false); focusList(); }}><Icon name="close" size={15} /></button>
       {#if !cur}<div class="note">Nothing selected.</div>
       {:else if cur.kind === "dir"}<div class="note"><strong>{cur.name}</strong>A folder: Enter opens it.</div>
       {:else if isVault}
@@ -625,49 +638,50 @@
   {/if}
   <input type="file" multiple hidden bind:this={fileInput} onchange={(e) => { const f = [...(e.currentTarget.files ?? [])]; e.currentTarget.value = ""; run(act.putFiles, f); }} />
 </div>
+{#if placesAnchor}
+  <Popover anchor={placesAnchor} label="Places" width={240} onclose={() => (placesAnchor = null)}>
+    <Places groups={places.groups} {loc} onpick={(to) => { placesAnchor = null; go(to); }} />
+  </Popover>
+{/if}
 {#if menu}<ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />{/if}
 
 <style>
-  .explorer { position: relative; display: flex; height: 100%; min-height: 0; container-type: inline-size; font-size: calc(13px * var(--ui-scale, 1)); color: var(--text); background: var(--bg); }
+  .explorer { position: relative; display: flex; height: 100%; min-height: 0; container: files / size; font-size: calc(13px * var(--ui-scale, 1)); color: var(--text); background: var(--bg); }
   button { font: inherit; color: inherit; background: transparent; border: 0; cursor: pointer; }
   /* the bar measures the room it has (the preview takes its part of the pane) */
   .main { flex: 1; min-width: 0; display: flex; flex-direction: column; container-type: inline-size; }
-  .bar { display: flex; align-items: center; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--border); flex: none; min-width: 0; }
-  .gap { flex: 0 0 2px; }
-  .div { width: 1px; height: 18px; background: var(--border); margin: 0 3px; flex: none; }
-  .icon-btn.toggle.on { color: var(--accent); background: var(--accent-soft); }
-  .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: var(--radius-sm); color: var(--text-muted); flex: none; }
-  .icon-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
-  .icon-btn:disabled { opacity: .35; cursor: default; }
+  .bar { display: flex; align-items: center; gap: 5px; padding: 10px clamp(8px, 2cqw, 28px); border-bottom: 1px solid var(--border); flex: none; min-width: 0; }
+  .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 34px; border-radius: var(--radius); color: var(--text-muted); flex: none; }
+  .icon-btn:hover, .icon-btn.active { color: var(--journal-green); background: var(--journal-wash); }
+  .new { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border-radius: var(--radius); padding: 0 9px; min-height: 34px; color: var(--journal-green); background: var(--journal-wash); font-weight: 600; }
+  .new:hover { background: var(--accent-soft); }
   .flip { display: inline-flex; transform: scaleX(-1); }
-  .bar > :not(.crumbs) { flex: none; }
-  /* the path in the bar itself, between the arrows and the filter (a file manager's path bar): the rest of the row */
-  .crumbs { flex: 1 1 auto; min-width: 60px; display: flex; align-items: center; overflow-x: auto; scrollbar-width: none; white-space: nowrap; border-radius: var(--radius-sm); padding: 0 4px; min-height: 28px; cursor: text; margin-left: 2px; }
+  /* Show the current folder at the end of the path, with room for it on narrow panes. */
+  .crumbs { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; overflow-x: auto; scrollbar-width: none; white-space: nowrap; border-radius: var(--radius-sm); padding: 0 4px; min-height: 28px; cursor: text; margin-left: 2px; }
   .crumbs:hover { background: var(--bg-hover); }
   .crumbs button { padding: 2px 3px; border-radius: var(--radius-sm); color: var(--text-muted); flex: none; }
   .crumbs button:hover { color: var(--text); background: var(--bg-active); }
-  .crumbs button:last-child { color: var(--journal-ink); font: var(--journal-label); }
+  .crumbs button:last-child { color: var(--journal-ink); font: 500 calc(clamp(20px, 3cqw, 29px) * var(--ui-scale, 1))/1.18 var(--journal-serif); letter-spacing: -.025em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .crumbs .sep { display: inline-flex; color: var(--text-faint); padding: 0 1px; }
   .crumbs.cut { mask-image: linear-gradient(to right, transparent, var(--text) 28px); }
   .path { flex: 1; min-width: 0; font: inherit; font-family: var(--font-mono); color: var(--text); background: var(--bg-elev); border: 1px solid var(--accent); border-radius: var(--radius-sm); padding: 3px 6px; outline: none; }
   .btn { display: inline-flex; align-items: center; min-height: 26px; padding: 0 9px; border-radius: var(--radius-sm); border: 1px solid var(--border); color: var(--text-muted); flex: none; white-space: nowrap; }
   .btn:hover { color: var(--text); background: var(--bg-hover); border-color: var(--border-strong); }
-  .btn.on { color: var(--accent); border-color: var(--accent); }
   .btn.danger { color: var(--accent-fg); background: var(--red); border-color: var(--red); }
   .btn:focus-visible, .icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .confirm { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bg-elev); border-bottom: 1px solid var(--border); flex: none; }
   .confirm span { flex: 1; min-width: 0; }
-  .list { flex: 1; min-height: 0; overflow: auto; padding: 4px 6px 16px; outline: none; }
+  .list { flex: 1; min-height: 0; overflow: auto; padding: 6px clamp(6px, 2cqw, 28px) 16px; outline: none; }
   .list.drop-here { box-shadow: inset 0 0 0 1px var(--accent); }
-  .head, .x-row { display: grid; grid-template-columns: minmax(0, 1fr) 6.5em 8.5em; align-items: center; gap: 10px; padding: 0 8px; }
-  .head { position: sticky; top: 0; z-index: 1; background: var(--journal-wash); padding-block: 4px; border-radius: var(--radius-sm); }
+  .head, .x-row { display: grid; grid-template-columns: minmax(0, 1fr) 6.5em 8.5em 30px; align-items: center; gap: 10px; padding: 0 8px; }
+  .head { position: sticky; top: 0; z-index: 1; background: var(--bg); padding-block: 6px; border-bottom: 1px solid var(--border); }
   .col { text-align: left; color: var(--text-muted); font-weight: 550; font-size: calc(12px * var(--ui-scale, 1)); padding: 2px 0; }
   .col:hover { color: var(--text); }
   .col.size { text-align: right; }
   .arrow { margin-left: 4px; }
-  .x-row { position: relative; min-height: 28px; border-radius: var(--radius-sm); cursor: default; user-select: none; }
+  .x-row { position: relative; min-height: 33px; border-radius: var(--radius-sm); cursor: default; user-select: none; }
   /* a folder of thousands: rows out of view are not laid out or painted (still in the page, for keys and find) */
-  .x-row { content-visibility: auto; contain-intrinsic-size: auto 28px; }
+  .x-row { content-visibility: auto; contain-intrinsic-size: auto 33px; }
   /* not in the grid: WebKit kept the row height it remembered from the list (`auto`) and cut every tile to it */
   .list.thumbs .x-row { content-visibility: visible; }
   .x-row:hover { background: var(--bg-hover); }
@@ -681,13 +695,9 @@
   .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
   .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; }
   .when { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-  /* the row's buttons float over its right end while the pointer is on it: no column of their own to collide with */
-  .acts { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; padding: 1px; visibility: hidden;
-    border-radius: var(--radius-sm); background: var(--bg-elev); box-shadow: 0 0 0 1px var(--border), var(--shadow-sm); }
-  .x-row:hover .acts { visibility: visible; }
-  .acts button { min-height: 22px; padding: 0 7px; border-radius: var(--radius-sm); color: var(--text-muted); }
-  .acts button:hover { color: var(--text); background: var(--bg-active); }
-  .acts button.danger:hover { color: var(--red); }
+  .entry-actions { display: grid; place-items: center; min-height: 28px; color: var(--text-muted); border-radius: var(--radius-sm); opacity: 0; }
+  .x-row:is(:hover, :focus-within, .sel) .entry-actions { opacity: 1; }
+  .entry-actions:hover { color: var(--text); background: var(--bg-active); }
   .rename { font: inherit; color: var(--text); background: var(--bg-elev); border: 1px solid var(--accent); border-radius: var(--radius-sm); padding: 2px 6px; min-width: 0; flex: 1; outline: none; }
   .note { padding: 28px 18px; color: var(--text-muted); max-width: 60ch; line-height: 1.45; }
   .note strong { color: var(--text); display: block; }
@@ -698,9 +708,6 @@
   .status .msg.ok { color: var(--text-muted); }
   .status .msg.bad { color: var(--red); }
   .status button { color: var(--accent); padding: 0 4px; }
-  .seg { display: inline-flex; gap: 1px; padding: 1px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-sm); flex: none; }
-  .seg .icon-btn { width: 26px; height: 24px; border-radius: 4px; }
-  .seg .icon-btn.on { color: var(--accent); background: var(--bg); box-shadow: 0 0 0 1px var(--border); }
   /* Thumbnails: the same rows as tiles */
   .list.thumbs .head { display: none; }
   .list.thumbs { padding: 10px 12px 20px; }
@@ -713,8 +720,7 @@
   /* a long name on two lines, then cut */
   .list.thumbs .label { max-width: 100%; text-align: center; font-size: .95em; line-height: 1.3; white-space: normal; overflow-wrap: anywhere;
     display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
-  .list.thumbs .acts { top: 6px; transform: none; right: 6px; gap: 2px; padding: 2px; border-radius: var(--radius-sm); background: var(--bg-elev); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
-  .list.thumbs .acts button { display: grid; place-items: center; width: 24px; min-height: 24px; padding: 0; }
+  .list.thumbs .entry-actions { position: absolute; z-index: 1; top: 8px; right: 8px; width: 30px; background: var(--bg-elev); }
   .pic { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 4 / 3; border-radius: 8px; background: var(--bg-elev);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 70%, transparent); overflow: hidden; color: var(--text-faint); transition: box-shadow .12s; }
   .x-row:hover .pic { box-shadow: inset 0 0 0 1px var(--border-strong); }
@@ -727,36 +733,43 @@
   /* a text file's first lines (explorer-thumbs.ts): a page in miniature, fading out at the bottom */
   .pic :global(.excerpt) { position: absolute; inset: 0; padding: 7px 8px; background: var(--bg-elev); color: var(--text-muted); font-size: 8.5px; line-height: 1.35;
     white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; overflow: hidden; mask-image: linear-gradient(to bottom, var(--text) 70%, transparent); }
-  @container (max-width: 820px) { .head, .x-row { grid-template-columns: minmax(0, 1fr) 6em; } .when { display: none; } .head .modified { display: none; } }
-  .filter-box { display: flex; align-items: center; gap: 5px; flex: 0 1 190px; min-width: 90px; height: 28px; padding: 0 3px 0 8px; color: var(--text-faint); background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+  .filter-box { display: flex; align-items: center; gap: 8px; margin: 8px clamp(8px, 2cqw, 28px) 0; min-height: 36px; padding: 0 4px 0 10px; color: var(--text-muted); border: 1px solid var(--border); border-radius: var(--radius); }
   .filter-box:focus-within { border-color: var(--accent); }
-  .filter-box.on { color: var(--accent); }
   .filter { flex: 1; min-width: 0; font: inherit; color: var(--text); background: none; border: 0; padding: 0; outline: none; }
-  .in-filter { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; color: var(--text-faint); flex: none; }
-  .in-filter:hover { color: var(--text); background: var(--bg-hover); }
-  .in-filter.on { color: var(--accent); background: var(--accent-soft); }
-  .preview { width: min(42%, 520px); min-width: 240px; flex: none; border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
-  .pv-head { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); flex: none; min-width: 0; }
+  .in-filter { display: flex; align-items: center; gap: 5px; padding: 4px 6px; min-height: 28px; border-radius: 4px; color: var(--text-muted); flex: none; }
+  .in-filter:hover, .in-filter.on { color: var(--journal-green); background: var(--journal-wash); }
+  .preview { position: relative; width: min(38%, 520px); min-width: 240px; flex: none; border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; background: var(--bg); overflow: auto; }
+  .close-preview { position: absolute; top: 3px; right: 5px; z-index: 1; }
+  .pv-head { display: flex; align-items: baseline; gap: 8px; padding: 10px 46px 8px 12px; min-height: 38px; border-bottom: 1px solid var(--border); flex: none; min-width: 0; }
   .pv-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pv-head span { color: var(--text-faint); white-space: nowrap; font-size: .92em; }
   .pv-body { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px; }
   .pic.big { margin: 12px; width: auto; }
-  @container (max-width: 760px) { .preview { display: none; } }
-  .places-btn { display: none; }
-  @container (max-width: 700px) { .places-btn { display: inline-flex; } }
-  /* a phone: the bar is one line, the rest in More (Preview and Split need room the pane has not got) */
-  .more-btn { display: none; }
-  @container (max-width: 720px) { .bar .wide { display: none; } }
-  @container (max-width: 600px) { .bar .roomy { display: none; } .more-btn { display: inline-flex; } .bar > .filter-box { flex: 1 1 60px; } }
-
-  /* a finger's targets: rows and buttons ~40 px; the row's hover buttons never show (long press: its menu) */
-  @media (pointer: coarse) {
-    .x-row { min-height: 44px; }
-    .icon-btn { width: 40px; height: 40px; }
-    .btn { min-height: 36px; }
-    .list:not(.thumbs) .acts { display: none; }
+  @container (max-width: 790px) {
+    .head, .x-row { grid-template-columns: minmax(0, 1fr) 6em 30px; }
+    .when, .head .modified { display: none; }
   }
-  @container (max-width: 480px) { .list:not(.thumbs) .acts { display: none; } }
+  @container files (max-width: 730px) {
+    .main { flex: 1 1 62%; }
+    .preview { position: absolute; inset: auto 0 0; width: 100%; height: 38%; border-left: 0; border-top: 1px solid var(--border); }
+    .main:has(+ .preview) { max-height: 62%; }
+  }
+  @container (max-width: 480px) {
+    .bar { gap: 2px; padding-block: 5px; }
+    .new span { display: none; }
+    .new { min-width: 34px; }
+    .head, .x-row { grid-template-columns: minmax(0, 1fr) 30px; }
+    .num, .head .size { display: none; }
+    .in-filter span { display: none; }
+  }
+  @media (pointer: coarse) {
+    .x-row { min-height: 44px; contain-intrinsic-size: auto 44px; }
+    .icon-btn, .new, .entry-actions { min-width: 40px; min-height: 40px; }
+    .head, .x-row { grid-template-columns: minmax(0, 1fr) 40px; }
+    .num, .when, .head .size, .head .modified { display: none; }
+    .entry-actions { opacity: 1; }
+    .list.thumbs .entry-actions { inset: 8px 8px auto auto; }
+  }
   /* rows picked together (Ctrl / Shift): marked apart from the keyboard's selection */
   .x-row.picked { background: color-mix(in srgb, var(--accent) 16%, transparent); }
   /* a folder's README above its files: a few lines, the rest a scroll away */

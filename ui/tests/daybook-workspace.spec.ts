@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { openFile } from "./open";
 
-test("the note title jumps to a section, and reading choices lead back to page actions", async ({ page, request }) => {
+test("note contents jump to a section, and reading choices lead back to page actions", async ({ page, request }) => {
   const headers = { "x-kandinsky": "1" };
   const path = "notes/Section navigation.md";
   const text = "# Study\n\n" + "An observation.\n\n".repeat(90) + "## Methods\n\nCompare both samples.\n";
@@ -24,6 +24,7 @@ test("the note title jumps to a section, and reading choices lead back to page a
     await expect(layout).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toBeHidden();
+    await expect(page.getByTestId("editor-more-btn")).toBeFocused();
   } finally {
     await request.post("/api/fs/trash", { headers, params: { path } });
   }

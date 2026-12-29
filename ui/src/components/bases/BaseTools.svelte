@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Icon from "../Icon.svelte";
   import Dialog from "../Dialog.svelte";
   import { api } from "../../lib/api";
   import { openPath } from "../../lib/dock";
@@ -29,7 +28,7 @@
   const issues = $derived(preview.filter(r=>r.issues.length));
   const edits = $derived(preview.filter(r=>r.edit));
   function reset() { preview = []; info = ""; error = ""; }
-  function show() {
+  export function show() {
     draft = structuredClone($state.snapshot(fields));
     selected = [];
     active = true;
@@ -85,7 +84,6 @@
   }
 </script>
 
-<button type="button" class="tools" aria-label="Data tools" title="Data tools · Bulk edit, forms and validation" aria-haspopup="dialog" onclick={show}><Icon name="sliders" size={13} /><span>Data tools</span></button>
 {#if active}
   <Dialog label="Data tools" onclose={()=>{if(!busy) active=false;}}>
     <div class="tools-body">
@@ -153,15 +151,6 @@
   </Dialog>
 {/if}
 <style>
-  .tools { flex:none; min-height: 34px; display: inline-flex; align-items: center; gap: 5px; padding: 0 7px; color: var(--text-muted); border-radius: var(--radius); }
-  .tools:hover { color: var(--journal-green); background: var(--journal-wash); }
-  @container base (max-width: 550px) {
-    .tools { min-height: 38px; }
-  }
-  @container base (max-width: 350px) {
-    .tools span { display: none; }
-    .tools { min-width: 34px; justify-content: center; }
-  }
   .tools-body { width:min(720px,94vw); max-height:85vh; overflow:auto; background:var(--bg-elev); padding:20px; border:1px solid var(--border-strong); border-radius:var(--radius); display:flex; flex-direction:column; gap:12px; box-shadow:var(--shadow-pop); font-size:calc(13px * var(--ui-scale, 1)); }
   header,.row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   header {justify-content:space-between}

@@ -22,6 +22,7 @@
   import { paneIcon } from "../lib/panes";
   import { tabs, activate, closeTab, canSplit, splitRight, unsplit, pin, unpin, isPinned, pinId, setSidebarWidth, toggleSidebar, toggleSection } from "../lib/tabs.svelte";
   import { fullscreen } from "../lib/fullscreen.svelte";
+  import { toggleZenMode } from "../lib/zen.svelte";
   import { notificationsInbox, openNotificationsModal, closeNotificationsModal, requestNotificationsSync } from "../lib/notifications-inbox.svelte";
   import { bookmarks, bookmarkTitle, bookmarkIcon, bookmarkDetail, openBookmark, removeBookmark, isFileStarred, toggleFileStar, type Bookmark } from "../lib/bookmarks.svelte";
   import { FOLDER_COLOR_PALETTE, getCustomFolderColor, setCustomFolderColor, getNoteIcon } from "../lib/folder-colors.svelte";
@@ -62,7 +63,7 @@
   let roots = $state<TreeEntry[]>([]);
   let error = $state("");
   let version = $state(0);
-  let menu = $state<MenuAt | null>(null);
+  let menu = $state<(MenuAt & { filter?: string; trigger?: HTMLElement }) | null>(null);
   let dialog = $state<{ title: string; value?: string; hint?: string; ok?: string; confirm?: string; submit: (v: string) => void } | null>(null);
   let dropDir = $state<string | null>(null);
   let treeScroller = $state<HTMLElement>();
@@ -160,7 +161,11 @@
   function moreTools(e: MouseEvent) {
     const items: MenuItem[] = [
       { label: "Quick capture", icon: "edit", hint: captureKey && chordLabel(captureKey).join(" "), run: () => openQuickCapture() },
-      { label: "All pages", icon: "pages", run: () => open({kind:"explorer", source:"vault", place:""}) },
+      { label: "All pages", icon: "pages", run: browseFiles },
+      { label: "Open captures", icon: "inbox", run: () => openCaptures() },
+      { label: "Notifications", icon: "bell", run: () => openNotificationsModal() },
+      { label: "Focus mode", icon: "maximize", hint: keysOf("ui.zen"), run: () => void toggleZenMode() },
+      "sep",
     ];
     for (const tile of nav.more) {
       items.push({ label: tile.key === "graph" ? "Graph" : tile.title, icon: tile.icon, hint: tile.keys && chordLabel(tile.keys).join(" "), run: () => launchApp(tile) });
@@ -173,12 +178,25 @@
       { label: "Portable workspaces", icon: "grid", run: () => open({kind:"research",tool:"workspaces"}) },
       { label: "Import notes", icon: "arrow-down", run: () => openImportModal() },
       { label: "Extensions", icon: "plugin", run: () => openSettingsAt("plugins") },
-      "sep",
-      { label: "Notifications", icon: "bell", run: () => openNotificationsModal() },
-      { label: "Open captures", icon: "inbox", run: () => openCaptures() },
     );
     if (settings.config?.developer_mode) items.push({label: "Check notifications now", icon: "refresh", run: () => void requestNotificationsSync()});
-    menu = below(e,items);
+    const trigger = e.currentTarget as HTMLElement;
+    const r = trigger.getBoundingClientRect();
+    menu = { x: r.left, y: r.top - 6, items, filter: "Find a tool", trigger };
+  }
+
+  function browseFiles() {
+    open({ kind: "explorer", source: "vault", place: "" });
+  }
+
+  function fileOptions(e: MouseEvent) {
+    menu = below(e, [
+      { label: "New folder", icon: "folder-plus", run: () => { if (!pagesOpen) toggleSection("pages"); newFolder(""); } },
+      { label: "Import notes", icon: "arrow-down", run: () => openImportModal() },
+      { label: "View as Base", icon: "table", run: () => open(materialsPane("")) },
+      "sep",
+      { label: treeView.showAll ? "Hide hidden files" : "Show hidden files", icon: "eye", run: toggleShowAll },
+    ]);
   }
 
   let hoverT: ReturnType<typeof setTimeout> | undefined;
@@ -428,10 +446,15 @@
     </header>
 
     <nav class="nav-list" aria-label="Primary">
-      <button class="nav-row search-row" aria-label="Search" title={searchKey ? `Search notes & commands · ${searchKey}` : "Search notes & commands"} onclick={() => openPalette("all")}>
-        <span class="nav-left"><Icon name="search" size={16} />{#if wide}<span>Search</span>{/if}</span>
-        {#if wide && searchKey}<span class="kbd">{chordLabel(searchKey).join(" ")}</span>{/if}
-      </button>
+      <div class="quick">
+        <button class="nav-row search-row" aria-label="Search" title={searchKey ? `Search notes & commands · ${searchKey}` : "Search notes & commands"} onclick={() => openPalette("all")}>
+          <span class="nav-left"><Icon name="search" size={16} />{#if wide}<span>Search</span>{/if}</span>
+          {#if wide && searchKey}<span class="kbd">{chordLabel(searchKey).join(" ")}</span>{/if}
+        </button>
+        <button class="nav-row new-note" aria-label="New note" title="New note" onclick={() => newFile("")}>
+          <Icon name="plus" size={17} />{#if wide}<span>New note</span>{/if}
+        </button>
+      </div>
       <div class="nav-apps" data-testid="apps">
         {#each nav.visible as a (a.key)}
           {@const active = isAppActive(a)}
@@ -445,15 +468,9 @@
           </button>
         {/each}
       </div>
-      <div class="more-row">
-        <button class="nav-row" aria-label="More tools" aria-haspopup="menu" title="More tools" onclick={moreTools}>
-          <span class="nav-left"><Icon name="more" size={16}/>{#if wide}<span>More tools</span>{/if}</span>
-          {#if notificationsInbox.totalBadgeCount > 0}<span class="nav-badge">{notificationsInbox.totalBadgeCount}</span>{/if}
-        </button>
-        {#if wide}
-          <button class="sec-btn" aria-label="Customize sidebar" title="Customize sidebar" onclick={() => { navigation.customizing = true; }}><Icon name="sliders" size={15}/></button>
-        {/if}
-      </div>
+      {#if !wide}
+        <button class="nav-row" aria-label="Open file explorer" title="Open file explorer" onclick={browseFiles}><Icon name="files" size={16}/></button>
+      {/if}
     </nav>
 
     {#if pinnedItems.length > 0}
@@ -578,11 +595,11 @@
 
     <div class="sec-row tree-head wide-only">
       <button type="button" class="panes-toggle" aria-expanded={pagesOpen} onclick={() => toggleSection("pages")}>
-        <span class="sec-label">Pages</span><span class="sec-chev" class:open={pagesOpen}><Icon name="chevron" size={11}/></span>
+        <span class="sec-label">Files</span><span class="sec-chev" class:open={pagesOpen}><Icon name="chevron" size={11}/></span>
       </button>
       <span class="sec-actions">
-        <button class="sec-btn" title="New folder" aria-label="New folder" onclick={() => { if (!pagesOpen) toggleSection("pages"); newFolder(""); }}><Icon name="folder" size={13} /></button>
-        <button class="sec-btn" class:on={treeView.showAll} title={treeView.showAll ? "Hide dotfiles & companions" : "Show hidden files"} aria-label="Show hidden files" aria-pressed={treeView.showAll} onclick={toggleShowAll}><Icon name="eye" size={13} /></button>
+        <button class="sec-btn" title="Open file explorer" aria-label="Open file explorer" onclick={browseFiles}><Icon name="folder-open" size={15} /></button>
+        <button class="sec-btn file-options" class:on={treeView.showAll} title="File options" aria-label="File options" aria-haspopup="menu" onclick={fileOptions}><Icon name="more" size={15} /></button>
       </span>
     </div>
 
@@ -594,9 +611,13 @@
     </div>
 
     <footer class="side-foot">
-      <button class="nav-row new-note" aria-label="New note" title="New note" onclick={() => newFile("")}>
-        <span class="nav-left"><Icon name="plus" size={16} />{#if wide}<span>New note</span>{/if}</span>
+      <button class="nav-row tool-launcher" aria-label="More tools" aria-haspopup="menu" aria-expanded={!!menu?.filter} title="More tools" onclick={moreTools}>
+        <span class="nav-left"><Icon name="grid" size={16}/>{#if wide}<span>More tools</span>{/if}</span>
+        {#if notificationsInbox.totalBadgeCount > 0}<span class="nav-badge">{notificationsInbox.totalBadgeCount}</span>{/if}
       </button>
+      {#if wide}
+        <button class="nav-row foot-btn" aria-label="Customize sidebar" title="Customize sidebar" onclick={() => { navigation.customizing = true; }}><Icon name="sliders" size={15}/></button>
+      {/if}
       <button class="nav-row foot-btn" aria-label="Trash" title="Trash" onclick={() => (trashOpen = true)}><Icon name="trash" size={15} /></button>
       <button class="nav-row foot-btn" class:active={tabs.active === "settings"} aria-label="Settings" title={tipFor("Settings", "ui.settings")} onclick={() => open({ kind: "settings" })}><Icon name="settings" size={15} /></button>
     </footer>
@@ -605,7 +626,7 @@
   </aside>
 </div>
 
-{#if menu}<ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />{/if}
+{#if menu}<ContextMenu {...menu} onclose={() => (menu = null)} />{/if}
 {#if dialog}<InputDialog title={dialog.title} value={dialog.value} hint={dialog.hint} ok={dialog.ok} confirm={dialog.confirm}
   onsubmit={(v) => { const d = dialog!; dialog = null; d.submit(v); }} oncancel={() => { dialog = null; if (backTo) tree?.refocus(backTo); }} />{/if}
 {#if trashOpen}<TrashModal onclose={() => (trashOpen = false)} />{/if}
@@ -638,22 +659,31 @@
   .head-icon:hover, .head-icon.on { background: var(--bg-hover); color: var(--text); }
   .nav-list { display: flex; flex-direction: column; gap: 2px; flex: none; }
   .wide .nav-list { padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
-  .more-row { display: flex; align-items: center; gap: 4px; }
-  .more-row .nav-row { flex: 1; min-width: 0; }
-  .more-row .nav-left :global(svg) { transform: rotate(90deg); }
-  .more-row .sec-btn { flex: none; width: 32px; height: 32px; }
-  .notion-sidebar.wide { overflow-y: auto; scrollbar-width: thin; }
+  .notion-sidebar.wide { container: sidebar / inline-size; overflow-y: auto; scrollbar-width: thin; }
+  .quick { display: flex; flex-direction: column; gap: 3px; }
+  .wide .quick { flex-direction: row; gap: 6px; margin-bottom: 10px; }
+  .wide .quick .nav-row { min-height: 34px; min-width: 0; font-size: calc(12px * var(--ui-scale, 1)); }
+  .wide .quick .search-row { flex: 1; }
+  .wide .quick .new-note { width: auto; gap: 4px; padding-inline: 9px; }
+  .file-options :global(svg) { transform: rotate(90deg); }
   .wide .tree-scroll { min-height: 100px; }
   .wide .side-foot { margin-top: auto; position: sticky; bottom: -10px; padding-bottom: 10px; margin-bottom: -10px; background: var(--bg-side, var(--bg-alt)); }
   .notion-sidebar.wide .nav-apps .nav-row.app.active { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
-  .wide .nav-row.app { min-height: 36px; border-radius: var(--radius-lg); }
-  .wide .nav-row.app.active { box-shadow: inset 3px 0 var(--accent); }
-  .wide .nav-row.app .nav-left { gap: 11px; }
-  .wide .more-row .nav-left { padding-left: 2px; gap: 13px; }
+  .wide .nav-row.app { min-width: 0; min-height: 35px; padding-inline: 7px; border-radius: var(--radius); }
+  .wide .nav-row.app .nav-left { gap: 7px; }
   .wide .nav-row.app:not(.active) { color: var(--text); }
   .wide .nav-row.app:hover { color: var(--heading); }
   .nav-apps { display: flex; flex-direction: column; gap: 2px; }
-  .wide .nav-apps { max-height: min(30vh, 270px); overflow-y: auto; padding: 2px; margin: -2px; }
+  .wide .nav-apps {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(101px * var(--ui-scale, 1))), 1fr));
+    max-height: min(25vh, 224px); overflow-y: auto; padding: 2px; margin: -2px;
+  }
+  @container sidebar (max-width: 211px) {
+    .quick .new-note span, .quick .kbd { display: none; }
+    .wide .quick .new-note { width: 34px; padding: 0; justify-content: center; }
+    .wide .side-foot .nav-row.foot-btn { width: 26px; padding: 0; }
+    .side-foot .nav-left { gap: 4px; }
+  }
   .notion-sidebar:not(.wide) .nav-list, .notion-sidebar:not(.wide) .nav-apps { align-items: center; width: 100%; }
   .notion-sidebar:not(.wide) .nav-list { margin-bottom: 8px; }
   .nav-row { display: flex; align-items: center; justify-content: space-between; flex: none; gap: 6px; width: 100%; min-height: 34px; padding: 5px 10px; border-radius: var(--radius); color: var(--text-muted); font-size: calc(13px * var(--ui-scale, 1)); text-align: left; transition: background .1s, color .1s; }
@@ -665,7 +695,7 @@
   .nav-left :global(.icon) { color: var(--text-muted); flex: none; }
   .nav-row:hover .nav-left :global(.icon), .nav-row.active .nav-left :global(.icon) { color: currentColor; }
   .trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .wide .search-row { min-height: 36px; margin-bottom: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text-muted); border-radius: var(--radius-lg); }
+  .wide .search-row { border: 1px solid var(--border); background: var(--bg); color: var(--text-muted); }
   .wide .search-row:is(:hover, :focus-visible) { border-color: var(--border-strong); }
   .kbd { flex: none; font-size: calc(10.5px * var(--ui-scale, 1)); padding: 1px 4px; border-radius: var(--radius-sm); background: var(--bg-hover); color: var(--text-muted); font-family: var(--font-mono); }
   .nav-badge { flex: none; font-size: calc(10.5px * var(--ui-scale, 1)); font-weight: 600; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -721,9 +751,10 @@
   .notion-sidebar:not(.wide) .side-foot { margin-top: auto; width: 100%; align-items: center; }
   .notion-sidebar.wide .side-foot { flex-direction:row; align-items:center; gap:4px; }
   .notion-sidebar.wide .foot-btn { width:32px; justify-content:center; min-height:34px; }
-  .notion-sidebar.wide .new-note { flex:1; min-width:0; justify-content:center; }
-  .nav-row.new-note { min-height: 36px; background: var(--accent); color: var(--accent-fg); font-weight: 600; }
-  .nav-row.new-note .nav-left :global(.icon) { color: currentColor; }
+  .notion-sidebar.wide .tool-launcher { flex: 1; min-width: 0; padding-inline: 6px; }
+  .tool-launcher { position: relative; }
+  .notion-sidebar:not(.wide) .nav-badge { position: absolute; inset: 0 0 auto auto; font-size: 9px; padding: 0 3px; }
+  .nav-row.new-note { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
   .nav-row.new-note:hover { filter: brightness(1.09); }
   .edge { position: absolute; top: 0; bottom: 0; right: -3px; width: 6px; cursor: col-resize; z-index: 2; }
   .edge:hover { background: linear-gradient(to right, transparent 2px, color-mix(in srgb, var(--accent) 45%, transparent) 2px 4px, transparent 4px); transition: background .12s .25s; }

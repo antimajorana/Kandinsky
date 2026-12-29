@@ -4,13 +4,13 @@ Open **Journal** in the sidebar or search for it with F1. The project box filter
 
 ## Set up the workspace
 
-Use the sliders beside **More tools** to choose and order shortcuts. Move a tool to the top with the arrows. Uncheck it to keep it in **More tools**. **Restore default shortcuts** resets these choices. Click **Pages**, **Open** or **Favorites** to fold the section. Kandinsky remembers which sections you folded. The grid beside the vault name opens saved layouts.
+Use the sliders beside **More tools** to choose and order shortcuts. Move a tool to the top with the arrows. Uncheck it to keep it in **More tools**, where you can type to find it. **Restore default shortcuts** resets these choices. Click **Files**, **Open** or **Favorites** to fold the section. Kandinsky remembers which sections you folded. The grid beside the vault name opens saved layouts.
 
-**Search** or **F1** opens one palette. Use **Files**, **Commands**, **Tabs**, **Headings**, **Links**, **Backlinks** or **Capture** to narrow the results or use the text you typed. **Search in workspace** carries the text into the full search view. In a note, Ctrl+K inserts a link. The arrows beside a document path move through history. Use the expand icon or F11 to enter Zen mode, then F11 to return.
+**Search** or **F1** opens one palette. Choose **Files**, **Commands**, **Tabs** or **Capture**. **More** shows **Headings**, **Links** and **Backlinks**. **Search in workspace** carries the text into the full search view. In a note, Ctrl+K inserts a link.
 
 On Home, pick a recent file to continue reading. **Getting started** expands the shortcut guide. Enter a thought in the capture box and use **Save** or Enter to put it in the daily log.
 
-In a note, select its title in the path above the text to jump to a heading. Choose **Open outline** to keep the list in view. **Page actions → Reading layout** groups text size, page width, typewriter mode, backlinks and writing direction.
+In a note, select **Contents** to jump to a heading. Choose **Open outline** to keep the list in view. The folder above the text opens its location. Its arrow lists parent folders and navigation history. **Page actions → Reading layout** groups text size, page width, typewriter mode, backlinks and writing direction. Use **Focus** or F11 to hide the surrounding panels, then F11 to return.
 
 In **Library → References**, search by title, author or key. Use **Add paper** to look up a paper or drop a PDF into References. **Library actions** opens the inbox, folder scan, duplicate checks and Zotero tools. Select a paper and open **More** to copy citations or edit metadata. In a PDF, **More PDF actions** holds extra tools. On a narrow screen, open **Annotate** to choose a mark.
 
@@ -65,11 +65,11 @@ On import, review the differences and select the changes you want. **Apply selec
 
 ## Work with project files
 
-In the vault explorer, choose the table icon beside **Thumbnails** or right-click a folder and choose **View as Base**. Switch between **Files** and **Base** to see locations or properties. Search by filename or relative path. **Include subfolders** widens the collection. **Save as Base** saves these choices in a live `.base` file. New matching files appear automatically.
+Use the folder button beside **Files** to open the explorer. **Places** lists locations and Ctrl+F filters files. Choose **Folder actions → View as Base** or right-click a folder and choose **View as Base**. Switch between **Files** and **Base** to see locations or properties. Search by filename or relative path. **Include subfolders** widens the collection. **Save as Base** saves these choices in a live `.base` file. New matching files appear automatically.
 
 To collect material from several folders, open **Daybook → Project files → Add file**. Choose an existing file to add this notebook to its `projects` property. A file can belong to several projects. The notebook and its journal entries are included automatically.
 
-Select a row to preview its contents, change its status, link a source, or follow its backlinks. From a saved Base, choose **Inspect files**. **Full view** returns to the table, board or other view. The inspector uses the rows in the selected view.
+Select a row to preview its contents, change its status, link a source, or follow its backlinks. **Back to files** closes the preview. From a saved Base, choose **View options → Inspect files**. **Return to full view** returns to the table, board or other view. The inspector uses the rows in the selected view.
 
 Browsing leaves your files alone. Markdown notes store their own properties. Other files use their linked companion note. If a data file has no companion, its first edit creates one beside it, such as `signal.csv.md` for `signal.csv`. An existing note with that name is protected. **Undo** reverses the latest property edit and keeps the companion. Bulk editing and validation in **Data tools** apply to Markdown rows.
 
@@ -79,7 +79,7 @@ Choose **Move…** in the inspector and enter a folder path, or `/` for the vaul
 
 ## Edit a database
 
-Open a `.base` file and choose **Data tools**. Build a form with ordered fields, labels, types, choices and required values. **New** uses this form alongside template questions. **Validation** checks Markdown notes in the current view. An external editor can still write arbitrary Markdown.
+Open a `.base` file and choose **View options → Data tools**. Build a form with ordered fields, labels, types, choices and required values. **New** uses this form alongside template questions. **Validation** checks Markdown notes in the current view. An external editor can still write arbitrary Markdown.
 
 In **Bulk edit**, select individual rows or all visible rows. Set one property or paste a rectangle with tab-separated columns in view order. Enter property keys in the same order as the columns. Empty cells clear values. Define typed fields before pasting numbers or lists. Check each old and new value, then apply. Saves run per note. The latest batch can be undone while this Base remains open. Notes changed since the edit are skipped. History and related-note updates follow ordinary file saves. Automation side effects and changes to other notes require separate review.
 

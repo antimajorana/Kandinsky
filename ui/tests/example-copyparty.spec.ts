@@ -42,7 +42,8 @@ test("a copyparty server in the explorer: browse, open and save back, make, rena
   await page.keyboard.type("the explorer");
   await page.keyboard.press("Enter");
   const pane = page.locator(".explorer");
-  await pane.locator(".place", { hasText: "nas" }).click();
+  await pane.getByRole("button", { name: "Places" }).click();
+  await page.getByRole("dialog", { name: "Places" }).locator(".place", { hasText: "nas" }).click();
   const row = (name: string) => pane.locator(".x-row", { has: page.locator(".label", { hasText: new RegExp(`^${name.replace(/[.[\]]/g, "\\$&")}$`) }) });
   await expect(row("Physics")).toBeVisible();
   await row("Physics").dblclick();
@@ -75,7 +76,8 @@ test("a copyparty server in the explorer: browse, open and save back, make, rena
   // back to the explorer's tab ("Physics (nas)") through the sidebar's Open section
   await page.getByTestId("sidebar").getByTestId("open-tabs").locator(".pane-row")
     .filter({ has: page.locator(".pane-title", { hasText: "(nas)" }) }).locator(".pane-main").click();
-  await pane.getByRole("button", { name: "New folder" }).click();
+  await pane.getByRole("button", { name: "New or upload" }).click();
+  await page.getByRole("menuitem", { name: "New folder" }).click();
   await pane.getByRole("textbox", { name: "New folder name" }).fill("Notes");
   await page.keyboard.press("Enter");
   await expect(row("Notes")).toBeVisible();
@@ -92,7 +94,8 @@ test("a copyparty server in the explorer: browse, open and save back, make, rena
 
   // download into a folder of the vault
   await row("lea.txt").hover();
-  await row("lea.txt").getByRole("button", { name: "Download…" }).click();
+  await row("lea.txt").getByRole("button", { name: "Actions for lea.txt" }).click();
+  await page.getByRole("menuitem", { name: /^Download/ }).click();
   await expect(page.getByTestId("palette").getByRole("textbox")).toBeFocused();
   await page.keyboard.type("notes/from-server");
   await expect(page.getByTestId("palette").getByText(/Into notes\/from-server/).first()).toBeVisible();
@@ -102,7 +105,8 @@ test("a copyparty server in the explorer: browse, open and save back, make, rena
 
   // delete: a folder with something in it is refused (copyparty's own delete would take it all), a file goes
   await row("Books").hover();
-  await row("Books").getByRole("button", { name: "Delete" }).click();
+  await row("Books").getByRole("button", { name: "Actions for Books" }).click();
+  await page.getByRole("menuitem", { name: /^Delete/ }).click();
   await pane.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(pane.locator(".status .msg.bad")).toContainText("only an empty folder");
   expect(existsSync(join(ROOT, "hdd1/Physics/Books/Mahan.pdf"))).toBe(true);
@@ -115,7 +119,8 @@ test("a copyparty server in the explorer: browse, open and save back, make, rena
   // Thumbnails: the server's own picture of a photo (`?th=j`); a note keeps its icon
   writeFileSync(join(ROOT, "hdd1/Physics/photo.jpg"), Buffer.from(JPEG, "base64"));
   await page.keyboard.press("F5");
-  await pane.getByRole("button", { name: "Thumbnails" }).click();
+  await pane.getByRole("button", { name: "Folder actions" }).click();
+  await page.getByRole("menuitem", { name: "Thumbnails" }).click();
   await expect(row("photo.jpg")).toHaveClass(/has-thumb/);
   await expect(row("readme.md")).not.toHaveClass(/has-thumb/);
 });
@@ -135,7 +140,8 @@ test("a plugin started again lists its server once", async ({ page, request }) =
   await page.keyboard.press("F1");
   await page.keyboard.type("the explorer");
   await page.keyboard.press("Enter");
-  const places = page.locator(".explorer .place", { hasText: "nas" });
+  await page.locator(".explorer").getByRole("button", { name: "Places" }).click();
+  const places = page.getByRole("dialog", { name: "Places" }).locator(".place", { hasText: "nas" });
   await expect(places.first()).toBeVisible();
   await expect(places).toHaveCount(1);
 });

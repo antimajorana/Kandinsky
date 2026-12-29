@@ -7,7 +7,12 @@
   // leaves the window (it flips above / left of the pointer when there is no room).
   import Icon from "./Icon.svelte";
   import type { MenuItem } from "../lib/menu";
-  let { x, y, items, onclose }: { x: number; y: number; items: MenuItem[]; onclose: () => void } = $props();
+  let { x, y, items, filter, trigger, onclose }: { x: number; y: number; items: MenuItem[]; filter?: string; trigger?: HTMLElement; onclose: () => void } = $props();
+  let query = $state("");
+  let input = $state<HTMLInputElement>();
+  const words = $derived(query.trim().toLowerCase().split(/\s+/).filter(Boolean));
+  const shown = $derived(!filter || !words.length ? items : items.filter(it =>
+    it !== "sep" && "label" in it && words.every(word => (it.label + " " + (it.detail ?? "")).toLowerCase().includes(word))));
   let menu = $state<HTMLDivElement>();
   let at = $state<{ left: number; top: number } | null>(null); // null until measured: no flash at the wrong place
   const EDGE = 6;
@@ -31,11 +36,25 @@
       left: Math.max(EDGE, x + w + EDGE > innerWidth ? x - w : x),
       top: Math.max(EDGE, y + h + EDGE > innerHeight ? Math.min(y - h, innerHeight - h - EDGE) : y),
     };
-    rows()[0]?.focus();
+    if (input) input.focus({ preventScroll: true });
+    else rows()[0]?.focus();
     const close = (e: Event) => { if (!menu?.contains(e.target as Node)) onclose(); };
     const key = (e: KeyboardEvent) => {
       const steps: Record<string, (i: number, n: number) => number> = { ArrowDown: (i, n) => (i + 1) % n, ArrowUp: (i, n) => (i - 1 + n) % n, Home: () => 0, End: (_, n) => n - 1 };
-      if (e.key === "Escape" || e.key === "Tab") onclose();
+      if (e.isComposing) return;
+      if (e.key === "Escape" || e.key === "Tab") {
+        const restore = trigger;
+        onclose();
+        if (restore) queueMicrotask(() => restore.focus({ preventScroll: true }));
+      }
+      else if (input && e.target === input) {
+        if (e.key === "ArrowDown") rows()[0]?.focus();
+        else if (e.key === "ArrowUp") rows().at(-1)?.focus();
+        else if (e.key === "Enter") rows()[0]?.click();
+        else return;
+      }
+      else if (input && ((e.key === "ArrowUp" && document.activeElement === rows()[0]) ||
+        (e.key === "ArrowDown" && document.activeElement === rows().at(-1)))) input.focus();
       else if (steps[e.key]) move(steps[e.key]);
       else if (e.key.length === 1 && !e.ctrlKey && !superOf(e) && !e.altKey && e.key !== " " && jump(e.key.toLowerCase())) { /* moved */ }
       else return; // Enter and Space reach the focused row
@@ -49,24 +68,40 @@
   });
 </script>
 
-<div class="menu" role="menu" bind:this={menu} class:placed={at} style:left="{at?.left ?? x}px" style:top="{at?.top ?? y}px">
-  {#each items as it}
+<div class="menu" role="menu" bind:this={menu} class:placed={at} class:filterable={!!filter} style:left="{at?.left ?? x}px" style:top="{at?.top ?? y}px">
+  {#if filter}
+    <label class="filter">
+      <Icon name="search" size={15}/>
+      <input type="search" aria-label={filter} placeholder={filter} bind:this={input} bind:value={query} spellcheck="false"
+        oninput={() => { if (menu) menu.scrollTop = 0; }} />
+    </label>
+  {/if}
+  {#each shown as it}
     {#if it === "sep"}<div class="sep" role="separator"></div>
     {:else if "info" in it}
       <!-- a line that explains (what a chip means, a state), not a choice: readable, wrapping, never focused -->
       <div class="info">{#if icons}<span class="ic">{#if it.icon}<Icon name={it.icon} size={14} />{/if}</span>{/if}<span><b>{it.info}</b>{#if it.detail}<small>{it.detail}</small>{/if}</span></div>
     {:else}
-      <button role="menuitem" class:danger={it.danger} disabled={it.disabled} data-label={it.label} onmouseenter={(e) => e.currentTarget.focus()} onclick={() => { onclose(); it.run(); }}>
+      <button role="menuitem" class:danger={it.danger} disabled={it.disabled} data-label={it.label} onmouseenter={(e) => { if (!input || input !== document.activeElement) e.currentTarget.focus(); }} onclick={() => { onclose(); it.run(); }}>
         {#if icons}<span class="ic">{#if it.icon}<Icon name={it.icon} size={14} />{/if}</span>{/if}
         <span class="label">{it.label}{#if it.detail}<small>{it.detail}</small>{/if}</span>{#if it.hint}<kbd>{it.hint}</kbd>{/if}
       </button>
     {/if}
+  {:else}
+    {#if filter}<div class="info" role="status">No matching tools</div>{/if}
   {/each}
 </div>
 
 <style>
   .menu { position: fixed; z-index: 90; min-width: 200px; max-width: min(360px, calc(100vw - 12px)); max-height: calc(100vh - 12px); overflow-y: auto; padding: 4px; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); opacity: 0; }
   .menu.placed { opacity: 1; } /* opacity, not visibility: a hidden row cannot take the focus */
+  .menu.filterable { width: min(295px, calc(100vw - 12px)); max-height: min(530px, 75vh); overscroll-behavior: contain; }
+  .filterable button { min-height: 34px; }
+  .filterable button:hover { background: var(--bg-hover); }
+  .filter { position: sticky; top: -4px; background: var(--bg-elev); border-bottom: 1px solid var(--border); padding: 9px 10px; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; color: var(--text-muted); }
+  .filter input { flex: 1; min-width: 0; border: 0; color: var(--text); background: transparent; padding: 3px 0; font: inherit; outline: none; }
+  .filter:focus-within { border-color: var(--accent); }
+  .filterable button { scroll-margin-block-start: 50px; }
   button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 5px 10px; border-radius: 5px; text-align: left; color: var(--text); font-size: calc(13px * var(--ui-scale, 1)); }
   button:focus, button:focus-visible { background: var(--bg-active); box-shadow: inset 2px 0 var(--accent); outline: none; }
   button:disabled { color: var(--text-faint); }

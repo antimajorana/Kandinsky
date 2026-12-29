@@ -229,7 +229,7 @@
   h1 { margin: 0 6px 16px; font: 500 calc(26px * var(--ui-scale, 1))/1.2 var(--journal-serif); color: var(--heading); letter-spacing: -.025em; }
   .muted { color: var(--text-muted); }
   .where { margin-top: 18px; color: var(--text-faint); font-size: calc(12px * var(--ui-scale, 1)); }
-  .hit { margin-top: 14px; padding: 6px 18px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
+  .hit { margin-top: 14px; padding: 6px 0 8px; border-top: 1px solid var(--border); }
   .hit-h { display: inline-flex; gap: 8px; align-items: center; margin: 8px 0 4px; font-size: calc(11px * var(--ui-scale, 1)); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
   .hit-h:hover { color: var(--accent); }
   .feat { display: flex; gap: 8px; padding: 6px 0; color: var(--text); }

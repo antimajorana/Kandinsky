@@ -81,7 +81,7 @@
   h1 :global(.icon) {padding: 7px; width: 34px!important; height: 34px!important; border-radius: var(--radius-lg); background: var(--accent-soft); color: var(--accent-strong)}
   .project {color:var(--text-muted);font-size:12px}
   .project input {width:210px}
-  header {margin-bottom:24px;padding-bottom:18px;border-bottom:1px solid var(--border)}
+  header {margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid var(--border)}
   :global(.shell.phone:has(.phone-top)) h1 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   :global(.shell.phone) .project {flex:1}
   :global(.shell.phone) .project input {flex:1}

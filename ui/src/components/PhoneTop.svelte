@@ -3,13 +3,15 @@
   import { onDestroy } from "svelte";
   import { canNavigate, navigate } from "../lib/dock";
   import { openPalette } from "../lib/palette.svelte";
+  import { phone } from "../lib/phone.svelte";
   import { activate, tabOrder, tabs } from "../lib/tabs.svelte";
   import { allApps } from "../lib/apps.svelte";
   import Icon from "./Icon.svelte";
 
   // an open app (Home, Library…) is not among the groups' tabs: named as its tile in the bar is
   const tab = $derived([...tabs.groups.flatMap((g) => g.tabs), ...tabs.apps].find((t) => t.active) ?? null);
-  const tools = $derived(tab && ["page", "editor", "base"].includes(tab.kind));
+  // Daybook and Bases own their actions. Only panes with a hidden header need a reveal button.
+  const tools = $derived(tab && tab.id !== phone.daybook && ["page", "editor"].includes(tab.kind));
   let toolsFor = $state("");
   $effect(() => { if (toolsFor !== tabs.active) toolsFor = ""; });
   const shown = $derived(tab && { title: allApps().find((a) => a.ids.includes(tab.id))?.title ?? tab.title });
@@ -54,7 +56,8 @@
   .phone-top { flex: none; display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 8px; background: var(--bg); border-bottom: 1px solid var(--border); }
   .back { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 22px; color: var(--text); transform: rotate(180deg); }
   .back:active { background: var(--bg-hover); }
-  .hidden { visibility: hidden; }
+  .hidden { display: none; }
+  .hidden + .title { padding-left: 9px; }
   .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 calc(19px * var(--ui-scale, 1))/1.25 var(--journal-serif); letter-spacing: -.02em; color: var(--heading); }
   .new { width: 44px; height: 44px; display: grid; place-items: center; color: var(--accent-strong); background: var(--accent-soft); border-radius: var(--radius-lg); }
   .tools { display: grid; place-items: center; width: 44px; height: 44px; transform: rotate(90deg); }

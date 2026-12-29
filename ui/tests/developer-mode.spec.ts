@@ -81,7 +81,7 @@ test("calm default (developer_mode = false) hides developer chrome and reveals i
     // Consumer plugins stay available. Retired plugins are absent in both modes.
     await expect(sb.getByTestId("apps").getByRole("button", { name: "Consumer Mail", exact: true })).toBeVisible();
     await expect(sb.getByTestId("apps").getByRole("button", { name: "Solver", exact: true })).toHaveCount(0);
-    await expect(sb.locator(".tree-head .sec-label")).toHaveText("Pages");
+    await expect(sb.locator(".tree-head .sec-label")).toHaveText("Files");
     await expect(sb.getByRole("button", { name: "Trash", exact: true })).toBeVisible();
     await expect(sb.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
 

@@ -1,73 +1,88 @@
 <script lang="ts">
-  // A `.base` file opened on its own: calm topbar + full-size interactive table.
   import BaseTable from "../components/BaseTable.svelte";
-  import PaneTopbar from "../components/PaneTopbar.svelte";
+  import Icon from "../components/Icon.svelte";
   import { below, popMenu } from "../lib/menu";
-  import { shownName } from "../lib/paths";
+  import { dirOf, shownName } from "../lib/paths";
   import { copyPath } from "../lib/tabs.svelte";
   import { isFileStarred, toggleFileStar } from "../lib/bookmarks.svelte";
   import { open, type PaneProps } from "../lib/dock";
+  import { confirmDialog } from "../lib/confirm";
+  import { setZenMode } from "../lib/zen.svelte";
   import { api } from "../lib/api";
+  import { errText } from "../lib/text";
   import { toast } from "../lib/state.svelte";
 
   let { spec }: PaneProps<"base"> = $props();
-  // svelte-ignore state_referenced_locally -- a pane's spec is fixed for its lifetime
-  const path = spec.path;
+  const path = $derived(spec.path);
+  const title = $derived(shownName(path));
+  const folder = $derived(dirOf(path));
   const starred = $derived(isFileStarred(path));
-  const baseTitle = $derived(shownName(path));
+  let inspecting = $state(false);
 
   async function copyWikilink(): Promise<void> {
     try {
-      await navigator.clipboard.writeText(`[[${baseTitle}]]`);
-      toast("Wikilink copied", baseTitle);
+      await navigator.clipboard.writeText(`[[${title}]]`);
+      toast("Wikilink copied", title);
     } catch {
       toast("Could not copy to clipboard", "", "error");
     }
   }
 
-  function openShareMenu(e: MouseEvent): void {
-    popMenu(
-      below(e, [
-        { label: "Copy [[wikilink]]", icon: "link", run: () => void copyWikilink() },
-        { label: "Copy file path", icon: "file-text", run: () => void copyPath(path) },
-        { label: "Export / Print…", icon: "external-link", run: () => window.print() },
-      ], 4),
-    );
+  function reveal(): void {
+    open({ kind: "explorer", source: "vault", place: "", path: folder, select: path.split("/").at(-1) });
   }
 
-  function openMoreMenu(e: MouseEvent): void {
-    popMenu(
-      below(e, [
-        { label: "Edit source", icon: "file-code", run: () => open({ kind: "editor", path }) },
-        { label: "Reveal in Explorer", icon: "folder-open", run: () => open({ kind: "explorer", source: "vault", place: "", path: path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "" }) },
-        "sep",
-        { label: "Move to Trash", icon: "trash", danger: true, run: () => void api.trash(path).then(() => toast("Moved to Trash", baseTitle)) },
-      ], 4),
-    );
+  async function trash(): Promise<void> {
+    if (!await confirmDialog(`Move “${title}” to Trash?`, "", "Move to Trash")) return;
+    try {
+      await api.trash(path);
+      toast("Moved to Trash", title);
+    } catch (e) {
+      toast("Could not move to Trash", errText(e), "error");
+    }
+  }
+
+  function fileMenu(e: MouseEvent): void {
+    popMenu(below(e, [
+      { label: starred ? "Remove from Favorites" : "Add to Favorites", icon: "bookmark", run: () => toggleFileStar(path, title) },
+      { label: "Copy [[wikilink]]", icon: "link", run: () => void copyWikilink() },
+      { label: "Copy file path", icon: "copy", run: () => void copyPath(path) },
+      { label: "Export / Print…", icon: "external-link", run: () => window.print() },
+      "sep",
+      { label: "Edit source", icon: "file-code", run: () => open({ kind: "editor", path }) },
+      { label: "Reveal in Explorer", icon: "folder-open", run: reveal },
+      { label: "Enter Zen mode", icon: "maximize", run: () => void setZenMode(true) },
+      "sep",
+      { label: "Move to Trash…", icon: "trash", danger: true, run: () => void trash() },
+    ]));
   }
 </script>
 
 <div class="base-pane">
-  <PaneTopbar
-    {path}
-    title={baseTitle}
-    ariaLabel="Database header"
-    {starred}
-    showFileIcon={true}
-    onStar={() => toggleFileStar(path, baseTitle)}
-    onShare={openShareMenu}
-    onMore={openMoreMenu}
-  />
-  <div class="masthead phone-duplicate">
-    <h1 dir="auto">{baseTitle}</h1>
-  </div>
-  <BaseTable path={spec.path} view={spec.view} />
+  {#if !inspecting}
+  <header class="masthead" aria-label="Database header">
+    <div class="identity">
+      {#if folder}
+        <button class="folder" onclick={reveal} title="Show {folder} in the explorer"><Icon name="folder" size={13} /><span>{folder}</span></button>
+      {/if}
+      <h1 class="phone-duplicate" dir="auto" title={title}>{title}</h1>
+    </div>
+    <button class="file-actions" title="Base file actions" aria-label="Base file actions" aria-haspopup="menu" onclick={fileMenu}><Icon name="more" size={17} /></button>
+  </header>
+  {/if}
+  <BaseTable {path} view={spec.view} bind:inspecting />
 </div>
 
 <style>
   .base-pane { height: 100%; display: flex; flex-direction: column; background: var(--bg); container-type: inline-size; }
-  .masthead { padding: clamp(14px, 3cqw, 30px) clamp(14px, 3.6cqw, 48px) 7px; }
-  h1 { margin: 0; font: 500 calc(clamp(30px, 4.7cqw, 46px) * var(--ui-scale, 1))/1.12 var(--journal-serif); letter-spacing: -.025em; color: var(--journal-ink); overflow-wrap: anywhere; }
-
+  .masthead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: clamp(14px, 2.4cqw, 28px) clamp(14px, 3.6cqw, 48px) 5px; }
+  .identity { min-width: 0; }
+  .folder { display: inline-flex; gap: 6px; align-items: center; max-width: 100%; min-height: 26px; border-radius: var(--radius); color: var(--text-muted); font: inherit; }
+  .folder span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h1 { margin: 0; overflow-wrap: anywhere; font: 500 calc(clamp(29px, 4.2cqw, 43px) * var(--ui-scale, 1))/1.12 var(--journal-serif); letter-spacing: -.025em; color: var(--journal-ink); }
+  .file-actions { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: var(--radius); color: var(--text-muted); }
+  .file-actions:hover, .folder:hover { color: var(--journal-green); background: var(--journal-wash); }
   .base-pane > :global(.base) { flex: 1; }
+  :global(html.phone) .masthead { padding-block: 0; align-items: center; }
+  @media (pointer: coarse) { .file-actions, .folder { min-height: 40px; } }
 </style>

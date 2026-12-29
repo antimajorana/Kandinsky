@@ -37,7 +37,7 @@ test.afterAll(async ({ request }) => {
   for (const p of ["panel", "choice", "rename", "known-a", "known-b", "known-c"]) await request.post(`/api/fs/trash?path=${encodeURIComponent(`props/${p}.md`)}`, { headers: H });
 });
 
-test("by default a note's properties are clickable inline under NoteHero with raw YAML hidden", async ({ page }) => {
+test("by default a note's properties are clickable inline with raw YAML hidden", async ({ page }) => {
   const before = await read(page, "props/hidden.md");
   const ed = await note(page, "props/hidden.md");
   const inline = page.getByTestId("inline-properties");
@@ -69,13 +69,12 @@ test("inline: the properties show clickable controls under the title with the sp
     await expect(ed.locator(".cm-properties")).toHaveCount(0);
     await expect(page.getByTestId("properties-panel")).toHaveCount(0);
 
-    // On a 0-property note, inline-properties stays hidden until hovering NoteHero and clicking + Add property
+    // On an empty note, Add property opens the inline controls.
     await page.unroute("**/api/config");
     await note(page, "props/empty.md", "inline");
     await expect(page.getByTestId("inline-properties")).toHaveCount(0);
-    const heroAdd = page.getByTestId("hero-add-property");
-    await heroAdd.hover();
-    await heroAdd.click();
+    await page.getByRole("button", { name: "Page actions" }).click();
+    await page.getByRole("menuitem", { name: "Add property" }).click();
     await expect(page.getByTestId("inline-properties")).toBeVisible();
     await expect(page.getByTestId("inline-properties").getByPlaceholder("Property name…")).toBeFocused();
   } finally {

@@ -18,16 +18,12 @@ test("a split among the editors leaves a right-docked terminal's width alone", a
     await page.keyboard.press("Control+`");
     const term = page.locator(".term-pane").first();
     await expect(term.locator(".xterm")).toBeVisible();
-    await page.locator(".editor-pane .breadcrumbs .folder-trail .seg", { hasText: "tsw" }).click();
+    await page.locator(".editor-pane:visible").getByRole("button", { name: "Show tsw in the explorer", exact: true }).click();
     const pane = page.locator(".explorer").first();
     await expect(pane.locator(".crumbs")).toContainText("tsw");
     const before = (await term.boundingBox())!.width;
-    const splitBtn = pane.getByRole("button", { name: "Split" });
-    if (await splitBtn.isVisible()) await splitBtn.click();
-    else {
-      await pane.getByRole("button", { name: "More" }).click();
-      await page.getByRole("menuitem", { name: "Split: another explorer beside" }).click();
-    }
+    await pane.getByRole("button", { name: "Folder actions" }).click();
+    await page.getByRole("menuitem", { name: "Split: another explorer beside" }).click();
     await expect(page.locator(".explorer")).toHaveCount(2);
     await expect.poll(async () => Math.abs((await term.boundingBox())!.width - before)).toBeLessThan(3);
   } finally {

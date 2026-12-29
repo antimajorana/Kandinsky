@@ -14,7 +14,7 @@
   import BaseTools from "./bases/BaseTools.svelte";
   import MaterialBrowser from "./bases/MaterialBrowser.svelte";
   import { readMaterial, writeMaterial } from "../lib/materials";
-  import Icon from "./Icon.svelte";
+  import type { MenuItem } from "../lib/menu";
   import type { JsonValue } from "../lib/gen/serde_json/JsonValue";
   import NewRowDialog from "./bases/NewRowDialog.svelte";
   import { errText } from "../lib/text";
@@ -28,13 +28,14 @@
   import type { BaseResult } from "../lib/types";
   import type { ViewEdit } from "../lib/gen/ViewEdit";
 
-  let { path, thisPath, view: initialView, embedded = false }: {
+  let { path, thisPath, view: initialView, embedded = false, inspecting = $bindable(false) }: {
     path: string;
     /** The note embedding the base (Obsidian's `this.file`). */
     thisPath?: string;
     /** `![[x.base#View]]` picks a view by name. */
     view?: string;
     embedded?: boolean;
+    inspecting?: boolean;
   } = $props();
 
   let res = $state<BaseResult | null>(null);
@@ -43,7 +44,11 @@
   let viewName = $state(initialView ?? "");
   let host: HTMLElement;
   let width = $state(0);
-  let inspecting = $state(false);
+  let tools = $state<BaseTools>();
+  const extraActions: MenuItem[] = [
+    { label: "Inspect files", icon: "columns", run: () => (inspecting = true) },
+    { label: "Data tools", icon: "sliders", run: () => tools?.show() },
+  ];
 
   // loads overlap (an edit's reload and the file watcher's): only the latest one's answer is kept, or an older
   // answer arriving last would put back columns just changed
@@ -121,14 +126,8 @@
 <div class="base" class:embedded class:tall-embed={embedded && (view?.kind === "calendar" || view?.kind === "timeline")} bind:this={host} bind:clientWidth={width} onmousedown={(e) => embedded && e.stopPropagation()}>
   {#if res && view && !inspecting}
     <div class="top">
-      <Toolbar basePath={path} {thisPath} {res} {view} {pinned} compact={embedded && width < 560} props={fields} {typeOf} onpick={(n) => (viewName = n)} onedit={(e, then) => void editView(e, then)} onnew={startNewRow}>
-        {#snippet tools()}
-          {#if !embedded}
-            <button type="button" class="inspect" aria-label="Inspect files" title="Inspect files and compare records" onclick={() => inspecting = true}><Icon name="columns" size={14}/><span>Inspect files</span></button>
-            <BaseTools {path} rows={view.rows} fields={res?.form ?? []} properties={fields.map(p=>p.id)} onedit={(e,done)=>void editView(e,done)} reload={load}/>
-          {/if}
-        {/snippet}
-      </Toolbar>
+      <Toolbar basePath={path} {thisPath} {res} {view} {pinned} compact={embedded && width < 560} props={fields} {typeOf}
+        actions={embedded ? [] : extraActions} onpick={(n) => (viewName = n)} onedit={(e, then) => void editView(e, then)} onnew={startNewRow} />
       {#if embedded}<button type="button" class="open" onclick={() => openPath(path)} title="Open {path}">{shownName(path)}</button>{/if}
     </div>
   {/if}
@@ -155,6 +154,10 @@
   {/if}
 </div>
 
+{#if res && view && !embedded}
+  <BaseTools bind:this={tools} {path} rows={view.rows} fields={res.form ?? []} properties={fields.map(p => p.id)}
+    onedit={(e, done) => void editView(e, done)} reload={load} />
+{/if}
 {#if newView}
   <NewRowDialog fields={res?.form ?? []} viewName={newView.name} defaultTemplate={newView.row_template} oncreate={newRow} ondefault={setRowTemplate} onclose={() => (newViewName = null)} />
 {/if}
@@ -169,9 +172,6 @@
   .base:not(.embedded) { --base-gutter: clamp(14px, 3.6cqw, 48px); }
   .base:not(.embedded) .top { padding: 0 var(--base-gutter); }
   .top > :global(.toolbar) { flex: 1; }
-  .inspect { display: flex; gap: 5px; align-items: center; padding: 5px 7px; color: var(--text-muted); font: inherit; border-radius: var(--radius); }
-  .inspect:hover { background: var(--bg-hover); color: var(--text); }
-  @container base (max-width: 930px) { .inspect span { display: none; } }
   .embedded .top { border-bottom: 1px solid var(--border); }
   .embedded .top > :global(.toolbar) { border-bottom: 0; }
   .open { flex: 0 1 auto; max-width: 28%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-right: 8px; color: var(--text-faint); font-size: .88em; padding: 2px 6px; border-radius: 4px; }

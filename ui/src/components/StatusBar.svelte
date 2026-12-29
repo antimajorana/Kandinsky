@@ -89,7 +89,7 @@
   }
 </script>
 
-<footer class="status" class:notion={isNotionShell()}>
+<footer class="status" class:notion={isNotionShell()} class:quiet={!devMode && app.conn === "open" && !dirtyCount && !activeMdInfo && !nowPlaying.s && !elsewhere.length && !statusCells.length && zoomShown.percent === 100 && context.active?.kind !== "editor"}>
   {#if isNotionShell()}
     {#if activeMdInfo?.hasVerification}
       <span class="sb-verify">
@@ -161,6 +161,7 @@
 <style>
   .status { height: var(--status-h); flex: none; display: flex; align-items: center; gap: 14px; padding: 0 12px 0 14px; background: var(--bg-alt, var(--bg-app)); border-top: 1px solid var(--border); color: var(--text-muted); font-size: calc(11.5px * var(--ui-scale, 1)); user-select: none; }
   .status.notion { --status-h: 24px; height: 24px; padding: 0 14px; font-size: calc(11px * var(--ui-scale, 1)); }
+  .status.quiet { display: none; }
   .ws { color: var(--text-muted); font-weight: 500; }
   .sb-verify { display: inline-flex; align-items: center; gap: 5px; color: var(--text-muted); white-space: nowrap; }
   .sb-verify .v-dot { font-size: 9.5px; line-height: 1; color: var(--yellow); }

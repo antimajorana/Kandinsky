@@ -9,6 +9,29 @@ const start = async (page: Page) => {
   await page.getByTestId("nav-research").waitFor();
 };
 
+test("the sidebar opens files directly and filters secondary tools with the keyboard", async ({ page }) => {
+  await start(page);
+  const sidebar = page.getByTestId("sidebar");
+  await sidebar.getByRole("button", { name: "Open file explorer" }).click();
+  await expect(page.locator(".explorer:visible")).toBeVisible();
+  const tools = sidebar.getByRole("button", { name: "More tools" });
+  await tools.click();
+  const filter = page.getByRole("searchbox", { name: "Find a tool" });
+  await expect(filter).toBeFocused();
+  await filter.fill("not-a-tool");
+  await expect(page.getByText("No matching tools")).toBeVisible();
+  await filter.fill("portable work");
+  await expect(page.getByRole("menuitem")).toHaveCount(1);
+  await filter.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: "Portable workspaces" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(tools).toBeFocused();
+  await tools.click();
+  await filter.fill("vault health");
+  await filter.press("Enter");
+  await expect(page.locator('[data-tool="vault"]')).toBeVisible();
+});
+
 test("one visible order survives reload, narrow windows and a return to desktop", async ({ page }) => {
   const before = await config(page);
   try {
@@ -39,11 +62,11 @@ test("one visible order survives reload, narrow windows and a return to desktop"
     await page.setViewportSize({ width: 1180, height: 800 });
     await expect(sidebar.getByTestId("nav-calendar")).toBeVisible();
     await expect(sidebar.getByTestId("nav-graph")).toHaveCount(0);
-    await sidebar.getByRole("button", { name: "Pages", exact: true }).click();
+    await sidebar.getByRole("button", { name: "Files", exact: true }).click();
     await expect(sidebar.locator(".tree-scroll")).toBeHidden();
     await page.reload();
-    await expect(sidebar.getByRole("button", { name: "Pages", exact: true })).toHaveAttribute("aria-expanded", "false");
-    await sidebar.getByRole("button", { name: "Pages", exact: true }).click();
+    await expect(sidebar.getByRole("button", { name: "Files", exact: true })).toHaveAttribute("aria-expanded", "false");
+    await sidebar.getByRole("button", { name: "Files", exact: true }).click();
     await expect(sidebar.locator(".tree-scroll")).toBeVisible();
   } finally { await page.request.put("/api/config", { headers, data: before }); }
 });
@@ -63,6 +86,13 @@ test("palette scopes keep the query, focus and full text search", async ({ page 
   await expect(palette.locator('[data-path="notes/hubbard.md"]')).toHaveCount(0);
   await scope("Tabs").click();
   await expect(box).toHaveValue("%hubbard");
+  await scope("More").click();
+  await scope("Headings").click();
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue("#hubbard");
+  await scope("Headings").click();
+  await scope("Backlinks").click();
+  await expect(box).toHaveValue("~hubbard");
   await scope("Capture").click();
   await expect(box).toHaveValue("hubbard");
   await scope("All").click();
@@ -166,16 +196,17 @@ test("the header steps through visits and Zen mode returns to the same note", as
   await openFile(page, "hubbard.md");
   await openFile(page, "aids.md");
   const header = page.locator(".kandinsky-pane-topbar:visible").first();
-  await expect(header.locator(".doc-crumb")).toHaveText("aids");
+  await expect(header.getByRole("button", {name: "Contents of aids"})).toBeVisible();
   await header.getByRole("button", {name: "Go back"}).click();
-  await expect(header.locator(".doc-crumb")).toHaveText("hubbard");
-  await header.getByRole("button", {name: "Go forward"}).click();
-  await expect(header.locator(".doc-crumb")).toHaveText("aids");
-  await header.getByRole("button", {name: "Enter Zen mode"}).click();
+  await expect(header.getByRole("button", {name: "Contents of hubbard"})).toBeVisible();
+  await header.getByRole("button", {name: /Page location/}).click();
+  await page.getByRole("menuitem", {name: "Go forward"}).click();
+  await expect(header.getByRole("button", {name: "Contents of aids"})).toBeVisible();
+  await header.getByRole("button", {name: "Focus (Zen mode)"}).click();
   await expect(page.locator("html")).toHaveClass(/kandinsky-zen/);
   await expect(header).toBeHidden();
   await page.keyboard.press("F11");
-  await expect(header.locator(".doc-crumb")).toHaveText("aids");
+  await expect(header.getByRole("button", {name: "Contents of aids"})).toBeVisible();
 });
 
 test("capture has a touch action and clears the box only after a save", async ({ page }) => {

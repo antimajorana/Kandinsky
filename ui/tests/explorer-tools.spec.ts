@@ -10,7 +10,7 @@ async function explorerAt(page: Page, note: string, folder: string) {
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
   await page.evaluate((p) => (window as any).__kandinsky.open(p), note);
-  await page.locator(".editor-pane .breadcrumbs .folder-trail .seg", { hasText: folder }).click();
+  await page.locator(".editor-pane:visible").getByRole("button", { name: `Show ${folder} in the explorer`, exact: true }).click();
   await expect(page.locator(".explorer .crumbs")).toContainText(folder);
 }
 
@@ -43,11 +43,14 @@ test("Move to…: a row's menu moves it into a folder chosen in the palette", as
   await expect(xrow(page, "note.md")).toHaveCount(0);
 });
 
-test("a folder's README shows above its files", async ({ page, request }) => {
+test("a folder’s README opens above its files", async ({ page, request }) => {
   await put(request, "rd/README.md", "# About this folder\n\nThe runs of November.\n");
   await put(request, "rd/run.md", "# A run\n");
   await explorerAt(page, "rd/run.md", "rd");
-  await expect(page.locator(".explorer .x-readme")).toContainText("The runs of November.");
+  const readme = page.locator(".explorer .x-readme");
+  await expect(readme.getByText("The runs of November.")).toBeHidden();
+  await readme.locator("summary").click();
+  await expect(readme.getByText("The runs of November.")).toBeVisible();
 });
 
 test("several rows picked with Ctrl move together through one Move to…", async ({ page, request }) => {

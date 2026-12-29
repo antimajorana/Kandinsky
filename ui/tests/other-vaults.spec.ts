@@ -44,7 +44,8 @@ test("another vault's files in the explorer: browsed, a note edited and saved ba
   const pane = page.locator(".explorer");
   const row = (name: string) => pane.locator(".x-row", { has: page.locator(".label", { hasText: new RegExp(`^${name.replace(/[.[\]]/g, "\\$&")}$`) }) });
 
-  await pane.locator(".group", { hasText: "Other vaults" }).getByRole("button", { name: "Second" }).click();
+  await pane.getByRole("button", { name: "Places" }).click();
+  await page.getByRole("dialog", { name: "Places" }).getByRole("button", { name: "Second", exact: true }).click();
   await row("notes").dblclick();
   await row("elsewhere.md").dblclick();
   const ed = page.locator(".dv-active-group .cm-editor");
