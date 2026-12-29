@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The explorer's Places column (lib/explorer/places.svelte.ts): a group per source, its places; the one shown marked,
-  // a remote place's dot connected or not. Hidden under 620 px, where the bar's Places button is a menu of the same.
+  // The explorer's Places picker (lib/explorer/places.svelte.ts): a group per source, its places; the one shown marked,
+  // a remote place's dot connected or not.
   import Icon from "../Icon.svelte";
   import { vaultSource } from "../../lib/file-sources.svelte";
   import { openSettingsAt, pluginPageId } from "../../lib/settings-nav.svelte";
@@ -32,7 +32,7 @@
 
 <style>
   button { font: inherit; color: inherit; background: transparent; border: 0; cursor: pointer; }
-  .places { flex: none; width: 190px; overflow: auto; padding: 8px 6px; border-right: 1px solid var(--border); background: var(--bg); }
+  .places { flex: none; width: 100%; padding: 4px; }
   .group + .group { margin-top: 10px; }
   .group-title { font-size: calc(11px * var(--ui-scale, 1)); text-transform: uppercase; letter-spacing: .06em; color: var(--text-faint); font-weight: 600; padding: 2px 8px 4px; }
   .place { display: flex; align-items: center; gap: 7px; width: 100%; padding: 4px 8px; border-radius: var(--radius-sm); color: var(--text-muted); text-align: left; }
@@ -47,6 +47,5 @@
   .place-note .link:hover { text-decoration: underline; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); flex: none; }
   .dot.up { background: var(--green); }
-  @container (max-width: 700px) { .places { display: none; } }
   @media (pointer: coarse) { .place { padding: 10px 8px; } }
 </style>

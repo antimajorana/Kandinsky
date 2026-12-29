@@ -66,7 +66,8 @@ test("run a manual automation, create and update rows in another Base, and see t
     expect((await put(request, inbox, 'filters: \'file.inFolder("db/manual-inbox")\'\nviews: [{type: table, name: Inbox}]\n')).ok()).toBe(true);
     expect((await put(request, followups, 'filters: \'file.inFolder("db/manual-followups")\'\nviews: [{type: table, name: Open, filters: \'status == "Open"\'}]\n')).ok()).toBe(true);
     const pane = await openBase(page, "manual-inbox.base");
-    await pane.getByTestId("base-automations-btn").click();
+    await pane.getByRole("button", { name: "View options" }).click();
+    await page.getByRole("menuitem", { name: /^Automations/ }).click();
     const panel = page.getByTestId("base-automations-popover");
     await panel.getByLabel("Name", { exact: true }).fill("Schedule review");
     await panel.getByRole("button", { name: "Trigger", exact: true }).click();
@@ -119,7 +120,8 @@ views:
   - type: table
 `)).ok()).toBe(true);
     const pane = await openBase(page, "ordered-rule.base");
-    await pane.getByTestId("base-automations-btn").click();
+    await pane.getByRole("button", { name: "View options" }).click();
+    await page.getByRole("menuitem", { name: /^Automations/ }).click();
     const panel = page.getByTestId("base-automations-popover");
     await panel.getByRole("button", { name: "Edit Complete" }).click();
     await panel.getByRole("button", { name: "Add action", exact: true }).click();
@@ -218,7 +220,8 @@ test("a formula is written, changed and removed from the Properties popover, its
   const pane = await openBase(page, "fx.base");
   const row = pane.locator("tbody tr", { hasText: "a" });
   await expect(row.locator("td").nth(1)).toHaveText("15");
-  await pane.getByRole("button", { name: "Properties", exact: true }).click();
+  await pane.getByRole("button", { name: "View options" }).click();
+  await page.getByRole("menuitem", { name: /^Properties/ }).click();
   const pop = page.getByRole("dialog", { name: "Properties" });
   await pop.getByRole("button", { name: "Edit the formula total" }).click();
   await pop.getByRole("textbox", { name: "Formula", exact: true }).fill("price * qty + 1");
@@ -234,5 +237,5 @@ test("a formula is written, changed and removed from the Properties popover, its
   await expect.poll(() => text(request, "db/fx.base")).not.toContain("loud");
   await page.keyboard.press("Escape");
   await expect(pop).toHaveCount(0);
-  await expect(pane.getByRole("button", { name: "Properties", exact: true })).toBeFocused(); // Esc gives the focus back
+  await expect(pane.getByRole("button", { name: "View options" })).toBeFocused(); // Esc gives the focus back
 });

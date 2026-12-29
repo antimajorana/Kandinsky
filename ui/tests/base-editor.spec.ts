@@ -90,7 +90,8 @@ test("sort and properties popovers, the view menu: sort keys, columns shown, ren
   const base = () => text(request, "db/house.base");
   await expect(pane.locator("tbody tr")).toHaveCount(3);
 
-  await pane.getByRole("button", { name: "Sort" }).click();
+  await pane.getByRole("button", { name: "View options" }).click();
+  await page.getByRole("menuitem", { name: /^Sort/ }).click();
   const sort = page.getByRole("dialog", { name: "Sort" });
   await sort.getByRole("button", { name: "Add sort" }).click();
   await sort.getByRole("button", { name: "Sort by", exact: true }).click();
@@ -101,7 +102,8 @@ test("sort and properties popovers, the view menu: sort keys, columns shown, ren
   await expect.poll(base).toMatch(/property: prio\n\s+direction: DESC/);
   await page.keyboard.press("Escape");
 
-  await pane.getByRole("button", { name: "Properties" }).click();
+  await pane.getByRole("button", { name: "View options" }).click();
+  await page.getByRole("menuitem", { name: /^Properties/ }).click();
   const props = page.getByRole("dialog", { name: "Properties" });
   await props.getByRole("checkbox", { name: "Show Status" }).uncheck();
   await expect(pane.locator("th", { hasText: "Status" })).toHaveCount(0);

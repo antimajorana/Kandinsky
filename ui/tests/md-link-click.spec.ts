@@ -10,9 +10,10 @@ test("a markdown link opens on a click", async ({ page, request }) => {
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
   await openFile(page, "link-from.md");
+  await page.context().route("https://example.org/x", route => route.fulfill({ contentType: "text/html", body: "<title>Article</title>" }));
   const popup = page.waitForEvent("popup");
   await page.locator(".cm-link", { hasText: "the web" }).click();
-  expect((await popup).url()).toContain("example.org/x");
+  await expect(await popup).toHaveURL("https://example.org/x");
   await page.locator(".cm-link", { hasText: "the target" }).click();
   await expect(page.locator(".cm-content:visible").first()).toContainText("reached");
 });

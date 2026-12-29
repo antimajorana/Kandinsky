@@ -43,7 +43,6 @@
 </div>
 <div class="split journal" class:browsing>
   <form class="stack" onsubmit={e=>{e.preventDefault();void save();}}>
-    <h2>New entry</h2>
     <div class="stack box journal-editor">
       <div class="writing">
         <input aria-label="Entry title" class="entry-title" required placeholder="Entry title" bind:value={draft.title}/>
@@ -89,7 +88,7 @@
 
 <style>
   .journal-switch { display: none; }
-  .journal .journal-editor { padding: 20px 22px 16px; gap: 12px; border-radius: var(--radius-lg); }
+  .journal .journal-editor { padding: 8px 0 16px; gap: 12px; border: 0; background: transparent; }
   .journal-editor:focus-within { border-color: color-mix(in srgb, var(--accent) 38%, var(--border)); }
   .journal-editor .writing .entry-title, .journal-editor .writing textarea, .journal-editor .tasks textarea {
     padding: 6px 0; width: 100%; background: transparent; border: 0; border-radius: 0; box-shadow: none; outline: none;
@@ -121,7 +120,7 @@
     .journal-switch { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
     .journal-switch button { flex: 1; min-height: 44px; color: var(--text-muted); border-radius: 0; border-bottom: 2px solid transparent; }
     .journal-switch button[aria-pressed=true] { border-color: currentColor; color: var(--accent-strong); font-weight: 600; }
-    .journal:not(.browsing) .archive, .journal.browsing form, form h2, .archive > .row { display: none; }
+    .journal:not(.browsing) .archive, .journal.browsing form, .archive > .row { display: none; }
     .journal .journal-editor { padding: 6px 0; border: 0; background: transparent; }
     .journal-editor .writing textarea, .journal-editor .tasks textarea, .archive .find input { font-size: 16px; }
     .journal-editor .writing textarea { height: clamp(155px, 26dvh, 300px); }

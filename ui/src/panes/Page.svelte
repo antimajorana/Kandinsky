@@ -32,6 +32,7 @@
   import NoteHero from "../components/NoteHero.svelte";
   import PageBlockPicker from "../components/PageBlockPicker.svelte";
   import PaneTopbar from "../components/PaneTopbar.svelte";
+  import { phone } from "../lib/phone.svelte";
   import { pluginMenu } from "../lib/plugin-menus";
   import Icon from "../components/Icon.svelte";
   import { openPageHistory } from "../lib/page-history.svelte";
@@ -414,29 +415,22 @@
   function openPageActions(e: MouseEvent): void {
     popMenu(
       below(e, [
-        { label: "Zen mode (distraction-free)", hint: "F11", icon: "maximize", run: () => { window.dispatchEvent(new CustomEvent("kandinsky:toggle-zen")); } },
+        { label: starred ? "Remove from Favorites" : "Add to Favorites", icon: "bookmark", run: () => toggleFileStar(path, pageTitle) },
         { label: isFullWidth ? "Standard width" : "Full width page", icon: "maximize", run: togglePageFullWidth },
         { label: showPageProps ? "Hide properties" : "Properties", icon: "table", run: () => { showPageProps = !showPageProps; } },
-        { label: arranging ? "Finish arranging" : "Arrange blocks", icon: arranging ? "check" : "edit", run: () => { arranging = !arranging; } },
+        "sep",
+        { label: "Copy [[wikilink]]", icon: "link", run: () => void copyText(`[[${shownName(path)}]]`, "Wikilink copied") },
+        { label: "Copy file path", icon: "file-text", run: () => void copyPath(path) },
+        { label: "Copy page source", icon: "copy", run: () => void copyText(text, "Page source copied") },
+        { label: "Export / Print…", icon: "external-link", run: () => window.print() },
+        "sep",
         { label: "Version history & restore…", icon: "clock", run: showPageHistory },
         ...(devMode ? [
           { label: "Open Git repository pane", icon: "git" as const, run: () => open({ kind: "git" }) },
           { label: "Edit page source", icon: "file-code" as const, run: () => open({ kind: "editor", path }) },
         ] : []),
-        { label: "Copy file path", icon: "file-text", run: () => void copyPath(path) },
         "sep",
         { label: "Move page to Trash", icon: "trash", danger: true, run: () => void trashThisPage() },
-      ], 4),
-    );
-  }
-
-  function openShareMenu(e: MouseEvent): void {
-    popMenu(
-      below(e, [
-        { label: "Copy page source", icon: "copy", run: () => void copyText(text, "Page source copied") },
-        { label: "Copy [[wikilink]]", icon: "link", run: () => void copyText(`[[${shownName(path)}]]`, "Wikilink copied") },
-        { label: "Copy file path", icon: "file-text", run: () => void copyPath(path) },
-        { label: "Export / Print…", icon: "external-link", run: () => window.print() },
       ], 4),
     );
   }
@@ -451,6 +445,11 @@
   const isHome = $derived(path === "Home.page" && (settings.config?.home ?? "Home.page") === path);
   const preference = () => "kandinsky.daybook.home:" + (app.workspace?.root || "");
   let shelfOpen = $state(false);
+  $effect(() => {
+    if (!isHome || !shelfOpen || error) return;
+    phone.daybook = panel.id;
+    return () => { if (phone.daybook === panel.id) phone.daybook = ""; };
+  });
   let picked = false;
   function showShelf(value: boolean) {
     picked = true;
@@ -522,11 +521,9 @@
   <PaneTopbar
     {path}
     title={pageTitle}
+    showTitle={false}
     ariaLabel="Page header"
-    {starred}
     {editedLabel}
-    onStar={() => toggleFileStar(path, pageTitle)}
-    onShare={openShareMenu}
     onMore={openPageActions}
   >
     {#snippet actions()}

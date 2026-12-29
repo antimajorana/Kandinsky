@@ -22,12 +22,12 @@ test("an explorer tab put to sleep goes to the folder asked for when it wakes, n
   await put(request, "sleep-b/two.md");
   await start(page);
   await openNote(page, "sleep-a/one.md");
-  await page.locator(".editor-pane .breadcrumbs .folder-trail .seg", { hasText: "sleep-a" }).click();
+  await page.locator(".editor-pane:visible").getByRole("button", { name: "Show sleep-a in the explorer", exact: true }).click();
   await expect(page.locator(".explorer .crumbs")).toContainText("sleep-a");
   // another tab in front, the explorer put to sleep (as one unseen a while, or restored in the background)
   await openNote(page, "sleep-b/two.md");
   await page.evaluate(() => (window as any).__kandinsky.hibernate(0));
-  await page.locator(".editor-pane:visible .breadcrumbs .folder-trail .seg", { hasText: "sleep-b" }).click();
+  await page.locator(".editor-pane:visible").getByRole("button", { name: "Show sleep-b in the explorer", exact: true }).click();
   await expect(page.locator(".explorer .crumbs")).toContainText("sleep-b");
   await expect(page.locator(".explorer .crumbs")).not.toContainText("sleep-a");
 });
@@ -38,17 +38,18 @@ test("Show in the explorer moves the explorer already open, the file selected; a
   await start(page);
   await openNote(page, "nav-a/one.md");
   // through the note's breadcrumb (the same open() as the menu item): the folder, the note selected
-  await page.locator(".editor-pane .breadcrumbs .folder-trail .seg", { hasText: "nav-a" }).click();
+  await page.locator(".editor-pane:visible").getByRole("button", { name: "Show nav-a in the explorer", exact: true }).click();
   await expect(page.locator(".explorer .crumbs")).toContainText("nav-a");
   await expect(page.locator(".explorer .x-row.sel")).toContainText("one.md");
   // again from another note, the explorer open: it goes there
   await openNote(page, "nav-b/inner/two.md");
-  await page.locator(".editor-pane:visible .breadcrumbs .folder-trail .seg", { hasText: "inner" }).click();
+  await page.locator(".editor-pane:visible").getByRole("button", { name: "Show nav-b/inner in the explorer", exact: true }).click();
   await expect(page.locator(".explorer .crumbs")).toContainText("inner");
   await expect(page.locator(".explorer .x-row.sel")).toContainText("two.md");
   // the outer crumb: the folder, the one we came from selected; the keyboard in the list
   await openNote(page, "nav-b/inner/two.md");
-  await page.locator(".editor-pane:visible .breadcrumbs .folder-trail .seg", { hasText: "nav-b" }).click();
+  await page.locator(".editor-pane:visible").getByRole("button", { name: /^Page location/ }).click();
+  await page.getByRole("menuitem", { name: /^Show nav-b in the explorer/ }).click();
   await expect(page.locator(".explorer .x-row.sel")).toContainText("inner");
   await expect(page.locator(".explorer .x-list, .explorer [role=listbox], .explorer .list").first()).toBeFocused().catch(() => {});
 });
@@ -151,7 +152,7 @@ test("the tree folds back what it unfolded for the last file, follows the explor
   await treeRow(page, "fold-h").click();
   await expect(treeRow(page, "fold-h/paper.pdf")).toBeVisible();
   await expect(treeRow(page, "fold-h/paper.pdf.md")).toHaveCount(0);
-  // hidden files: a toggle in the explorer's More menu
+  // hidden files: a toggle in the Folder actions menu
   await hiddenFiles(page, "Show");
   await expect(xrow(page, "paper.pdf.md")).toBeVisible();
   await expect(xrow(page, ".secret.md")).toBeVisible();
@@ -160,10 +161,7 @@ test("the tree folds back what it unfolded for the last file, follows the explor
   await expect(treeRow(page, "fold-h/.secret.md")).toHaveCount(0);
 });
 
-/** The explorer's hidden-files toggle: its own button when the pane is wide, in the More menu when narrow. */
 async function hiddenFiles(page: Page, word: "Show" | "Hide") {
-  const toggle = page.locator(".explorer").getByRole("button", { name: "Hidden", exact: true });
-  if (await toggle.isVisible()) return toggle.click();
-  await page.locator(".explorer").getByRole("button", { name: "More" }).click();
+  await page.locator(".explorer").getByRole("button", { name: "Folder actions" }).click();
   await page.getByRole("menuitem", { name: `${word} hidden files` }).click();
 }

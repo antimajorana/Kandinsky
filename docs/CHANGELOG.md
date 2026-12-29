@@ -8,6 +8,16 @@ upstream Atlas releases and keep the names that release used.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-29
+
+- Search and **New note** sit together above your shortcuts. The sidebar leaves more room for files, and you can type in **More tools** to find a tool by name.
+- Daybook keeps the notebook shelf and puts **Add a thought** above the day's entries. It opens on today when you have no saved date. Journal keeps the writing field in front and groups optional fields under **Details**.
+- Notes show the title once. Use **Contents** to jump to a heading, the folder arrow to retrace your path, or **Page actions** for favorites, sharing and reading preferences. **Focus** hides properties, comments and backlinks while you write.
+- Files puts locations under **Places** and opens the filter with Ctrl+F. Use **Folder actions** for display options or to view a folder as a Base.
+- Bases keep **Filter** and **New** beside the view name. **View options** opens sorting, properties, inspection and data tools. File details open when you select a row. **Back to files** returns to the list.
+- Settings opens on the controls for the selected section. Search keeps its most common filters in one row. Narrow PDF panes show annotation tools on demand.
+- Tab now moves to the next task suggestion even when the list is still loading. Opening the command palette while the terminal appears keeps keyboard focus in search.
+
 ## [0.6.0] - 2026-12-28
 
 - Choose **View as Base** on a vault folder to work with notes, PDFs, figures and data files together. Switch between Files and Base without losing your selection. **Save as Base** keeps the folder and search live as files change.

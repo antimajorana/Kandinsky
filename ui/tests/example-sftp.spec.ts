@@ -57,18 +57,22 @@ test("the explorer browses a host's files, opens and edits one, downloads, uploa
   await expect(row("notes.md")).toContainText("40 B");
   await expect(row(".bashrc"), "hidden files are hidden at first").toHaveCount(0);
   await expect(pane.locator(".crumbs")).toContainText(basename(SFTP_ROOT)); // the run's own folder (KANDINSKY_PW_WS may move it)
-  await expect(pane.locator(".place.on .dot.up"), "connected").toBeVisible();
+  await pane.getByRole("button", { name: "Places" }).click();
+  await expect(page.getByRole("dialog", { name: "Places" }).locator(".place.on .dot.up"), "connected").toBeVisible();
+  await page.keyboard.press("Escape");
 
   // into a folder (a name with a space) and back with the keyboard
   await row("data run").dblclick();
   await expect(row("out [1].txt")).toBeVisible();
   await pane.locator(".list").press("Backspace");
   await expect(row("data run")).toHaveClass(/sel/);
-  await pane.getByRole("button", { name: "Hidden" }).click();
+  await pane.getByRole("button", { name: "Folder actions" }).click();
+  await page.getByRole("menuitem", { name: "Show hidden files" }).click();
   await expect(row(".bashrc")).toBeVisible();
 
   // a new folder, typed in place
-  await pane.getByRole("button", { name: "New folder" }).click();
+  await pane.getByRole("button", { name: "New or upload" }).click();
+  await page.getByRole("menuitem", { name: "New folder" }).click();
   await pane.getByRole("textbox", { name: "New folder name" }).fill("made here");
   await page.keyboard.press("Enter");
   await expect(row("made here")).toBeVisible();
@@ -86,13 +90,15 @@ test("the explorer browses a host's files, opens and edits one, downloads, uploa
 
   // delete asks first; a folder with something in it is refused, an empty one goes
   await row("old").hover();
-  await row("old").getByRole("button", { name: "Delete" }).click();
+  await row("old").getByRole("button", { name: "Actions for old" }).click();
+  await page.getByRole("menuitem", { name: /^Delete/ }).click();
   await expect(pane.getByRole("alertdialog")).toContainText("Delete the folder “old” from iq?");
   await pane.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(pane.locator(".status .msg.bad")).toContainText("only an empty folder");
   expect(existsSync(join(SFTP_ROOT, "old", "keep.txt"))).toBe(true);
   await row("made here").hover();
-  await row("made here").getByRole("button", { name: "Delete" }).click();
+  await row("made here").getByRole("button", { name: "Actions for made here" }).click();
+  await page.getByRole("menuitem", { name: /^Delete/ }).click();
   await pane.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
   await expect(row("made here"), "Cancel keeps it").toBeVisible();
   await row("made here").click();
@@ -103,14 +109,15 @@ test("the explorer browses a host's files, opens and edits one, downloads, uploa
 
   // download into a folder of the vault, typed as a new one
   await row("cluster.md").hover();
-  await row("cluster.md").getByRole("button", { name: "Download…" }).click();
+  await row("cluster.md").getByRole("button", { name: "Actions for cluster.md" }).click();
+  await page.getByRole("menuitem", { name: /^Download/ }).click();
   await choose(page, "notes/remote", /Into notes\/remote/);
   await expect(pane.locator(".status .msg")).toContainText("Downloaded to notes/remote/cluster.md");
   expect(await read(request, "notes/remote/cluster.md")).toBe("# Remote notes\n\nWritten on the cluster.\n");
 
   // upload a note of the vault into this folder
-  await pane.getByRole("button", { name: "Upload…" }).click();
-  await page.getByRole("menuitem", { name: "A file of this vault…" }).click();
+  await pane.getByRole("button", { name: "New or upload" }).click();
+  await page.getByRole("menuitem", { name: "Upload a file of this vault…" }).click();
   await choose(page, "hubbard", "hubbard"); // a picker names a note without its extension
   await expect(row("hubbard.md")).toBeVisible();
   expect(readFileSync(join(SFTP_ROOT, "hubbard.md"), "utf8")).toContain("# Hubbard");
@@ -142,7 +149,8 @@ test("the explorer browses a host's files, opens and edits one, downloads, uploa
   // a picture opens in the image viewer, from its copy too
   writeFileSync(join(SFTP_ROOT, "dot.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
   await page.getByTestId("sidebar").getByTestId("open-tabs").locator(".pane-row .pane-main", { hasText: "(iq)" }).click();
-  await page.locator(".explorer").getByRole("button", { name: "Refresh" }).click();
+  await pane.getByRole("button", { name: "Folder actions" }).click();
+  await page.getByRole("menuitem", { name: /^Refresh/ }).click();
   await row("dot.png").dblclick();
   await expect(page.locator(".dv-active-group .dv-tab.dv-active-tab")).toContainText("dot.png");
   await expect(page.locator(".dv-active-group img").first()).toBeVisible();

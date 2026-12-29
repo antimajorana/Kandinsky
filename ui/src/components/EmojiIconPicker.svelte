@@ -21,12 +21,14 @@
   let {
     path = "",
     currentIcon = "",
+    showDefault = true,
     onSelect,
     onResetDefault,
     onRemove,
   }: {
     path?: string;
     currentIcon?: string;
+    showDefault?: boolean;
     onSelect: (icon: string) => void;
     onResetDefault: () => void;
     onRemove: () => void;
@@ -152,9 +154,11 @@
           Random
         </button>
       {/if}
-      <button type="button" class="mini-act" data-testid="icon-default-btn" onclick={onResetDefault} title="Use default ◎ emblem">
-        Default ◎
-      </button>
+      {#if showDefault}
+        <button type="button" class="mini-act" data-testid="icon-default-btn" onclick={onResetDefault} title="Use default ◎ emblem">
+          Default ◎
+        </button>
+      {/if}
       <button type="button" class="mini-act" data-testid="icon-remove-btn" onclick={onRemove}>
         Remove
       </button>

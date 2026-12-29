@@ -12,7 +12,7 @@ async function explorer(page: Page) {
   await expect(page.getByTestId("palette").getByText("Files: the explorer (vault, SSH hosts, servers)", { exact: true }).first()).toBeVisible();
   await page.keyboard.press("Enter");
   const pane = page.locator(".explorer").first();
-  await expect(pane.locator(".place.on")).toBeVisible();
+  await expect(pane.getByRole("button", { name: "Places" })).toBeVisible();
   return pane;
 }
 
@@ -24,6 +24,7 @@ test("filter the folder, then every folder below it; the selected file previewed
   const labels = pane.locator(".x-row .label");
   await pane.locator(".x-row", { hasText: "xf" }).first().dblclick();
   await expect(labels).toHaveText(["deep", "apple notes.md", "banana.md"]);
+  await expect(pane.getByLabel("Filter this folder")).toHaveCount(0);
   // Ctrl+F from the list: the filter, as you type
   await pane.locator(".list").focus();
   await page.keyboard.press("Control+f");
@@ -34,20 +35,17 @@ test("filter the folder, then every folder below it; the selected file previewed
   await pane.getByRole("button", { name: "Below" }).click();
   await expect(labels).toHaveText(["apple notes.md", "deep/apple pie.md"]);
   // the preview: the note drawn as an embed draws it
-  await pane.getByRole("button", { name: "Preview" }).click();
+  await pane.getByRole("button", { name: "Folder actions" }).click();
+  await page.getByRole("menuitem", { name: "Show preview" }).click();
   await labels.filter({ hasText: "apple notes.md" }).click();
   await expect(pane.getByRole("complementary", { name: "Preview" })).toContainText("Red and green.");
   // Escape in the filter: everything back
   await pane.getByLabel("Filter this folder").press("Escape");
   await expect(labels).toHaveText(["deep", "apple notes.md", "banana.md"]);
   // Split: another explorer, at the same folder
-  // Split is in the bar on a wide pane, in More on a narrow one (a CI window)
-  const splitBtn = pane.getByRole("button", { name: "Split" });
-  if (await splitBtn.isVisible()) await splitBtn.click();
-  else {
-    await pane.getByRole("button", { name: "More" }).click();
-    await page.getByRole("menuitem", { name: "Split: another explorer beside" }).click();
-  }
+  await expect(pane.getByLabel("Filter this folder")).toHaveCount(0);
+  await pane.getByRole("button", { name: "Folder actions" }).click();
+  await page.getByRole("menuitem", { name: "Split: another explorer beside" }).click();
   await expect(page.locator(".explorer")).toHaveCount(2);
   await expect(page.locator(".explorer").nth(1).locator(".crumbs")).toContainText("xf");
 });

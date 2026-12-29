@@ -352,7 +352,7 @@
   /* fullscreen (lib/fullscreen.svelte.ts): the maximized pane and the left bar as icons (it opens on hover);
      the rest hidden, not unmounted, so nothing reloads. No frame round the pane: the accent-tinted border
      of an active group in a split meant nothing with one pane on screen. */
-  .full .main > :global(:not(.work):not(.slot):not(.notion-slot)), .full :global(.status) { display: none; }
+  .full .main > :global(:not(.work):not(.slot):not(.notion-slot)), .full :global(footer.status) { display: none; }
   .full .dock { inset: 0; }
   .full :global(.dockview-theme-kandinsky .dv-groupview) { border-color: transparent; border-radius: 0; }
   /* the phone (lib/phone.svelte.ts): the tab strip thumb-high and scrolling sideways; the shell under the system's bars */

@@ -77,10 +77,11 @@
 .live-cm .cm-scroller:has(> .cm-note-hero-slot) { flex-wrap: wrap !important; align-content: flex-start; }
 .live-cm .cm-note-hero-slot { flex: 0 0 100%; width: 100%; box-sizing: border-box; }
 .live-cm .cm-content { max-width: calc(var(--prose-width, var(--line-width, 740px)) + 112px); margin: 0 auto; padding: 36px var(--note-padding) 45vh; box-sizing: border-box; width: 100%; }
-.live-cm .cm-scroller:has(> .cm-note-hero-slot) > .cm-content { flex: 1 1 0%; min-width: 0; width: auto; padding-top: 4px; }
+.live-cm .cm-scroller:has(> .cm-note-hero-slot) > .cm-content { flex: 1 1 0%; min-width: 0; width: auto; }
+.live-cm .cm-note-hero-slot:has(.note-cover) ~ .cm-content { padding-top: 24px; }
 /* a phone's width goes to the words: 16 px at the sides (the desktop's 56 px took a fifth of the line) */
 html.phone .live-cm .cm-content { padding: 20px 16px 45vh; }
-html.phone .live-cm .cm-scroller:has(> .cm-note-hero-slot) > .cm-content { padding-top: 4px; }
+html.phone .live-cm .cm-note-hero-slot:has(.note-cover) ~ .cm-content { padding-top: 16px; }
 .live-cm.is-source-mode .cm-content { font-family: var(--font-mono); font-size: calc(13.5px * var(--ui-scale, 1)); line-height: 1.6; }
 .live-cm .cm-line { padding: 0; }
 .live-cm .cm-fm-anchor { height: 0; margin: 0; padding: 0; overflow: hidden; line-height: 0; font-size: 0; }

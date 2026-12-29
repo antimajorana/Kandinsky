@@ -136,7 +136,8 @@ test("Base form, validation, rectangular paste, guarded undo",async({page})=>{
   const palette=page.getByTestId("palette");
   await palette.getByRole("textbox").fill("ResearchRows.base");
   await palette.locator(".item.sel").filter({hasText:"ResearchRows"}).first().click();
-  await page.getByText("Data tools",{exact:true}).click();
+  await page.locator(".base-pane").getByRole("button", { name: "View options" }).click();
+  await page.getByRole("menuitem", { name: "Data tools" }).click();
   const dialog=page.locator(".tools-body");
   await dialog.getByText("Form",{exact:true}).click();
   await dialog.getByText("+ Add field").click();
@@ -148,7 +149,8 @@ test("Base form, validation, rectangular paste, guarded undo",async({page})=>{
   const invalid=await page.request.put("/api/property",{headers,data:{path:"trials/A.md",base:path,key:"score",text:"invalid",list:false,value:"invalid"}});
   expect(invalid.status()).toBe(400);
   expect(await read(page,"trials/A.md")).not.toContain("score");
-  await page.getByText("Data tools",{exact:true}).click();
+  await page.locator(".base-pane").getByRole("button", { name: "View options" }).click();
+  await page.getByRole("menuitem", { name: "Data tools" }).click();
   await dialog.getByText("Validation",{exact:true}).click();
   await dialog.getByText("Validate view").click();
   await expect(dialog.getByText("2 rows checked · 2 with issues")).toBeVisible();

@@ -329,6 +329,8 @@ reviewed · wrote · asked). It answers `{path, made}`; `path` is null while the
 
 ## Daybook and workspace controls
 
+Keep the sidebar and the phone bar on the same shortcut ordering. `NotionSidebar.svelte` gives the More tools menu its own search field through `ContextMenu.svelte`. Preserve the menu trigger for focus restoration when a keyboard user dismisses it. `PhoneTop.svelte` reveals page tools for editors and dashboards. Daybook and Bases provide their own controls in the pane. Check both a narrow pane and a narrow window when changing these headers.
+
 Use the shared journal typography and colour tokens in `ui/src/styles/tokens.css` for pane and plugin headings. The shell and standalone capture window share `lib/palette-colors.ts` so palette and accent choices work without loading the editor in capture. `PlaceIcon.svelte` draws the illustrated navigation icons and supplies simpler variants for high contrast and e-ink.
 
 Pass `onContents` to `PaneTopbar` for documents with navigable headings. The editor reads its current outline when the menu opens so a heading is available before the next save. Keep commands for adjusting the page together under **Reading layout**. Test both opening that menu and returning to the main menu by keyboard.

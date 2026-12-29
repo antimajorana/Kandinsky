@@ -514,17 +514,21 @@
 {#if dialog}<InputDialog title={dialog.title} value={dialog.value} ok={dialog.ok} onsubmit={(v) => { const d = dialog!; dialog = null; d.submit(v); focusGrid(); }} oncancel={() => { dialog = null; focusGrid(); }} />{/if}
 
 <style>
-  .table-pane { --table-gutter: clamp(14px, 3.6cqw, 48px); height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--bg); container: sheet / inline-size; }
-  header { flex: none; padding: clamp(14px, 3cqw, 30px) var(--table-gutter) 8px; }
-  .masthead, .view-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
-  .identity { flex: 1 1 16ch; min-width: 0; }
-  .name { margin: 0; font: 500 calc(clamp(30px, 4.7cqw, 46px) * var(--ui-scale, 1))/1.12 var(--journal-serif); letter-spacing: -.025em; color: var(--journal-ink); overflow-wrap: anywhere; }
-  .meta { display: flex; align-items: center; flex-wrap: wrap; color: var(--text-muted); font-size: calc(12px * var(--ui-scale, 1)); margin-top: 5px; gap: 5px 10px; }
+  .table-pane { --table-gutter: clamp(12px, 2cqw, 24px); height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--bg); container: sheet / inline-size; }
+  header { flex: none; padding: 8px var(--table-gutter) 6px; }
+  .masthead, .view-bar { display: flex; justify-content: space-between; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+  .identity { display: flex; flex: 1 1 16ch; flex-wrap: wrap; align-items: baseline; min-width: 0; gap: 3px 12px; }
+  .name {
+    min-width: 0; max-width: 100%; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    font: 500 calc(clamp(20px, 3cqw, 28px) * var(--ui-scale, 1))/1.18 var(--journal-serif);
+    letter-spacing: -.02em; color: var(--journal-ink);
+  }
+  .meta { display: flex; align-items: center; flex-wrap: wrap; color: var(--text-muted); font-size: calc(12px * var(--ui-scale, 1)); gap: 3px 8px; }
   .dirty { color: var(--journal-green); font-weight: 650; }
   .dirty::before { content: ""; display: inline-block; vertical-align: .13em; width: 5px; height: 5px; margin-right: 5px; border-radius: 50%; background: currentColor; }
   .file-actions, .view-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; min-width: 0; }
-  .view-bar { margin-top: clamp(8px, 2cqw, 18px); padding-top: 8px; border-top: 1px solid var(--border); }
-  .filter { display: flex; align-items: center; gap: 7px; flex: 0 1 230px; min-width: 0; box-sizing: border-box;
+  .view-bar { margin-top: 6px; }
+  .filter { display: flex; align-items: center; gap: 7px; flex: 1 1 180px; max-width: 230px; min-width: 0; box-sizing: border-box;
     padding: 0 9px; color: var(--text-muted); border: 1px solid var(--border); border-radius: var(--radius); }
   .filter :global(svg) { flex-shrink: 0; }
   .filter input { width: 100%; min-width: 0; font: inherit; font-size: calc(12.5px * var(--ui-scale, 1)); line-height: 1.4; color: var(--text); background: transparent; padding: 7px 0; border: 0; }
@@ -538,17 +542,15 @@
   .btn.primary:hover:enabled { box-shadow: inset 0 0 0 999px color-mix(in srgb, currentColor 12%, transparent); }
   .btn.danger { color: var(--red); }
   .btn:disabled { opacity: .50; }
-  .sheets { display: flex; gap: 14px; margin-top: 9px; overflow-x: auto; scrollbar-width: thin; }
+  .sheets { display: flex; gap: 14px; margin-top: 5px; overflow-x: auto; scrollbar-width: thin; }
   .sheet { padding: 6px 1px; border-bottom: 2px solid transparent; font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted); white-space: nowrap; }
   .sheet:hover, .sheet.on { color: var(--journal-green); }
   .sheet.on { border-color: var(--journal-green); font-weight: 600; }
   .check { display: inline-flex; align-items: center; gap: 4px; padding-inline: 5px; min-height: 34px; font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted); white-space: nowrap; }
   .check input { accent-color: var(--journal-green); }
-  @container sheet (max-width: 660px) {
-    .filter { flex: 1 0 100%; }
-    .filter input { font-size: 16px; }
-    .btn, .check, .sheet { min-height: 36px; }
-  }
+  :global(html.phone) .filter { flex-basis: 100%; max-width: none; }
+  :global(html.phone) .filter input { font-size: 16px; }
+  :global(html.phone) :is(.btn, .check, .sheet) { min-height: 36px; }
   .banner { display: flex; align-items: center; gap: 10px; padding: 6px var(--table-gutter); flex-wrap: wrap; background: color-mix(in srgb, var(--yellow) 14%, var(--bg)); border-bottom: 1px solid var(--border); font-size: calc(12.5px * var(--ui-scale, 1)); }
   .loading { position: relative; height: 22px; margin: 8px var(--table-gutter); border-radius: var(--radius-sm); background: var(--bg-alt); overflow: hidden; font-size: calc(12px * var(--ui-scale, 1)); }
   .loading i { position: absolute; inset: 0 auto 0 0; background: var(--accent-soft); transition: width .15s; }

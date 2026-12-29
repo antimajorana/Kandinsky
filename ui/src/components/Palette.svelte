@@ -98,6 +98,7 @@
   // per open: take the keyboard, refresh what is listed (no state is reset here — see palette.svelte.ts)
   $effect(() => {
     if (!palette.open) {
+      moreScopes = false;
       backlinkState = { forPath: "", links: [], unlinked: [], siblings: [] };
       return;
     }
@@ -143,9 +144,12 @@
   // Buttons and keyboard prefixes select exactly the same results. Keep the query when switching.
   const scopes = [
     { title: "All", key: "" }, { title: "Files", key: "files" }, { title: "Commands", key: ">" },
-    { title: "Tabs", key: "%" }, { title: "Headings", key: "#" }, { title: "Links", key: "@" },
-    { title: "Backlinks", key: "~" }, { title: "Capture", key: "+" },
+    { title: "Tabs", key: "%" }, { title: "Capture", key: "+" },
   ];
+  const extraScopes = [
+    { title: "Headings", key: "#" }, { title: "Links", key: "@" }, { title: "Backlinks", key: "~" },
+  ];
+  let moreScopes = $state(false);
   const searchable = $derived(["all", "files", "capture"].includes(palette.mode));
   const scope = $derived(palette.mode === "files" ? "files" : palette.mode === "capture" ? "+" :
     isPrefixQuery(q.trim()) ? q.trim()[0] : "");
@@ -153,6 +157,7 @@
   function filter(key: string) {
     const text = terms;
     enterPending = null;
+    moreScopes = false;
     palette.mode = key === "files" ? "files" : key === "+" ? "capture" : "all";
     palette.q = palette.mode === "all" ? key + text : text;
     palette.sel = 0;
@@ -545,11 +550,23 @@
         <button class="dismiss" aria-label="Close palette" onclick={closePalette}><Icon name="close" size={16}/></button>
       </div>
       {#if searchable}
-        <div class="scopes" role="group" aria-label="Search in">
-          {#each scopes as option}
-            <button type="button" aria-pressed={scope === option.key} title={option.key.length === 1 ? option.title + " · " + option.key : option.title}
-              onclick={() => filter(option.key)}>{option.title}</button>
-          {/each}
+        {@const extra = extraScopes.find(option => option.key === scope)}
+        <div role="group" aria-label="Search in">
+          <div class="scopes">
+            {#each scopes as option}
+              <button type="button" aria-pressed={scope === option.key} title={option.key.length === 1 ? option.title + " · " + option.key : option.title}
+                onclick={() => filter(option.key)}>{option.title}</button>
+            {/each}
+            <button type="button" class="more-scopes" class:selected={extra && !moreScopes} aria-expanded={moreScopes}
+              onclick={() => moreScopes = !moreScopes}>{moreScopes ? "Less" : extra?.title ?? "More"} <Icon name="chevron-down" size={11}/></button>
+          </div>
+          {#if moreScopes}
+            <div class="scopes">
+              {#each extraScopes as option}
+                <button type="button" aria-pressed={scope === option.key} title={option.title + " · " + option.key} onclick={() => filter(option.key)}>{option.title}</button>
+              {/each}
+            </div>
+          {/if}
         </div>
       {/if}
       <div class="list" bind:this={listEl}>
@@ -569,7 +586,7 @@
         {/each}
       </div>
       <div class="foot">
-        <span class="keys-only"><kbd>↑</kbd><kbd>↓</kbd> move</span><span class="keys-only"><kbd>Enter</kbd> run</span>{#if items[sel]?.beside}<span class="keys-only"><kbd>Ctrl</kbd><kbd>Enter</kbd> open beside</span>{/if}<span class="keys-only"><kbd>Esc</kbd> close</span>
+        {#if items[sel]?.beside}<span class="keys-only"><kbd>Ctrl</kbd><kbd>Enter</kbd> open beside</span>{/if}
         {#if palette.mode === "all" || palette.mode === "files"}
           <button class="search-all" onclick={searchWorkspace}><Icon name="search" size={13}/>Search in workspace</button>
         {/if}
@@ -590,7 +607,9 @@
   .dismiss:hover, .scopes button:hover { color: var(--heading); background: var(--bg-hover); }
   .scopes { display: flex; padding: 0 12px; gap: 4px; background: var(--card-bg); overflow: auto; scrollbar-width: thin; flex: none; border-bottom: 1px solid var(--border); }
   .scopes button { color: var(--text-muted); padding: 8px 10px; font-size: calc(12.5px * var(--ui-scale, 1)); border-bottom: 2px solid transparent; }
-  .scopes button[aria-pressed=true] { color: var(--accent-strong); border-color: currentColor; font-weight: 600; }
+  .more-scopes { display: flex; gap: 3px; align-items: center; }
+  .more-scopes[aria-expanded=true] :global(svg) { transform: rotate(180deg); }
+  .scopes button[aria-pressed=true], .more-scopes.selected { color: var(--accent-strong); border-color: currentColor; font-weight: 600; }
   .search-all { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; color: var(--accent-strong); padding: 2px; }
   .search-all:hover { text-decoration: underline; }
   .field input::placeholder { color: var(--text-faint); }
@@ -603,8 +622,8 @@
   :global(html.phone) .item { min-height: 46px; }
   :global(html.phone) .palette { width: calc(100vw - 16px); max-height: calc(100vh - var(--keyboard, 0px) - 24px); }
   :global(html.phone) .field input { font-size: 16px; }
-  :global(html.phone) .scopes { scrollbar-width: none; flex-wrap: wrap; padding: 0 6px; }
-  :global(html.phone) .scopes button { min-height: 40px; padding: 4px; flex: 1 0 22%; font-size: 12px; }
+  :global(html.phone) .scopes { scrollbar-width: none; padding: 0 6px; }
+  :global(html.phone) .scopes button { min-height: 40px; padding: 10px 5px; white-space: nowrap; font-size: 12px; box-sizing: border-box; }
   :global(html.phone) .keys-only { display: none; }
   :global(html.phone) .foot { padding: 0 14px; }
   :global(html.phone) .search-all { min-height: 44px; }

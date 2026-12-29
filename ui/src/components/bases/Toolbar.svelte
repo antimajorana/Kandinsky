@@ -1,7 +1,6 @@
 <script lang="ts">
   // A base's toolbar, as Obsidian's: the view switcher (its menu adds, renames, copies, retypes and deletes views), the
   // results count, and Sort / Filter / Properties, each a popover under its button; "New" makes a note in the view.
-  import type { Snippet } from "svelte";
   import Icon from "../Icon.svelte";
   import ContextMenu from "../ContextMenu.svelte";
   import type { MenuItem } from "../../lib/menu";
@@ -20,7 +19,7 @@
   import type { ViewEdit } from "../../lib/gen/ViewEdit";
   import type { IconName } from "../../lib/panes";
 
-  let { basePath = "", thisPath, res, view, pinned, compact, props, typeOf, onpick, onedit, onnew, tools }: {
+  let { basePath = "", thisPath, res, view, pinned, compact, props, typeOf, onpick, onedit, onnew, actions }: {
     basePath?: string;
     thisPath?: string;
     res: BaseResult;
@@ -35,7 +34,7 @@
     /** writes a change to the `.base`; `then` runs once the view is redrawn */
     onedit: (e: ViewEdit, then?: () => void) => void;
     onnew: () => void;
-    tools?: Snippet;
+    actions: MenuItem[];
   } = $props();
 
   type Pop = "group" | "sort" | "filter" | "props" | "formulas" | "automations";
@@ -70,6 +69,23 @@
   function toggle(which: Pop, e: MouseEvent) {
     pop = pop?.which === which ? null : { which, anchor: e.currentTarget as HTMLElement };
   }
+  function optionsMenu(e: MouseEvent) {
+    const anchor = e.currentTarget as HTMLElement;
+    const show = (which: Pop) => () => { pop = { which, anchor }; };
+    pop = null;
+    const items: MenuItem[] = [
+      { label: "Sort", icon: "arrow-down", hint: view.sort.length ? String(view.sort.length) : undefined, run: show("sort") },
+      { label: "Group", icon: "folder-tree", detail: groupLabel ?? undefined, run: show("group") },
+      { label: "Properties", icon: "list", run: show("props") },
+    ];
+    if (basePath) items.push("sep",
+      { label: "Formulas", icon: "sigma", run: show("formulas") },
+      { label: "Automations", icon: "clock", hint: autoCount ? String(autoCount) : undefined, run: show("automations") },
+    );
+    if (actions.length) items.push("sep", ...actions);
+    menu = below(e, items);
+  }
+
   function viewMenu(e: MouseEvent) {
     const anchor = e.currentTarget as HTMLElement;
     const items: MenuItem[] = pinned ? [] : res.views.map((v) => ({ label: v.name, hint: String(v.count), icon: v === view ? "check" as const : iconOf(v.kind), run: () => onpick(v.name) }));
@@ -113,29 +129,12 @@
   <span class="count" title="Notes in this view">{view.count === view.rows.length ? view.count : `${view.rows.length} of ${view.count}`} {view.count === 1 ? "result" : "results"}</span>
   </div>
   <div class="actions">
-  <button type="button" class="tool" class:on={pop?.which === "group" || !!view.group_by} aria-expanded={pop?.which === "group"} aria-label="Group" title={groupLabel ? `Grouped by ${groupLabel}` : "Group"} onclick={(e) => toggle("group", e)}>
-    <Icon name="folder-tree" size={13} />{#if !compact}<span class="label">Group</span>{#if groupLabel}<span class="badge group-badge">{groupLabel}</span>{/if}{/if}
-  </button>
-  <button type="button" class="tool" class:on={pop?.which === "sort" || view.sort.length > 0} aria-expanded={pop?.which === "sort"} aria-label="Sort" title="Sort" onclick={(e) => toggle("sort", e)}>
-    <Icon name="arrow-down" size={13} />{#if !compact}<span class="label">Sort</span>{/if}{#if view.sort.length}<span class="badge">{view.sort.length}</span>{/if}
-  </button>
-  <button type="button" class="tool" class:on={pop?.which === "filter" || filters > 0} aria-expanded={pop?.which === "filter"} aria-label="Filter" title="Filter" onclick={(e) => toggle("filter", e)}>
-    <Icon name="sliders" size={13} />{#if !compact}<span class="label">Filter</span>{/if}{#if filters}<span class="badge">{filters}</span>{/if}
-  </button>
-  <button type="button" class="tool" class:on={pop?.which === "props"} aria-expanded={pop?.which === "props"} aria-label="Properties" title="Properties shown as columns" onclick={(e) => toggle("props", e)}>
-    <Icon name="list" size={13} />{#if !compact}<span class="label">Properties</span>{/if}
-  </button>
-  {#if basePath}
-    <button type="button" class="tool" class:on={pop?.which === "formulas"} aria-expanded={pop?.which === "formulas"} aria-label="Formulas" title="Formula columns" data-testid="base-formulas-btn" onclick={(e) => toggle("formulas", e)}>
-      <Icon name="sigma" size={13} />{#if !compact}<span class="label">Formulas</span>{/if}
+    <button type="button" class="tool" class:on={pop?.which === "filter" || filters > 0} aria-expanded={pop?.which === "filter"} aria-label="Filter" title="Filter" onclick={(e) => toggle("filter", e)}>
+      <Icon name="sliders" size={14} />{#if !compact}<span class="label">Filter</span>{/if}{#if filters}<span class="badge">{filters}</span>{/if}
     </button>
-    <button type="button" class="tool" class:on={pop?.which === "automations" || autoCount > 0} aria-expanded={pop?.which === "automations"} aria-label="Automations" title="Local automations & recurring notes" data-testid="base-automations-btn" onclick={(e) => toggle("automations", e)}>
-      <Icon name="clock" size={13} />{#if !compact}<span class="label">Automations</span>{/if}{#if autoCount}<span class="badge">{autoCount}</span>{/if}
-    </button>
-  {/if}
-  {@render tools?.()}
+    <button type="button" class="tool options" aria-label="View options" title="View options" aria-haspopup="menu" onclick={optionsMenu}><Icon name="more" size={16} /></button>
+    <button type="button" class="new" onclick={onnew} aria-label="New" aria-haspopup="dialog" title="Create a row in this view"><Icon name="plus" size={13} />{#if !compact}<span class="new-label">New</span>{/if}</button>
   </div>
-  <button type="button" class="new" onclick={onnew} aria-label="New" aria-haspopup="dialog" title="Create a row in this view"><Icon name="plus" size={12} />{#if !compact}<span class="new-label">New</span>{/if}</button>
 </div>
 
 {#if pop}
@@ -173,10 +172,10 @@
 {/if}
 
 <style>
-  .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 0 10px; border-bottom: 1px solid var(--border); min-width: 0; flex-wrap: wrap; }
+  .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--border); min-width: 0; }
   .view, .actions { display: flex; align-items: center; gap: 4px; min-width: 0; }
-  .view { flex: 1 1 13ch; }
-  .actions { justify-content: flex-end; flex-wrap: wrap; }
+  .view { flex: 1; }
+  .actions { flex: none; }
   .view-switch { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 7px; border-radius: var(--radius); color: var(--journal-ink); font: 500 1.36em/1.2 var(--journal-serif); letter-spacing: -.025em; min-width: 0; }
   .view-switch:hover, .view-switch:focus-visible { background: var(--journal-wash); }
   .view-switch :global(.icon), .view-switch svg { flex: none; color: var(--journal-green); }
@@ -186,26 +185,22 @@
   .tool:hover, .tool.on { color: var(--journal-green); }
   .tool:hover, .tool[aria-expanded="true"] { background: var(--journal-wash); }
   .badge { font-size: .8em; font-variant-numeric: tabular-nums; color: var(--journal-green); max-width: 11ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .group-badge { border-left: 1px solid var(--border); padding-left: 5px; }
   .new { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; padding: 0 11px; margin-left: 3px; border-radius: var(--radius); background: var(--journal-green); color: var(--bg); font-weight: 600; }
   .new:hover { box-shadow: inset 0 0 0 999px color-mix(in srgb, currentColor 12%, transparent); }
   .compact { padding: 5px 7px; gap: 3px; }
   .compact .view-switch { font: 600 1em var(--font-ui); }
   .compact .new { padding-inline: 8px; }
 
-  @container base (max-width: 940px) {
-    .label, .group-badge { display: none; }
-    .tool { min-width: 32px; }
+  .options { min-width: 34px; }
+  @container base (max-width: 520px) {
+    .label { display: none; }
+    .tool { min-width: 34px; }
   }
-  @container base (max-width: 550px) {
-    .toolbar:not(.compact) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-    .toolbar:not(.compact) .new { grid-column: 2; grid-row: 1; }
-    .actions { grid-column: 1 / -1; justify-content: space-between; }
-    .view-switch { min-width: 0; }
-    .tool, .new, .view-switch { min-height: 38px; }
-  }
-  @container base (max-width: 350px) {
-    .new-label { display: none; }
+  @container base (max-width: 390px) {
+    .count { display: none; }
     .actions { gap: 2px; }
+  }
+  @media (pointer: coarse) {
+    .tool, .new, .view-switch { min-height: 40px; }
   }
 </style>

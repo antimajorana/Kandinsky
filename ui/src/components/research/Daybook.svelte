@@ -39,7 +39,7 @@
   const selected = $derived(shelf.find(b => b.name === name) ?? shelf[0]);
   const index = $derived(selected ? shelf.indexOf(selected) : 0);
   const start = $derived(Math.floor(index / 3) * 3);
-  const date = $derived(chosen || selected?.days.at(-1) || today);
+  const date = $derived(chosen || today);
   const dateLabel = $derived(dateAtNoon(date).toLocaleDateString(undefined, { weekday:"long", day:"numeric", month:"short", ...(date.slice(0,4)!==today.slice(0,4) ? {year:"numeric"} : {}) }));
   const previous = $derived(selected?.days.filter(d => d < date).at(-1));
   const next = $derived(selected?.days.find(d => d > date));
@@ -220,6 +220,26 @@
           <button onclick={() => selected && open(materialsPane("", selected.name))} title="Open project files and notes">Project files</button>
           {#if date!==today}<button onclick={() => selectDate(today)}>Today</button>{/if}
         </div>
+        {#if error}<p role="alert">{error}</p>{/if}
+        {#if draft}
+          <form class="capture" onsubmit={e=>{e.preventDefault(); void capture();}}>
+            {#if draft.expanded}
+              <input aria-label="Entry title" placeholder="Entry title (optional)" bind:value={draft.title} disabled={busy}/>
+            {/if}
+            <div class="composer">
+              <textarea rows="3" aria-label="Add a thought" placeholder={date===today ? "Add a thought…" : "Add a thought for "+date+"…"}
+                bind:value={draft.notes} disabled={busy}
+                onkeydown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();void capture();}}}></textarea>
+              <button type="button" class:current={draft.expanded} aria-expanded={draft.expanded} aria-label="Entry details" title="Title and next steps" onclick={() => { if (draft) draft.expanded=!draft.expanded; }}><Icon name="edit" size={17}/></button>
+              <button type="submit" class="primary" aria-label="Save thought" title={"Save to "+selected.name+" · "+date} disabled={busy || !draft.notes.trim()}>
+                <Icon name="arrow-up" size={18}/>
+              </button>
+            </div>
+            {#if draft.expanded}
+              <textarea rows="2" placeholder="Next steps (one per line)" aria-label="Next steps" disabled={busy} bind:value={draft.next}></textarea>
+            {/if}
+          </form>
+        {/if}
         {#if selected.questionPath || question}
           <div class="question">
             {#if selected.questionPath}
@@ -257,6 +277,9 @@
           {:else}
             {#if !loading && !rows.length}
               <p class="muted">{selected.entries.length ? "No entries on this date." : "Start this notebook with a thought or observation."}</p>
+              {#if selected.days.length}
+                <button class="link" onclick={() => selectDate(selected.days.at(-1)!)}>View latest entry</button>
+              {/if}
             {/if}
           {/each}
           {#if tasks.length}
@@ -274,26 +297,6 @@
             </div>
           {/if}
         </div>
-        {#if error}<p role="alert">{error}</p>{/if}
-        {#if draft}
-          <form class="capture" onsubmit={e=>{e.preventDefault(); void capture();}}>
-            {#if draft.expanded}
-              <input aria-label="Entry title" placeholder="Entry title (optional)" bind:value={draft.title} disabled={busy}/>
-            {/if}
-            <div class="composer">
-              <button type="button" class:current={draft.expanded} aria-expanded={draft.expanded} aria-label="Entry details" title="Title and next steps" onclick={() => { if (draft) draft.expanded=!draft.expanded; }}><Icon name="edit" size={17}/></button>
-              <textarea rows="1" aria-label="Add a thought" placeholder={date===today ? "Add a thought…" : "Add a thought for "+date+"…"}
-                bind:value={draft.notes} disabled={busy}
-                onkeydown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();void capture();}}}></textarea>
-              <button type="submit" class="primary" aria-label="Save thought" title={"Save to "+selected.name+" · "+date} disabled={busy || !draft.notes.trim()}>
-                <Icon name="arrow-up" size={18}/>
-              </button>
-            </div>
-            {#if draft.expanded}
-              <textarea rows="2" placeholder="Next steps (one per line)" aria-label="Next steps" disabled={busy} bind:value={draft.next}></textarea>
-            {/if}
-          </form>
-        {/if}
       </section>
     </div>
   {:else}
@@ -317,7 +320,7 @@
   }
   .daybook :is(h1,h2,h3,p) {margin:0;padding:0;border:0;color:inherit}
   .daybook :is(h1,h2) {font:500 clamp(26px,3.1cqw,35px)/1.16 var(--journal-serif);letter-spacing:-.032em;color:var(--journal-ink)}
-  .daybook h1 {font-size:clamp(32px,4.6cqw,46px)}
+  .daybook h1 {font-size:clamp(32px,4.6cqw,46px);overflow-wrap:normal}
   .daybook button {
     display:inline-flex; gap:7px; align-items:center; justify-content:center;
     padding:7px; border:0; border-radius:var(--radius-lg); background:transparent;
@@ -341,7 +344,7 @@
   .shelf .volume:enabled:hover {background:transparent;color:var(--journal-green)}
   .shelf .volume[aria-pressed="true"]::after {content:"";position:absolute;inset:auto 0 0;height:3px;border-radius:4px;background:var(--journal-green)}
   .cover {display:block;position:relative;overflow:hidden;border-radius:4px 10px 10px 4px;box-shadow:0 4px 9px color-mix(in srgb,var(--k-black) 14%,transparent);transition:transform .18s var(--ease)}
-  .volume .cover {height:clamp(85px,14.2cqw,152px)}
+  .volume .cover {height:clamp(70px,10cqw,112px)}
   .cover::after {content:"";position:absolute;inset:0;background:var(--journal-binding);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--k-black) 8%,transparent)}
   @media (hover:hover) and (prefers-reduced-motion:no-preference) {
     .volume:hover .cover {transform:translateY(-3px)}
@@ -386,13 +389,13 @@
   .steps label {display:flex;gap:8px;align-items:first baseline;margin:5px 0;cursor:pointer}
   .steps input {margin:0;accent-color:var(--journal-green);cursor:pointer}
   .steps input:checked + span {color:var(--text-muted);text-decoration:line-through}
-  .capture {display:grid;gap:10px;margin-top:22px;border:1px solid var(--border-strong);border-radius:12px;padding:9px;background:var(--bg);color:var(--text-muted)}
+  .capture {display:grid;gap:10px;margin:12px 0 20px;border:1px solid var(--border-strong);border-radius:12px;padding:9px;background:var(--bg);color:var(--text-muted)}
   .capture:focus-within {border-color:var(--journal-green)}
   .capture textarea,.capture input {
     min-width:0;width:100%;background:transparent;color:var(--text);
     font:400 14px/1.5 var(--font-ui);border:0;outline:none;padding:4px 6px;resize:vertical;box-sizing:border-box;
   }
-  .composer textarea {resize:none;padding:5px 0;flex:1;field-sizing:content;max-height:160px;min-height:31px}
+  .composer textarea {resize:vertical;padding:5px 0;flex:1;field-sizing:content;max-height:240px;min-height:72px}
   .composer button.primary {padding:7px}
   .blank {text-align:center;max-width:420px;padding-top:clamp(28px,10cqw,120px);margin:auto}
   .blank p {margin:10px auto 22px;max-width:340px;color:var(--text-muted)}
@@ -407,7 +410,7 @@
     .daybook .tools button {min-width:36px;min-height:38px}
     .day-head h2 {font-size:clamp(22px,6cqw,28px)}
     .top .tools {gap:6px}
-    .shelf .cover {height:clamp(74px,18cqw,119px)}
+    .shelf .cover {height:clamp(62px,13cqw,90px)}
     .spine {padding-top:9px;font-size:16px}
     .capture :is(input,textarea) {font-size:16px}
     .byline {font-size:12px;margin:3px 0 10px}
@@ -433,6 +436,15 @@
   }
   @container daybook (max-width:310px) {
     .top,.day-head {flex-wrap:wrap}
+    .top .primary span {display:none}
+    .top .primary :global(.icon) {display:block}
+    .shelf:not(.solo) {display:flex;overflow-x:auto;padding-bottom:4px}
+    .shelf:not(.solo) .volume {flex:0 0 74px}
+    .composer {flex-wrap:wrap}
+    .composer textarea {flex:1 0 100%;min-height:72px}
+    .composer button.primary {margin-left:auto}
+    .moment {grid-template-columns:minmax(0,1fr);gap:2px}
+    .moment > div {grid-column:1}
     .shelf .cover {height:62px}
     .spine {font-size:13px}
     .pagination select {max-width:42%}

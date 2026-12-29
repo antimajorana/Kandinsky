@@ -49,7 +49,7 @@
   import { noteViewFor, shownAsNote } from "../lib/note-views.svelte";
   import type { LiveNote } from "../lib/note-live";
   import { hostOf, mirrorState, signInToMirror, type MirrorState } from "../lib/mirror";
-  import { below, popMenu } from "../lib/menu";
+  import { below, popMenu, type MenuItem } from "../lib/menu";
   import { chooseVault } from "../lib/vaults";
   import { readText } from "../lib/vault-files";
   import type { Problems } from "../lib/state.svelte";
@@ -447,7 +447,7 @@
     }
   }
 
-  function handleHeroAddProperty(): void {
+  function addInlineProperty(): void {
     if (!isMarkdown(path) || !ed) return;
     if (settings.config?.editor.properties === "panel" || settings.config?.editor.properties === "hidden") {
       setPropertiesView("inline");
@@ -566,6 +566,7 @@
 
   // Reuse the editor's live outline so unsaved sections appear here too.
   function openContents(e: MouseEvent): void {
+    const trigger = e.currentTarget as HTMLButtonElement;
     const active = editors.get(panel.id);
     const heads = active?.headings() ?? [];
     popMenu(below(e, [
@@ -575,41 +576,55 @@
       })) : [{ info: "No headings in this note" }]),
       "sep",
       { label: "Open outline", icon: "outline", run: () => open({ kind: "outline" }) },
-    ], 4));
+    ], 4), () => trigger.focus({ preventScroll: true }));
   }
 
   function openPageMenu(e: MouseEvent): void {
     const anchor = below(e, [], 4);
-    const direction = { label: "Toggle RTL / LTR text direction", hint: "Ctrl+Shift+X", icon: "text" as const, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:toggle-bidi", { detail: { view: ed?.view ?? null } })); } };
-    const layout = () => popMenu({ ...anchor, items: [
+    const trigger = e.currentTarget as HTMLButtonElement;
+    const restoreFocus = () => trigger.focus({ preventScroll: true });
+    const submenu = (items: MenuItem[]) => popMenu({ ...anchor, items: [
       { label: "Back to page actions", icon: "arrow-left", run: main },
       "sep",
+      ...items,
+    ] }, restoreFocus);
+    const direction = { label: "Toggle RTL / LTR text direction", hint: "Ctrl+Shift+X", icon: "text" as const, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:toggle-bidi", { detail: { view: ed?.view ?? null } })); } };
+    const layout = () => submenu([
       { label: smallText ? "Standard text size" : "Small text", icon: "text", run: () => { smallText = !smallText; } },
-      { label: isFullWidth ? "Standard reading width (740px)" : "Full width page", icon: "maximize", run: () => void toggleFullWidth() },
+      { label: isFullWidth ? "Standard reading width" : "Full width page", icon: "maximize", run: () => void toggleFullWidth() },
       { label: typewriterOn ? "Typewriter mode: On" : "Typewriter mode", icon: "rows", run: () => { typewriterOn = !typewriterOn; applyTypewriter(); } },
       { label: showBacklinks ? "Hide backlinks" : "Show backlinks", icon: "link", run: () => { showBacklinks = !showBacklinks; } },
       direction,
-    ] });
+    ]);
+    const appearance = () => submenu([
+      { label: "Choose icon…", icon: "circle", run: () => heroInst?.openIconPicker(trigger) },
+      { label: "Choose cover…", icon: "image", run: () => heroInst?.openCoverPicker(trigger) },
+    ]);
     function main(): void {
-      popMenu(anchor);
+      popMenu(anchor, restoreFocus);
     }
     anchor.items = [
       ...(isMarkdown(path)
         ? [
-            { label: isPageLocked ? "Unlock page" : "Lock page", icon: "key" as const, run: () => void togglePageLock() },
             { label: "Reading layout…", icon: "sliders" as const, run: layout },
+            { label: "Icon and cover…", icon: "image" as const, disabled: status !== "ready" || isPageLocked, run: appearance },
             { label: rawSource ? "Live preview mode" : "Raw Markdown (Ctrl+E)", hint: "Ctrl+E", icon: "code" as const, run: toggleSource },
             { label: "Properties drawer", icon: "table" as const, run: handleToggleProperties },
+            { label: "Add property", icon: "plus" as const, disabled: status !== "ready" || isPageLocked, run: addInlineProperty },
             { label: "Add comment on selection", icon: "notes" as const, run: openCommentOnSelection },
             { label: showComments ? "Hide comments" : `Comments${commentCount ? ` (${commentCount})` : ""}`, icon: "notes" as const, run: () => { showComments = !showComments; } },
             { label: "Record voice note (/voice)…", icon: "headphones" as const, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:voice-record", { detail: { view: ed?.view ?? null, path } })); } },
+            { label: isPageLocked ? "Unlock page" : "Lock page", icon: "key" as const, run: () => void togglePageLock() },
+            "sep" as const,
           ]
         : []),
+      { label: starred ? "Remove from Favorites" : "Add to Favorites", icon: "bookmark", run: () => toggleFileStar(path, shownName(path)) },
+      { label: "Share…", icon: "external-link", run: () => submenu(shareItems()) },
       { label: "Split right", icon: "panel-right" as const, run: () => open({ kind: "editor", path }, { beside: true }) },
       { label: "Outline", icon: "outline" as const, run: () => open({ kind: "outline" }) },
       { label: "Local Graph", icon: "graph" as const, run: () => open({ kind: "graph" }) },
       ...(!isMarkdown(path) ? [direction] : []),
-      { label: "Zen mode (distraction-free)", hint: "F11", icon: "maximize" as const, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:toggle-zen")); } },
+      ...(phone.on ? [{ label: "Focus", icon: "maximize" as const, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:toggle-zen")); } }] : []),
       "sep",
       ...(devMode && isMarkdown(path) && isResearchNote
         ? [
@@ -625,41 +640,32 @@
       "sep",
       { label: isMarkdown(path) ? "Move to Trash" : "Move file to Trash", icon: "trash" as const, danger: true, run: () => void trashThisNote() },
       ...(isMarkdown(path)
-        ? ["sep" as const, { label: `${wordCount.toLocaleString()} words · ${readMins} min read`, disabled: true, run: () => {} }]
+        ? ["sep" as const, { info: `${wordCount.toLocaleString()} words · ${readMins} min read` }]
         : []),
     ];
     main();
   }
 
-  function openShareMenu(e: MouseEvent): void {
-    popMenu(
-      below(e, [
-        { label: isMarkdown(path) ? "Copy Markdown" : "Copy file contents", icon: "copy", run: () => void copyText(current(), isMarkdown(path) ? "Markdown copied" : "Contents copied") },
-        ...(isMarkdown(path) ? [{ label: "Copy [[wikilink]]", icon: "link" as const, run: () => void copyText(`[[${shownName(path)}]]`, "Wikilink copied") }] : []),
-        { label: "Copy file path", icon: "file-text", run: () => void copyPath(path) },
-        ...(isMarkdown(path) ? [{ label: exportingPdf ? "Exporting PDF…" : "Export to PDF", icon: "download" as const, disabled: exportingPdf, run: () => void exportNotePdf() }] : []),
-        { label: "Print…", icon: "external-link", run: () => window.print() },
-      ], 4),
-    );
+  function shareItems(): MenuItem[] {
+    return [
+      { label: isMarkdown(path) ? "Copy Markdown" : "Copy file contents", icon: "copy", run: () => void copyText(current(), isMarkdown(path) ? "Markdown copied" : "Contents copied") },
+      ...(isMarkdown(path) ? [{ label: "Copy [[wikilink]]", icon: "link" as const, run: () => void copyText(`[[${shownName(path)}]]`, "Wikilink copied") }] : []),
+      { label: "Copy file path", icon: "file-text", run: () => void copyPath(path) },
+      ...(isMarkdown(path) ? [{ label: exportingPdf ? "Exporting PDF…" : "Export to PDF", icon: "download" as const, disabled: exportingPdf, run: () => void exportNotePdf() }] : []),
+      { label: "Print…", icon: "external-link", run: () => window.print() },
+    ];
   }
 
   const heroProps = $state({
     path,
     noteProps: null as Record<string, unknown> | null,
     view: (): EditorView | null => ed?.view ?? null,
-    isFullWidth: false,
-    onToggleWidth: () => void toggleFullWidth(),
-    onToggleProperties: () => handleHeroAddProperty(),
   });
-
-  $effect(() => {
-    heroProps.noteProps = noteProps ?? null;
-    heroProps.isFullWidth = isFullWidth;
-  });
+  $effect(() => { heroProps.noteProps = noteProps ?? null; });
+  let heroInst: ReturnType<typeof NoteHero> | null = null;
 
   onMount(() => {
     let heroSlot: HTMLDivElement | null = null;
-    let heroInst: Record<string, unknown> | null = null;
     const tickInterval = setInterval(() => { nowTick = Date.now(); }, 30_000);
     const onToggleSource = () => {
       if (panel.isActive && ed && isMarkdown(path)) rawSource = ed.toggleSourceMode();
@@ -874,55 +880,43 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="editor-pane" class:is-md={isMarkdown(path)} class:full-width={isFullWidth} class:small-text={smallText} class:is-locked={isPageLocked} class:drawn ondragover={handlePaneDragOver} ondrop={handlePaneDrop}>
-  {#if noteView}
-    <button class="note-view-switch" onclick={() => (drawn ? shownAsNote.add(path) : shownAsNote.delete(path))}
-      title={drawn ? "The note's markdown, to edit" : `Drawn as ${noteView.title.toLowerCase()}`}>{drawn ? "Show as note" : `Show as ${noteView.title.toLowerCase()}`}</button>
-  {/if}
-  {#if isNotionShell() || (settings.config?.editor.breadcrumbs ?? true)}
-    <PaneTopbar {path} title={shownName(path)} ariaLabel="Path" showFileIcon={!isMarkdown(path)}
-      {starred} {editedLabel} onStar={() => toggleFileStar(path, shownName(path))}
-      onContents={!drawn && (isMarkdown(path) || /\.tex$/i.test(path)) ? openContents : undefined}
-      onShare={openShareMenu} onMore={openPageMenu} moreTestId="editor-more-btn" moreLabel="Page actions">
-      {#snippet titleBadge()}
-        {#if rawSource}
-          <button type="button" class="source-chip" onclick={toggleSource} title="Switch back to Live Preview (Ctrl+E)">SOURCE</button>
-        {/if}
-        {#if isPageLocked}
-          <button type="button" class="locked-chip" data-testid="page-locked-pill" onclick={() => void togglePageLock()} title="Page is read-only — click to unlock">
-            <Icon name="key" size={11} />
-            Locked
-          </button>
-        {/if}
-      {/snippet}
-      {#snippet actions()}
-        {#if upstream}
-          <button type="button" class="upstream-chip" class:stale={upstream.state === "stale"} data-testid="upstream-health-pill"
-            onclick={openUpstreamMenu}
-            title={upstream.reasons.map((r) => `${r.target} (${r.relation}): ${r.detail}`).join("\n")}>
-            {upstream.state === "stale" ? "Upstream stale" : "Upstream changed"}
-          </button>
-        {/if}
-        {#if isMarkdown(path) && status === "ready" && isResearchNote}
-          <span class="oracle-slot" class:notion-quiet={isNotionShell()} bind:this={oracleSlotEl}>
-            <OracleBar {path} flush={() => save(false)} gotoLine={(line) => ed?.gotoLine(line)} />
-          </span>
-        {/if}
-      {/snippet}
-    </PaneTopbar>
-  {:else if isMarkdown(path) && status === "ready" && isResearchNote}
-    <header class="topbar compact">
-      <div class="top-actions" style="margin-left: auto;">
-        {#if upstream}
-          <button type="button" class="upstream-chip" class:stale={upstream.state === "stale"} data-testid="upstream-health-pill"
-            onclick={openUpstreamMenu}
-            title={upstream.reasons.map((r) => `${r.target} (${r.relation}): ${r.detail}`).join("\n")}>
-            {upstream.state === "stale" ? "Upstream stale" : "Upstream changed"}
-          </button>
-        {/if}
-        <OracleBar {path} flush={() => save(false)} gotoLine={(line) => ed?.gotoLine(line)} />
-      </div>
-    </header>
-  {/if}
+  <PaneTopbar {path} title={shownName(path)} ariaLabel="Path" showFileIcon={!isMarkdown(path)}
+    showLocation={isNotionShell() || (settings.config?.editor.breadcrumbs ?? true)}
+    showTitle={!isMarkdown(path) || rawSource || drawn || status !== "ready" || !(settings.config?.editor.inline_title ?? true)}
+    {editedLabel}
+    onContents={!drawn && (isMarkdown(path) || /\.tex$/i.test(path)) ? openContents : undefined}
+    onMore={openPageMenu} moreTestId="editor-more-btn" moreLabel="Page actions">
+    {#snippet titleBadge()}
+      {#if rawSource}
+        <button type="button" class="source-chip" onclick={toggleSource} title="Switch back to Live Preview (Ctrl+E)">Source</button>
+      {/if}
+      {#if isPageLocked}
+        <button type="button" class="locked-chip" data-testid="page-locked-pill" onclick={() => void togglePageLock()} title="Page is read-only. Click to unlock.">
+          <Icon name="key" size={11} />
+          Locked
+        </button>
+      {/if}
+    {/snippet}
+    {#snippet actions()}
+      {#if upstream}
+        <button type="button" class="upstream-chip" class:stale={upstream.state === "stale"} data-testid="upstream-health-pill"
+          onclick={openUpstreamMenu}
+          title={upstream.reasons.map((r) => `${r.target} (${r.relation}): ${r.detail}`).join("\n")}>
+          {upstream.state === "stale" ? "Upstream stale" : "Upstream changed"}
+        </button>
+      {/if}
+      {#if isMarkdown(path) && status === "ready" && isResearchNote}
+        <span class="oracle-slot" bind:this={oracleSlotEl}>
+          <OracleBar {path} flush={() => save(false)} gotoLine={(line) => ed?.gotoLine(line)} />
+        </span>
+      {/if}
+      {#if noteView}
+        <button type="button" class="note-view-switch" onclick={() => (drawn ? shownAsNote.add(path) : shownAsNote.delete(path))}>
+          {drawn ? "Show as note" : `Show as ${noteView.title.toLowerCase()}`}
+        </button>
+      {/if}
+    {/snippet}
+  </PaneTopbar>
   {#if conflict}
     <div class="banner banner-warn" role="alert">
       <span><strong>{shownPath(path)}</strong> changed on disk while you were editing.</span>
@@ -998,97 +992,37 @@
   .mirror-chip:hover { opacity: 1; color: var(--text); }
   .mirror-chip.down { color: var(--text-faint); border-style: dashed; }
   .drawn .editor-row, .drawn :global(.format-bar) { display: none; }
-  .note-view-switch { position: absolute; top: 46px; right: 14px; z-index: 4; padding: 2px 9px; border-radius: 6px; border: 1px solid var(--border);
-    background: var(--bg); color: var(--text-muted); font-size: calc(12px * var(--ui-scale, 1)); }
+  .note-view-switch {
+    min-height: 28px; padding: 0 7px; border-radius: var(--radius-sm); color: var(--text-muted); font: inherit;
+  }
   .note-view-switch:hover { color: var(--text); background: var(--bg-hover); }
   .editor-row { flex: 1; min-height: 0; display: flex; position: relative; } /* the phone's properties sheet covers it */
   .editor-col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .editor-body { flex: 1; display: flex; min-width: 0; min-height: 0; }
   .editor-host { flex: 1; min-width: 0; min-height: 0; }
 
-  .topbar {
-    flex: none; height: 40px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between;
-    gap: 12px; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text-muted);
-    border-bottom: 1px solid var(--border); background: var(--bg); position: relative; z-index: 5; white-space: nowrap;
+  .source-chip, .locked-chip {
+    display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 2px 6px; min-height: 24px;
+    border-radius: var(--radius-sm); font-size: calc(11px * var(--ui-scale, 1));
   }
-  .topbar.compact { height: 32px; padding: 0 14px; }
-  .source-chip { font-family: var(--font-mono); font-size: 10px; font-weight: 600; letter-spacing: .04em; padding: 1px 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent); margin-left: 4px; cursor: pointer; }
-  .source-chip:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
-  .locked-chip { display: inline-flex; align-items: center; gap: 4px; font-size: calc(11px * var(--ui-scale, 1)); font-weight: 500; padding: 1px 7px; border-radius: 999px; background: var(--yellow-soft); color: var(--yellow); border: 1px solid color-mix(in srgb, var(--yellow) 36%, transparent); margin-left: 4px; cursor: pointer; flex: none; }
+  .source-chip { color: var(--text-muted); }
+  .source-chip:hover { background: var(--bg-hover); }
+  .locked-chip { color: var(--yellow); background: var(--yellow-soft); }
   .locked-chip:hover { background: color-mix(in srgb, var(--yellow) 18%, transparent); }
-
-  .top-actions { display: inline-flex; align-items: center; gap: 10px; flex: none; font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-faint); }
-  .oracle-slot :global(.oracle-bar) { margin-left: 0; }
   .oracle-slot { display: inline-flex; align-items: center; }
-  /* In Notion shell mode, keep a calm, discoverable 22px ◎ Run c_lint trigger visible at rest
-     and smoothly reveal File to Wiki… on topbar hover, focus, or active c_lint / Wiki modal state. */
-  .oracle-slot.notion-quiet {
-    --ob-gap: 0px;
-    --ob-wiki-w: 0px;
-    --ob-wiki-op: 0;
-    --ob-wiki-px: 0px;
-    --ob-wiki-bw: 0px;
-    --ob-wiki-pe: none;
-    --ob-pill-fg: var(--text-faint);
-    --ob-pill-bg: transparent;
-    --ob-pill-px: 7px;
+  .oracle-slot :global(.wiki-btn) { display: none; }
+  .oracle-slot :global(.clint-pill:not(.clean):not(.issues):not(.running)) {
+    background: transparent; border-color: transparent; color: var(--text-muted);
   }
-  :global(.kandinsky-pane-topbar:hover) .oracle-slot.notion-quiet,
-  .oracle-slot.notion-quiet:hover,
-  .oracle-slot.notion-quiet:focus-within,
-  .oracle-slot.notion-quiet:has(:global(.clean)),
-  .oracle-slot.notion-quiet:has(:global(.issues)),
-  .oracle-slot.notion-quiet:has(:global(.running)),
-  .oracle-slot.notion-quiet:has(:global(.clint-pop)),
-  .oracle-slot.notion-quiet:has(:global(.lint-popover)),
-  .oracle-slot.notion-quiet:has(:global(.modal-backdrop)),
-  .oracle-slot.notion-quiet:has(:global(.wiki-backdrop)) {
-    --ob-gap: 6px;
-    --ob-wiki-w: 130px;
-    --ob-wiki-op: 1;
-    --ob-wiki-px: 8px;
-    --ob-wiki-bw: 1px;
-    --ob-wiki-pe: auto;
-    --ob-pill-fg: var(--text-muted);
-    --ob-pill-bg: var(--bg-elev);
-    --ob-pill-px: 8px;
-  }
-  .oracle-slot.notion-quiet :global(.oracle-bar) {
-    gap: var(--ob-gap);
-    transition: gap 150ms ease;
-  }
-  .oracle-slot.notion-quiet :global(.clint-pill:not(.clean):not(.issues):not(.running)) {
-    height: 22px;
-    padding: 0 var(--ob-pill-px);
-    font-size: calc(11.5px * var(--ui-scale, 1));
-    color: var(--ob-pill-fg);
-    background: var(--ob-pill-bg);
-    border-color: var(--border);
-  }
-  .oracle-slot.notion-quiet :global(.clint-pill:hover:not(:disabled)) {
-    background: var(--bg-hover);
-    color: var(--text);
-    border-color: var(--border-strong);
-  }
-  .oracle-slot.notion-quiet :global(.wiki-btn) {
-    max-width: var(--ob-wiki-w);
-    opacity: var(--ob-wiki-op);
-    padding-inline: var(--ob-wiki-px);
-    border-width: var(--ob-wiki-bw);
-    pointer-events: var(--ob-wiki-pe);
-    overflow: hidden;
-    transition: max-width 160ms ease, opacity 130ms ease, padding 160ms ease, border-width 160ms ease, background 120ms ease, color 120ms ease, border-color 120ms ease;
-  }
-  .oracle-slot.notion-quiet :global(.wiki-btn:hover) {
-    background: var(--bg-hover);
-    color: var(--text);
-    border-color: var(--border-strong);
+  .oracle-slot :global(.clint-pill:hover:not(:disabled)) { background: var(--bg-hover); color: var(--text); }
+  :global(html.kandinsky-zen) .editor-pane :global(:is(.comments-drawer, .props-panel, .backlinks)) { display: none; }
+  :global(html.kandinsky-zen:not(.phone)) .editor-pane :global(.live-cm .cm-scroller > .cm-note-hero-slot:not(:has(.note-cover)) ~ .cm-content) {
+    padding-top: clamp(48px, 8vh, 88px);
   }
   .upstream-chip { padding: 2px 8px; border-radius: 999px; font-size: calc(11.5px * var(--ui-scale, 1)); font-weight: 500; background: var(--yellow-soft); color: var(--yellow); border: 1px solid color-mix(in srgb, var(--yellow) 36%, transparent); cursor: pointer; white-space: nowrap; }
   .upstream-chip:hover { background: color-mix(in srgb, var(--yellow) 18%, transparent); }
   .upstream-chip.stale { background: var(--red-soft); color: var(--red); border-color: color-mix(in srgb, var(--red) 38%, transparent); }
   .upstream-chip.stale:hover { background: color-mix(in srgb, var(--red) 18%, transparent); }
-  :global(html.phone) .topbar { justify-content: flex-end; height: 36px; padding: 0 10px; }
 
   .editor-host :global(.cm-editor) { height: 100%; }
   .new-file-hint { font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-faint); padding: 6px 16px 0; text-align: center; }

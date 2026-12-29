@@ -14,7 +14,9 @@ test("the vault in the explorer: browse, sort, upload from the computer, rename,
   await runCommand(page, "the explorer", "Files: the explorer (vault, SSH hosts, servers)");
   const pane = page.locator(".explorer");
   const row = (name: string) => pane.locator(".x-row", { has: page.locator(".label", { hasText: new RegExp(`^${name.replace(/[.[\]]/g, "\\$&")}$`) }) });
-  await expect(pane.locator(".place.on")).toBeVisible(); // the vault, at the left
+  await pane.getByRole("button", { name: "Places" }).click();
+  await expect(page.getByRole("dialog", { name: "Places" }).locator(".place.on")).toBeVisible();
+  await page.keyboard.press("Escape");
   await row("explorer-test").dblclick();
   await expect(row("alpha.md")).toContainText("15 B");
   await expect(pane.locator(".crumbs")).toContainText("explorer-test");
@@ -90,7 +92,8 @@ test("thumbnails: pictures and the first page of PDFs, by keys, remembered", asy
   const pane = page.locator(".explorer");
   const row = (name: string) => pane.locator(".x-row", { has: page.locator(".label", { hasText: name }) });
   await row("thumbs-test").dblclick();
-  await pane.getByRole("button", { name: "Thumbnails" }).click();
+  await pane.getByRole("button", { name: "Folder actions" }).click();
+  await page.getByRole("menuitem", { name: "Thumbnails" }).click();
   await expect(pane.locator(".list")).toHaveClass(/thumbs/);
   await expect(row("dot.png")).toHaveClass(/has-thumb/);
   await expect(row("paper.pdf")).toHaveClass(/has-thumb/);
@@ -108,6 +111,7 @@ test("thumbnails: pictures and the first page of PDFs, by keys, remembered", asy
   await page.getByText("Finish the GW notes.").waitFor();
   await runCommand(page, "the explorer", "Files: the explorer (vault, SSH hosts, servers)");
   await expect(page.locator(".explorer .list")).toHaveClass(/thumbs/);
-  await page.locator(".explorer").getByRole("button", { name: "List" }).click();
+  await page.locator(".explorer").getByRole("button", { name: "Folder actions" }).click();
+  await page.getByRole("menuitem", { name: "List", exact: true }).click();
   await expect(page.locator(".explorer .list")).not.toHaveClass(/thumbs/);
 });

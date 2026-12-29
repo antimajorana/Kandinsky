@@ -24,9 +24,10 @@ test("companions fold away, a folder with its own note opens it, the eye shows e
     await expect(page.locator(".cm-content").filter({ hasText: "The paper" })).toBeVisible();
     await expect(page.locator('.row[data-path="tc/k/chap.pdf"]')).toBeVisible();
     for (const hidden of ["tc/k/k.md", "tc/k/chap.pdf.excalidraw", "tc/k/data.md"]) await expect(page.locator(`.row[data-path="${hidden}"]`)).toHaveCount(0);
-    // the eye: the sidebar tree header's own button, everything, then hidden again
+    // The file options menu shows everything, then hides it again.
     const eye = async () => {
-      await page.getByTestId("sidebar").getByRole("button", { name: "Show hidden files" }).click();
+      await page.getByTestId("sidebar").getByRole("button", { name: "File options" }).click();
+      await page.getByRole("menuitem", { name: /^(Show|Hide) hidden files$/ }).click();
     };
     await eye();
     for (const shown of ["tc/k/k.md", "tc/k/chap.pdf.excalidraw", "tc/k/data.md", "tc/mail files"]) await expect(page.locator(`.row[data-path="${shown}"]`)).toBeVisible();

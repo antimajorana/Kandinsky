@@ -1,6 +1,5 @@
 <script lang="ts">
-  // NoteHero: mounted above `.cm-content` inside `ed.view.scrollDOM` so cover banners and hero actions
-  // scroll naturally with the note without shifting CodeMirror document offsets.
+  // The cover scrolls with the note. Appearance pickers are shared with generated pages.
   import type { EditorView } from "@codemirror/view";
   import EmojiIconPicker from "./EmojiIconPicker.svelte";
   import Popover, { type VirtualAnchor } from "./Popover.svelte";
@@ -53,10 +52,8 @@
 
   let resolvedCoverUrl = $state<string | null>(null);
   let resolvedIconUrl = $state<string | null>(null);
-  let gutterWidth = $state(18);
   let iconAnchor = $state<HTMLElement | VirtualAnchor | null>(null);
   let coverAnchor = $state<HTMLElement | null>(null);
-  let iconBtnEl = $state<HTMLButtonElement>();
   let coverBtnEl = $state<HTMLButtonElement>();
   let customCoverInput = $state("");
 
@@ -113,7 +110,7 @@
           btn.classList.add("is-image-emblem");
         } else if (btn.classList.contains("is-image-emblem")) {
           btn.classList.remove("is-image-emblem");
-          btn.textContent = hasExplicitIcon ? rawIcon : (isNotionShell() ? "◎" : "");
+          btn.textContent = hasExplicitIcon ? rawIcon : (pageLayout && isNotionShell() ? "◎" : "");
         }
       });
     };
@@ -121,36 +118,6 @@
     const mo = new MutationObserver(syncEmblems);
     mo.observe(root, { childList: true, subtree: true });
     return () => mo.disconnect();
-  });
-
-  // Measure `.cm-gutters` width so `.hero-measure` aligns to the exact pixel column of `.cm-content`
-  $effect(() => {
-    const v = view();
-    if (!v) { gutterWidth = 0; return; }
-    let raf = 0;
-    const measure = () => {
-      const g = v.dom.querySelector<HTMLElement>(".cm-gutters");
-      const next = g ? Math.round(g.getBoundingClientRect().width) : 0;
-      if (next !== gutterWidth) gutterWidth = next;
-    };
-    const syncGutter = () => {
-      raf = 0;
-      if (!v.dom.isConnected) return;
-      measure();
-    };
-    const scheduleSync = () => {
-      if (raf) return;
-      raf = requestAnimationFrame(syncGutter);
-    };
-    if (v.dom.isConnected) measure();
-    const ro = new ResizeObserver(scheduleSync);
-    const g = v.dom.querySelector<HTMLElement>(".cm-gutters");
-    if (g) ro.observe(g);
-    ro.observe(v.dom);
-    return () => {
-      if (raf) { cancelAnimationFrame(raf); raf = 0; }
-      ro.disconnect();
-    };
   });
 
   // Resolve non-preset vault or remote cover URLs and remeasure CodeMirror when cover toggles
@@ -214,7 +181,12 @@
   const resetDefaultIcon = () => { iconAnchor = null; void writeFrontmatterProp("icon", null); };
   const removeIcon = () => { iconAnchor = null; void writeFrontmatterProp("icon", isNotionShell() ? "none" : null); };
 
-  function openCoverPicker(target?: HTMLElement): void {
+  export function openIconPicker(target: HTMLElement): void {
+    coverAnchor = null;
+    iconAnchor = iconAnchor === target ? null : target;
+  }
+
+  export function openCoverPicker(target?: HTMLElement): void {
     iconAnchor = null;
     const btn = target ?? coverBtnEl ?? null;
     customCoverInput = isPresetCover ? "" : coverValue;
@@ -244,39 +216,42 @@
   const handleWidth = () => (onToggleWidth ? onToggleWidth() : void writeFrontmatterProp("width", isFullWidth ? null : "full"));
 </script>
 
-<div class="note-hero" class:has-cover={Boolean(coverValue)} class:page-layout={pageLayout} class:full-width={isFullWidth} class:pop-open={Boolean(iconAnchor || coverAnchor)}>
+<div class="note-hero" class:has-cover={Boolean(coverValue)} class:full-width={isFullWidth} class:pop-open={Boolean(iconAnchor || coverAnchor)}>
   {#if coverValue}
     <div class="note-cover {isPresetCover ? `preset-${coverValue}` : 'preset-image'}" data-testid="note-cover">
       {#if !isPresetCover && resolvedCoverUrl}
         <img src={resolvedCoverUrl} alt="" class="cover-img" />
       {/if}
-      <div class="cover-controls">
-        <button type="button" class="cover-btn" onclick={(e) => openCoverPicker(e.currentTarget)}>Change cover</button>
-        <button type="button" class="cover-btn" onclick={() => chooseCover(null)}>Remove</button>
-      </div>
+      {#if pageLayout}
+        <div class="cover-controls">
+          <button type="button" class="cover-btn" onclick={(e) => openCoverPicker(e.currentTarget)}>Change cover</button>
+          <button type="button" class="cover-btn" onclick={() => chooseCover(null)}>Remove</button>
+        </div>
+      {/if}
     </div>
   {/if}
 
-  <div class="hero-row" style:padding-left="{gutterWidth}px">
-    <div class="hero-measure">
-      <div class="hero-actions" data-testid="hero-actions">
-        <button type="button" class="hero-act" bind:this={iconBtnEl}
-          onclick={() => { coverAnchor = null; iconAnchor = iconAnchor === iconBtnEl ? null : (iconBtnEl ?? null); }}>
-          {hasExplicitIcon ? "Change icon" : "Add icon"}
-        </button>
-        <button type="button" class="hero-act" bind:this={coverBtnEl} onclick={() => openCoverPicker(coverBtnEl)}>
-          {coverValue ? "Change cover" : "Add cover"}
-        </button>
-        <button type="button" class="hero-act" data-testid="hero-add-property" onclick={handleProperties}>
-          {pageLayout ? "Properties" : "+ Add property"}
-        </button>
-        <button type="button" class="hero-act hero-width-btn" class:active={isFullWidth} onclick={handleWidth}
-          title={isFullWidth ? (pageLayout ? "Switch to standard 1080px page width" : "Switch to standard 740px reading width") : (pageLayout ? "Expand page to full width" : "Expand note to full width")}>
-          {isFullWidth ? "Standard width" : "Full width"}
-        </button>
+  {#if pageLayout}
+    <div class="hero-row">
+      <div class="hero-measure">
+        <div class="hero-actions" data-testid="hero-actions">
+          <button type="button" class="hero-act" onclick={(e) => openIconPicker(e.currentTarget)}>
+            {hasExplicitIcon ? "Change icon" : "Add icon"}
+          </button>
+          <button type="button" class="hero-act" bind:this={coverBtnEl} onclick={() => openCoverPicker(coverBtnEl)}>
+            {coverValue ? "Change cover" : "Add cover"}
+          </button>
+          <button type="button" class="hero-act" data-testid="hero-add-property" onclick={handleProperties}>
+            Properties
+          </button>
+          <button type="button" class="hero-act hero-width-btn" class:active={isFullWidth} onclick={handleWidth}
+            title={isFullWidth ? "Switch to standard 1080px page width" : "Expand page to full width"}>
+            {isFullWidth ? "Standard width" : "Full width"}
+          </button>
+        </div>
       </div>
     </div>
-  </div>
+  {/if}
 </div>
 
 {#if iconAnchor}
@@ -284,6 +259,7 @@
     <EmojiIconPicker
       {path}
       currentIcon={rawIcon}
+      showDefault={pageLayout}
       onSelect={chooseIcon}
       onResetDefault={resetDefaultIcon}
       onRemove={removeIcon}
@@ -366,17 +342,12 @@
   .cover-btn:hover { background: rgba(21, 22, 26, 0.9); } /* literal: translucent badge over arbitrary cover image */
 
   .hero-row { width: 100%; box-sizing: border-box; }
-  /* Evaluated at `--prose-size` so `ch`-based `--prose-width` matches `.live-cm .cm-content` to the exact pixel */
   .hero-measure {
-    font-size: var(--prose-size, 15.5px);
-    max-width: calc(var(--prose-width, var(--line-width, 740px)) + 112px);
-    margin: 0 auto; padding: 29px var(--note-padding) 8px; width: 100%; box-sizing: border-box;
+    max-width: 1080px; margin: 0 auto; padding: 24px 36px 4px; width: 100%; box-sizing: border-box;
   }
   .has-cover .hero-measure { padding-top: 16px; }
-  .page-layout .hero-measure { max-width: 1080px; padding: 24px 36px 4px; }
-  .page-layout.has-cover .hero-measure { padding-top: 16px; }
-  .page-layout.full-width .hero-measure { max-width: none; }
-  @container (max-width: 760px) { .page-layout .hero-measure { padding: 18px 18px 4px; } }
+  .full-width .hero-measure { max-width: none; }
+  @container (max-width: 760px) { .hero-measure { padding: 18px 18px 4px; } }
   :global(html.phone) .hero-measure { padding: 16px 16px 4px; }
   .hero-actions {
     display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted);
@@ -385,8 +356,6 @@
   .note-hero:hover .hero-actions,
   .note-hero:focus-within .hero-actions,
   .note-hero.pop-open .hero-actions,
-  :global(.cm-scroller:has(> .cm-note-hero-slot:hover)) .hero-actions,
-  :global(.cm-scroller:has(.inline-title-wrap:hover, .inline-title:hover, .cm-page-title-h1:hover)) .hero-actions,
   :global(.page-scroll:has(.page-head:hover)) .hero-actions,
   :global(:root[data-touch]) .hero-actions,
   :global(html.phone) .hero-actions { opacity: 1; }
@@ -397,7 +366,6 @@
   .note-hero:hover .hero-width-btn,
   .note-hero:focus-within .hero-width-btn,
   .note-hero.pop-open .hero-width-btn,
-  :global(.cm-scroller:has(.inline-title-wrap:hover, .inline-title:hover, .cm-page-title-h1:hover)) .hero-width-btn,
   :global(:root[data-touch]) .hero-width-btn,
   .hero-width-btn:focus-visible,
   .hero-width-btn.active { opacity: 1; }

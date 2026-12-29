@@ -715,14 +715,14 @@
     display: flex; align-items: center;
   }
   .reader-head {
-    justify-content: space-between; gap: 5px 12px; padding: 8px clamp(8px, 2%, 22px) 5px;
+    justify-content: space-between; gap: 4px 10px; padding: 4px clamp(8px, 2%, 18px) 2px;
     position: relative; z-index: 31; flex: none;
   }
   .title { flex: 1 1 0; min-width: 0; gap: 4px 8px; flex-wrap: wrap; }
   .name {
     flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     color: var(--reader-ink); margin: 0; padding: 0; border: 0;
-    font: 500 calc(22px * var(--ui-scale, 1))/1.18 var(--reader-serif); letter-spacing: -.025em;
+    font: 500 calc(19px * var(--ui-scale, 1))/1.18 var(--reader-serif); letter-spacing: -.02em;
   }
   .engine { color: var(--text-muted); font-size: .83em; }
   .document-actions { flex: none; gap: 2px; }
@@ -747,7 +747,7 @@
   .menu-items button[aria-pressed="true"] { color: var(--reader-green); background: var(--reader-wash); }
   .menu-items hr { margin: 3px 4px; background: var(--border); height: 1px; border: 0; }
   .toolbar {
-    gap: 4px 8px; flex-wrap: wrap; padding: 4px clamp(8px, 2%, 22px) 6px;
+    gap: 3px 8px; flex-wrap: wrap; padding: 2px clamp(8px, 2%, 18px) 4px;
     border-bottom: 1px solid var(--border); color: var(--text-muted); flex: none;
   }
   .navigation, .page-tools, .annotation, .tools, .tool-options { gap: 2px; flex-wrap: wrap; }
@@ -785,8 +785,12 @@
   .viewer-container { position: absolute; inset: 0; overflow: auto; background: var(--pdf-bg); outline: none; }
   .overlay button { margin-top: 8px; padding: 4px 12px; border: 1px solid var(--border-strong); border-radius: 6px; pointer-events: auto; }
   .overlay button:hover { background: var(--bg-hover); }
+  @container reader (max-width: 700px) {
+    .annotate-toggle { display: inline-flex; }
+    .annotation { display: none; flex: 1 0 100%; }
+    .annotation.expanded { display: flex; }
+  }
   @container reader (max-width: 510px) {
-    .name { font-size: calc(19px * var(--ui-scale, 1)); }
     .note-label { display: none; }
     .side-panel { position: absolute; inset: 0 auto 0 0; width: min(260px, 78%); z-index: 23; box-shadow: var(--shadow-pop); }
   }

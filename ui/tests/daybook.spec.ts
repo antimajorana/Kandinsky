@@ -26,6 +26,16 @@ test("a journal opens as a notebook and captures into the selected day without t
   await page.goto("/");
   const book = page.getByTestId("daybook");
   const home = await read(request,"Home.page");
+  await expect(book.getByLabel("Add a thought")).toBeVisible();
+  const sidebar = page.getByTestId("sidebar");
+  await page.setViewportSize({width:390,height:844});
+  await expect(page.locator(".phone-bar")).toBeVisible();
+  await expect(sidebar).toBeHidden();
+  await expect(page.getByRole("button",{name:"Page tools"})).toHaveCount(0);
+  expect(await book.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.setViewportSize({width:1180,height:800});
+  await expect(sidebar).toBeVisible();
+  await book.getByRole("button", {name:"View latest entry"}).click();
   await expect(book.getByText("Phase shift")).toBeVisible();
   await expect(book.getByText("Example")).toHaveCount(0);
   const step = book.getByRole("checkbox", {name:"Repeat measurement"});
@@ -64,8 +74,10 @@ test("a journal opens as a notebook and captures into the selected day without t
 test("a new question is a linked Markdown note, and the calendar fits a narrow screen", async ({page,request}) => {
   await page.setViewportSize({width:360,height:740});
   await page.goto("/");
+  await expect(page.getByRole("button",{name:"Page tools"})).toBeVisible();
   await page.getByRole("button",{name:"Daybook",exact:true}).click();
   const book = page.getByTestId("daybook");
+  await expect(page.getByRole("button",{name:"Page tools"})).toHaveCount(0);
   await book.getByRole("button",{name:"New notebook"}).click();
   const dialog = page.getByRole("dialog",{name:"New notebook"});
   await dialog.getByLabel("Notebook name").fill("Daybook sample");

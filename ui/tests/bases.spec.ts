@@ -148,7 +148,8 @@ test("a column's summary, groups in a table, a card's picture — each written t
   await expect(pane.getByRole("button", { name: "Summary of Price" })).toContainText("12");
   await expect.poll(() => text("db/shop.base")).toMatch(/summaries:\n\s+note\.price: Sum/);
 
-  await pane.getByRole("button", { name: "Sort" }).click();
+  await pane.getByRole("button", { name: "View options" }).click();
+  await page.getByRole("menuitem", { name: /^Sort/ }).click();
   await page.getByRole("button", { name: "Group by" }).click();
   await page.getByRole("menuitem", { name: "Shop" }).click();
   await page.keyboard.press("Escape");

@@ -4,6 +4,7 @@
   import RecordPicker from "./RecordPicker.svelte";
   import RecordComparison from "./RecordComparison.svelte";
   import MaterialInspector from "./MaterialInspector.svelte";
+  import { below, popMenu, type MenuItem } from "../../lib/menu";
   import { api } from "../../lib/api";
   import { openPath } from "../../lib/dock";
   import { movedTabs } from "../../lib/gone-files";
@@ -24,10 +25,11 @@
 
   let host: HTMLElement;
   let list = $state<HTMLElement>();
+  let inspector = $state<MaterialInspector>();
   let local = $state.raw<BaseView>();
   let current = $derived(view ?? local);
   let title = $derived(project || (basePath && shownName(basePath).replace(/\.base$/i, "")) || basename(folder) || "Vault");
-  let scope = $derived(project ? "Daybook" : folder ? dirOf(folder) || "Vault" : "Files & Bases");
+  let scope = $derived(project ? "Daybook" : basePath ? view?.name : folder ? dirOf(folder) || "Vault" : "");
   let search = $state("");
   let query = $derived(search.trim().toLowerCase());
   // svelte-ignore state_referenced_locally -- initial state, local to this tab
@@ -46,7 +48,7 @@
   let comparison = $state<string[]>([]);
   let undo = $state<{ title: string; run: () => Promise<void> }>();
   let rows = $derived((current?.rows ?? []).filter(r => !query || (folder && r.path.startsWith(folder + "/") ? r.path.slice(folder.length + 1) : r.path).toLowerCase().includes(query)));
-  let selected = $derived(rows.find(r => r.path === choice)?.path ?? rows[0]?.path);
+  let selected = $derived(rows.find(r => r.path === choice)?.path);
   let shown = $derived(rows.slice(0, limit));
   let folders = $derived(new Set(rows.map(r => dirOf(r.path))).size);
   let indices = $derived({
@@ -104,14 +106,42 @@
     comparison = [];
     panel = "";
     limit = Math.max(limit, rows.findIndex(r => r.path === path) + 1);
-    void tick().then(() => list?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" }));
+    void tick().then(() => {
+      if (host.clientWidth <= 710) inspector?.focusBack();
+      else list?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  function closeInspector() {
+    detail = false;
+    void tick().then(() => {
+      const row = Array.from(list?.querySelectorAll<HTMLButtonElement>(".entry") ?? []).find(r => r.title === choice);
+      row?.focus();
+    });
   }
 
   function compare() {
-    if (!selected) return;
+    const first = selected ?? rows[0]?.path;
+    if (!first) return;
     const ext = (p: string) => p.split(".").at(-1)?.toLowerCase();
-    const rank = (p: string) => basename(p) === basename(selected!) ? 0 : ext(p) === ext(selected!) ? 1 : 2;
-    comparison = [selected, ...rows.map(r => r.path).filter(p => p !== selected).sort((a,b) => rank(a) - rank(b))];
+    const rank = (p: string) => basename(p) === basename(first) ? 0 : ext(p) === ext(first) ? 1 : 2;
+    comparison = [first, ...rows.map(r => r.path).filter(p => p !== first).sort((a,b) => rank(a) - rank(b))];
+  }
+
+  function openSave() {
+    dest = (folder ? folder + "/" : "") + title + ".base";
+    panel = panel === "save" ? "" : "save";
+  }
+
+  function collectionMenu(e: MouseEvent) {
+    const items: MenuItem[] = [
+      { label: "Show files", icon: mode === "Files" ? "check" : "folder-open", run: () => (mode = "Files") },
+      { label: "Show Base columns", icon: mode === "Base" ? "check" : "table", run: () => (mode = "Base") },
+      { label: "Compare files", icon: "columns", disabled: rows.length < 2, run: compare },
+    ];
+    if (!project && !view) items.push({ label: recursive ? "Exclude subfolders" : "Include subfolders", icon: "folder-tree", run: () => { recursive = !recursive; void load(); } });
+    if (project) items.push({ label: "Save as Base", icon: "table", disabled: !current || busy, run: openSave });
+    popMenu(below(e, items));
   }
 
   async function run(action: () => Promise<void>) {
@@ -193,22 +223,20 @@
     <RecordComparison paths={comparison} onclose={() => comparison = []} onselect={p => current?.rows.some(r => r.path === p) ? select(p) : openPath(p)} />
   {:else}
     <header>
-      <button class="back" title={basePath ? "Return to full view" : "Close collection"} onclick={onback}>
-        <Icon name="arrow-left" size={16}/>{#if basePath}Full view{/if}
+      <button class="back" aria-label={basePath ? "Return to full view" : "Close collection"} title={basePath ? "Return to full view" : "Close collection"} onclick={onback}>
+        <Icon name="arrow-left" size={17} />
       </button>
       <div class="identity">
-        {#if !basePath}<div class="scope" title={scope}>{scope}</div>{/if}
-        <h1 title={title}>{basePath ? view?.name : title}</h1>
+        {#if scope}<div class="scope" title={scope}>{scope}</div>{/if}
+        <h1 title={title}>{title}</h1>
       </div>
       <div class="actions">
-        {#if project}<button class="action" disabled={busy} onclick={() => panel = panel === "add" ? "" : "add"}><Icon name="plus" size={15}/>Add file</button>{/if}
-        <button class="action" disabled={rows.length < 2} onclick={compare}><Icon name="columns" size={14}/>Compare</button>
-        {#if !basePath}
-          <button class="action primary" disabled={!current || busy} onclick={() => {
-            dest = (folder ? folder + "/" : "") + title + ".base";
-            panel = panel === "save" ? "" : "save";
-          }}>Save as Base</button>
+        {#if project}
+          <button class="action primary" disabled={busy} onclick={() => panel = panel === "add" ? "" : "add"}><Icon name="plus" size={15}/>Add file</button>
+        {:else if !basePath}
+          <button class="action primary" disabled={!current || busy} onclick={openSave}>Save as Base</button>
         {/if}
+        <button class="action collection-menu" title="Collection actions" aria-label="Collection actions" aria-haspopup="menu" onclick={collectionMenu}><Icon name="more" size={17} /></button>
       </div>
     </header>
     {#if panel === "save"}
@@ -238,20 +266,8 @@
     <div class="split" class:detail={detail && !!selected}>
       <div class="main">
         <div class="bar">
-          <div class="modes" role="group" aria-label="Collection view">
-            {#each ["Files","Base"] as option}
-              <button aria-pressed={mode === option} onclick={() => mode = option === "Files" ? "Files" : "Base"}>
-                <Icon name={option === "Files" ? "folder-open" : "table"} size={14}/>{option}
-              </button>
-            {/each}
-          </div>
+          <div class="meta">{rows.length} {rows.length === 1 ? "file" : "files"}{folders > 1 ? " in " + folders + " folders" : ""}</div>
           <input type="search" placeholder="Find a file…" aria-label="Find a file" bind:value={search} oninput={() => { limit = 100; if (list) list.scrollTop = 0; }} />
-        </div>
-        <div class="meta">
-          <span>{rows.length} {rows.length === 1 ? "file" : "files"}{folders > 1 ? " in " + folders + " folders" : ""}</span>
-          {#if !project && !view}
-            <label><input type="checkbox" checked={recursive} onchange={e => { recursive = e.currentTarget.checked; void load(); }} /> Include subfolders</label>
-          {/if}
         </div>
         <div class="list" bind:this={list} aria-busy={loading}>
           <div class="labels">
@@ -262,7 +278,7 @@
           </div>
           {#each shown as row (row.path)}
             {@const dir = dirOf(row.path)}
-            <button class="entry" aria-pressed={row.path === selected} title={row.path} onclick={() => select(row.path)} ondblclick={() => openPath(row.path)}>
+            <button class="entry" aria-pressed={detail && row.path === selected} title={row.path} onclick={() => select(row.path)} ondblclick={() => openPath(row.path)}>
               <span class="file">
                 <span class="glyph" class:note={/\.md$/i.test(row.path)} class:sheet={/\.(csv|tsv|dat)$/i.test(row.path)}><Icon name={fileIcon(row.path)} size={18}/></span>
                 <span class="name">{basename(row.path)}{#if mode === "Base" && folders > 1}<small>{dir || "Vault"}</small>{/if}</span>
@@ -287,11 +303,11 @@
           {#if shown.length < rows.length}<button class="action more" onclick={() => limit += 100}>Show more ({rows.length - shown.length} left)</button>{/if}
         </div>
       </div>
-      {#if selected}
+      {#if detail && selected}
         {#key selected}
-          <MaterialInspector path={selected} {busy} {statuses} revision={current} {project}
+          <MaterialInspector bind:this={inspector} path={selected} {busy} {statuses} revision={current} {project}
             onselect={p => current?.rows.some(r => r.path === p) ? select(p) : openPath(p)}
-            onback={() => detail = false} onmove={move}
+            onback={closeInspector} onmove={move}
             onedit={(p, before, key, value, remove) => run(() => edit(p, before, key, value, remove))} />
         {/key}
       {/if}
@@ -307,7 +323,7 @@
     color: var(--text); background: var(--bg); font: 13px/1.45 var(--font-ui);
     --collection-gap: clamp(14px, 3cqw, 40px);
   }
-  header, .actions, button, .save, .notice, .bar, .modes, .meta, .meta label, .file, .glyph {
+  header, .actions, button, .save, .notice, .bar, .meta, .file, .glyph {
     display: flex; align-items: center; gap: 7px;
   }
   button { border: 0; color: inherit; background: transparent; padding: 6px; border-radius: var(--radius); font: inherit; font-weight: 500; cursor: pointer; }
@@ -321,7 +337,7 @@
   .action { padding: 7px 12px; border: 1px solid var(--border); }
   .primary { color: var(--accent-fg); background: var(--accent); border-color: transparent; }
   button.primary:enabled:hover { background: var(--accent); filter: brightness(.92); }
-  .back { color: var(--text-muted); }
+  .back, .collection-menu { color: var(--text-muted); min-width: 34px; min-height: 34px; justify-content: center; border: 0; padding: 5px; }
   .save, .add, .notice { padding: 12px var(--collection-gap); background: var(--journal-wash); }
   .save { flex-wrap: wrap; }
   .save label, .notice span { flex: 1; }
@@ -333,16 +349,10 @@
   .error span { white-space: normal; overflow-wrap: anywhere; }
   .split { display: flex; flex: 1; min-height: 0; }
   .main { display: flex; flex-direction: column; flex: 1; min-width: 0; padding: 0 var(--collection-gap); }
-  .bar, .meta { justify-content: space-between; }
-  .bar { margin-top: clamp(13px,2.3cqw,27px); gap: 14px; }
-  .modes { padding: 3px; border-radius: var(--radius-lg); background: var(--bg-hover); gap: 0; }
-  .modes button { padding: 6px 12px; color: var(--text-muted); }
-  .modes button[aria-pressed=true] { background: var(--bg); color: var(--journal-green); box-shadow: 0 1px 3px color-mix(in srgb,var(--k-black) 12%,transparent); }
-  input:not([type=checkbox]) { min-width: 0; color: var(--text); border: 1px solid var(--border); padding: 8px 10px; border-radius: var(--radius); background: var(--bg); font: inherit; }
-  .bar input { width: min(40%,230px); }
-  .meta { padding: 11px 1px 16px; flex-wrap: wrap; }
-  .meta label { cursor: pointer; gap: 5px; }
-  input[type=checkbox] { margin: 0; accent-color: var(--accent); }
+  .bar { justify-content: space-between; margin-block: 9px; gap: 12px; }
+  input:not([type=checkbox]) { min-width: 0; color: var(--text); border: 1px solid var(--border); padding: 7px 10px; border-radius: var(--radius); background: var(--bg); font: inherit; }
+  .bar input { width: min(52%, 260px); }
+  .meta { flex: 1; }
   .list { overflow: auto; flex: 1; min-height: 0; scroll-padding-top: 37px; padding-bottom: 25px; }
   .entry,.labels { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(0,.82fr) minmax(0,1.05fr); width: 100%; gap: 12px; padding: 11px 12px; border-bottom: 1px solid var(--border); text-align: left; }
   .labels,.meta,.entry > span:not(.file),.empty,small { color: var(--text-muted); font-weight: 400; font-size: 12px; }
@@ -366,16 +376,16 @@
     h1 { font-size: 27px; }
   }
   @container collection (max-width: 710px) {
-    .detail .main, .split:not(.detail) :global(.material-inspector) { display:none; }
-    header { flex-wrap: wrap; gap: 6px; }
-    .action { padding: 6px 9px; }
-    .bar input { flex: 1; }
+    .detail .main { display: none; }
+    header { gap: 5px; padding-block: 9px; }
+    .action { padding-inline: 8px; }
   }
   @container collection (max-width: 530px) {
-    .actions { width: 100%; margin-top: 6px; flex-wrap: wrap; }
     h1 { font-size: 24px; }
     .entry, .labels { padding-inline: 8px; }
     .save label { flex-basis: 100%; }
-    .modes button { padding-inline: 8px; }
+  }
+  @media (pointer: coarse) {
+    .back, .collection-menu, .action, .bar input { min-height: 40px; }
   }
 </style>

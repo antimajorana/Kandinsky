@@ -9,8 +9,10 @@ test("a popover opened by keyboard is reachable, keeps Tab, and Esc returns to i
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
   await page.request.post("/api/cmd/open", { headers: H, data: { args: { path: "db/ux-pop.base" } } });
-  const sort = page.getByRole("button", { name: "Sort", exact: true }).last();
-  await sort.focus();
+  const options = page.locator(".base-pane").getByRole("button", { name: "View options" });
+  await options.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Sort", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
   const pop = page.getByRole("dialog", { name: "Sort" });
   await expect(pop).toBeVisible();
@@ -19,6 +21,6 @@ test("a popover opened by keyboard is reachable, keeps Tab, and Esc returns to i
   for (let i = 0; i < 12; i++) { await page.keyboard.press("Tab"); expect(await inside()).toBe(true); }
   await page.keyboard.press("Escape");
   await expect(pop).toHaveCount(0);
-  await expect(sort).toBeFocused();
+  await expect(options).toBeFocused();
   await request.post(`/api/fs/trash?path=${encodeURIComponent("db/ux-pop.base")}`, { headers: H }).catch(() => {});
 });

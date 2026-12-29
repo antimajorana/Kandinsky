@@ -73,6 +73,8 @@
     if (/[\[\]|#\r\n]/.test(p)) { sourceError = "Rename the file to remove link punctuation before linking it."; return; }
     change("source", "[[" + p + "]]");
   }
+  let backButton = $state<HTMLButtonElement>();
+  export function focusBack() { backButton?.focus({ preventScroll: true }); }
 </script>
 
 {#snippet reference(p: string)}
@@ -84,7 +86,7 @@
 {/snippet}
 
 <aside class="material-inspector" aria-label="File details">
-  <button class="return" onclick={onback}><Icon name="arrow-left" size={14}/> Back to files</button>
+  <button class="return" bind:this={backButton} onclick={onback}><Icon name="arrow-left" size={14}/> Back to files</button>
   <div class="crumb"><Icon name={fileIcon(path)} size={14}/>{dirOf(path) || "Vault"}</div>
   <h2>{basename(path)}</h2>
   {#if record}
@@ -233,9 +235,8 @@
   details { font-size: 12px; }
   summary { color: var(--text-muted); cursor: pointer; margin-bottom: 6px; }
   [role=alert] { color: var(--red); }
-  .return { display: none; }
+  .return { margin-bottom: 10px; color: var(--journal-green); }
   @container collection (max-width: 710px) {
     .material-inspector { flex: 1; border: 0; }
-    .return { display: flex; margin-bottom: 16px; color: var(--journal-green); }
   }
 </style>

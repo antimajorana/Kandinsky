@@ -74,7 +74,8 @@ test("a server's file fetched before opens from its copy when the server is out 
   await page.keyboard.type("the explorer");
   await page.keyboard.press("Enter");
   const pane = page.locator(".explorer");
-  await pane.locator(".place", { hasText: "far" }).click();
+  await pane.getByRole("button", { name: "Places" }).click();
+  await page.getByRole("dialog", { name: "Places" }).getByRole("button", { name: "far", exact: true }).click();
   const row = pane.locator(".x-row", { has: page.locator(".label", { hasText: /^away\.md$/ }) });
   await row.dblclick();
   const ed = page.locator(".dv-active-group .cm-editor");

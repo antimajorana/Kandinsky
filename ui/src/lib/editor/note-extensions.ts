@@ -110,9 +110,7 @@ class PageEmblemWidget extends WidgetType {
 
 function resolveNoteEmblem(state: EditorState): string {
   const raw = extractFrontmatterIcon(state.doc.sliceString(0, Math.min(state.doc.length, 2500)));
-  if (raw.toLowerCase() === "none") return "";
-  if (raw) return raw;
-  return isNotionShell() ? "◎" : "";
+  return raw.toLowerCase() === "none" ? "" : raw;
 }
 
 function buildPageEmblemDeco(state: EditorState, path: string): DecorationSet {
