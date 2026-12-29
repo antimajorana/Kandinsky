@@ -24,6 +24,8 @@ test("Super+F gives the editor, then the terminal, the whole window, and puts th
   await openFile(page, "journal.md");
   const editor = page.locator(".cm-editor:visible").first(), sidebar = page.getByTestId("sidebar");
   await expect(editor).toBeVisible();
+  const strip = page.locator(".document-group .dv-tabs-and-actions-container");
+  await expect(strip).toBeVisible();
   await page.keyboard.press("Control+`");
   const term = page.locator(".xterm:visible").first();
   await expect(term).toBeVisible();
@@ -62,11 +64,13 @@ test("Super+F gives the editor, then the terminal, the whole window, and puts th
   await page.keyboard.press(FULL);
   await expect.poll(async () => (await box(sidebar)).width).toBeLessThan(64);
   await expect(term).toBeHidden();
+  await expect(strip).toBeHidden();
   await expect.poll(async () => (await box(editor)).height).toBeGreaterThan(view.height - 80);
   // a reload does not come back locked in fullscreen
   await page.waitForTimeout(800);
   await page.reload();
   await expect(sidebar).toBeVisible();
+  await expect(strip).toBeVisible();
 });
 
 // "if i am in fullscreen and change to a terminal, keep fullscreen but in the terminal" · "and viceversa"

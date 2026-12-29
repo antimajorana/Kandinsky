@@ -12,6 +12,7 @@ import { isApp } from "./apps.svelte";
 import type { SideId } from "./side-panel.svelte";
 import { panelZone } from "./dock-instance";
 import { basename, dirOf } from "./paths";
+import { fullscreen } from "./fullscreen.svelte";
 import { paneIcon, paneId, paneTitle, type IconName, type PaneKind, type PaneSpec, type PaneZone } from "./panes";
 import { load, save, KEYS } from "./prefs";
 import { onSettings, settings } from "./settings.svelte";
@@ -181,7 +182,7 @@ const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame
 function applyHeaders(d: DockviewApi): void {
   for (const g of d.groups) {
     const zone = groupZone(g), side = zone === "side";
-    const hide = zone === "main" && (vertical() || phone.on);
+    const hide = zone === "main" && (vertical() || phone.on || fullscreen.on);
     if (g.header.hidden !== hide) g.header.hidden = hide;
     g.element.classList.toggle("document-group", zone === "main");
     for (const c of ["kandinsky-side-group", "atlas-side-group"]) g.element.classList.toggle(c, side && sidebarShortcuts()); // the old name: user CSS
@@ -192,7 +193,7 @@ function applyHeaders(d: DockviewApi): void {
 /** Without a tab strip, each half of a split editor carries its own close button. */
 function halfCloses(d: DockviewApi): void {
   const halves = d.groups.filter((g) => groupZone(g) === "main" && g.panels.length && g.api.isVisible);
-  const split = vertical() && !phone.on && halves.length > 1 && !d.hasMaximizedGroup();
+  const split = (vertical() || fullscreen.on) && !phone.on && halves.length > 1 && !d.hasMaximizedGroup();
   for (const g of d.groups) {
     let b = g.element.querySelector<HTMLButtonElement>(":scope > .half-close");
     if (!split || !halves.includes(g)) { b?.remove(); continue; }
