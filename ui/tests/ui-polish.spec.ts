@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { verticalTabs } from "./vertical";
 import { shownName } from "../src/lib/paths";
 const H = { "x-kandinsky": "1" };
 const put = (r: import("@playwright/test").APIRequestContext, path: string, text: string) => r.put("/api/file", { headers: H, data: { path, text } });
@@ -29,18 +30,21 @@ test("tree: a folder holding the open file stays collapsed; rows keep their alig
     .toBe(await x('.row[data-path="pol/a-very-long-folder-name-that-would-squeeze-the-row"]'));
 });
 
-test("tabs: two files with the same name say which folder; Today survives a tab switch", async ({ page, request }) => {
-  await put(request, "pol/one/averages.tsv", "a\tb\n1\t2\n");
-  await put(request, "pol/two/averages.tsv", "a\tb\n3\t4\n");
-  await page.goto("/");
-  await page.getByText("Finish the GW notes.").waitFor();
-  await page.keyboard.press("Control+p"); await page.keyboard.type("one averages"); await page.waitForTimeout(400); await page.keyboard.press("Enter");
-  await page.keyboard.press("Control+p"); await page.keyboard.type("two averages"); await page.waitForTimeout(400); await page.keyboard.press("Enter");
-  const sb = page.getByTestId("sidebar");
-  await expect(sb.getByTestId("open-tabs").locator(".pane-row", { hasText: "averages.tsv" }).locator(".pane-hint")).toHaveText(["one", "two"]);
-  await sb.getByTestId("apps").getByRole("button", { name: "Home", exact: true }).click(); // Home is an app at the top
-  await expect(page.getByText("Finish the GW notes.")).toBeVisible(); // blocks still there after the switch
-  await expect(page.getByTestId("capture")).toBeVisible();
+test.describe("vertical sidebar tabs", () => {
+  verticalTabs(test);
+  test("tabs: two files with the same name say which folder; Today survives a tab switch", async ({ page, request }) => {
+    await put(request, "pol/one/averages.tsv", "a\tb\n1\t2\n");
+    await put(request, "pol/two/averages.tsv", "a\tb\n3\t4\n");
+    await page.goto("/");
+    await page.getByText("Finish the GW notes.").waitFor();
+    await page.keyboard.press("Control+p"); await page.keyboard.type("one averages"); await page.waitForTimeout(400); await page.keyboard.press("Enter");
+    await page.keyboard.press("Control+p"); await page.keyboard.type("two averages"); await page.waitForTimeout(400); await page.keyboard.press("Enter");
+    const sb = page.getByTestId("sidebar");
+    await expect(sb.getByTestId("open-tabs").locator(".pane-row", { hasText: "averages.tsv" }).locator(".pane-hint")).toHaveText(["one", "two"]);
+    await sb.getByTestId("apps").getByRole("button", { name: "Home", exact: true }).click(); // Home is an app at the top
+    await expect(page.getByText("Finish the GW notes.")).toBeVisible(); // blocks still there after the switch
+    await expect(page.getByTestId("capture")).toBeVisible();
+  });
 });
 
 test("the terminal section comes before the tabs", async () => {

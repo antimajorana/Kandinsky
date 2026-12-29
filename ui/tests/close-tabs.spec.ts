@@ -7,7 +7,7 @@ test("Close all tabs keeps the terminals, and Home comes back when nothing is op
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
   const sidebar = page.getByTestId("sidebar");
-  const rows = (name: string) => sidebar.getByTestId("open-tabs").locator(".pane-row", { hasText: name });
+  const rows = (name: string) => page.locator(".dv-tab", { hasText: name });
   for (const f of ["journal.md", "notes/hubbard.md"]) {
     await openFile(page, f);
     await expect(page.locator(".cm-editor:visible").first()).toBeVisible();

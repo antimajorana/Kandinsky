@@ -1,4 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
+import { verticalTabs } from "./vertical";
+
+verticalTabs(test);
 
 // Zen's split view: a tab outside the split is shown alone, the split row stays, a click on
 // it brings the pair back side by side (lib/tabs.svelte.ts splitPair).

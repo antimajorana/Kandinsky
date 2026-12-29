@@ -5,6 +5,7 @@ import { load, save } from "./prefs";
 import { gitTree } from "./gitstatus.svelte";
 import type { Change } from "./gen/Change";
 import { onPluginEvent } from "./plugin-events";
+import type { Entry } from "./file-sources.svelte";
 
 const OPEN_KEY = "kandinsky.tree.expanded";
 export const openDirs = new SvelteSet<string>(load<string[]>(OPEN_KEY, []));
@@ -42,18 +43,42 @@ export function setOpen(dir: string, on: boolean): void {
   persist();
 }
 
+export function collapseFolders(): void {
+  openDirs.clear();
+  autoOpen.clear();
+  persist();
+}
+
 /** Marks `path` active ("": nothing) and unfolds the folders on the way to it, folding back those unfolded for the
  *  previous one: the tree shows where you are, not everywhere you have been. */
 export function revealPath(path: string): void {
   revealed.n++;
-  if (activeRow.has(path) || (!path && !activeRow.size)) return;
-  activeRow.clear();
-  revealed.path = path;
+  if (path !== revealed.path) {
+    activeRow.clear();
+    revealed.path = path;
+    if (path) activeRow.add(path);
+  }
   const way = new Set<string>();
   for (let i = path.indexOf("/"); i > 0; i = path.indexOf("/", i + 1)) way.add(path.slice(0, i));
   for (const d of [...autoOpen]) if (!way.has(d)) { autoOpen.delete(d); openDirs.delete(d); }
   for (const d of way) if (!openDirs.has(d)) { openDirs.add(d); autoOpen.add(d); }
-  if (path) activeRow.add(path);
+}
+
+export const TREE_SORT_OPTIONS = [
+  { id: "name-asc", label: "Name (A to Z)", icon: "arrow-down" },
+  { id: "name-desc", label: "Name (Z to A)", icon: "arrow-up" },
+  { id: "modified", label: "Last modified", icon: "clock" },
+] as const;
+export type TreeSort = typeof TREE_SORT_OPTIONS[number]["id"];
+
+const nameOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+export function sortTreeEntries<T extends Pick<Entry, "kind" | "name" | "modified">>(entries: T[], sort: TreeSort): T[] {
+  return [...entries].sort((a, b) => {
+    const foldersFirst = Number(b.kind === "dir") - Number(a.kind === "dir");
+    const modified = sort === "modified" ? (b.modified ?? -1) - (a.modified ?? -1) : 0;
+    const names = nameOrder.compare(a.name, b.name);
+    return foldersFirst || modified || (sort === "name-desc" ? -names : names);
+  });
 }
 
 /** A file's or folder's git change, as the tree shows it: its own, a folder's loudest, or an untracked

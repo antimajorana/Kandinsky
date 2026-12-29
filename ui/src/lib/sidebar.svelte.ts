@@ -25,7 +25,7 @@ import { embedOptions, paneIcon, type PaneSpec } from "./panes";
 import { editors, lastEditorId } from "./registry";
 import { toast } from "./state.svelte";
 import {
-  tabs, pinId, isPinned, activate, closeTab, pin, unpin, togglePin, closeOthers, closeAllTabs, moveTabBeside, moveTabToEnd, canSplit, splitRight,
+  tabs, pinId, isPinned, activate, closeTab, pin, unpin, togglePin, closeOthers, closeAllTabs, moveTabBeside, moveTabToEnd, canSplit, splitRight, unsplit,
   revealInTree, copyPath, renameTab, startDrag, endDrag, type TabItem, type TabGroup,
 } from "./tabs.svelte";
 import { toolItems, type ToolEntry } from "./toolbar";
@@ -196,22 +196,39 @@ export function trashFile(path: string): void {
 
 export function openMenu(e: MouseEvent, t: { id: string; path?: string; kind?: string }): void {
   e.preventDefault();
-  const isOpen = tabs.open.includes(t.id), pinned = isPinned(t.id);
-  side.menu = atPointer(e, [
-    { label: pinned ? "Unpin" : "Pin", icon: "pin" as const, hint: keysOf("ui.tabs.pin"), run: () => (pinned ? unpin(t.id) : pin(t.id)) },
-    ...(isOpen && canSplit(t.id) ? [{ label: "Split right", icon: "panel-right" as const, run: () => splitRight(t.id) }] : []),
-    ...(t.path ? [
-      { label: "Reveal in file tree", icon: "files" as const, run: () => revealInTree(t.path!) },
-      ...revealItems(t.path),
-      { label: "Copy path", icon: "copy" as const, run: () => void copyPath(t.path!) },
-    ] : []),
-    ...(t.kind === "terminal" ? [{ label: "Rename…", icon: "edit" as const, run: () => startRename(t.id) }] : []),
-    ...(t.path ? [{ label: "Rename file…", icon: "edit" as const, run: () => renameFile(t.path!) }] : []),
-    ...embedItem(t.id),
-    ...(isOpen ? ["sep" as const, { label: "Close", icon: "close" as const, hint: keysOf("ui.close"), run: () => closeTab(t.id) }, { label: "Close others in this group", run: () => closeOthers(t.id) }, { label: "Close all tabs", run: closeAllTabs }] : []),
-    ...(t.path ? ["sep" as const, { label: "Move to Trash…", icon: "close" as const, danger: true, run: () => trashFile(t.path!) }] : []),
-    ...pluginMenu("tab", { path: t.path, kind: t.kind }),
-  ]);
+  side.menu = atPointer(e, tabMenuItems(t));
+}
+
+/** The document strip and the sidebar share actions, including plugin entries. Explorer paths
+ *  describe folders on arbitrary file sources. Never pass them to vault file commands. */
+export function tabMenuItems(t: { id: string; path?: string; kind?: string }): MenuAt["items"] {
+  const pinned = isPinned(t.id);
+  const items: MenuAt["items"] = [
+    { label: pinned ? "Unpin" : "Pin", icon: "pin", hint: keysOf("ui.tabs.pin"), run: () => (pinned ? unpin(t.id) : pin(t.id)) },
+  ];
+  if (canSplit(t.id)) items.push({ label: "Split right", icon: "panel-right", run: () => splitRight(t.id) });
+  if (tabs.groups.filter(g => g.zone === "main").length > 1 && t.kind !== "terminal") {
+    items.push({ label: "Unsplit", icon: "maximize", run: () => unsplit("main") });
+  }
+  const path = t.kind === "explorer" ? undefined : t.path;
+  if (path) items.push(
+    { label: "Reveal in file tree", icon: "files", run: () => revealInTree(path) },
+    ...revealItems(path),
+    { label: "Copy path", icon: "copy", run: () => void copyPath(path) },
+    { label: "Rename file…", icon: "edit", run: () => renameFile(path) },
+  );
+  if (t.kind === "terminal") items.push({ label: "Rename…", icon: "edit", run: () => startRename(t.id) });
+  items.push(...embedItem(t.id));
+  if (path) items.push("sep", { label: "Move to Trash…", icon: "close", danger: true, run: () => trashFile(path) });
+  if (getDock()?.getPanel(t.id)) {
+    items.push("sep");
+    if (t.kind !== "terminal") {
+      items.push({ label: "Close other tabs", run: () => closeOthers(t.id) });
+      items.push({ label: "Close all tabs", run: closeAllTabs });
+    }
+    items.push({ label: "Close", icon: "close", hint: keysOf("ui.close"), run: () => closeTab(t.id) });
+  }
+  return [...items, ...pluginMenu("tab", { path, kind: t.kind })];
 }
 
 // terminals; double-click. The double-click also activates the terminal, which takes the focus a frame

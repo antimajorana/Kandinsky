@@ -9,6 +9,37 @@ const start = async (page: Page) => {
   await page.getByTestId("nav-research").waitFor();
 };
 
+test("desktop tabs follow the visible order, split independently and make way for the phone bar", async ({ page }) => {
+  await start(page);
+  await openFile(page, "hubbard.md");
+  await openFile(page, "journal.md");
+  const groups = page.locator(".document-group");
+  const tabs = groups.getByRole("tab");
+  await expect(tabs).toHaveCount(3);
+  await expect(page.getByTestId("open-tabs")).toHaveCount(0);
+  await page.keyboard.press("Control+2");
+  await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.nth(1)).toContainText("hubbard");
+  await tabs.nth(1).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Split right" }).click();
+  await expect(groups).toHaveCount(2);
+  await expect(groups.locator(".dv-tabs-and-actions-container:visible")).toHaveCount(2);
+  await groups.getByRole("tab", { name: "journal" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Unsplit", exact: true }).click();
+  await expect(groups).toHaveCount(1);
+  await expect(tabs).toHaveCount(3);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".phone-bar")).toBeVisible();
+  await expect(groups.locator(".dv-tabs-and-actions-container")).toBeHidden();
+  await page.setViewportSize({ width: 950, height: 720 });
+  await expect(tabs).toHaveCount(3);
+  const journal = groups.getByRole("tab", { name: "journal" });
+  await journal.focus();
+  await journal.press("Delete");
+  await expect(journal).toHaveCount(0);
+  await expect(tabs).toHaveCount(2);
+});
+
 test("the sidebar opens files directly and filters secondary tools with the keyboard", async ({ page }) => {
   await start(page);
   const sidebar = page.getByTestId("sidebar");

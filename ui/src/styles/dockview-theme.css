@@ -100,6 +100,21 @@
 .kandinsky-tab.is-dirty .kandinsky-tab-close:hover svg { opacity: 1; }
 .kandinsky-tab.is-dirty .kandinsky-tab-close:hover::before { display: none; }
 
+/* Desktop documents keep one steady row of tabs, with a quiet edge into the page below. */
+.document-group .dv-tabs-and-actions-container { --dv-tabs-and-actions-container-height: 39px; }
+.document-group .dv-tab .kandinsky-tab { padding: 0 8px 0 12px; max-width: min(226px, 30vw); gap: 7px; }
+.document-group .dv-tab.dv-active-tab .kandinsky-tab::before { display: none; }
+.document-group .dv-tab.dv-active-tab .kandinsky-tab-icon { display: inline-flex; color: var(--accent-strong); }
+.document-group .dv-tab.dv-active-tab .kandinsky-tab-title { font-weight: 600; }
+.document-group .dv-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.document-group .dv-tab:focus-within .kandinsky-tab-close { opacity: 1; }
+.document-group .kandinsky-tab-close { cursor: pointer; }
+.document-group .kandinsky-tab-hint { font-size: .9em; color: var(--text-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 84px; }
+@media (pointer: coarse) {
+  .document-group .dv-tabs-and-actions-container { --dv-tabs-and-actions-container-height: 44px; }
+  .document-group .kandinsky-tab-close { opacity: 1; width: 30px; height: 32px; }
+}
+
 .kandinsky-pane { height: 100%; width: 100%; overflow: hidden; }
 
 /* empty dock */

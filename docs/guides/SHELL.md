@@ -49,7 +49,7 @@ One file, two lists:
 
 ```yaml
 # .kandinsky/bookmarks.yaml
-pins: [log/2026-10-13.md, {view: library}]        # the tiles at the top of the sidebar; Ctrl+1…8
+pins: [log/2026-10-13.md, {view: library}]        # the tiles at the top of the sidebar
 bookmarks:
   - notes/dmft.md                                  # a file
   - {path: notes/dmft.md, heading: Self-energy}    # a heading in it
@@ -87,7 +87,7 @@ rows:
 - **Any other block can live in the sidebar**: `outline`, `backlinks`, `files`, `{view: calendar, from: tasks}`… A pane block is 420 px tall unless it says `height:`. Such guest blocks are hidden while the sidebar is collapsed to icons; the four own blocks stand as icons.
 - **Layout rule**: the `tabs` block takes the free height; blocks after it stay at the bottom; the part above scrolls when crowded.
 - **A plugin's tool in the side panel** (`kandinsky.shell.sideTool`): listed in `ui/src/lib/side-tools.svelte.ts`; in the bar its button follows the four built-in ones, beside the editors it is a tab of the side column. The side panel's choice is a `SideId` (a kind, or `tool:<block type>`).
-- **The activity rail** (horizontal-tabs layout) shows the buttons of the file's toolbars.
+- **Tab position** in Settings → Appearance selects Top (`[ui] tabs = "horizontal"`, the default) or Sidebar (`"vertical"`). Top shows each document group's header and Sidebar shows its Open list. Ctrl+1…8 and Ctrl+9 follow the active group's visible order in Top mode and the sidebar order, including pins, in Sidebar mode.
 - A file that does not parse keeps the last good sidebar and shows the error at its foot.
 
 Code: `ui/src/components/Sidebar.svelte` is only the frame (vault name, collapse, hover-peek, resize) and mounts each block with host `"side"`; `ui/src/lib/sidebar.svelte.ts` holds the file's model and the state the sidebar's blocks share (keyboard cursor over pins and tabs, filter, drag, menu, rename); `ui/src/lib/toolbar.ts` resolves items to buttons. A block marked `bare` (lib/blocks.ts) is a part of the shell: no frame, no "open as a tab" button.

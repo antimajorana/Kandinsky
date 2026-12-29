@@ -1,29 +1,32 @@
 import { test, expect } from "@playwright/test";
+import { verticalTabs } from "./vertical";
 import { openFile, runCommand } from "./open";
 
-// The Notion shell hides the editor zone's tab strip, so the sidebar's "Open" section is the mouse's way to see,
-// switch and close open tabs; terminals keep their own strip, also with vertical tabs.
-test("Open section lists the open tabs, marks the active one, switches and closes", async ({ page }) => {
-  await page.goto("/");
-  await page.getByText("Finish the GW notes.").waitFor();
-  const open = page.getByTestId("sidebar").getByTestId("open-tabs");
+// With vertical tabs, the sidebar's "Open" section lists, switches and closes tabs; terminals keep their own strip.
+test.describe("vertical sidebar tabs", () => {
+  verticalTabs(test);
+  test("Open section lists the open tabs, marks the active one, switches and closes", async ({ page }) => {
+    await page.goto("/");
+    await page.getByText("Finish the GW notes.").waitFor();
+    const open = page.getByTestId("sidebar").getByTestId("open-tabs");
 
-  await openFile(page, "hubbard.md");
-  await expect(page.locator(".cm-content")).toContainText("Hubbard");
-  await openFile(page, "Topic.md");
-  const row = (name: string) => open.locator(".pane-row").filter({ has: page.locator(".pane-title", { hasText: name }) });
-  await expect(row("hubbard")).toHaveCount(1);
-  await expect(row("Topic")).toHaveCount(1);
-  await expect(open.locator(".pane-row.active .pane-title")).toHaveText(/Topic/);
+    await openFile(page, "hubbard.md");
+    await expect(page.locator(".cm-content")).toContainText("Hubbard");
+    await openFile(page, "Topic.md");
+    const row = (name: string) => open.locator(".pane-row").filter({ has: page.locator(".pane-title", { hasText: name }) });
+    await expect(row("hubbard")).toHaveCount(1);
+    await expect(row("Topic")).toHaveCount(1);
+    await expect(open.locator(".pane-row.active .pane-title")).toHaveText(/Topic/);
 
-  // a click on the background tab brings it forward
-  await row("hubbard").locator(".pane-main").click();
-  await expect(open.locator(".pane-row.active .pane-title")).toHaveText(/hubbard/i);
+    // a click on the background tab brings it forward
+    await row("hubbard").locator(".pane-main").click();
+    await expect(open.locator(".pane-row.active .pane-title")).toHaveText(/hubbard/i);
 
-  // the row's × closes that tab
-  await row("Topic").hover();
-  await row("Topic").getByRole("button", { name: /^Close / }).click();
-  await expect(row("Topic")).toHaveCount(0);
+    // the row's × closes that tab
+    await row("Topic").hover();
+    await row("Topic").getByRole("button", { name: /^Close / }).click();
+    await expect(row("Topic")).toHaveCount(0);
+  });
 });
 
 test("with vertical tabs, a second terminal stays reachable through its own tab strip", async ({ page, request }) => {

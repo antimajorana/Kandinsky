@@ -38,6 +38,10 @@ export function leaves(): Map<string, Schema> {
     for (const [k, raw] of Object.entries(props)) {
       const s = resolve(raw);
       if (s.properties) walk(s.properties, `${pre}${k}.`);
+      else if (pre + k === "ui.tabs") out.set("ui.tabs", {
+        ...s, title: "Tab position", description: "Show open tabs above each pane or in the sidebar.",
+        "x-labels": { horizontal: "Top", vertical: "Sidebar" },
+      });
       else out.set(`${pre}${k}`, s);
     }
   };

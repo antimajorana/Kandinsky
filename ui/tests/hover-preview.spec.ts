@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { verticalTabs } from "./vertical";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { WS } from "../playwright.config";
@@ -18,6 +19,8 @@ async function openNote(page: Page, name: string) {
 }
 
 // peek.md links hubbard and related: left in the shared vault, it changes their graph (side-graph.spec.ts)
+verticalTabs(test);
+
 test.afterEach(() => rmSync(join(WS, "notes/peek.md"), { force: true }));
 
 test("links and left-bar tabs preview what they lead to", async ({ page, request }) => {
@@ -60,6 +63,7 @@ test("links and left-bar tabs preview what they lead to", async ({ page, request
 
 // "the hover works but only for pure text or images, not pages such as settings, or pdfs": any tab
 // shows itself as last seen, even from the background (its pane is detached, not gone).
+
 test("a tab of any kind previews itself: Settings from the background", async ({ page }) => {
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();

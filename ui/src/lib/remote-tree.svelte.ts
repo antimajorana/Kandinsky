@@ -24,6 +24,12 @@ export function setRemoteOpen(key: string, open: boolean): void {
   save(OPEN_KEY, [...remoteOpen]);
 }
 
+export function collapseRemoteFolders(): void {
+  if (!remoteOpen.size) return;
+  remoteOpen.clear();
+  save(OPEN_KEY, []);
+}
+
 /** Each source's places, once asked; a folder's listing (its real path, its entries, or why there is none). */
 export const placesOf = new SvelteMap<string, Place[]>();
 export type Listing = { path: string; entries: Entry[] } | { error: string };

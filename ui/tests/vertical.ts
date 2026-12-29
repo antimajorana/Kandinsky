@@ -1,8 +1,7 @@
 import type { test as base } from "@playwright/test";
 
-// The sidebar's Open section lists the open tabs only while two are open (or one hides behind another); with
-// ui.tabs = "vertical" it lists a single one too. A spec that needs rows with one tab calls this once at its top: the
-// config is shared by every spec of the run, so it is put back after each test.
+// The sidebar's Open section is specific to vertical tabs. The config is shared by
+// every spec of the run, so it is put back after each test.
 const H = { "x-kandinsky": "1" };
 export function verticalTabs(test: typeof base): void {
   let saved: unknown = null;

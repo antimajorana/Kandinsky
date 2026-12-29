@@ -23,8 +23,8 @@ async function openNote(page: Page, name: string): Promise<void> {
   await expect(page.locator(".cm-content").filter({ hasText: `Body of ${name}` }).first()).toBeVisible();
 }
 
-/** The `first-*` tabs in the order the side list shows them. */
-const order = (page: Page) => page.getByTestId("open-tabs").locator(".pane-row", { hasText: "first-" }).allInnerTexts().then((t) => t.map((s) => s.match(/first-\w/)?.[0]));
+/** The `first-*` tabs in their header order. */
+const order = (page: Page) => page.locator(".dv-tab", { hasText: "first-" }).allInnerTexts().then((t) => t.map((s) => s.match(/first-\w/)?.[0]));
 
 for (const on of [false, true]) {
   test(`new tabs go ${on ? "first" : "last"} with new_tabs_first ${on ? "on" : "off"}`, async ({ page, request }) => {

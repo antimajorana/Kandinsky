@@ -20,15 +20,17 @@
   import { navigation, shortcuts, hideShortcut, moveShortcut } from "../lib/navigation.svelte";
   import { settings } from "../lib/settings.svelte";
   import { paneIcon } from "../lib/panes";
-  import { tabs, activate, closeTab, canSplit, splitRight, unsplit, pin, unpin, isPinned, pinId, setSidebarWidth, toggleSidebar, toggleSection } from "../lib/tabs.svelte";
+  import { tabs, activate, closeTab, unsplit, unpin, isPinned, pinId, setSidebarWidth, toggleSidebar, toggleSection } from "../lib/tabs.svelte";
   import { fullscreen } from "../lib/fullscreen.svelte";
   import { toggleZenMode } from "../lib/zen.svelte";
   import { notificationsInbox, openNotificationsModal, closeNotificationsModal, requestNotificationsSync } from "../lib/notifications-inbox.svelte";
   import { bookmarks, bookmarkTitle, bookmarkIcon, bookmarkDetail, openBookmark, removeBookmark, isFileStarred, toggleFileStar, type Bookmark } from "../lib/bookmarks.svelte";
   import { FOLDER_COLOR_PALETTE, getCustomFolderColor, setCustomFolderColor, getNoteIcon } from "../lib/folder-colors.svelte";
   import { toggleShowAll, treeView } from "../lib/tree-view.svelte";
-  import { revealPath } from "../lib/file-tree.svelte";
-  import { trashFile, embedItem } from "../lib/sidebar.svelte";
+  import { collapseFolders, revealPath, setOpen, TREE_SORT_OPTIONS, type TreeSort } from "../lib/file-tree.svelte";
+  import { collapseRemoteFolders } from "../lib/remote-tree.svelte";
+  import { load, save } from "../lib/prefs";
+  import { tabMenuItems } from "../lib/sidebar.svelte";
   import { onFilesAddedOrRemoved } from "../lib/vault";
   import { onGitWorthyChange, refreshGitTree } from "../lib/gitstatus.svelte";
   import { VAULT_DRAG, dragRow } from "../lib/explorer/drag";
@@ -41,7 +43,6 @@
   import { errText } from "../lib/text";
   import type { TreeEntry } from "../lib/types";
   import Icon from "./Icon.svelte";
-  import PlaceIcon from "./PlaceIcon.svelte";
   import FileTree from "./FileTree.svelte";
   import ContextMenu from "./ContextMenu.svelte";
   import type { MenuItem } from "../lib/menu";
@@ -63,12 +64,16 @@
   let roots = $state<TreeEntry[]>([]);
   let error = $state("");
   let version = $state(0);
-  let menu = $state<(MenuAt & { filter?: string; trigger?: HTMLElement }) | null>(null);
-  let dialog = $state<{ title: string; value?: string; hint?: string; ok?: string; confirm?: string; submit: (v: string) => void } | null>(null);
+  let menu = $state<(MenuAt & { filter?: string; trigger?: HTMLElement; label?: string }) | null>(null);
+  let dialog = $state<{ title: string; value?: string; hint?: string; ok?: string; confirm?: string; returnPath?: string; submit: (v: string) => void } | null>(null);
   let dropDir = $state<string | null>(null);
   let treeScroller = $state<HTMLElement>();
   let tree = $state<ReturnType<typeof FileTree>>();
-  let backTo = "";
+  const sortKey = "kandinsky.tree.sort";
+  const savedSort = load<TreeSort>(sortKey, "name-asc");
+  let sort = $state<TreeSort>(TREE_SORT_OPTIONS.some((option) => option.id === savedSort) ? savedSort : "name-asc");
+  const creationDir = $derived(tree?.creationDir() ?? "");
+  const currentFile = $derived(context.active?.path ?? "");
 
   const isHomeActive = $derived(tabs.active === "today" || (!!homePath && context.active?.path === homePath));
   const cmds = $derived(allCommands());
@@ -130,35 +135,21 @@
     menu = atPointer(e, items);
   }
 
-  // The editor zone has no tab strip in this shell, so open tabs are listed here: whenever more than one is open or one
-  // sits behind another view (or with vertical tabs / collapsed sidebar peek). Apps with their own nav row and pins are not repeated.
+  // The Open section is the vertical tabs layout. Apps with their own nav row and pins are already in the sidebar.
   const navAppIds = $derived(new Set(nav.visible.flatMap(a => a.ids)));
   const mainGroups = $derived(tabs.groups.filter(g => g.zone === "main"));
   const openPanes = $derived([...tabs.apps, ...mainGroups.flatMap(g => g.tabs)]
     .filter(t => !navAppIds.has(t.id) && !isPinned(t.id)));
-  const showPanes = $derived(openPanes.length > 1 || openPanes.some((t) => !t.shown) || ((settings.config?.ui.tabs === "vertical" || !wide) && openPanes.length > 0));
+  const showPanes = $derived(tabs.layout === "vertical" && openPanes.length > 0);
 
   function onPaneMenu(e: MouseEvent, t: { id: string; path?: string; kind?: string }) {
     e.preventDefault();
     e.stopPropagation();
-    const pinned = isPinned(t.id);
-    const items: MenuItem[] = [
-      { label: pinned ? "Unpin" : "Pin", icon: "pin", hint: keysOf("ui.tabs.pin"), run: () => (pinned ? unpin(t.id) : pin(t.id)) },
-    ];
-    if (canSplit(t.id)) items.push({ label: "Split right", icon: "panel-right", run: () => splitRight(t.id) });
-    // the tab menu's Show in the explorer / the system's file manager (the classic bar's menu had them too)
-    if (t.path) items.push({ label: "Reveal in Vault Pages", icon: "files", run: () => revealPath(t.path!) }, ...revealItems(t.path));
-    // the same menu entry the classic bar had: this tab as a live block in the note last written in
-    items.push(...embedItem(t.id));
-    // the classic bar's tab menu offered this; keep it reachable from the Open section too
-    if (t.path) items.push("sep", { label: "Move to Trash…", icon: "close", danger: true, run: () => trashFile(t.path!) });
-    items.push("sep", { label: "Close", icon: "close", hint: keysOf("ui.close"), run: () => closeTab(t.id) });
-    // plugins' tab rows (kandinsky.shell.menu("tab")) come last, as in the classic bar's tab menu
-    items.push(...pluginMenu("tab", { path: t.path, kind: t.kind }));
-    menu = atPointer(e, items);
+    menu = atPointer(e, tabMenuItems(t));
   }
 
   function moreTools(e: MouseEvent) {
+    if (menu?.trigger === e.currentTarget) { menu = null; return; }
     const items: MenuItem[] = [
       { label: "Quick capture", icon: "edit", hint: captureKey && chordLabel(captureKey).join(" "), run: () => openQuickCapture() },
       { label: "All pages", icon: "pages", run: browseFiles },
@@ -190,13 +181,43 @@
   }
 
   function fileOptions(e: MouseEvent) {
-    menu = below(e, [
-      { label: "New folder", icon: "folder-plus", run: () => { if (!pagesOpen) toggleSection("pages"); newFolder(""); } },
+    if (menu?.trigger === e.currentTarget) { menu = null; return; }
+    const trigger = e.currentTarget as HTMLButtonElement;
+    const items: MenuItem[] = [
       { label: "Import notes", icon: "arrow-down", run: () => openImportModal() },
       { label: "View as Base", icon: "table", run: () => open(materialsPane("")) },
       "sep",
-      { label: treeView.showAll ? "Hide hidden files" : "Show hidden files", icon: "eye", run: toggleShowAll },
-    ]);
+      { label: treeView.showAll ? "Hide hidden files" : "Show hidden files", icon: "eye", run: () => { toggleShowAll(); trigger.focus(); } },
+    ];
+    if (creationDir) items.unshift({ label: "New folder at vault root…", icon: "folder-plus", run: () => { trigger.focus(); newFolder(""); } });
+    menu = { ...below(e, items), trigger, label: "File options" };
+  }
+
+  function sortFiles(e: MouseEvent) {
+    if (menu?.trigger === e.currentTarget) { menu = null; return; }
+    const trigger = e.currentTarget as HTMLButtonElement;
+    const items: MenuItem[] = TREE_SORT_OPTIONS.map((option) => ({
+      label: option.label, icon: sort === option.id ? "check" : option.icon, hint: sort === option.id ? "Current" : undefined,
+      run: () => {
+        sort = option.id;
+        save(sortKey, sort);
+        if (sort === "modified") void refresh();
+        trigger.focus();
+      },
+    }));
+    menu = { ...below(e, items), trigger, label: "Sort files" };
+  }
+
+  function revealCurrent() {
+    if (!currentFile) return;
+    if (!pagesOpen) toggleSection("pages");
+    revealPath(currentFile);
+  }
+
+  function collapseAll() {
+    collapseFolders();
+    collapseRemoteFolders();
+    if (treeScroller) treeScroller.scrollTop = 0;
   }
 
   let hoverT: ReturnType<typeof setTimeout> | undefined;
@@ -257,7 +278,13 @@
     } };
   }
   function newFolder(dir: string) {
-    dialog = { title: dir ? `New folder in ${dir}/` : "New folder", ok: "Create", submit: (name) => void api.mkdir(join(dir, name)).catch(fail("Could not create the folder")) };
+    dialog = { title: dir ? `New folder in ${dir}/` : "New folder", ok: "Create", submit: async (name) => {
+      try {
+        await api.mkdir(join(dir, name));
+        if (dir) setOpen(dir, true);
+        if (!pagesOpen) toggleSection("pages");
+      } catch (e) { fail("Could not create the folder")(e); }
+    } };
   }
   async function moveTo(from: string, to: string): Promise<void> {
     const follow = movedTabs(from, to);
@@ -265,12 +292,11 @@
     for (const p of follow) openPath(p);
   }
   function rename(path: string) {
-    backTo = path;
     const name = basename(path);
-    dialog = { title: `Rename ${name}`, value: name, ok: "Rename", submit: (to) => {
+    dialog = { title: `Rename ${name}`, value: name, ok: "Rename", returnPath: path, submit: (to) => {
       if (to === name) return;
-      backTo = join(dirOf(path), to);
-      void moveTo(path, backTo).then(() => setTimeout(() => tree?.refocus(backTo), 300), fail("Could not rename"));
+      const renamed = join(dirOf(path), to);
+      void moveTo(path, renamed).then(() => setTimeout(() => tree?.refocus(renamed), 300), fail("Could not rename"));
     } };
   }
   function remove(path: string) {
@@ -293,9 +319,14 @@
     menu = atPointer(e, items);
   }
 
+  const rowOf = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>(".row[data-path]");
   function onContext(e: MouseEvent) {
-    const row = (e.target as HTMLElement).closest<HTMLElement>(".row[data-path]");
     e.preventDefault();
+    const row = rowOf(e);
+    fileContext(row, e.clientX, e.clientY);
+  }
+  function fileContext(row: HTMLElement | null, x: number, y: number) {
+    row?.focus({ preventScroll: true });
     const path = row?.dataset.path ?? "";
     const isDir = !row || row.classList.contains("is-dir");
     const dir = isDir ? path : dirOf(path);
@@ -326,14 +357,15 @@
         { label: "Delete…", icon: "trash", hint: "Del", danger: true, run: () => remove(path) });
     }
     items.push(...pluginMenu("file", { path: path || dir, dir: isDir }));
-    menu = atPointer(e, items);
+    menu = { x, y, trigger: row ?? undefined, items: items.map((item) => item === "sep" || "info" in item ? item : {
+      ...item, run: () => { row?.focus({ preventScroll: true }); item.run(); },
+    }) };
   }
 
   $effect(() => {
     treeScroller?.querySelectorAll(".row.drop-into").forEach((r) => r.classList.remove("drop-into"));
     if (dropDir) treeScroller?.querySelector(`.row[data-path="${CSS.escape(dropDir)}"]`)?.classList.add("drop-into");
   });
-  const rowOf = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>(".row[data-path]");
   const dirAt = (row: HTMLElement | null) => (!row ? "" : row.classList.contains("is-dir") ? row.dataset.path! : dirOf(row.dataset.path!));
   function onDragStart(e: DragEvent) {
     const row = rowOf(e), path = row?.dataset.path;
@@ -357,9 +389,13 @@
     moveTo(from, to).then(() => toast("Moved", `${from} → ${to}`), fail("Could not move"));
   }
   function onTreeKey(e: KeyboardEvent) {
-    const row = (e.target as HTMLElement).closest<HTMLElement>(".row[data-path]");
+    const row = rowOf(e);
     if (!row?.dataset.path) return;
-    if (e.key === "F2") { e.preventDefault(); rename(row.dataset.path); }
+    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+      e.preventDefault();
+      const r = row.getBoundingClientRect();
+      fileContext(row, r.left + 10, r.bottom);
+    } else if (e.key === "F2") { e.preventDefault(); rename(row.dataset.path); }
     else if (e.key === "Delete") { e.preventDefault(); remove(row.dataset.path); }
   }
 
@@ -452,7 +488,7 @@
           {#if wide && searchKey}<span class="kbd">{chordLabel(searchKey).join(" ")}</span>{/if}
         </button>
         <button class="nav-row new-note" aria-label="New note" title="New note" onclick={() => newFile("")}>
-          <Icon name="plus" size={17} />{#if wide}<span>New note</span>{/if}
+          <Icon name="plus" size={17} />{#if wide}<span class="new-note-label">New note</span>{/if}
         </button>
       </div>
       <div class="nav-apps" data-testid="apps">
@@ -463,7 +499,7 @@
             data-app-id={a.key === "home" ? "today" : a.ids[0] ?? a.key} data-testid={`nav-${a.key}`}
             onclick={() => launchApp(a)} oncontextmenu={e => onAppMenu(e, a)}>
             <span class="nav-left">
-              {#if wide}<PlaceIcon place={a}/><span>{a.title}</span>{:else}<Icon name={a.icon} size={16}/>{/if}
+              <Icon name={a.icon} size={16}/>{#if wide}<span>{a.title}</span>{/if}
             </span>
           </button>
         {/each}
@@ -594,20 +630,26 @@
     {/if}
 
     <div class="sec-row tree-head wide-only">
-      <button type="button" class="panes-toggle" aria-expanded={pagesOpen} onclick={() => toggleSection("pages")}>
-        <span class="sec-label">Files</span><span class="sec-chev" class:open={pagesOpen}><Icon name="chevron" size={11}/></span>
+      <button type="button" class="files-toggle" aria-expanded={pagesOpen} aria-controls="sidebar-files" onclick={() => toggleSection("pages")}>
+        <span class="sec-chev" class:open={pagesOpen}><Icon name="chevron" size={11}/></span><span class="sec-label">Files</span>
       </button>
-      <span class="sec-actions">
+      <div class="file-actions" role="group" aria-label="File actions">
+        <button class="sec-btn" title={creationDir ? `New folder in ${creationDir}/` : "New folder"} aria-label="New folder" onclick={() => newFolder(creationDir)}><Icon name="folder-plus" size={15} /></button>
+        <button class="sec-btn file-sort" class:on={menu?.trigger?.classList.contains("file-sort")} title="Sort files" aria-label="Sort files" aria-haspopup="menu"
+          aria-expanded={menu?.trigger?.classList.contains("file-sort") ?? false} onclick={sortFiles}><Icon name="list-ordered" size={15} /></button>
+        <button class="sec-btn" title="Collapse all folders" aria-label="Collapse all folders" onclick={collapseAll}><Icon name="chevrons-up" size={14} /></button>
+        <button class="sec-btn" title="Reveal current file" aria-label="Reveal current file" disabled={!currentFile} onclick={revealCurrent}><Icon name="folder-tree" size={15} /></button>
         <button class="sec-btn" title="Open file explorer" aria-label="Open file explorer" onclick={browseFiles}><Icon name="folder-open" size={15} /></button>
-        <button class="sec-btn file-options" class:on={treeView.showAll} title="File options" aria-label="File options" aria-haspopup="menu" onclick={fileOptions}><Icon name="more" size={15} /></button>
-      </span>
+        <button class="sec-btn file-options" class:on={treeView.showAll || menu?.trigger?.classList.contains("file-options")} title="File options" aria-label="File options" aria-haspopup="menu"
+          aria-expanded={menu?.trigger?.classList.contains("file-options") ?? false} onclick={fileOptions}><Icon name="more" size={15} /></button>
+      </div>
     </div>
 
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="tree-scroll wide-only" hidden={!pagesOpen} bind:this={treeScroller} class:drop-root={dropDir === ""} oncontextmenu={onContext} onkeydown={onTreeKey}
+    <div class="tree-scroll wide-only" id="sidebar-files" hidden={!pagesOpen} bind:this={treeScroller} class:drop-root={dropDir === ""} oncontextmenu={onContext} onkeydown={onTreeKey}
       ondragstart={onDragStart} ondragover={onDragOver} ondragleave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) dropDir = null; }} ondrop={onDrop} ondragend={() => (dropDir = null)}>
       {#if error}<p class="err-msg">{error}</p>{/if}
-      <FileTree highlight={context.active?.kind === "explorer" || (!!context.active?.path && !navAppIds.has(tabs.active ?? ""))} bind:this={tree} {roots} {version} scroller={treeScroller} />
+      <FileTree highlight={context.active?.kind === "explorer" || (!!context.active?.path && !navAppIds.has(tabs.active ?? ""))} bind:this={tree} {roots} {version} {sort} scroller={treeScroller} />
     </div>
 
     <footer class="side-foot">
@@ -628,7 +670,8 @@
 
 {#if menu}<ContextMenu {...menu} onclose={() => (menu = null)} />{/if}
 {#if dialog}<InputDialog title={dialog.title} value={dialog.value} hint={dialog.hint} ok={dialog.ok} confirm={dialog.confirm}
-  onsubmit={(v) => { const d = dialog!; dialog = null; d.submit(v); }} oncancel={() => { dialog = null; if (backTo) tree?.refocus(backTo); }} />{/if}
+  onsubmit={(v) => { const d = dialog!; dialog = null; d.submit(v); }}
+  oncancel={() => { const path = dialog?.returnPath; dialog = null; if (path) tree?.refocus(path); }} />{/if}
 {#if trashOpen}<TrashModal onclose={() => (trashOpen = false)} />{/if}
 {#if notificationsInbox.modalOpen}<NotificationsModal onclose={closeNotificationsModal} />{/if}
 
@@ -664,8 +707,8 @@
   .wide .quick { flex-direction: row; gap: 6px; margin-bottom: 10px; }
   .wide .quick .nav-row { min-height: 34px; min-width: 0; font-size: calc(12px * var(--ui-scale, 1)); }
   .wide .quick .search-row { flex: 1; }
-  .wide .quick .new-note { width: auto; gap: 4px; padding-inline: 9px; }
-  .file-options :global(svg) { transform: rotate(90deg); }
+  .wide .quick .new-note { width: auto; flex-shrink: 1; gap: 4px; padding-inline: 9px; }
+  .new-note-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .wide .tree-scroll { min-height: 100px; }
   .wide .side-foot { margin-top: auto; position: sticky; bottom: -10px; padding-bottom: 10px; margin-bottom: -10px; background: var(--bg-side, var(--bg-alt)); }
   .notion-sidebar.wide .nav-apps .nav-row.app.active { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
@@ -679,8 +722,8 @@
     max-height: min(25vh, 224px); overflow-y: auto; padding: 2px; margin: -2px;
   }
   @container sidebar (max-width: 211px) {
-    .quick .new-note span, .quick .kbd { display: none; }
-    .wide .quick .new-note { width: 34px; padding: 0; justify-content: center; }
+    .quick .kbd { display: none; }
+    .wide .quick .new-note { padding-inline: 6px; justify-content: center; }
     .wide .side-foot .nav-row.foot-btn { width: 26px; padding: 0; }
     .side-foot .nav-left { gap: 4px; }
   }
@@ -726,7 +769,7 @@
   .pane-row:hover { background: var(--bg-hover); color: var(--text); }
   .pane-row.active { background: var(--accent-soft, var(--bg-active)); color: var(--heading); font-weight: 500; }
   .pane-row.split-shown { background: var(--bg-hover); color: var(--text); }
-  .pane-hint { flex: none; color: var(--text-faint); font-size: .88em; }
+  .pane-hint { flex: none; max-width: 42%; overflow: hidden; text-overflow: ellipsis; color: var(--text-faint); font-size: .88em; }
   .pane-main { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 0; font-size: calc(12.5px * var(--ui-scale, 1)); color: inherit; text-align: left; }
   .pane-row:hover .nav-left :global(.icon), .pane-row.active .nav-left :global(.icon) { color: currentColor; }
   .panes-list { max-height: 160px; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 1px; }
@@ -740,9 +783,19 @@
   .sec-chev { display: inline-flex; color: var(--text-faint); opacity: .8; transition: transform .12s, opacity .12s; }
   .sec-chev.open { transform: rotate(90deg); }
   .sec-toggle:hover .sec-chev { opacity: 1; }
-  .sec-actions { display: inline-flex; align-items: center; gap: 2px; }
   .sec-btn { width: 24px; height: 24px; border-radius: var(--radius-sm); display: grid; place-items: center; color: var(--text-muted); }
   .sec-btn:hover, .sec-btn.on { background: var(--bg-hover); color: var(--text); }
+  .tree-head { flex: none; gap: 4px; padding: 1px 2px 6px; }
+  .files-toggle { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px; border-radius: var(--radius-sm); }
+  .files-toggle .sec-label { color: var(--text-muted); }
+  .files-toggle:hover { background: var(--bg-hover); }
+  .file-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; flex: none; }
+  .file-actions .sec-btn:disabled { background: transparent; opacity: .42; color: var(--text-muted); }
+  .files-toggle:focus-visible, .file-actions .sec-btn:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+  @container sidebar (max-width: 219px) {
+    .tree-head { flex-wrap: wrap; row-gap: 2px; }
+    .file-actions { margin-inline-start: auto; }
+  }
   .tree-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding: 1px 0 8px; }
   .tree-scroll.drop-root { box-shadow: inset 0 0 0 1px var(--accent); border-radius: 6px; }
   .tree-scroll :global(.row.drop-into) { box-shadow: inset 0 0 0 1px var(--accent); background: var(--bg-hover); }
@@ -754,8 +807,8 @@
   .notion-sidebar.wide .tool-launcher { flex: 1; min-width: 0; padding-inline: 6px; }
   .tool-launcher { position: relative; }
   .notion-sidebar:not(.wide) .nav-badge { position: absolute; inset: 0 0 auto auto; font-size: 9px; padding: 0 3px; }
-  .nav-row.new-note { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
-  .nav-row.new-note:hover { filter: brightness(1.09); }
+  .nav-row.new-note { background: var(--bg-hover); color: var(--heading); font-weight: 600; }
+  .nav-row.new-note:hover { background: var(--bg-active); }
   .edge { position: absolute; top: 0; bottom: 0; right: -3px; width: 6px; cursor: col-resize; z-index: 2; }
   .edge:hover { background: linear-gradient(to right, transparent 2px, color-mix(in srgb, var(--accent) 45%, transparent) 2px 4px, transparent 4px); transition: background .12s .25s; }
 </style>
