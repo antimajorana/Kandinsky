@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { verticalTabs } from "./vertical";
 
 test("Library lists papers, searches, shows details, copies the citekey", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -36,37 +37,40 @@ test("Library lists papers, searches, shows details, copies the citekey", async 
   await page.keyboard.press("Escape");
 });
 
-test("dropping a PDF on the Library adds an entry with the file", async ({ page, request }) => {
-  await page.goto("/");
-  await page.getByText("Finish the GW notes.").waitFor();
-  await page.keyboard.press("Meta+Shift+L");
-  const lib = page.locator(".library");
-  await expect(lib.locator(".row")).not.toHaveCount(0);
-  const before = await lib.locator(".row").count();
-  await page.evaluate(() => {
-    const dt = new DataTransfer();
-    dt.items.add(new File(["%PDF-1.4\n%%EOF\n"], "Dropped_lecture-notes.pdf", { type: "application/pdf" }));
-    const el = document.querySelector(".library")!;
-    el.dispatchEvent(new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true }));
-    el.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
-  });
-  await expect(lib.locator(".row")).toHaveCount(before + 1);
-  await expect(lib.locator(".detail h2")).toHaveText("Dropped lecture notes");
-  await expect(lib.locator(".detail").getByRole("button", { name: "Read", exact: true })).toBeEnabled(); // it has its PDF: Read opens it
-  const bib = await (await request.get("/api/file?path=refs/refs.bib", { headers: { "x-kandinsky": "1" } })).json();
-  expect(bib.text).toContain("dropped");
+test.describe("vertical sidebar tabs", () => {
+  verticalTabs(test);
+  test("dropping a PDF on the Library adds an entry with the file", async ({ page, request }) => {
+    await page.goto("/");
+    await page.getByText("Finish the GW notes.").waitFor();
+    await page.keyboard.press("Meta+Shift+L");
+    const lib = page.locator(".library");
+    await expect(lib.locator(".row")).not.toHaveCount(0);
+    const before = await lib.locator(".row").count();
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(["%PDF-1.4\n%%EOF\n"], "Dropped_lecture-notes.pdf", { type: "application/pdf" }));
+      const el = document.querySelector(".library")!;
+      el.dispatchEvent(new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true }));
+      el.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+    });
+    await expect(lib.locator(".row")).toHaveCount(before + 1);
+    await expect(lib.locator(".detail h2")).toHaveText("Dropped lecture notes");
+    await expect(lib.locator(".detail").getByRole("button", { name: "Read", exact: true })).toBeEnabled(); // it has its PDF: Read opens it
+    const bib = await (await request.get("/api/file?path=refs/refs.bib", { headers: { "x-kandinsky": "1" } })).json();
+    expect(bib.text).toContain("dropped");
 
-  // Read: the PDF alone ("it opens both pdf and the note … in the pdf editor there should be an button to do that",
-  // 2026-10-15); the PDF's "Note" puts the paper's note in a split beside it
-  await lib.locator(".detail").getByRole("button", { name: "Read" }).click();
-  const open = page.getByTestId("sidebar").getByTestId("open-tabs");
-  await expect(page.locator(".pdf-pane").last()).toBeVisible(); // the PDF alone (the Open list may not show for one tab)
-  await page.locator(".pdf-pane, .dv-active-group").getByRole("button", { name: "Paper's note", exact: true }).first().click();
-  // the sidebar's Open list shows both halves of the split, the PDF shown beside and the note's half active
-  const pdfRow = open.locator(".pane-row.split-shown").filter({ has: page.locator(".pane-title", { hasText: ".pdf" }) });
-  await expect(page.locator(".dv-groupview")).toHaveCount(2);
-  await expect(pdfRow).toHaveCount(1);
-  await expect(open.locator(".pane-row.active .pane-title")).toHaveText(/^\s*dropped\s*$/); // the note is named after the citekey
+    // Read: the PDF alone ("it opens both pdf and the note … in the pdf editor there should be an button to do that",
+    // 2026-10-15); the PDF's "Note" puts the paper's note in a split beside it
+    await lib.locator(".detail").getByRole("button", { name: "Read" }).click();
+    const open = page.getByTestId("sidebar").getByTestId("open-tabs");
+    await expect(page.locator(".pdf-pane").last()).toBeVisible(); // the PDF alone (the Open list may not show for one tab)
+    await page.locator(".pdf-pane, .dv-active-group").getByRole("button", { name: "Paper's note", exact: true }).first().click();
+    // the sidebar's Open list shows both halves of the split, the PDF shown beside and the note's half active
+    const pdfRow = open.locator(".pane-row.split-shown").filter({ has: page.locator(".pane-title", { hasText: ".pdf" }) });
+    await expect(page.locator(".dv-groupview")).toHaveCount(2);
+    await expect(pdfRow).toHaveCount(1);
+    await expect(open.locator(".pane-row.active .pane-title")).toHaveText(/^\s*dropped\s*$/); // the note is named after the citekey
+  });
 });
 
 test("Library: sort by year / title; delete an entry (asks, goes to the Trash, refs.bib updated)", async ({ page, request }) => {

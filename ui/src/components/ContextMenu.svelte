@@ -7,7 +7,7 @@
   // leaves the window (it flips above / left of the pointer when there is no room).
   import Icon from "./Icon.svelte";
   import type { MenuItem } from "../lib/menu";
-  let { x, y, items, filter, trigger, onclose }: { x: number; y: number; items: MenuItem[]; filter?: string; trigger?: HTMLElement; onclose: () => void } = $props();
+  let { x, y, items, label, filter, trigger, onclose }: { x: number; y: number; items: MenuItem[]; label?: string; filter?: string; trigger?: HTMLElement; onclose: () => void } = $props();
   let query = $state("");
   let input = $state<HTMLInputElement>();
   const words = $derived(query.trim().toLowerCase().split(/\s+/).filter(Boolean));
@@ -38,7 +38,10 @@
     };
     if (input) input.focus({ preventScroll: true });
     else rows()[0]?.focus();
-    const close = (e: Event) => { if (!menu?.contains(e.target as Node)) onclose(); };
+    const close = (e: Event) => {
+      const target = e.target as Node;
+      if (!menu?.contains(target) && !trigger?.contains(target)) onclose();
+    };
     const key = (e: KeyboardEvent) => {
       const steps: Record<string, (i: number, n: number) => number> = { ArrowDown: (i, n) => (i + 1) % n, ArrowUp: (i, n) => (i - 1 + n) % n, Home: () => 0, End: (_, n) => n - 1 };
       if (e.isComposing) return;
@@ -68,7 +71,7 @@
   });
 </script>
 
-<div class="menu" role="menu" bind:this={menu} class:placed={at} class:filterable={!!filter} style:left="{at?.left ?? x}px" style:top="{at?.top ?? y}px">
+<div class="menu" role="menu" aria-label={label} bind:this={menu} class:placed={at} class:filterable={!!filter} style:left="{at?.left ?? x}px" style:top="{at?.top ?? y}px">
   {#if filter}
     <label class="filter">
       <Icon name="search" size={15}/>

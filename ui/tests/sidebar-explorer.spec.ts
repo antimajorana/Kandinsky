@@ -1,0 +1,86 @@
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+
+const headers = { "x-kandinsky": "1" };
+const put = async (request: APIRequestContext, path: string) => {
+  const response = await request.put("/api/file", { headers, data: { path, text: "# Explorer fixture\n" } });
+  expect(response.ok()).toBe(true);
+};
+const row = (page: Page, path: string) => page.getByRole("tree", { name: "Vault files" }).locator(`[data-path="${path}"]`);
+const action = (page: Page, name: string) => page.getByTestId("sidebar").getByRole("button", { name, exact: true });
+
+async function start(page: Page) {
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+}
+
+test("the Files toolbar sorts siblings and keeps folders first", async ({ page, request }) => {
+  const dir = "sidebar-sort-fixture";
+  try {
+    for (const path of ["A.md", "M.md", "Z.md", "nested/one.md"]) await put(request, `${dir}/${path}`);
+    // Keep distinct modification times even when the fixture files were written in the same second.
+    await page.route("**/api/tree?**", async (route) => {
+      if (new URL(route.request().url()).searchParams.get("path") !== dir) return route.continue();
+      const response = await route.fetch();
+      const listing = await response.json() as { name: string; modified?: number }[];
+      const times: Record<string, number> = { "A.md": 10, "M.md": 30, "Z.md": 20 };
+      await route.fulfill({ response, json: listing.map((entry) => ({ ...entry, modified: times[entry.name] ?? 0 })) });
+    });
+    await start(page);
+    await row(page, dir).click();
+    const children = page.getByRole("tree", { name: "Vault files" }).locator(`[data-path^="${dir}/"] .name`);
+    await expect(children).toHaveText(["nested", "A", "M", "Z"]);
+
+    const sort = action(page, "Sort files");
+    const options = page.getByRole("menu", { name: "Sort files" });
+    await sort.press("Enter");
+    await expect(options.getByRole("menuitem", { name: /Name \(A to Z\)/ })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(sort).toBeFocused();
+    await expect(children).toHaveText(["nested", "Z", "M", "A"]);
+
+    await sort.press("Enter");
+    await options.getByRole("menuitem", { name: "Last modified", exact: true }).click();
+    await expect(children).toHaveText(["nested", "M", "Z", "A"]);
+  } finally {
+    await request.post("/api/fs/trash", { headers, params: { path: dir } });
+  }
+});
+
+test("the Files tree creates relative to the selected row and reveals a collapsed active note", async ({ page, request }) => {
+  const dir = "sidebar-actions-fixture", nested = `${dir}/nested`, note = `${nested}/leaf.md`;
+  try {
+    await put(request, note);
+    await start(page);
+    const root = row(page, dir), folder = row(page, nested), leaf = row(page, note);
+    await root.press("ArrowRight");
+    await expect(root).toHaveAttribute("aria-expanded", "true");
+    await expect(folder).toBeVisible();
+    await root.press("ArrowRight");
+    await expect(folder).toBeFocused();
+
+    await folder.press("Shift+F10");
+    await expect(page.getByRole("menuitem", { name: "New note…", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(folder).toBeFocused();
+    await action(page, "New folder").press("Enter");
+    await page.getByRole("textbox", { name: `New folder in ${nested}/`, exact: true }).fill("created");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(row(page, `${nested}/created`)).toBeVisible();
+
+    await leaf.click();
+    await expect(page.locator(`.live-cm[data-note="${note}"] .cm-content`)).toBeVisible();
+    const collapse = action(page, "Collapse all folders");
+    await collapse.press("Enter");
+    await expect(collapse).toBeFocused();
+    await expect(root).toHaveAttribute("aria-expanded", "false");
+    await expect(leaf).toHaveCount(0);
+
+    await action(page, "Reveal current file").press("Enter");
+    await expect(leaf).toBeInViewport();
+    await expect(leaf).toHaveAttribute("aria-current", "true");
+    await expect(leaf).toHaveAttribute("aria-level", "3");
+  } finally {
+    await request.post("/api/fs/trash", { headers, params: { path: dir } });
+  }
+});

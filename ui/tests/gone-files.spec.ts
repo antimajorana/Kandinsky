@@ -5,20 +5,7 @@ import { shownName } from "../src/lib/paths";
 // "when you delete a file the tab does not close": a tab closes with its file, however the file
 // went (the Files pane, a terminal, git); a file renamed in the Files pane keeps its tab, at the new name.
 const H = { "x-kandinsky": "1" };
-// the open tabs are the rows of the sidebar's Open section
-const tabRow = (page: Page, text: string) => page.getByTestId("sidebar").getByTestId("open-tabs").locator(".pane-row", { hasText: text });
-// With horizontal tabs the Open section lists the tabs only once two are open; vertical tabs list each one.
-// The config is shared by every spec of the run: it is put back after each test, whatever its outcome.
-let savedConfig: unknown = null;
-test.beforeEach(async ({ request }) => {
-  const cfg = (await (await request.get("/api/config", { headers: H })).json()).config;
-  savedConfig = cfg;
-  expect((await request.put("/api/config", { headers: H, data: { ...cfg, ui: { ...cfg.ui, tabs: "vertical" } } })).ok()).toBe(true);
-});
-test.afterEach(async ({ request }) => {
-  if (savedConfig) await request.put("/api/config", { headers: H, data: savedConfig });
-  savedConfig = null;
-});
+const tabRow = (page: Page, text: string) => page.locator(".dv-tab", { hasText: text });
 
 test("a deleted file's tab closes; a file renamed in Files reopens under its new name", async ({ page, request }) => {
   // the rename's target must not be there (a run before left it; a move never overwrites a file)

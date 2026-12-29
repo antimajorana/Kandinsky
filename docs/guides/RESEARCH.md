@@ -4,9 +4,11 @@ Open **Journal** in the sidebar or search for it with F1. The project box filter
 
 ## Set up the workspace
 
-Use the sliders beside **More tools** to choose and order shortcuts. Move a tool to the top with the arrows. Uncheck it to keep it in **More tools**, where you can type to find it. **Restore default shortcuts** resets these choices. Click **Files**, **Open** or **Favorites** to fold the section. Kandinsky remembers which sections you folded. The grid beside the vault name opens saved layouts.
+Use the sliders beside **More tools** to choose and order shortcuts. Move a tool to the top with the arrows. Uncheck it to keep it in **More tools**, where you can type to find it. **Restore default shortcuts** resets these choices. Click **Files**, **Open** when using Sidebar tabs, or **Favorites** to fold the section. Kandinsky remembers which sections you folded. The grid beside the vault name opens saved layouts.
 
 **Search** or **F1** opens one palette. Choose **Files**, **Commands**, **Tabs** or **Capture**. **More** shows **Headings**, **Links** and **Backlinks**. **Search in workspace** carries the text into the full search view. In a note, Ctrl+K inserts a link.
+
+In **Settings → Appearance → Tab position**, choose **Top** for tabs above each document group or **Sidebar** for the Open list. Top is the default. In Top mode, use **Recent tabs** in the header to switch open tabs or reopen one of the last 20 local files closed in this window. Ctrl+Shift+A opens the menu when the header is available. The header's **New…** button opens the new item picker. Ctrl+1 through Ctrl+8 select tabs in the active group's order and Ctrl+9 selects its last tab. Sidebar mode uses the sidebar order, with pins first.
 
 On Home, pick a recent file to continue reading. **Getting started** expands the shortcut guide. Enter a thought in the capture box and use **Save** or Enter to put it in the daily log.
 
@@ -64,6 +66,8 @@ To bring your preferences along, check **Include my sidebar, keyboard shortcuts 
 On import, review the differences and select the changes you want. **Apply selected preferences** changes the current vault immediately. Existing keyboard conflicts and missing extensions are flagged. An extension that needs permission still asks for it. **Import workspace** saves the layout separately. Opening the saved layout leaves the vault’s shortcuts and extensions alone.
 
 ## Work with project files
+
+The **Files** toolbar can create a folder relative to the selected row, sort by name or last modified, collapse folders and reveal the current file. Folders stay ahead of files. Use the arrow keys to navigate the tree and Shift+F10 for a row's menu, where you can create a note or folder.
 
 Use the folder button beside **Files** to open the explorer. **Places** lists locations and Ctrl+F filters files. Choose **Folder actions → View as Base** or right-click a folder and choose **View as Base**. Switch between **Files** and **Base** to see locations or properties. Search by filename or relative path. **Include subfolders** widens the collection. **Save as Base** saves these choices in a live `.base` file. New matching files appear automatically.
 

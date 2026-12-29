@@ -11,6 +11,8 @@ import { tabFacts } from "./tab-facts";
 import { isApp } from "./apps.svelte";
 import type { SideId } from "./side-panel.svelte";
 import { panelZone } from "./dock-instance";
+import { basename, dirOf } from "./paths";
+import { fullscreen } from "./fullscreen.svelte";
 import { paneIcon, paneId, paneTitle, type IconName, type PaneKind, type PaneSpec, type PaneZone } from "./panes";
 import { load, save, KEYS } from "./prefs";
 import { onSettings, settings } from "./settings.svelte";
@@ -51,7 +53,8 @@ export const pinId = (p: Pin) => paneId(p.spec);
 export const isPinned = (id: string) => tabs.pins.some((p) => pinId(p) === id);
 tabFacts.pinned = isPinned; // Back leaves a pinned tab open (dock.ts navigate)
 const vertical = () => tabs.layout === "vertical";
-const chromelessMain = () => tabs.layout === "vertical" || isNotionShell();
+// The shortcuts and pinned tiles live in the sidebar with either tab position.
+const sidebarShortcuts = () => vertical() || isNotionShell();
 
 // the user: the terminal section comes before the editors (side panel, terminal, editors)
 const ZONE_RANK: Record<PaneZone, number> = { side: 0, bottom: 1, main: 2 };
@@ -68,6 +71,30 @@ function item(p: IDockviewPanel, activeId: string | null): TabItem {
     active: p.id === activeId, shown: p.group.activePanel === p };
 }
 
+// Prefer a short parent name. If that still collides, show the directory path
+// or the real filename for two extensions in the very same directory.
+function titleHints(panels: IDockviewPanel[]): Map<string, string> {
+  const files = new Map<string, { id: string; path: string; dir: string }[]>();
+  for (const p of panels) {
+    const path = p.params?.path;
+    if (typeof path !== "string" || !path || !p.title) continue;
+    const group = files.get(p.title) ?? [];
+    group.push({ id: p.id, path, dir: dirOf(path) || "/" });
+    files.set(p.title, group);
+  }
+  const hints = new Map<string, string>();
+  for (const group of files.values()) {
+    if (group.length < 2) continue;
+    for (const { id, path, dir } of group) {
+      const short = basename(dir);
+      const sameDir = group.some(f => f.id !== id && f.dir === dir);
+      const sameParent = group.some(f => f.id !== id && basename(f.dir) === short);
+      hints.set(id, sameDir ? basename(path) : sameParent ? dir : short);
+    }
+  }
+  return hints;
+}
+
 function refresh(): void {
   const d = getDock();
   if (!d) return;
@@ -82,7 +109,7 @@ function refresh(): void {
     }
   }
   const v = vertical();
-  const managed = chromelessMain();
+  const managed = sidebarShortcuts();
   const hidden = new Set(managed ? tabs.pins.map(pinId) : []);
   const app = (p: IDockviewPanel) => managed && isApp(p.id, p.params as PaneSpec);
   const activeId = d.activePanel?.id ?? null;
@@ -93,10 +120,31 @@ function refresh(): void {
     .sort((a, b) => ZONE_RANK[a.zone] - ZONE_RANK[b.zone] || Math.round(a.r.left - b.r.left) || Math.round(a.r.top - b.r.top));
   const mains = gs.filter((x) => x.zone === "main").length;
   let n = 0;
-  // same name in two folders: say where each lives (the parent folder, VS Code's way)
-  const names = new Map<string, number>();
-  for (const p of d.panels) { const t = p.title ?? ""; names.set(t, (names.get(t) ?? 0) + 1); }
-  const hint = (t: TabItem): TabItem => (t.path && (names.get(t.title) ?? 0) > 1 ? { ...t, hint: t.path.split("/").slice(-2, -1)[0] ?? "" } : t);
+  const hints = titleHints(d.panels);
+  // Two notes with the same title need a folder hint in the tab strip as well as in the sidebar.
+  if (!v && !phone.on) {
+    for (const { g, zone } of gs) {
+      if (zone !== "main") continue;
+      for (const el of g.element.querySelectorAll<HTMLElement>(".dv-tab[data-tab-panel-id]")) {
+        const p = d.getPanel(el.dataset.tabPanelId!);
+        const spec = p?.params as PaneSpec | undefined;
+        if (!p || !spec || !("path" in spec) || !spec.path) continue;
+        const title = p.title ?? paneTitle(spec);
+        const detail = hints.get(p.id);
+        const extra = el.querySelector(".kandinsky-tab-hint");
+        if (detail && !extra) {
+          const label = document.createElement("span");
+          label.className = "kandinsky-tab-hint";
+          label.textContent = detail;
+          el.querySelector(".kandinsky-tab-title")?.after(label);
+        } else if (detail && extra && extra.textContent !== detail) extra.textContent = detail;
+        else if (!detail) extra?.remove();
+        const name = detail ? `${title}, ${detail}` : title;
+        if (el.getAttribute("aria-label") !== name) el.setAttribute("aria-label", name);
+      }
+    }
+  }
+  const hint = (t: TabItem): TabItem => ({ ...t, hint: hints.get(t.id) });
   tabs.groups = gs.map(({ g, zone }) => ({
     id: g.id, zone, visible: g.api.isVisible, active: d.activeGroup === g,
     label: zone === "main" && mains > 1 ? `${ZONE_LABEL.main} ${++n}` : ZONE_LABEL[zone],
@@ -129,22 +177,23 @@ function refresh(): void {
 let frame = 0;
 const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; refresh(); }); };
 
-/** With vertical tabs the groups have no tab strips. In the Notion shell only the main document groups lose theirs
- *  (NotionSidebar lists those tabs); terminal groups keep their strip, since no sidebar list stands in for it. */
+/** The document strip and the sidebar's Open section are alternatives. Phones have their own tab sheet.
+ *  Terminal and tool headers keep their independent controls. */
 function applyHeaders(d: DockviewApi): void {
   for (const g of d.groups) {
     const zone = groupZone(g), side = zone === "side";
-    const hide = isNotionShell() ? zone === "main" : vertical() && !side;
+    const hide = zone === "main" && (vertical() || phone.on || fullscreen.on);
     if (g.header.hidden !== hide) g.header.hidden = hide;
-    for (const c of ["kandinsky-side-group", "atlas-side-group"]) g.element.classList.toggle(c, side && chromelessMain()); // the old name: user CSS
+    g.element.classList.toggle("document-group", zone === "main");
+    for (const c of ["kandinsky-side-group", "atlas-side-group"]) g.element.classList.toggle(c, side && sidebarShortcuts()); // the old name: user CSS
   }
   halfCloses(d);
 }
 
-/** With no strip of tabs (vertical tabs or Notion shell), each half of a split editor carries its own × in its corner (closeHalf). */
+/** Without a tab strip, each half of a split editor carries its own close button. */
 function halfCloses(d: DockviewApi): void {
   const halves = d.groups.filter((g) => groupZone(g) === "main" && g.panels.length && g.api.isVisible);
-  const split = chromelessMain() && halves.length > 1 && !d.hasMaximizedGroup();
+  const split = (vertical() || fullscreen.on) && !phone.on && halves.length > 1 && !d.hasMaximizedGroup();
   for (const g of d.groups) {
     let b = g.element.querySelector<HTMLButtonElement>(":scope > .half-close");
     if (!split || !halves.includes(g)) { b?.remove(); continue; }
@@ -202,7 +251,7 @@ export function activate(id: string): void {
       for (const pid of splitPair.ids) d.getPanel(pid)?.api.setActive();
       splitPair.ids = [];
       splitPair.alone = "";
-    } else if (gs.length > 1 && p.group.activePanel?.id !== id && panelZone(p) === "main") {
+    } else if (vertical() && gs.length > 1 && p.group.activePanel?.id !== id && panelZone(p) === "main") {
       // a tab outside the split: alone, the split remembered as it was
       if (!d.hasMaximizedGroup()) splitPair.ids = gs.map((g) => g.activePanel?.id).filter((x): x is string => !!x);
       else d.exitMaximizedGroup();
@@ -257,7 +306,6 @@ export function unpin(id: string): void {
 
 export function togglePin(id: string | null = tabs.active): void {
   if (!id) return;
-  if (!chromelessMain()) { toast("Pinned tabs live in the vertical tab sidebar", "Settings → Appearance → Tabs: vertical."); return; }
   if (isPinned(id)) unpin(id); else pin(id);
 }
 
@@ -370,9 +418,20 @@ export function renameTab(id: string, name: string): void {
   p.api.setTitle(paneTitle(next));
 }
 
-/** Every tab in sidebar order: pins first (also resting ones), then the groups top to bottom. */
+/** Sidebar, phone and the optional cross-group cycle use all groups, pins first. */
 export function tabOrder(): string[] {
-  return [...(chromelessMain() ? tabs.pins.map(pinId) : []), ...tabs.groups.flatMap((g) => g.tabs.map((t) => t.id))];
+  return [...tabs.pins.map(pinId), ...tabs.groups.flatMap((g) => g.tabs.map((t) => t.id))];
+}
+
+/** Desktop number keys follow the visible strip, including Home and other app tabs. */
+function numberKeyOrder(): string[] {
+  if (!vertical() && !phone.on) {
+    const dock = getDock();
+    const active = dock?.activeGroup;
+    const group = active && groupZone(active) === "main" ? active : dock?.groups.find(g => groupZone(g) === "main" && g.api.isVisible);
+    if (group) return group.panels.map(p => p.id);
+  }
+  return tabOrder();
 }
 
 /** Ctrl+Tab / Ctrl+Shift+Tab: the next open tab in sidebar order, wrapping. */
@@ -394,7 +453,7 @@ function switchTab(step: 1 | -1): void {
 /** Ctrl+1…8: the nth tab (a resting pin opens); Ctrl+9: the last one — as in browsers. */
 export function gotoTab(n: number | "last"): void {
   refresh();
-  const ids = tabOrder();
+  const ids = numberKeyOrder();
   const id = n === "last" ? ids[ids.length - 1] : ids[n - 1];
   if (id) activate(id);
 }
@@ -440,8 +499,17 @@ export function endDrag(): void {
   LocalSelectionTransfer.getInstance<PanelTransfer>().clearData(PanelTransfer.prototype);
 }
 
-/** Asks the sidebar to take the keyboard (it expands first when collapsed). */
-export const focusTabList = () => window.dispatchEvent(new Event("kandinsky-tabs-focus"));
+/** Open the recent-tabs menu, or the tab finder without a visible strip. */
+export function focusTabList(): void {
+  const group = getDock()?.activeGroup;
+  const button = group?.element.querySelector<HTMLButtonElement>('[data-testid="recent-tabs"]');
+  if (button?.getClientRects().length) {
+    button.focus({ preventScroll: true });
+    button.click();
+  } else {
+    void import("./palette.svelte").then(({ openPalette }) => openPalette("all", "%"));
+  }
+}
 
 const nth = (n: number): Action => ({ id: `ui.tabs.${n}`, title: `Go to tab ${n}`, keys: `Ctrl+${n}`, run: () => gotoTab(n) });
 export const tabActions: Action[] = [
@@ -449,7 +517,7 @@ export const tabActions: Action[] = [
   { id: "ui.tabs.prev", title: "Previous tab", keys: "Ctrl+Shift+Tab", fromTerminal: true, run: () => switchTab(-1) },
   ...[1, 2, 3, 4, 5, 6, 7, 8].map(nth),
   { id: "ui.tabs.last", title: "Go to the last tab", keys: "Ctrl+9", run: () => gotoTab("last") },
-  { id: "ui.tabs.find", title: "Find a tab (tab list: j/k, Enter, / to filter)", keys: "Ctrl+Shift+A", run: focusTabList },
+  { id: "ui.tabs.find", title: "Find a tab", keys: "Ctrl+Shift+A", run: focusTabList },
   { id: "ui.tabs.pin", title: "Pin / unpin the current tab", keys: "Ctrl+Alt+P", run: () => togglePin() },
   { id: "ui.tabs.closeOthers", title: "Close the other tabs of this group (not terminals)", run: () => { if (tabs.active) closeOthers(tabs.active); } },
   { id: "ui.tabs.closeAll", title: "Close all tabs (not terminals; Home stays)", run: closeAllTabs },

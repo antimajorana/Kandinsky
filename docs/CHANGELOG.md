@@ -8,6 +8,13 @@ upstream Atlas releases and keep the names that release used.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-29
+
+- Desktop tabs now sit across the top of each pane. Drag tabs to reorder them or split the workspace. Notes with the same name show their folders.
+- Use the clock or Ctrl+Shift+A to switch tabs and reopen recently closed files. The plus button opens **New**. Ctrl+Tab switches to the last tab you used.
+- The sidebar leaves more room for files and favorites. Choose **Settings → Appearance → Tab position → Sidebar** to put open documents back on the left. Kandinsky respects an existing vertical tab preference.
+- The **Files** toolbar can create a folder, sort files by name or last edit, collapse every folder and show the current file. Folders stay first. Use the arrow keys to navigate the tree and Shift+F10 to open a file’s menu.
+
 ## [0.7.0] - 2026-12-29
 
 - Search and **New note** sit together above your shortcuts. The sidebar leaves more room for files, and you can type in **More tools** to find a tool by name.

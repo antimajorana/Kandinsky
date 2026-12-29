@@ -143,10 +143,30 @@ test("vertical tabs by keyboard only: Ctrl+Tab, Ctrl+1..9, pin", async ({ page }
   await expect(activeRow(page)).toHaveText(/run/);
 });
 
-test("vertical tabs by keyboard only: the tab list with j/k/x/Enter/Esc", async () => {
-  test.skip(true, "the tab list that Ctrl+Shift+A focused (j/k/x/Enter/Esc, / to filter, its peek when collapsed) belonged to the retired classic bar; the Notion sidebar finds a tab through the palette's % instead");
+test("the keyboard tab chooser also works with a vertical sidebar", async ({ page }) => {
+  await openFile(page, "hubbard", "hubbard.md");
+  await openFile(page, "journal", "journal.md");
+  await page.keyboard.press("Control+Shift+a");
+  const search = page.getByTestId("palette").getByRole("textbox");
+  await expect(search).toHaveValue("%");
+  await page.keyboard.type("hubbard");
+  await expect(page.getByTestId("palette").locator(".item.sel")).toContainText("hubbard");
+  await page.keyboard.press("Enter");
+  await expect(activeRow(page)).toHaveText(/hubbard/);
 });
 
-test("horizontal tabs (setting) keep the classic strips and the activity rail", async () => {
-  test.skip(true, "the Notion shell is always on: the Activity rail and the dockview tab strips of the classic layout are retired, the sidebar stays with ui.tabs = horizontal");
+test("switch tab position without losing documents or listing open tabs twice", async ({ page }) => {
+  await openFile(page, "journal", "journal.md");
+  await side(page).getByRole("button", { name: "Settings", exact: true }).click();
+  const position = page.getByRole("radiogroup", { name: "Tab position" });
+  const strip = page.locator(".document-group .dv-tabs-and-actions-container");
+  await position.getByRole("radio", { name: "Top", exact: true }).click();
+  await expect(strip).toBeVisible();
+  await expect(open(page)).toHaveCount(0);
+  await expect(strip.getByRole("tab", { name: "journal" })).toBeVisible();
+  await expect(side(page).locator(".tree-scroll")).toBeVisible();
+  await position.getByRole("radio", { name: "Sidebar", exact: true }).click();
+  await expect(strip).toBeHidden();
+  await row(page, "journal").locator(".pane-main").click();
+  await expect(page.locator(".cm-editor.cm-focused")).toBeVisible();
 });

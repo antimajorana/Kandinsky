@@ -18,12 +18,16 @@
   import { isAgentPlumbing, oracleExplorer, toggleHidePlumbing } from "../lib/oracle-explorer.svelte";
   import { getNoteIcon, resolveFolderTint } from "../lib/folder-colors.svelte";
   import { isNotionShell } from "../lib/shell-mode.svelte";
-  import { activeRow, changeOf, openDirs, revealed, setOpen } from "../lib/file-tree.svelte";
+  import { activeRow, changeOf, openDirs, revealed, setOpen, sortTreeEntries, type TreeSort } from "../lib/file-tree.svelte";
   import { joinPath, openExplorer, sources, type FileSource } from "../lib/file-sources.svelte";
   import { busy, listFolder, listed, openRemote, placesOf, remoteKey, remoteOpen, servers, setRemoteOpen, sortEntries, wantPlaces } from "../lib/remote-tree.svelte";
+  import { dirOf } from "../lib/paths";
   import { RowWindow } from "../lib/windowed.svelte";
 
-  let { roots, version, scroller, highlight = true }: { highlight?: boolean; roots: TreeEntry[]; version: number; scroller: HTMLElement | undefined } = $props();
+  let { roots, version, scroller, highlight = true, sort }: {
+    highlight?: boolean; roots: TreeEntry[]; version: number; scroller: HTMLElement | undefined; sort?: TreeSort;
+  } = $props();
+  const explorer = $derived(sort !== undefined);
 
   /** A folder's entries, once fetched (the key: its path). */
   const kids = new SvelteMap<string, TreeEntry[]>();
@@ -57,8 +61,8 @@
   const devMode = $derived(Boolean(settings.config?.developer_mode));
   function filterEntries(entries: TreeEntry[], dirNote?: string): TreeEntry[] {
     const base = shownEntries(entries, dirNote);
-    if (!devMode || !oracleExplorer.hidePlumbing || treeView.showAll) return base;
-    return base.filter((e) => !isAgentPlumbing(e.path));
+    const shown = devMode && oracleExplorer.hidePlumbing && !treeView.showAll ? base.filter((e) => !isAgentPlumbing(e.path)) : base;
+    return sort ? sortTreeEntries(shown, sort) : shown;
   }
   const hasPlumbing = $derived(devMode && !treeView.showAll && roots.some((e) => isAgentPlumbing(e.path)));
 
@@ -102,7 +106,8 @@
     if (!l) { want.push([src, place, path]); return; }
     if ("error" in l) { out.push({ kind: "empty", depth, key: `${remoteKey(src.id, place, path)}
 !`, text: l.error }); return; }
-    const shown = sortEntries(l.entries.filter((e) => treeView.showAll || !e.name.startsWith(".")));
+    const visible = l.entries.filter((e) => treeView.showAll || !e.name.startsWith("."));
+    const shown = sort ? sortTreeEntries(visible, sort) : sortEntries(visible);
     if (!shown.length) out.push({ kind: "empty", depth, key: `${remoteKey(src.id, place, path)}
 .` });
     for (const e of shown) {
@@ -127,6 +132,7 @@
     menu = { x: e.clientX, y: e.clientY, items };
   }
   function toggleRemote(r: Remote) {
+    if (explorer) focusPath = r.key;
     if (!r.folder) { void openRemote(r.src, r.place, r.dir, r.name); return; }
     setRemoteOpen(r.key, !r.open);
   }
@@ -140,6 +146,7 @@
   const win = new RowWindow(100);
   $effect(() => win.follow(scroller));
   const { first, last } = $derived(win.range(rows.length));
+  const rendered = $derived(rows.slice(first, last));
   let listEl = $state<HTMLElement>();
   $effect(() => { void rows.length; win.measure(listEl?.querySelector<HTMLElement>(".row")); });
 
@@ -147,8 +154,11 @@
   // later (its height comes) and the same file asked for again (revealed.n) scroll to it then
   let centred = "";
   $effect(() => {
-    const p = revealed.path, ask = `${p}#${revealed.n}`, i = rows.findIndex((r) => r.kind === "entry" && r.e.path === p);
-    if (!p || ask === centred || i < 0 || !win.height || !scroller?.clientHeight) return;
+    const p = revealed.path, ask = `${p}#${revealed.n}`;
+    if (!p || ask === centred || !win.height || !scroller?.clientHeight) return;
+    let i = rows.findIndex((r) => r.kind === "entry" && r.e.path === p);
+    if (i < 0) i = rows.findIndex((r) => r.kind === "entry" && r.e.note === p);
+    if (i < 0) return;
     centred = ask;
     const y = i * win.rowH;
     if (y < scroller.scrollTop || y > scroller.scrollTop + scroller.clientHeight - win.rowH) scroller.scrollTop = Math.max(0, y - scroller.clientHeight / 2);
@@ -160,6 +170,13 @@
   // The row with the focus is remembered by path: the window may drop its button when scrolled away, and the focus
   // comes back to it when it is drawn again (it had nowhere else to go).
   let focusPath = $state("");
+  const tabStop = $derived.by(() => {
+    if (!explorer) return undefined;
+    if (rendered.some((r) => r.kind !== "empty" && keyOf(r) === focusPath)) return focusPath;
+    const visibleFrom = Math.max(0, Math.floor(win.top / win.rowH) - first);
+    const target = rendered.slice(visibleFrom).find((r) => r.kind !== "empty") ?? rendered.find((r) => r.kind !== "empty");
+    return target && keyOf(target);
+  });
   let kept = false; // the tree had the focus and lost it only because its row left the window
   const rowEl = (key: string) => listEl?.querySelector<HTMLElement>(`.row[data-key="${CSS.escape(key)}"]`) ?? null;
   function focusRow(i: number) {
@@ -168,10 +185,12 @@
     const y = rows.indexOf(r) * win.rowH;
     if (y < scroller.scrollTop) scroller.scrollTop = y;
     else if (y + win.rowH > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = y + win.rowH - scroller.clientHeight;
+    win.top = scroller.scrollTop;
     focusPath = keyOf(r);
-    requestAnimationFrame(() => rowEl(keyOf(r))?.focus());
+    requestAnimationFrame(() => rowEl(keyOf(r))?.focus({ preventScroll: true }));
   }
   function onKey(e: KeyboardEvent) {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const key = (e.target as HTMLElement).closest<HTMLElement>(".row")?.dataset.key;
     const i = rows.findIndex((r) => r.kind !== "empty" && keyOf(r) === key);
     if (i < 0) return;
@@ -181,9 +200,13 @@
     let to: number | null = null;
     if (e.key === "ArrowDown") to = step(1);
     else if (e.key === "ArrowUp") to = step(-1);
-    else if (e.key === "Home") to = 0;
-    else if (e.key === "End") to = rows.length - 1;
-    else if (e.key === "ArrowRight" && folder) { if (!r.open) fold(true); else to = step(1); }
+    else if (e.key === "Home") to = rows.findIndex((row) => row.kind !== "empty");
+    else if (e.key === "End") to = rows.findLastIndex((row) => row.kind !== "empty");
+    else if (e.key === "ArrowRight" && folder) {
+      const child = rows[i + 1];
+      if (!r.open) fold(true);
+      else if (child && child.depth > r.depth && child.kind !== "empty") to = i + 1;
+    }
     else if (e.key === "ArrowLeft") {
       if (folder && r.open) fold(false);
       else { // up: the nearest row above that is shallower
@@ -193,7 +216,7 @@
       }
     } else return;
     e.preventDefault();
-    if (to !== null && to >= 0) focusRow(to);
+    if (to !== null && to >= 0 && to < rows.length) focusRow(to);
   }
   $effect(() => {
     void first; void last;
@@ -206,8 +229,15 @@
   function focusOut(e: FocusEvent) { kept = !e.relatedTarget; }
   /** The row of `path` given the focus again (after a dialog about it closed). */
   export function refocus(path: string) { focusPath = path; const i = rows.findIndex((r) => r.kind === "entry" && r.e.path === path); if (i >= 0) focusRow(i); }
+  /** The toolbar creates a folder inside the selected folder, beside the selected file, or at the vault root. */
+  export function creationDir(): string {
+    const selected = rows.find((r) => r.kind === "entry" && r.e.path === focusPath);
+    if (!selected || selected.kind !== "entry") return "";
+    return selected.e.kind === "dir" ? selected.e.path : dirOf(selected.e.path);
+  }
 
   function toggle(e: MouseEvent, entry: TreeEntry, open: boolean) {
+    if (explorer) focusPath = entry.path;
     if (entry.kind === "file") { openPath(entry.path); return; }
     if (entry.note && !(e.target as HTMLElement).closest(".chev")) {
       // a folder with its own note (`<folder>/<folder>.md`) is that note: its name opens it, the chevron folds it
@@ -220,15 +250,19 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the keys belong to the row buttons inside) -->
-<ul class="tree-rows" bind:this={listEl} onkeydown={onKey} onfocusin={focusIn} onfocusout={focusOut} style:padding-top="{first * win.rowH}px" style:padding-bottom="{(rows.length - last) * win.rowH}px">
-  {#each rows.slice(first, last) as r (keyOf(r))}
+<ul class="tree-rows" class:guided={explorer} role={explorer ? "tree" : undefined} aria-label={explorer ? "Vault files" : undefined}
+  bind:this={listEl} onkeydown={onKey} onfocusin={focusIn} onfocusout={focusOut} style:padding-top="{first * win.rowH}px" style:padding-bottom="{(rows.length - last) * win.rowH}px">
+  {#each rendered as r (keyOf(r))}
     {#if r.kind === "empty"}
-      <li class="empty" class:why={!!r.text} style:padding-left="{22 + r.depth * 14}px" title={r.text}>{r.text ?? "empty"}</li>
+      <li class="empty" class:why={!!r.text} style:padding-left="{22 + r.depth * 14}px" title={r.text} aria-hidden={explorer || undefined}>{r.text ?? "empty"}</li>
     {:else if r.kind === "remote"}
       <!-- a server's row: no data-path (the vault's menus and drops act on data-path rows only) -->
-      <li>
-        <button class="row" class:is-dir={r.folder} class:group={r.group} style:padding-left="{8 + r.depth * 14}px" onclick={() => toggleRemote(r)} oncontextmenu={(e) => remoteMenu(e, r)}
-          title={r.title ?? (r.group ? `${r.name}: your servers (Settings → ${r.name})` : r.folder ? r.name : `${r.name} — fetched from ${r.src.title} when opened`)} data-key={r.key}>
+      <li role={explorer ? "none" : undefined}>
+        <button class="row" class:is-dir={r.folder} class:group={r.group} class:target={explorer && focusPath === r.key}
+          style:padding-left="{8 + r.depth * 14}px" style:--guide-width="{r.depth * 14}px" onclick={() => toggleRemote(r)} oncontextmenu={(e) => remoteMenu(e, r)}
+          title={r.title ?? (r.group ? `${r.name}: your servers (Settings → ${r.name})` : r.folder ? r.name : `${r.name} — fetched from ${r.src.title} when opened`)} data-key={r.key}
+          role={explorer ? "treeitem" : undefined} aria-level={explorer ? r.depth + 1 : undefined} aria-expanded={r.folder ? r.open : undefined}
+          aria-selected={explorer ? focusPath === r.key : undefined} tabindex={explorer ? (tabStop === r.key ? 0 : -1) : undefined}>
           {#if r.folder}
             <span class="chev" class:open={r.open}><Icon name="chevron" size={12} /></span>
             <span class="ico dir" class:server={r.group || r.depth === 1}><Icon name={r.group ? r.src.icon : r.depth === 1 ? "server" : r.open ? "folder-open" : "folder"} size={15} /></span>
@@ -248,9 +282,12 @@
       {@const tint = resolveFolderTint(entry.path)}
       {@const customIcon = entry.kind !== "dir" ? getNoteIcon(entry.path) : null}
       {@const displayName = entry.kind !== "dir" && isNotionShell() && /\.md$/i.test(entry.name) ? entry.name.slice(0, -3) : entry.name}
-      <li>
-        <button class="row git-{change ?? 'clean'}" class:active={isActive} class:is-dir={entry.kind === "dir"} class:ignored={entry.ignored}
-          style:padding-left="{8 + r.depth * 14}px" onclick={(e) => toggle(e, entry, r.open)} title={entry.path} data-path={entry.path} data-key={entry.path} draggable="true">
+      <li role={explorer ? "none" : undefined}>
+        <button class="row git-{change ?? 'clean'}" class:active={isActive} class:is-dir={entry.kind === "dir"} class:ignored={entry.ignored} class:target={explorer && focusPath === entry.path}
+          style:padding-left="{8 + r.depth * 14}px" style:--guide-width="{r.depth * 14}px"
+          onclick={(e) => toggle(e, entry, r.open)} title={entry.path} data-path={entry.path} data-key={entry.path} draggable="true"
+          role={explorer ? "treeitem" : undefined} aria-level={explorer ? r.depth + 1 : undefined} aria-expanded={entry.kind === "dir" ? r.open : undefined}
+          aria-current={isActive ? "true" : undefined} aria-selected={explorer ? focusPath === entry.path : undefined} tabindex={explorer ? (tabStop === entry.path ? 0 : -1) : undefined}>
           {#if entry.kind === "dir"}
             <span class="chev" class:open={r.open}><Icon name="chevron" size={12} /></span>
             <span class="ico dir" class:note={opensNote} style:color={tint?.color}><Icon name={opensNote ? "file-text" : r.open ? "folder-open" : "folder"} size={15} /></span>
@@ -293,8 +330,15 @@
   /* a phone: rows a finger can hit (lib/phone.svelte.ts) */
   :global(html.phone) .row { height: 40px; }
   .row:hover { background: var(--bg-hover); color: var(--text); }
+  .row.target { background: var(--bg-hover); }
   .row.active { background: var(--bg-active); color: var(--heading); font-weight: 500; }
   .row:focus-visible { outline: none; background: var(--bg-active); color: var(--heading); }
+  .guided .row { position: relative; }
+  .guided .row::before {
+    position: absolute; inset: 0 auto 0 8px; width: var(--guide-width); content: ""; pointer-events: none;
+    background: linear-gradient(to right, transparent 6px, var(--border) 6px 7px, transparent 7px) 0 0 / 14px 100% repeat-x;
+  }
+  .guided .row:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
   .chev { width: 14px; display: inline-flex; justify-content: center; color: var(--text-faint); transition: transform .12s ease; }
   .chev.open { transform: rotate(90deg); }
   /* fixed widths: a long name must not shrink the chevron slot (rows lost their alignment) */

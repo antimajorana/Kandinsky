@@ -46,6 +46,6 @@ test("the example TTRPG plugin: a stat block with dice, the initiative list, a s
   await page.keyboard.type("TTRPG: new session note");
   await page.keyboard.press("Enter");
   const day = new Date().toISOString().slice(0, 10);
-  await expect(page.getByTestId("sidebar").getByTestId("open-tabs").locator(".pane-row.active", { hasText: `Session ${day}` })).toBeVisible();
+  await expect(page.locator(".dv-tab.dv-active-tab", { hasText: `Session ${day}` })).toBeVisible();
   expect(await read(request, `campaigns/sessions/Session ${day}.md`)).toContain("type: session");
 });

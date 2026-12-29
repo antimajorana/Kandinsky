@@ -59,7 +59,7 @@ export const PAGES: PageDef[] = [
     icon: "sun",
     blurb: keyText("Theme, accent palette, typography, and reading measure."),
     fields: [
-      "ui.theme", "ui.palette", "ui.palette_dark", "ui.contrast", "ui.shape", "ui.accent",
+      "ui.theme", "ui.tabs", "ui.palette", "ui.palette_dark", "ui.contrast", "ui.shape", "ui.accent",
       "ui.font_size", "ui.ui_font", "ui.motion", "ui.notices", "ui.obsidian_theme",
       "editor.prose_font", "editor.prose_font_size", "editor.prose_line_height", "editor.prose_width",
       "editor.code_font", "editor.code_font_size", "editor.inline_title",

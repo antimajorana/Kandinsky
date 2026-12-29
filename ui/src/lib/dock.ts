@@ -29,6 +29,7 @@ import { calendarGo, drawingPages, editors, noteEditorActive, shownHooks, openIn
 import { rememberFile } from "./recent";
 import { app } from "./state.svelte";
 import { iconSvg } from "./icons";
+import { popMenu } from "./menu";
 import { setPanes } from "./context.svelte";
 import { onSettings, settings } from "./settings.svelte";
 import { resolveSpec } from "./openers";
@@ -38,6 +39,8 @@ import { shownPath } from "./paths";
 import { isApp } from "./apps.svelte";
 import { librariesSpec } from "./libraries.svelte";
 import { SveltePane, setOpening, type AnyLoader, type PaneComponents } from "./pane-host";
+import EditorTabActions from "../components/EditorTabActions.svelte";
+import { recentTabItems, trackClosedTabs } from "./recent-tabs";
 
 export type { PaneProps, PaneComponents } from "./pane-host";
 
@@ -55,12 +58,14 @@ class KandinskyTab implements ITabRenderer {
     this.element.title = "path" in spec && spec.path ? spec.path : "url" in spec ? spec.url : paneTitle(spec);
     const icon = document.createElement("span");
     icon.className = "kandinsky-tab-icon atlas-tab-icon";
-    icon.innerHTML = iconSvg(paneIcon(spec));
+    icon.innerHTML = iconSvg(paneIcon(spec), 14);
     const title = document.createElement("span");
     title.className = "kandinsky-tab-title atlas-tab-title";
     title.textContent = p.api.title ?? paneTitle(spec);
     const close = document.createElement("button");
     close.className = "kandinsky-tab-close atlas-tab-close";
+    close.setAttribute("aria-label", `Close ${title.textContent}`);
+    close.tabIndex = -1; // the tab itself takes focus and handles Delete
     close.title = `Close (${keyText("Super+Q")}, Ctrl+W)`;
     close.innerHTML = iconSvg("close");
     close.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -71,7 +76,10 @@ class KandinskyTab implements ITabRenderer {
     this.element.addEventListener("auxclick", (e) => { if (e.button === 1) void closePanel(p.api); });
     this.element.append(icon, title, close);
     if (spec.kind === "terminal") this.element.addEventListener("dblclick", () => renameTab(p.api, title, spec));
-    const sub = p.api.onDidTitleChange((e) => { title.textContent = e.title; });
+    const sub = p.api.onDidTitleChange((e) => {
+      title.textContent = e.title;
+      close.setAttribute("aria-label", `Close ${e.title}`);
+    });
     this.off.push(() => sub.dispose());
     // dirty flag lives in app state; poll it through a tiny $effect-free watcher
     this.stopDirty = watchDirty(p.api.id, (d) => this.element.classList.toggle("is-dirty", d));
@@ -117,9 +125,10 @@ function renameTab(api: DockviewPanelApi, title: HTMLElement, spec: SpecOf<"term
   for (const ev of ["pointerdown", "mousedown", "click", "dblclick"]) input.addEventListener(ev, (e) => e.stopPropagation());
 }
 
-/** The terminal group's "+": another shell next to the ones there (VS Code). Hidden elsewhere. */
+/** Document tab actions in the editor header, and the terminal group's new shell button. */
 class GroupActions implements IHeaderActionsRenderer {
   readonly element = document.createElement("div");
+  private editor: ReturnType<typeof mount> | null = null;
   private subs: { dispose(): void }[] = [];
   private offSettings: (() => void) | null = null;
   init(p: IGroupHeaderProps): void {
@@ -131,15 +140,32 @@ class GroupActions implements IHeaderActionsRenderer {
     add.innerHTML = iconSvg("plus", 14);
     add.addEventListener("click", () => open({ kind: "terminal", preset: "shell", n: nextTerminalN() }));
     this.element.append(add);
+    const activateGroup = () => p.group.activePanel?.api.setActive();
     const sync = () => {
-      this.element.style.display =
-        settings.config?.developer_mode && p.group.panels.some((x) => kindOf(x) === "terminal") ? "" : "none";
+      const first = p.group.panels[0];
+      const main = !!first && panelZone(first) === "main";
+      const terminal = !!settings.config?.developer_mode && p.group.panels.some((x) => kindOf(x) === "terminal");
+      add.style.display = terminal ? "" : "none";
+      this.element.style.display = main || terminal ? "" : "none";
+      if (main && !this.editor) {
+        this.editor = mount(EditorTabActions, { target: this.element, props: {
+          onnew: () => { activateGroup(); void import("./new-thing").then(({ newThing }) => newThing()); },
+          recent: () => recentTabItems(p.containerApi, show, (spec) => { activateGroup(); open(spec); }),
+        } });
+      } else if (!main && this.editor) {
+        void unmount(this.editor);
+        this.editor = null;
+      }
     };
     sync();
     this.offSettings = onSettings(sync);
     this.subs.push(p.containerApi.onDidAddPanel(sync), p.containerApi.onDidRemovePanel(sync), p.containerApi.onDidMovePanel(sync));
   }
-  dispose(): void { this.offSettings?.(); this.subs.forEach((s) => s.dispose()); }
+  dispose(): void {
+    this.offSettings?.();
+    this.subs.forEach((s) => s.dispose());
+    if (this.editor) void unmount(this.editor);
+  }
 }
 
 /** With vertical tabs the side column's header is the side panel's row of tools (SideHead.svelte), as on top
@@ -227,6 +253,39 @@ export function initDock(el: HTMLElement, components: PaneComponents): DockviewA
     window.addEventListener("pointerup", end, true);
     window.addEventListener("pointercancel", end, true);
   }, true);
+  // Dockview supplies roving tab focus and drag reordering. Keep our file actions and
+  // save-before-close path for both keyboard and pointer commands on the strip.
+  const tabAt = (target: EventTarget | null) => {
+    const tab = target instanceof Element ? target.closest<HTMLElement>(".document-group .dv-tab") : null;
+    const panel = tab?.dataset.tabPanelId && dock.getPanel(tab.dataset.tabPanelId);
+    return tab && panel ? { tab, panel } : null;
+  };
+  el.addEventListener("contextmenu", (e) => {
+    const hit = tabAt(e.target);
+    if (!hit) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const { tab, panel } = hit;
+    const spec = panel.params as PaneSpec;
+    const pos = tab.getBoundingClientRect();
+    const x = e.clientX || pos.left, y = e.clientY || pos.bottom;
+    void import("./sidebar.svelte").then(({ tabMenuItems }) => {
+      if (!tab.isConnected) return;
+      const items = tabMenuItems({ id: panel.id, kind: spec.kind, path: "path" in spec ? spec.path : undefined });
+      popMenu({ x, y, items }, () => tab.focus({ preventScroll: true }));
+    });
+  }, true);
+  el.addEventListener("keydown", (e) => {
+    if (e.key !== "Delete" && e.key !== "Backspace") return;
+    const hit = tabAt(e.target);
+    if (!hit || hit.tab !== e.target) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const group = hit.panel.group;
+    void closePanel(hit.panel.api).then(() => {
+      if (document.activeElement === document.body) group.element.querySelector<HTMLElement>(".dv-active-tab")?.focus();
+    });
+  }, true);
   // vertical wheel over a tab strip scrolls it sideways (its scrollbar is hidden)
   el.addEventListener("wheel", (e) => {
     const strip = (e.target as HTMLElement).closest?.(".dv-tabs-container");
@@ -234,6 +293,7 @@ export function initDock(el: HTMLElement, components: PaneComponents): DockviewA
     strip.scrollLeft += e.deltaY;
     e.preventDefault();
   }, { passive: false });
+  trackClosedTabs(dock);
   dock.onDidActivePanelChange(reportPanes);
   dock.onDidActivePanelChange((e) => { if (e.panel && editors.has(e.panel.id)) noteEditorActive(e.panel.id); });
   dock.onDidActivePanelChange((e) => { if (e.panel) noteVisit(e.panel); });

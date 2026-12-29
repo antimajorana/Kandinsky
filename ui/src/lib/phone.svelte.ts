@@ -35,6 +35,7 @@ export function attachPhone(dock: DockviewApi): () => void {
     if (was && !on) backToWide.forEach((f) => f());
     document.documentElement.classList.toggle("phone", on);
     if (!on) phone.sheet = false;
+    if (was !== on) window.dispatchEvent(new Event("kandinsky-layout"));
     hold();
   };
   change();

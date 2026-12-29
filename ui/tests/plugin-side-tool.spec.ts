@@ -23,7 +23,7 @@ test("a plugin's tool opens in the side column", async ({ page }) => {
   await run("Side panel: Party");
   await expect(page.locator(".party-tool")).toHaveText("Mira, Brok");
   await expect(page.getByTestId("side-head").getByRole("tab", { name: "Party" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByTestId("sidebar").getByTestId("open-tabs").locator(".pane-row", { hasText: "Party" }), "a tool is not a tab").toHaveCount(0);
+  await expect(page.locator(".dv-groupview").filter({ hasNot: page.locator(".party-tool") }).locator(".dv-tab", { hasText: "Party" }), "a tool is not a tab").toHaveCount(0);
 });
 
 test("a plugin's tool shows in the left bar when the panel lives there", async ({ page }) => {

@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext } from "@playwright/test";
+import { verticalTabs as useVerticalTabs } from "./vertical";
 import { shownName } from "../src/lib/paths";
 
 // docs/guides/SHELL.md: the shell is files. Layouts are JSON in the vault (the current one, and named
@@ -25,7 +26,7 @@ const run = async (page: Page, command: string) => {
 // the open tabs are the rows of the sidebar's Open section
 function openTabs(page: Page) { return page.getByTestId("sidebar").getByTestId("open-tabs"); }
 const tabs = (page: Page) => openTabs(page).locator(".pane-row");
-// With horizontal tabs the Open section lists the tabs only once two are open; vertical tabs list each one.
+// Enable the sidebar's Open section while testing workspace restoration.
 // The config is shared by every spec of the run: it is put back after the test, whatever its outcome.
 let savedConfig: unknown = null;
 async function verticalTabs(request: APIRequestContext) {
@@ -119,41 +120,44 @@ test("the vault chooser lists vaults, opens a typed folder and creates it only w
   await expect.poll(vaults).not.toContainEqual(expect.objectContaining({ path: personal }));
 });
 
-test("quick open: Ctrl+Enter opens the file beside the active tab instead of over it", async ({ page }) => {
-  await page.goto("/");
-  await page.getByText("Finish the GW notes.").waitFor();
-  const palette = page.getByTestId("palette");
-  const side = page.getByTestId("sidebar");
-  await page.keyboard.press("Control+p");
-  await expect(palette.getByRole("textbox")).toBeFocused();
-  await page.keyboard.type("hubbard");
-  await expect(palette.getByText("hubbard", { exact: true }).first()).toBeVisible();
-  await page.keyboard.press("Enter");
-  await expect(page.locator(".cm-editor.cm-focused")).toBeVisible();
-  await page.keyboard.press("Control+p");
-  await expect(palette.getByRole("textbox")).toBeFocused();
-  await page.keyboard.type("related");
-  await expect(palette.getByText("related", { exact: true }).first()).toBeVisible();
-  await expect(palette.getByText("open beside")).toBeVisible();
-  await page.keyboard.press("Control+Enter");
-  // the two halves: two Dockview groups on screen, with one active row and one split-shown row in Open tabs
-  const open = side.getByTestId("open-tabs");
-  const split = open.locator(".pane-row.active, .pane-row.split-shown");
-  await expect(page.locator(".dv-groupview")).toHaveCount(2);
-  await expect(split).toHaveCount(2);
-  await expect(open.locator(".pane-row.active")).toHaveText(/related/);
-  await expect(open.locator(".pane-row.split-shown")).toHaveText(/hubbard/);
-  await expect(page.locator(".cm-editor.cm-focused", { hasText: "Related" })).toBeVisible(); // the new note takes the keys once loaded
-  // a third file opened beside goes to the other split, not a third one
-  await page.keyboard.press("Control+p");
-  await expect(palette.getByRole("textbox")).toBeFocused();
-  await page.keyboard.type("paste");
-  await expect(palette.getByTestId("palette-item").filter({ hasText: "paste" }).first()).toBeVisible();
-  await page.keyboard.press("Control+Enter");
-  await expect(page.locator(".dv-groupview")).toHaveCount(2);
-  await expect(split).toHaveCount(2);
-  await expect(open.locator(".pane-row.active")).toHaveText(/paste/);
-  await expect(split.filter({ hasText: "related" })).toHaveCount(1);
+test.describe("vertical sidebar tabs", () => {
+  useVerticalTabs(test);
+  test("quick open: Ctrl+Enter opens the file beside the active tab instead of over it", async ({ page }) => {
+    await page.goto("/");
+    await page.getByText("Finish the GW notes.").waitFor();
+    const palette = page.getByTestId("palette");
+    const side = page.getByTestId("sidebar");
+    await page.keyboard.press("Control+p");
+    await expect(palette.getByRole("textbox")).toBeFocused();
+    await page.keyboard.type("hubbard");
+    await expect(palette.getByText("hubbard", { exact: true }).first()).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".cm-editor.cm-focused")).toBeVisible();
+    await page.keyboard.press("Control+p");
+    await expect(palette.getByRole("textbox")).toBeFocused();
+    await page.keyboard.type("related");
+    await expect(palette.getByText("related", { exact: true }).first()).toBeVisible();
+    await expect(palette.getByText("open beside")).toBeVisible();
+    await page.keyboard.press("Control+Enter");
+    // the two halves: two Dockview groups on screen, with one active row and one split-shown row in Open tabs
+    const open = side.getByTestId("open-tabs");
+    const split = open.locator(".pane-row.active, .pane-row.split-shown");
+    await expect(page.locator(".dv-groupview")).toHaveCount(2);
+    await expect(split).toHaveCount(2);
+    await expect(open.locator(".pane-row.active")).toHaveText(/related/);
+    await expect(open.locator(".pane-row.split-shown")).toHaveText(/hubbard/);
+    await expect(page.locator(".cm-editor.cm-focused", { hasText: "Related" })).toBeVisible(); // the new note takes the keys once loaded
+    // a third file opened beside goes to the other split, not a third one
+    await page.keyboard.press("Control+p");
+    await expect(palette.getByRole("textbox")).toBeFocused();
+    await page.keyboard.type("paste");
+    await expect(palette.getByTestId("palette-item").filter({ hasText: "paste" }).first()).toBeVisible();
+    await page.keyboard.press("Control+Enter");
+    await expect(page.locator(".dv-groupview")).toHaveCount(2);
+    await expect(split).toHaveCount(2);
+    await expect(open.locator(".pane-row.active")).toHaveText(/paste/);
+    await expect(split.filter({ hasText: "related" })).toHaveCount(1);
+  });
 });
 
 // The Notion sidebar is the side panel: its tree (the Files tool) stays in it and the sidebar hides and comes back with the
@@ -165,7 +169,7 @@ test("the sidebar hides and comes back without closing its tree (Super+B, the bu
   const tree = side.locator(".tree-scroll"), notes = side.locator('.row[data-path="notes"]');
   try {
     await expect(tree).toBeVisible();
-    await expect(side.getByTestId("open-tabs").locator(".pane-row", { hasText: "Files" }), "a tool is not a tab").toHaveCount(0);
+    await expect(page.locator(".dv-groupview").filter({ hasNot: page.locator(".side-pane") }).locator(".dv-tab", { hasText: "Files" }), "a tool is not a tab").toHaveCount(0);
     await notes.click(); // a folder unfolded in the tree: the proof that it is not closed meanwhile
     await expect(side.locator('.row[data-path="notes/hubbard.md"]')).toBeVisible();
     await side.getByRole("button", { name: "Collapse sidebar" }).click();
