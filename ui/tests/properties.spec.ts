@@ -200,9 +200,10 @@ test("panel: known names and values are offered, [[ offers notes, an address and
   await expect(mood).toHaveValue("see [[hubbard]]");
   await mood.press("Escape");
   // an address is followed in the browser
+  await page.context().route("https://example.org/x", route => route.fulfill({ contentType: "text/html", body: "<title>Source</title>" }));
   const popup = page.waitForEvent("popup");
   await panel.getByRole("button", { name: "Open source: text" }).click();
-  expect((await popup).url()).toContain("example.org/x");
+  await expect(await popup).toHaveURL("https://example.org/x");
   await request.put("/api/file", { headers: H, data: { path: "props/known-c.md", text: "---\nmood: tense\n---\nC.\n" } });
 });
 
