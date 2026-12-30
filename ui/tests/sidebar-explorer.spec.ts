@@ -13,6 +13,38 @@ async function start(page: Page) {
   await page.getByText("Finish the GW notes.").waitFor();
 }
 
+test("the tree reads custom note icons when their rows come into view", async ({page,request}) => {
+  const dir = "icon-fixture";
+  const notes = Array.from({length: 80}, (_,i) => `${dir}/row-${String(i).padStart(2,"0")}.md`);
+  const read = new Set<string>();
+  try {
+    await put(request, notes[0]);
+    await page.route("**/api/**", async route => {
+      const url = new URL(route.request().url()), path = url.searchParams.get("path") ?? "";
+      if (url.pathname === "/api/tree" && path === dir) {
+        return route.fulfill({ json: notes.map(p => ({name:p.slice(dir.length+1),path:p,kind:"file",ignored:false})) });
+      }
+      if (notes.includes(path)) {
+        if (url.pathname === "/api/exists") return route.fulfill({json:true});
+        if (url.pathname === "/api/file") {
+          read.add(path);
+          return route.fulfill({json:{path,text:"---\nicon: ★\n---\n",mtime:1}});
+        }
+      }
+      return route.continue();
+    });
+    await start(page);
+    await row(page,dir).click();
+    const first = row(page,notes[0]), last = row(page,notes[79]);
+    await first.scrollIntoViewIfNeeded();
+    await expect(first.locator(".custom-glyph")).toHaveText("★");
+    expect(read.has(notes[79])).toBe(false);
+    await last.scrollIntoViewIfNeeded();
+    await expect(last.locator(".custom-glyph")).toHaveText("★");
+    expect(read.has(notes[40])).toBe(false);
+  } finally { await request.post("/api/fs/trash", {headers,params:{path:dir}}); }
+});
+
 test("the Files toolbar sorts siblings and keeps folders first", async ({ page, request }) => {
   const dir = "sidebar-sort-fixture";
   try {
@@ -30,9 +62,10 @@ test("the Files toolbar sorts siblings and keeps folders first", async ({ page, 
     const children = page.getByRole("tree", { name: "Vault files" }).locator(`[data-path^="${dir}/"] .name`);
     await expect(children).toHaveText(["nested", "A", "M", "Z"]);
 
-    const sort = action(page, "Sort files");
+    const sort = action(page, "File options");
     const options = page.getByRole("menu", { name: "Sort files" });
     await sort.press("Enter");
+    await page.getByRole("menuitem", { name: "Sort files…" }).click();
     await expect(options.getByRole("menuitem", { name: /Name \(A to Z\)/ })).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
@@ -40,6 +73,7 @@ test("the Files toolbar sorts siblings and keeps folders first", async ({ page, 
     await expect(children).toHaveText(["nested", "Z", "M", "A"]);
 
     await sort.press("Enter");
+    await page.getByRole("menuitem", { name: "Sort files…" }).click();
     await options.getByRole("menuitem", { name: "Last modified", exact: true }).click();
     await expect(children).toHaveText(["nested", "M", "Z", "A"]);
   } finally {
@@ -70,9 +104,10 @@ test("the Files tree creates relative to the selected row and reveals a collapse
 
     await leaf.click();
     await expect(page.locator(`.live-cm[data-note="${note}"] .cm-content`)).toBeVisible();
-    const collapse = action(page, "Collapse all folders");
-    await collapse.press("Enter");
-    await expect(collapse).toBeFocused();
+    const options = action(page, "File options");
+    await options.press("Enter");
+    await page.getByRole("menuitem", { name: "Collapse all folders" }).click();
+    await expect(options).toBeFocused();
     await expect(root).toHaveAttribute("aria-expanded", "false");
     await expect(leaf).toHaveCount(0);
 

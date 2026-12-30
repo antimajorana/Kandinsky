@@ -29,7 +29,7 @@ export interface Tools {
   /** Saves a changed saved mark (recoloured, reworded, moved); undo puts the old one back. */
   edit(next: Mark): Promise<void>;
   /** Takes a saved mark out; undo puts it back. */
-  remove(id: string): Promise<void>;
+  remove(id: string): Promise<boolean>;
   /** Picks a saved mark (null: none), as a click with the select tool does. */
   select(id: string | null): void;
   undo(): Promise<boolean>;
@@ -50,15 +50,25 @@ export function attachTools(container: HTMLElement, reader: Reader, store: Marks
   // one save at a time, in the order made
   let chain: Promise<unknown> = Promise.resolve();
   const apply = (ops: Op[], back: Op[], ids: string[]) => {
-    const run = chain.then(() => store.change(ops)).then(() => { done.push(back); on.saved(ids); }).catch(on.failed);
+    const run = chain.then(() => store.change(ops)).then(() => {
+      done.push(back);
+      on.saved(ids);
+      return true;
+    }, (error) => { on.failed(error); return false; });
     chain = run;
     return run;
   };
-  const save = (marks: Mark[]) => !marks.length ? Promise.resolve()
+  const save = (marks: Mark[]) => !marks.length ? Promise.resolve(false)
     : apply(marks.map((mark) => ({ op: "put" as const, mark })), marks.map((m) => ({ op: "remove" as const, id: m.id })), marks.map((m) => m.id));
   const was = (id: string) => store.marks().find((m) => m.id === id && m.kind !== "deleted");
-  const edit = (next: Mark) => { const old = was(next.id); return old ? apply([{ op: "put", mark: next }], [{ op: "put", mark: old }], [next.id]) : Promise.resolve(); };
-  const remove = (id: string) => { const old = was(id); return old ? apply([{ op: "remove", id }], [{ op: "put", mark: old }], [id]) : Promise.resolve(); };
+  const edit = async (next: Mark) => {
+    const old = was(next.id);
+    if (old) await apply([{ op: "put", mark: next }], [{ op: "put", mark: old }], [next.id]);
+  };
+  const remove = (id: string) => {
+    const old = was(id);
+    return old ? apply([{ op: "remove", id }], [{ op: "put", mark: old }], [id]) : Promise.resolve(false);
+  };
 
   // ── the select tool: picking and moving saved marks ──────────────────────────────────────────────────────────
   let picked: string | null = null;
@@ -133,10 +143,10 @@ export function attachTools(container: HTMLElement, reader: Reader, store: Marks
   const onUp = () => { if (TEXT_MARKS.includes(tool)) void markSelection(tool as TextMark); };
 
   async function toggleBookmark(n: number): Promise<boolean> {
+    await chain;
     const had = store.marks().find((m) => m.page === n && m.kind === "bookmark");
-    if (had) { await store.change([{ op: "remove", id: had.id }]).catch(on.failed); return false; }
-    await save([newMark(n, "#e03131", { kind: "bookmark", title: `Page ${n}` })]);
-    return true;
+    if (had) return !(await remove(had.id));
+    return save([newMark(n, "#e03131", { kind: "bookmark", title: `Page ${n}` })]);
   }
 
   // ── a stamp, an area clip ────────────────────────────────────────────────────────────────────────────────────
@@ -266,45 +276,70 @@ export function attachTools(container: HTMLElement, reader: Reader, store: Marks
 
   // ── a text note ──────────────────────────────────────────────────────────────────────────────────────────────
   let editing: HTMLTextAreaElement | null = null;
+  let commitDraft: (() => Promise<void>) | null = null;
   async function note(e: PointerEvent): Promise<void> {
     if (e.button !== 0 || editing || (e.target as Element).closest("textarea")) return;
     const at = reader.pageAt(e.clientX, e.clientY), layer = at && reader.pageLayer(at.n);
     if (!at || !layer) return;
+    const { n: page, X, Y } = at;
     e.preventDefault();
     const postit = tool === "postit";
     const box = Object.assign(document.createElement("textarea"), { className: "kandinsky-note-input", rows: 1, placeholder: postit ? "A post-it…" : "A note…" });
+    box.setAttribute("aria-label", postit ? "Post-it text" : "Annotation text");
     box.style.cssText = `position:absolute;left:calc(var(--s) * ${at.X}px);top:calc(var(--s) * ${at.Y}px);font-size:calc(var(--s) * ${NOTE_PT}px);`
       + `z-index:6;min-width:12em;resize:both;color:${color === COLORS.yellow ? "#000" : color};background:#fffbe6;border:1px solid #c9a227;border-radius:3px;padding:2px 4px;line-height:1.25`;
     layer.append(box);
     editing = box;
     requestAnimationFrame(() => box.focus());
-    let closed = false;
-    const finish = async (keep: boolean) => {
-      if (closed) return;
-      closed = true;
-      const text = box.value.trim(), lines = Math.max(1, text.split("\n").length);
-      const width = Math.max(4, ...text.split("\n").map((l) => l.length)) * NOTE_PT * 0.55;
-      box.remove();
+    const noteColor = color;
+    let saving: Promise<void> | null = null;
+    let draftId: string | undefined;
+    const close = () => {
+      commitDraft = null;
       editing = null;
-      if (!keep || !text) return;
-      const [x0, y0] = await reader.toPagePoint(at.n, at.X, at.Y);
+      box.remove();
+    };
+    async function draft(text: string): Promise<Mark> {
+      const [x0, y0] = await reader.toPagePoint(page, X, Y);
       if (postit) {
         // put over a highlight (or underline, strike), it is that passage's post-it
-        const under = markAt(store.marks(), at.n, x0, y0, 1);
+        const under = markAt(store.marks(), page, x0, y0, 1);
         const on = under && TEXT_MARKS.includes(under.kind as ToolName) ? under.id : null;
-        await save([newMark(at.n, color, { kind: "postit", at: [x0, y0], text, ...(on ? { on } : {}) }, tagsIn(text))]);
-        return;
+        return newMark(page, noteColor, { kind: "postit", at: [x0, y0], text, ...(on ? { on } : {}) }, tagsIn(text));
       }
-      const [x1, y1] = await reader.toPagePoint(at.n, at.X + width, at.Y + lines * NOTE_PT * 1.25);
+      const lines = text.split("\n");
+      const width = Math.max(4, ...lines.map((l) => l.length)) * NOTE_PT * 0.55;
+      const [x1, y1] = await reader.toPagePoint(page, X + width, Y + lines.length * NOTE_PT * 1.25);
       const rect: [number, number, number, number] = [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
-      await save([newMark(at.n, color === COLORS.yellow ? "#000000" : color, { kind: "text-box", rect, text, size: NOTE_PT }, tagsIn(text))]);
+      return newMark(page, noteColor === COLORS.yellow ? "#000000" : noteColor, { kind: "text-box", rect, text, size: NOTE_PT }, tagsIn(text));
+    }
+    const finish = (keep: boolean): Promise<void> => {
+      if (saving) return saving;
+      if (editing !== box) return Promise.resolve();
+      const text = box.value.trim();
+      if (!keep || !text) { close(); return Promise.resolve(); }
+      box.readOnly = true;
+      box.removeAttribute("aria-invalid");
+      saving = draft(text).then(async (mark) => {
+        draftId ??= mark.id; // retry the same mark if the write succeeded but the response was lost
+        if (await save([{ ...mark, id: draftId }])) close();
+        else box.setAttribute("aria-invalid", "true");
+      }).catch((error) => {
+        on.failed(error);
+        box.setAttribute("aria-invalid", "true");
+      }).finally(() => {
+        box.readOnly = false;
+        saving = null;
+      });
+      return saving;
     };
+    commitDraft = () => finish(true);
     box.addEventListener("keydown", (k) => {
       k.stopPropagation(); // the pane's single-letter keys are for the pane, not while typing here
       if (k.key === "Escape") void finish(false);
       else if (k.key === "Enter" && !k.shiftKey) { k.preventDefault(); void finish(true); }
     });
-    box.addEventListener("blur", () => void finish(true));
+    box.addEventListener("blur", () => { if (!box.hasAttribute("aria-invalid")) void finish(true); });
   }
 
   container.addEventListener("pointerdown", down);
@@ -328,7 +363,7 @@ export function attachTools(container: HTMLElement, reader: Reader, store: Marks
       await chain;
       const back = done.pop();
       if (!back) return false;
-      try { await store.change(back); if (picked && !was(picked)) select(null); return true; } catch (e) { on.failed(e); return false; }
+      try { await store.change(back); if (picked && !was(picked)) select(null); return true; } catch (e) { done.push(back); on.failed(e); return false; }
     },
     async destroy() {
       container.removeEventListener("pointerdown", down);
@@ -337,7 +372,7 @@ export function attachTools(container: HTMLElement, reader: Reader, store: Marks
       container.removeEventListener("pointercancel", up);
       container.removeEventListener("pointerup", onUp);
       pickedStyle.remove();
-      editing?.blur();
+      await commitDraft?.();
       await flushPen();
       await chain;
     },

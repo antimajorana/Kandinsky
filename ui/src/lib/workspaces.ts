@@ -24,7 +24,9 @@ import { recentFiles } from "./recent";
 import { parkAll } from "./registry";
 import { settings } from "./settings.svelte";
 import { showSide, sideInBar, sidePanel, SIDE_KINDS, type SideId } from "./side-panel.svelte";
-import { toast } from "./state.svelte";
+import { app, toast } from "./state.svelte";
+import { checkpoint } from "./layout-history";
+import { portable } from "./portable-workspace";
 import type { SidebarSection } from "./sidebar-layout";
 import { isPinned, setFoldedSections, setSidebarWidth, tabs, toggleSidebar, unsplit } from "./tabs.svelte";
 import { exists, readText } from "./vault-files";
@@ -102,35 +104,109 @@ function sameSession(): boolean {
   try { const s = sessionStorage.getItem(SESSION) === "1"; sessionStorage.setItem(SESSION, "1"); return s; } catch { return false; }
 }
 
+let protectLayout = false;
 export async function restoreLayout(acrossSessions: boolean): Promise<boolean> {
   const reload = sameSession();
   const legacy = load<unknown>(KEYS.layout, null);
-  drop(KEYS.layout);
   if (!acrossSessions && !reload) return false;
-  const saved = (reload ? ownLayout() : null) ?? (await readJson(CURRENT)) ?? legacy;
-  return saved ? applyLayout(saved) : false;
+  const own = reload && ownLayout();
+  if (own && applyLayout(own)) return true;
+  try {
+    if (await api.exists(CURRENT)) {
+      const {text} = await api.file(CURRENT);
+      let saved: unknown;
+      try { saved = JSON.parse(text); } catch { /* preserve malformed JSON below */ }
+      if (saved && applyLayout(saved)) return true;
+      if (saved !== null) {
+        const path = `.kandinsky/cache/layout-damaged-${Date.now()}.json`;
+        if (!(await api.createFile(path, text)).written) throw Error("Could not preserve the damaged layout.");
+        toast("Could not open the saved layout", `Original kept at ${path}. Earlier layouts are in Recovery Center.`, "error", 12000);
+      }
+    }
+  } catch (e) {
+    protectLayout = true;
+    toast("Layout autosave paused for this window", errText(e), "error", 12000);
+  }
+  if (!legacy || !applyLayout(legacy)) return false;
+  drop(KEYS.layout);
+  return true;
 }
 
 export function autosaveLayout(): () => void {
   let t: ReturnType<typeof setTimeout> | undefined;
   let last = "";
   let dirty = false;
-  const put = (text: string, keepalive: boolean) =>
-    fetch(`${apiBase()}/api/file`, { method: "PUT", keepalive, headers: { "x-kandinsky": "1", "content-type": "application/json" }, body: JSON.stringify({ path: CURRENT, text }) });
+  let pending: string | undefined, saving = false, warned = false;
+  const put = async (text: string, keepalive: boolean) => {
+    const result = await fetch(`${apiBase()}/api/file`, { method: "PUT", keepalive, headers: { "x-kandinsky": "1", "content-type": "application/json" }, body: JSON.stringify({ path: CURRENT, text }) });
+    if (!result.ok) throw Error(`HTTP ${result.status}`);
+  };
+  const flush = async () => {
+    if (saving) return;
+    saving = true;
+    try {
+      while (pending) {
+        const text = pending;
+        pending = undefined;
+        if (text === last) continue;
+        try {
+          await put(text, true).catch(() => put(text, false));
+          last = text;
+          if (settings.config?.ui.restore_layout !== false) {
+            void checkpoint(layoutRecord(JSON.parse(text))).catch(e => {
+              if (!warned) toast("Layout history unavailable", errText(e), "error");
+              warned = true;
+            });
+          }
+        } catch (e) {
+          toast("Layout could not be saved", errText(e), "error", 12000, {
+            label: "Retry", run: () => { dirty = true; write(); },
+          });
+        }
+      }
+    } finally { saving = false; }
+  };
   const write = () => {
     clearTimeout(t);
     if (!dirty || fullscreen.on) return;
     dirty = false;
     const text = JSON.stringify(currentLayout());
-    if (text === last) return;
-    last = text;
     try { sessionStorage.setItem(OWN, text); } catch { /* file still has it */ }
-    void put(text, true).catch(() => put(text, false)).catch((e) => console.warn("[kandinsky] layout not saved", e));
+    if (protectLayout) return;
+    pending = text;
+    void flush();
   };
   const off = onLayoutChange(() => { dirty = true; clearTimeout(t); t = setTimeout(write, 400); });
   const leave = () => write();
   window.addEventListener("pagehide", leave);
   return () => { off(); clearTimeout(t); window.removeEventListener("pagehide", leave); };
+}
+
+function layoutRecord(dock: unknown): SavedWorkspaceRecord {
+  return {version: 2, name: "Snapshot", updatedAt: new Date().toISOString(), dock, shell: captureShellState()};
+}
+
+export async function restoreSnapshot(saved: SavedWorkspaceRecord): Promise<void> {
+  const {record, paths} = portable(saved);
+  for (let start = 0; start < paths.length; start += 10) {
+    const batch = paths.slice(start, start + 10);
+    const present = await Promise.all(batch.map(path => api.exists(path)));
+    const missing = present.indexOf(false);
+    if (missing >= 0) throw Error(`File missing from this layout — ${batch[missing]}`);
+  }
+  const checkSessions = () => {
+    if (getDock()?.panels.some(panel => panel.params?.kind === "terminal"))
+      throw Error("Close terminal sessions before restoring a layout so running jobs stay safe.");
+  };
+  checkSessions();
+  await Promise.all(parkAll());
+  await checkpoint(layoutRecord(currentLayout()));
+  checkSessions();
+  if (Object.values(app.dirty).some(Boolean)) throw Error("Save or recover open changes before switching layouts.");
+  if (!applyLayout(record.dock)) throw Error("This layout could not be opened.");
+  applyShellState(record.shell);
+  workspaceState.active = "";
+  toast("Layout restored");
 }
 
 export function captureShellState(): WorkspaceShellState {
@@ -302,7 +378,7 @@ export async function switchWorkspace(name: string): Promise<void> {
   const raw = (await readJson(fileOf(name))) ?? (await readIndex()).workspaces[name] ?? null;
   const record = unwrapWorkspaceRecord(name, raw);
   if (!record?.dock) return void toast(`No workspace “${name}”`, `${fileOf(name)} is missing or not valid JSON.`, "error");
-  await settleUnsaved();
+  if (!await settleUnsaved()) return;
   if (!applyLayout(record.dock)) return void toast(`Workspace “${name}” could not be opened`, "Its file does not describe a valid layout.", "error");
   if (record.shell?.preserveTerminalSplit) {
     const dock = getDock();
@@ -318,7 +394,16 @@ export async function switchWorkspace(name: string): Promise<void> {
 
 // --- 3 Built-in 1-Click Research Workspace Presets -----------------------------------------------
 
-const settleUnsaved = () => Promise.race([Promise.allSettled(parkAll()), new Promise((r) => setTimeout(r, 1800))]);
+async function settleUnsaved(): Promise<boolean> {
+  try {
+    await Promise.all(parkAll());
+    if (Object.values(app.dirty).some(Boolean)) throw Error("Save or recover open changes before switching layouts.");
+    return true;
+  } catch (e) {
+    toast("Workspace unchanged", errText(e), "error");
+    return false;
+  }
+}
 
 async function firstRecentMatching(re: RegExp): Promise<string | null> {
   for (const c of [...recentFiles(), ...(await api.recent(25).catch(() => []))]) {
@@ -377,8 +462,7 @@ async function pickBestNotebookSpec(): Promise<PaneSpec> {
   } catch { return { kind: "explorer", source: "vault", place: "" }; }
 }
 
-async function clearMainExcept(keepIds: Set<string>): Promise<void> {
-  await settleUnsaved();
+function clearMainExcept(keepIds: Set<string>): void {
   const dock = getDock();
   if (!dock) return;
   if (dock.hasMaximizedGroup()) dock.exitMaximizedGroup();
@@ -391,7 +475,7 @@ export async function applyWorkspacePreset(preset: WorkspacePresetId): Promise<v
 
   if (preset === "focus-sheet") {
     const noteSpec = await pickBestMarkdownSpec();
-    await settleUnsaved();
+    if (!await settleUnsaved()) return;
     if (dock.hasMaximizedGroup()) dock.exitMaximizedGroup();
     open(noteSpec);
     unsplit("main");
@@ -417,7 +501,8 @@ export async function applyWorkspacePreset(preset: WorkspacePresetId): Promise<v
       ? (existingShell.params as PaneSpec)
       : { kind: "terminal", preset: "shell", n: nextTerminalN(), title: "Shell" };
 
-    await clearMainExcept(new Set([paneId(noteSpec), paneId(nbSpec), paneId(shellSpec)]));
+    if (!await settleUnsaved()) return;
+    clearMainExcept(new Set([paneId(noteSpec), paneId(nbSpec), paneId(shellSpec)]));
     open(noteSpec);
     open(nbSpec);
     const leftP = dock.getPanel(paneId(noteSpec)), rightP = dock.getPanel(paneId(nbSpec));
@@ -440,7 +525,8 @@ export async function applyWorkspacePreset(preset: WorkspacePresetId): Promise<v
   const notebookSpec = await pickBestNotebookSpec();
   const researchSpec: PaneSpec = { kind: "research" };
   const researchId = paneId(researchSpec);
-  await clearMainExcept(new Set([paneId(pdfSpec), paneId(noteSpec), paneId(notebookSpec), researchId]));
+  if (!await settleUnsaved()) return;
+  clearMainExcept(new Set([paneId(pdfSpec), paneId(noteSpec), paneId(notebookSpec), researchId]));
   open(pdfSpec);
   open(noteSpec);
   open(notebookSpec);
@@ -534,6 +620,7 @@ export async function openWorkspacesMenu(e: MouseEvent, onclose?: () => void): P
   const presets = visiblePresets(Boolean(settings.config?.developer_mode));
   const items: MenuItem[] = [
     ...presets.map((p): MenuItem => ({ label: p.label, detail: p.detail, icon: p.icon, hint: keysOf(p.cmd), run: () => void applyWorkspacePreset(p.id) })),
+    { label: "Recovery Center…", icon: "clock", run: () => void import("./recovery-center").then(m => m.showRecovery()) },
     "sep",
     ...names.map((n): MenuItem => ({ label: n, detail: workspaceState.active === n ? "Active · click to reload" : "Saved workspace", icon: "panel-left", hint: keysOf(`workspace.${n}`), run: () => void switchWorkspace(n) })),
     ...(names.length ? ["sep" as const] : []),

@@ -8,6 +8,16 @@ upstream Atlas releases and keep the names that release used.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-30
+
+- **Reading and writing** — Pin a linked note beside your draft. Use Alt+Shift+Enter on a link, or choose a link from Page actions. Preview type, spacing, width and palette together before applying them. On small screens the reading margin opens as a sheet.
+- **Daybook and Files** — Start a notebook with just its name, choose cover art and set recurring writing prompts. Reorder Favorites by dragging or using the menu. The Files toolbar keeps less-used actions together and offers Reveal when the current note is out of view.
+- **Finding your place** — Group related tabs from the tab menu. Ctrl+Shift+T reopens a closed file. Save search words in Favorites, revisit recent searches and see close filename matches when a search misses. Replace All only acts on actual text matches.
+- **Explorer** — Preview batch renames, find identical files and undo or redo verified file moves. Ordinary vault moves stop if another file appears at the destination. Move history skips changed files, folders and files over 10 MiB.
+- **Bases and tables** — Select a rectangular range, copy to a spreadsheet or review a paste before applying it. Freeze columns and highlight values by rule. Undo and redo for eligible bulk changes survive a restart. Pasting cells into a Markdown table expands the table in a single undo step.
+- **PDFs** — Search annotations, keep the companion note in view and return to your reading position. A failed text annotation save leaves the draft ready to retry.
+- **Recovery** — Compare a draft with the disk version and choose Keep both to save a separate file. Open Recovery Center from Settings or the command palette to inspect unsaved drafts and restore earlier tab layouts. Layout history follows the restore-layout setting. Use Version history for the contents of individual notes.
+
 ## [0.8.0] - 2026-12-29
 
 - Desktop tabs now sit across the top of each pane. Drag tabs to reorder them or split the workspace. Notes with the same name show their folders.

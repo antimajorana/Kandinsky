@@ -17,6 +17,7 @@ async function math(page: Page, name: string, typed: string, pre = "mk") {
   await page.request.put("/api/file", { headers: H, data: { path: `snip/${name}.md`, text: `# ${name}\n` } });
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
+  await page.locator("html[data-plugins-started]").waitFor({ state: "attached" });
   await page.request.post("/api/cmd/open", { headers: H, data: { args: { path: `snip/${name}.md` } } });
   const ed = page.locator(".cm-content:visible").first();
   await expect(ed).toContainText(name);
@@ -24,7 +25,7 @@ async function math(page: Page, name: string, typed: string, pre = "mk") {
   await page.keyboard.press("Escape");
   await page.keyboard.type("Go");
   const last = page.locator(".cm-line:visible").last();
-  await page.locator("html[data-plugins-started]").waitFor({ state: "attached" }); // the snippets plugin has started
+  await expect(ed).toBeFocused();
   await page.keyboard.type(pre + typed, { delay: 5 });
   return last;
 }

@@ -9,6 +9,7 @@
   import OverviewPanel from "./OverviewPanel.svelte";
   import BuildInfo from "./BuildInfo.svelte";
   import PreviewPanel from "./PreviewPanel.svelte";
+  import { showReadingStyle } from "../../lib/reading-style";
   import DeviceLookPanel from "./DeviceLookPanel.svelte";
   import SnippetsPanel from "./SnippetsPanel.svelte";
   import SidebarShortcuts from "./SidebarShortcuts.svelte";
@@ -116,6 +117,9 @@
     <section class="fields" aria-label="{page.title} options">
       {#if mainPanels.some(p => p !== "preview")}<h3>Options</h3>{/if}
       {#each shownFields as path (path)}
+        {#if path === "editor.prose_font"}
+          <div class="style-link"><h3>Reading</h3><button class="btn" onclick={showReadingStyle}>Preview reading style…</button></div>
+        {/if}
         {@const s = fields.get(path)}
         {#if s}<SettingField {path} schema={s} />{/if}
       {/each}
@@ -217,6 +221,8 @@
   kbd { font-family: var(--font-mono); font-size: calc(10.5px * var(--ui-scale, 1)); padding: 0 4px; border-radius: 4px; border: 1px solid var(--border-strong); background: var(--bg-elev); color: var(--text-muted); margin-left: 2px; }
   .fields, :global(:where(.settings-panel)), .panel { padding: 4px 0 8px; min-width: 0; }
   .fields h3 + :global(.row) { border-top: 0; }
+  .style-link { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:24px 0 8px; }
+  .style-link h3 { margin:0; }
   .next { border-top: 1px solid var(--border); }
   .next[open] { display: flex; flex-direction: column; gap: 6px; }
   .rung { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; text-align: left; border-block-start: 1px solid var(--border); }

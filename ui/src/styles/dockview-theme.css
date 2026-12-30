@@ -103,6 +103,8 @@
 /* Desktop documents keep one steady row of tabs, with a quiet edge into the page below. */
 .document-group .dv-tabs-and-actions-container { --dv-tabs-and-actions-container-height: 39px; }
 .document-group .dv-tab .kandinsky-tab { padding: 0 8px 0 12px; max-width: min(226px, 30vw); gap: 7px; }
+.document-group .dv-tab { transition: background-color 110ms ease, color 110ms ease; }
+.document-group .dv-tab .kandinsky-tab-icon { transition: color 100ms ease; }
 .document-group .dv-tab.dv-active-tab .kandinsky-tab::before { display: none; }
 .document-group .dv-tab.dv-active-tab .kandinsky-tab-icon { display: inline-flex; color: var(--accent-strong); }
 .document-group .dv-tab.dv-active-tab .kandinsky-tab-title { font-weight: 600; }

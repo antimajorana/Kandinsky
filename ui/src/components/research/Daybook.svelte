@@ -1,7 +1,7 @@
 <script module lang="ts">
   // A thought follows its notebook and day across tab or Home view changes.
   // Draft text never goes to local storage.
-  type Draft = {notes:string; title:string; next:string; expanded:boolean};
+  type Draft = {notes:string; title:string; next:string; expanded:boolean; fromPrompt?:boolean};
   const drafts = $state<Record<string,Draft>>({});
 </script>
 <script lang="ts">
@@ -9,7 +9,8 @@
   import { api } from "../../lib/api";
   import { localDay as day } from "../../lib/local-day";
   import { folders, journalTitle } from "../../lib/research.svelte";
-  import { volumes, dateAtNoon, journalDate, notebookFolder, readEntry, writeEntry, toggleStep, type Reading, type DayTask } from "../../lib/daybook";
+  import { volumes, dateAtNoon, journalDate, notebookFolder, readEntry, readNotebook, writeEntry, toggleStep, type Reading, type DayTask, type Volume, type NotebookNote } from "../../lib/daybook";
+  import { coverFor, coverSamples } from "../../lib/notebook-cover";
   import { app } from "../../lib/state.svelte";
   import { errText } from "../../lib/text";
   import { dirOf, shownName } from "../../lib/paths";
@@ -19,8 +20,9 @@
   import { reloadOnChange } from "../../lib/reload-on-change";
   import { resolveLink, vaultReady } from "../../lib/vault";
   import DaybookCalendar from "./DaybookCalendar.svelte";
+  import RecurringPrompts from "./RecurringPrompts.svelte";
   import NotebookDialog from "./NotebookDialog.svelte";
-  import ShelfArt from "./ShelfArt.svelte";
+  import NotebookCover from "./NotebookCover.svelte";
   import Icon from "../Icon.svelte";
 
   let { dashboard }: {dashboard?: () => void} = $props();
@@ -29,9 +31,11 @@
   let files = $state.raw<string[]>([]);
   let pending = $state(true), loading = $state(false), busy = $state(false);
   let error = $state(""), indexError = $state(""), previewError = $state("");
-  let editBook = $state<string | null>(null);
+  let dialog = $state.raw<{book?: Volume; note?: NotebookNote}>();
+  const hintId = $props.id();
   let name = $state(""), chosen = $state(""), showCalendar = $state(false);
-  let entries = $state.raw<Reading[]>([]), details = $state.raw<Reading>();
+  let entries = $state.raw<Reading[]>([]);
+  let bookNotes = $state.raw(new Map<string, PromiseSettledResult<NotebookNote | undefined>>());
   let previewKey = $state(""), revision = $state(0), limit = $state(12);
   let serial = 0;
   const preference = () => "kandinsky.daybook.v1:" + (app.workspace?.root || "");
@@ -39,6 +43,7 @@
   const selected = $derived(shelf.find(b => b.name === name) ?? shelf[0]);
   const index = $derived(selected ? shelf.indexOf(selected) : 0);
   const start = $derived(Math.floor(index / 3) * 3);
+  const visibleBooks = $derived(shelf.slice(start, start + 3));
   const date = $derived(chosen || today);
   const dateLabel = $derived(dateAtNoon(date).toLocaleDateString(undefined, { weekday:"long", day:"numeric", month:"short", ...(date.slice(0,4)!==today.slice(0,4) ? {year:"numeric"} : {}) }));
   const previous = $derived(selected?.days.filter(d => d < date).at(-1));
@@ -46,8 +51,11 @@
   const rows = $derived(selected?.entries.filter(path => journalDate(path) === date) ?? []);
   const key = $derived(JSON.stringify([app.workspace?.root,selected?.name,date]));
   const shown = $derived(previewKey === key ? entries : []);
-  const notebook = $derived(previewKey === key ? details : undefined);
-  const question = $derived(notebook?.question || [...shown].reverse().find(e => e.question)?.question || notebook?.summary);
+  const noteResult = $derived(bookNotes.get(selected?.name ?? ""));
+  const bookNote = $derived(noteResult?.status === "fulfilled" ? noteResult.value : undefined);
+  const notebook = $derived(bookNote?.reading);
+  const journalQuestion = $derived([...shown].reverse().find(e => e.question)?.question);
+  const question = $derived(notebook?.question || journalQuestion || notebook?.summary);
   const tasks = $derived([...(notebook?.tasks ?? []), ...shown.flatMap(r => r.tasks)]);
   const source = $derived(notebook?.source ? notebook : [...shown].reverse().find(e => e.source));
   const sourcePath = $derived.by(() => {
@@ -66,7 +74,10 @@
   $effect(() => {
     if (selected && !drafts[key]) drafts[key] = {notes:"",title:"",next:"",expanded:false};
   });
-  const letters = ["I","II","III"];
+  function coverOf(book: Volume) {
+    const note = bookNotes.get(book.name);
+    return (note?.status === "fulfilled" && note.value?.cover) || coverFor(book.name);
+  }
   function remember() {
     save(preference(), { name, date: chosen });
   }
@@ -108,17 +119,25 @@
 
   $effect(() => {
     void revision;
-    const current = key, info = selected?.questionPath;
+    const books = visibleBooks;
+    let stale = false;
+    void Promise.allSettled(books.map(readNotebook)).then(results => {
+      if (!stale) bookNotes = new Map(books.map((book, i) => [book.name, results[i]]));
+    });
+    return () => { stale=true; };
+  });
+
+  $effect(() => {
+    void revision;
+    const current = key;
     const page = rows.slice(-limit);
     let stale = false;
     loading = true;
     const read = async (path:string) => readEntry(path,(await api.file(path)).text);
-    void Promise.allSettled([...(info ? [info] : []), ...page].map(read)).then(results => {
+    void Promise.allSettled(page.map(read)).then(results => {
       if (stale) return;
       const failure = results.find(r => r.status === "rejected");
       previewError = failure?.status === "rejected" ? errText(failure.reason) : "";
-      const result = info ? results.shift() : undefined;
-      details = result?.status === "fulfilled" ? result.value : undefined;
       entries = results.flatMap(r => r.status === "fulfilled" ? [r.value] : []);
       previewKey = current;
       loading = false;
@@ -127,9 +146,10 @@
   });
 
   async function created(title: string) {
-    editBook=null;
+    const editing = Boolean(dialog?.book);
+    dialog=undefined;
     await refresh();
-    selectBook(title,today);
+    if (!editing) selectBook(title,today);
   }
   async function capture() {
     if (!draft?.notes.trim() || !selected || busy) return;
@@ -161,7 +181,7 @@
         <button class="quiet" aria-label="Dashboard" title="Dashboard" onclick={dashboard}><Icon name="grid" size={16}/><span>Dashboard</span></button>
       {/if}
       {#if shelf.length}
-        <button class="primary" aria-label="New notebook" onclick={() => editBook=""}>
+        <button class="primary" aria-label="New notebook" onclick={() => dialog={}}>
           <Icon name="plus" size={16}/><span>New notebook</span>
         </button>
       {/if}
@@ -173,9 +193,9 @@
     <p class="muted" role="status">Opening notebooks…</p>
   {:else if selected}
     <div class="shelf" class:solo={shelf.length===1} role="group" aria-label="Notebooks">
-      {#each shelf.slice(start,start+3) as book,i (book.name)}
+      {#each visibleBooks as book (book.name)}
         <button class="volume" aria-label={book.name} title={book.name} aria-pressed={selected===book} onclick={() => selectBook(book.name)}>
-          <span class="cover"><ShelfArt index={start+i}/></span>
+          <span class="cover"><NotebookCover cover={coverOf(book)}/></span>
           <span class="spine"><span>{book.name}</span>
             {#if selected===book}<Icon name="bookmark" size={15}/>{/if}
           </span>
@@ -183,7 +203,6 @@
       {/each}
       {#if shelf.length===1}
         <div class="single-info">
-          <div class="eyebrow">Research notebook</div>
           <h2>{selected.name}</h2>
           <span class="muted">{selected.entries.length} {selected.entries.length===1 ? "entry" : "entries"}</span>
         </div>
@@ -218,6 +237,8 @@
         <div class="byline">
           <span>{selected.name}</span><span>·</span><span>{rows.length} {rows.length===1 ? "entry" : "entries"}</span>
           <button onclick={() => selected && open(materialsPane("", selected.name))} title="Open project files and notes">Project files</button>
+          <button aria-label="Edit notebook" title="Edit notebook" disabled={Boolean(selected.notePath && !bookNote)}
+            onclick={() => dialog={book:selected, note:bookNote}}><Icon name="edit" size={14}/></button>
           {#if date!==today}<button onclick={() => selectDate(today)}>Today</button>{/if}
         </div>
         {#if error}<p role="alert">{error}</p>{/if}
@@ -228,25 +249,35 @@
             {/if}
             <div class="composer">
               <textarea rows="3" aria-label="Add a thought" placeholder={date===today ? "Add a thought…" : "Add a thought for "+date+"…"}
+                aria-describedby={hintId}
                 bind:value={draft.notes} disabled={busy}
-                onkeydown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();void capture();}}}></textarea>
+                onkeydown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&!draft.fromPrompt){e.preventDefault();void capture();}}}></textarea>
               <button type="button" class:current={draft.expanded} aria-expanded={draft.expanded} aria-label="Entry details" title="Title and next steps" onclick={() => { if (draft) draft.expanded=!draft.expanded; }}><Icon name="edit" size={17}/></button>
               <button type="submit" class="primary" aria-label="Save thought" title={"Save to "+selected.name+" · "+date} disabled={busy || !draft.notes.trim()}>
                 <Icon name="arrow-up" size={18}/>
               </button>
             </div>
+            <p class="capture-hint" id={hintId}>{#if draft.fromPrompt}Use Save thought to save this draft.{:else}<kbd>Enter</kbd> saves · <kbd>Shift</kbd> + <kbd>Enter</kbd> adds a line{/if}</p>
             {#if draft.expanded}
               <textarea rows="2" placeholder="Next steps (one per line)" aria-label="Next steps" disabled={busy} bind:value={draft.next}></textarea>
             {/if}
           </form>
         {/if}
-        {#if selected.questionPath || question}
+        {#key selected.name}
+          <RecurringPrompts notebook={selected.name} {date} usePrompt={(prompt) => {
+            if (!draft) return;
+            draft.notes = draft.notes.trim() ? `${draft.notes.trimEnd()}\n\n${prompt.text}` : prompt.text;
+            if (!draft.title.trim()) draft.title = prompt.title;
+            draft.fromPrompt = true;
+          }}/>
+        {/key}
+        {#if question || source}
           <div class="question">
-            {#if selected.questionPath}
-              <button onclick={() => selected?.questionPath && openPath(selected.questionPath)} title="Open notebook note">
-                {question || "Open notebook note"}<Icon name="external-link" size={14}/>
+            {#if notebook && (notebook.question || (!journalQuestion && notebook.summary))}
+              <button onclick={() => openPath(notebook.path)} title="Open notebook note">
+                {question}<Icon name="external-link" size={14}/>
               </button>
-            {:else}<p>{question}</p>{/if}
+            {:else if question}<p>{question}</p>{/if}
             {#if source}
               {@const ref = sourcePath || source.path}
               <button class="source" title={source.source} onclick={() => source && visitSource(ref,source.source)}><Icon name="link" size={13}/>
@@ -254,11 +285,13 @@
               </button>
             {/if}
           </div>
-        {:else if !loading}
-          <button class="link" onclick={() => editBook=selected.name}><Icon name="plus" size={14}/>Add a research question</button>
         {/if}
 
-        {#if previewError}<p role="alert">{previewError} <button onclick={() => revision++}>Retry</button></p>{/if}
+        {#if noteResult?.status === "rejected" || previewError}
+          <p role="alert">{noteResult?.status === "rejected" ? errText(noteResult.reason) : previewError}
+            <button onclick={() => revision++}>Retry</button>
+          </p>
+        {/if}
         <div class="timeline" aria-live="polite">
           {#if rows.length > limit}
             <button class="link" onclick={() => limit+=12}>Show earlier entries ({rows.length-limit})</button>
@@ -276,7 +309,7 @@
             </div>
           {:else}
             {#if !loading && !rows.length}
-              <p class="muted">{selected.entries.length ? "No entries on this date." : "Start this notebook with a thought or observation."}</p>
+              <p class="muted">{selected.entries.length ? "No entries on this date." : "Your entries will appear here."}</p>
               {#if selected.days.length}
                 <button class="link" onclick={() => selectDate(selected.days.at(-1)!)}>View latest entry</button>
               {/if}
@@ -301,15 +334,15 @@
     </div>
   {:else}
     <div class="blank">
-      <div class="books" aria-hidden="true">{#each letters as _, i}<span class="cover"><ShelfArt index={i}/></span>{/each}</div>
-      <h2>Start with a question</h2>
-      <p>Keep a project's journal, sources and next steps in one notebook.</p>
-      <button class="primary" onclick={() => editBook=""}><Icon name="plus" size={16}/>New notebook</button>
+      <div class="books" aria-hidden="true">{#each coverSamples as cover}<span class="cover"><NotebookCover {cover}/></span>{/each}</div>
+      <h2>Start your first notebook</h2>
+      <p>Collect your thoughts, sources and next steps for a project.</p>
+      <button class="primary" onclick={() => dialog={}}><Icon name="plus" size={16}/>New notebook</button>
     </div>
   {/if}
 </div>
-{#if editBook!==null}
-  <NotebookDialog existing={editBook || undefined} names={shelf.map(b=>b.name)} close={() => editBook=null} {created}/>
+{#if dialog}
+  <NotebookDialog existing={dialog.book} note={dialog.note} names={shelf.map(b=>b.name)} close={() => dialog=undefined} {created}/>
 {/if}
 <style>
   .daybook {
@@ -343,9 +376,8 @@
   .shelf .volume {display:flex;flex-direction:column;justify-content:start;align-items:stretch;gap:0;padding:0 0 10px;border-radius:4px;position:relative}
   .shelf .volume:enabled:hover {background:transparent;color:var(--journal-green)}
   .shelf .volume[aria-pressed="true"]::after {content:"";position:absolute;inset:auto 0 0;height:3px;border-radius:4px;background:var(--journal-green)}
-  .cover {display:block;position:relative;overflow:hidden;border-radius:4px 10px 10px 4px;box-shadow:0 4px 9px color-mix(in srgb,var(--k-black) 14%,transparent);transition:transform .18s var(--ease)}
+  .cover {display:block;transition:transform .18s var(--ease)}
   .volume .cover {height:clamp(70px,10cqw,112px)}
-  .cover::after {content:"";position:absolute;inset:0;background:var(--journal-binding);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--k-black) 8%,transparent)}
   @media (hover:hover) and (prefers-reduced-motion:no-preference) {
     .volume:hover .cover {transform:translateY(-3px)}
   }
@@ -356,7 +388,6 @@
   .solo .spine {display:none}
   .single-info {align-self:center;grid-column:span 2}
   .single-info h2 {margin:7px 0}
-  .eyebrow {color:var(--journal-green);text-transform:uppercase;letter-spacing:.11em;font:600 11px var(--font-ui)}
   .pagination {justify-content:center;flex-wrap:wrap;margin-top:12px;font-size:12px}
   .pagination select {max-width:48%;min-width:0;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg);color:var(--text);padding:6px}
   .spread {display:grid;grid-template-columns:clamp(238px,30%,304px) minmax(0,1fr);gap:clamp(22px,4.3cqw,50px);margin-top:clamp(20px,3cqw,32px);align-items:start}
@@ -397,6 +428,9 @@
   }
   .composer textarea {resize:vertical;padding:5px 0;flex:1;field-sizing:content;max-height:240px;min-height:72px}
   .composer button.primary {padding:7px}
+  .daybook .capture-hint {display:none;color:var(--text-muted);font-size:12px}
+  .capture:has(.composer textarea:focus) .capture-hint {display:block}
+  .capture-hint kbd {font:inherit;font-weight:600}
   .blank {text-align:center;max-width:420px;padding-top:clamp(28px,10cqw,120px);margin:auto}
   .blank p {margin:10px auto 22px;max-width:340px;color:var(--text-muted)}
   .books {display:flex;justify-content:center;margin:0 auto 38px}
@@ -428,7 +462,6 @@
     .spine {font-size:15px;line-height:1.15;padding-inline:0}
     .single-info {padding-left:8px}
     .single-info h2 {font-size:22px}
-    .single-info .eyebrow {font-size:10px}
     .pagination {gap:2px}
     .day-head .tools {gap:0}
     .day-head button {padding:5px}

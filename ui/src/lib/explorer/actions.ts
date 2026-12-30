@@ -9,6 +9,7 @@ import { pick } from "../palette.svelte";
 import { toast } from "../state.svelte";
 import { joinPath, parentPath, why, receive, chooseVaultFolder, downloadInto, sourceOf, type Entry, type FileSource } from "../file-sources.svelte";
 import type { Loc } from "./browse.svelte";
+import type { MoveHistory } from "./move-history.svelte";
 import type { RemoteRow } from "./drag";
 
 export type SayKind = "ok" | "bad" | "";
@@ -19,6 +20,7 @@ export type Editing = { kind: "new" } | { kind: "rename"; name: string };
 
 /** The tab, read when an action runs. */
 export interface Here {
+  history: MoveHistory;
   src: FileSource;
   loc: Loc;
   isVault: boolean;
@@ -89,7 +91,19 @@ export async function finishEdit(h: Here, ed: Editing, value: string, ok: boolea
   const now = dir ? `${dir}/${to}` : to;
   try {
     if (ed.kind === "new") { await src.mkdir!(loc.place, joinPath(loc.path, to)); h.say(`Made the folder ${to}.`); }
-    else { await src.rename!(loc.place, joinPath(loc.path, ed.name), joinPath(loc.path, now)); h.say(`Renamed ${base} to ${to}.`); }
+    else {
+      if (h.isVault) {
+        const destination = joinPath(loc.path, now);
+        const result = await h.history.apply([{ from: joinPath(loc.path, ed.name), to: destination }]);
+        if (result.occupied?.includes(destination)) {
+          h.say(`“${to}” already exists here.`, "bad");
+          h.focus();
+          return;
+        }
+        if (result.failed.length) throw new Error(result.failed.join("; "));
+        h.say(`Renamed ${base} to ${to}.` + (!result.completed[0]?.identity ? " Undo is unavailable because the file could not be verified." : "") + (h.history.error ? ` ${h.history.error}` : ""));
+      } else { await src.rename!(loc.place, joinPath(loc.path, ed.name), joinPath(loc.path, now)); h.say(`Renamed ${base} to ${to}.`); }
+    }
     await h.reload(now);
   } catch (err) {
     // a name taken comes back as the server's 409 (nothing is overwritten): say it as the tree does
@@ -117,7 +131,9 @@ export async function putVaultFile(h: Here, local: string, dir = h.loc.path, rep
   try {
     if (h.isVault) {
       if (parentPath(local) === dir || dir === local || dir.startsWith(local + "/")) return;
-      await src.rename!(h.loc.place, local, joinPath(dir, name)); h.say(`Moved ${name} into ${dir || h.title}.`);
+      const result = await h.history.apply([{ from: local, to: joinPath(dir, name) }]);
+      if (result.failed.length) throw new Error(result.failed.join("; "));
+      h.say(`Moved ${name} into ${dir || h.title}.` + (!result.completed[0]?.identity ? " Undo is unavailable because the file could not be verified." : "") + (h.history.error ? ` ${h.history.error}` : ""));
     } else {
       if (!src.upload) return h.say(`${src.title} takes no uploads.`, "bad");
       h.say(`Uploading ${name}…`, "");

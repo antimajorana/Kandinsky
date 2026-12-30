@@ -21,6 +21,12 @@ export function rowText(cells: string[], l: Layout): string {
   return cells.map((v, k) => field(v, l, k === 0)).join(l.delimiter === " " ? " " : l.spaceAfter ? `${l.delimiter} ` : l.delimiter);
 }
 
+const tsv: Layout = {
+  delimiter: "\t", eol: "\n", quoteAll: false, spaceAfter: false, bom: false, trailingEol: false, comment: null, columnEnds: null,
+};
+export const writeTsv = (rows: string[][]): string =>
+  rows.map(row => row.length === 1 && row[0] === "" ? '""' : rowText(row, tsv)).join("\n");
+
 export function writeSheet(s: Sheet): string {
   const l = s.layout;
   const lines: (string | { text: string; ending?: RecordEnding | "" })[] = [];

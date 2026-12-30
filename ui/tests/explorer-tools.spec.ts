@@ -69,3 +69,185 @@ test("several rows picked with Ctrl move together through one Move to…", async
   for (const f of ["a.md", "b.md"]) await expect.poll(async () => (await request.get(`/api/file?path=pk-to/${f}`, { headers: H })).status()).toBe(200);
   expect((await request.get("/api/file?path=pk/c.md", { headers: H })).status()).toBe(200); // not picked: stays
 });
+
+
+test("the folder menu remains usable while a background listing is in flight", async ({ page, request }) => {
+  await put(request, "menu-refresh/note.md");
+  await explorerAt(page, "menu-refresh/note.md", "menu-refresh");
+  await expect(xrow(page, "note.md")).toBeVisible();
+  const trigger = page.locator(".explorer").getByRole("button", {name:"Folder actions"});
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const listing = (url:string) => {
+    const u = new URL(url);
+    return u.pathname === "/api/tree" && u.searchParams.get("path") === "menu-refresh";
+  };
+  await page.route("**/api/tree?**", async route => {
+    if (listing(route.request().url())) await held;
+    await route.continue();
+  });
+  try {
+    await trigger.click();
+    const refreshing = page.waitForRequest(req => listing(req.url()));
+    await page.getByRole("menuitem", {name:"Refresh"}).click();
+    await refreshing;
+    await expect(trigger).toBeEnabled();
+    await trigger.click();
+    await expect(page.getByRole("menuitem", {name:"Undo file move"})).toBeVisible();
+  } finally { release(); }
+});
+
+test("batch rename previews conflicts and supports undo and redo", async ({ page, request }) => {
+  await put(request, "batch/a.md");
+  await put(request, "batch/b.md");
+  await put(request, "batch/x-a.md");
+  await explorerAt(page, "batch/a.md", "batch");
+  await xrow(page, "a.md").click();
+  await xrow(page, "b.md").click({ modifiers: ["Control"] });
+  await xrow(page, "b.md").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename 2 items…" }).click();
+  const batch = page.getByRole("region", { name: "Batch rename" });
+  await batch.getByLabel("Prefix").fill("x-");
+  await expect(batch.getByRole("alert")).toContainText("already exists");
+  await expect(batch.getByRole("button", { name: "Rename items" })).toBeDisabled();
+  await batch.getByLabel("Prefix").fill("new-");
+  await expect(batch.getByLabel("Rename preview")).toContainText("batch/a.md → batch/new-a.md");
+  await expect(batch.getByRole("button", { name: "Rename items" })).toBeEnabled();
+  await batch.getByRole("button", { name: "Rename items" }).click();
+  const status = page.locator(".explorer .status");
+  await expect(status).toContainText("Renamed 2 items.");
+  await expect(xrow(page, "new-a.md")).toBeVisible();
+  await expect(xrow(page, "new-b.md")).toBeVisible();
+  const folderActions = page.locator(".explorer").getByRole("button", { name: "Folder actions" });
+  await expect(folderActions).toBeEnabled();
+  await folderActions.click();
+  await page.getByRole("menuitem", { name: "Undo file move" }).click();
+  await expect(status).toContainText("Undid 2 move(s).");
+  await expect(xrow(page, "a.md")).toBeVisible();
+  await expect(xrow(page, "b.md")).toBeVisible();
+  await expect(folderActions).toBeEnabled();
+  await folderActions.click();
+  await page.getByRole("menuitem", { name: "Redo file move" }).click();
+  await expect(status).toContainText("Redid 2 move(s).");
+  await expect(xrow(page, "new-a.md")).toBeVisible();
+  await expect(xrow(page, "new-b.md")).toBeVisible();
+});
+
+
+test("undo skips a changed file and keeps the remaining move undoable", async ({ page, request }) => {
+  await put(request, "hist/a.md", "# A\n");
+  await put(request, "hist/b.md", "# B\n");
+  await explorerAt(page, "hist/a.md", "hist");
+  await xrow(page, "a.md").click();
+  await xrow(page, "b.md").click({ modifiers: ["Control"] });
+  await xrow(page, "b.md").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename 2 items…" }).click();
+  const batch = page.getByRole("region", { name: "Batch rename" });
+  await batch.getByLabel("Prefix").fill("new-");
+  await expect(batch.getByRole("button", { name: "Rename items" })).toBeEnabled();
+  await batch.getByRole("button", { name: "Rename items" }).click();
+  const status = page.locator(".explorer .status");
+  await expect(status).toContainText("Renamed 2 items.");
+  await expect(xrow(page, "new-a.md")).toBeVisible();
+  await put(request, "hist/new-a.md", "# Changed after rename\n");
+  const folderActions = page.locator(".explorer").getByRole("button", { name: "Folder actions" });
+  await expect(folderActions).toBeEnabled();
+  await folderActions.click();
+  await page.getByRole("menuitem", { name: "Undo file move" }).click();
+  await expect(status).toContainText("Identity uncertain or file changed");
+  await expect(xrow(page, "new-a.md")).toBeVisible();
+  await expect(xrow(page, "b.md")).toBeVisible();
+});
+
+test("identical file search compares content rather than size alone", async ({ page, request }) => {
+  await put(request, "dups/a.md", "same");
+  await put(request, "dups/b.md", "same");
+  await put(request, "dups/c.md", "else");
+  await explorerAt(page, "dups/a.md", "dups");
+  await page.locator(".explorer").getByRole("button", { name: "Folder actions" }).click();
+  await page.getByRole("menuitem", { name: "Find identical files…" }).click();
+  const report = page.getByRole("region", { name: "Identical files" });
+  await expect(report).toContainText("a.md = b.md");
+  await expect(report).not.toContainText("c.md");
+});
+
+test("move history survives reload and detects same-size changes with unchanged timestamps", async ({ page, request }) => {
+  await put(request, "hist-persist/a.md", "AAAA");
+  // Hold the listing timestamp constant to exercise content verification within one timestamp tick.
+  await page.route("**/api/tree?**", async (route) => {
+    if (new URL(route.request().url()).searchParams.get("path") !== "hist-persist") return route.continue();
+    const response = await route.fetch();
+    const entries = await response.json() as { modified?: number }[];
+    await route.fulfill({ response, json: entries.map((entry) => ({ ...entry, modified: 12345 })) });
+  });
+  await explorerAt(page, "hist-persist/a.md", "hist-persist");
+  await xrow(page, "a.md").click();
+  await page.keyboard.press("F2");
+  const rename = page.getByLabel("New name for a.md");
+  await rename.fill("b.md");
+  await rename.press("Enter");
+  await expect(xrow(page, "b.md")).toBeVisible();
+  await explorerAt(page, "hist-persist/b.md", "hist-persist");
+  await page.locator(".explorer").getByRole("button", { name: "Folder actions" }).click();
+  await expect(page.getByRole("menuitem", { name: /Undo file move/ })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await put(request, "hist-persist/b.md", "BBBB");
+  await page.locator(".explorer").getByRole("button", { name: "Folder actions" }).click();
+  await page.getByRole("menuitem", { name: /Undo file move/ }).click();
+  await expect(page.locator(".explorer .status")).toContainText("Identity uncertain or file changed");
+  await expect(xrow(page, "b.md")).toBeVisible();
+});
+
+test("a case-only rename lets the core check file identity even when both names exist", async ({page,request}) => {
+  const folder="spelling-change";
+  await put(request,folder+"/sample.md");
+  await explorerAt(page,folder+"/sample.md",folder);
+  // Simulate the positive existence response from a case-insensitive volume.
+  await page.route("**/api/exists?**", route => {
+    const path = new URL(route.request().url()).searchParams.get("path");
+    return path === folder+"/Sample.md" ? route.fulfill({ json:true }) : route.continue();
+  });
+  await xrow(page,"sample.md").click();
+  await page.keyboard.press("F2");
+  const field = page.getByLabel("New name for sample.md");
+  await field.fill("Sample.md");
+  await field.press("Enter");
+  await expect(xrow(page,"Sample.md")).toBeVisible();
+  await expect(xrow(page,"sample.md")).toHaveCount(0);
+});
+
+test("invalid persisted move history is rejected", async ({ page, request }) => {
+  await put(request, "hist-invalid/a.md", "a");
+  await explorerAt(page, "hist-invalid/a.md", "hist-invalid");
+  await xrow(page, "a.md").click();
+  await page.keyboard.press("F2");
+  await page.getByLabel("New name for a.md").fill("b.md");
+  await page.getByLabel("New name for a.md").press("Enter");
+  await expect(xrow(page, "b.md")).toBeVisible();
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("kandinsky.explorer.moves.v1:"))!;
+    localStorage.setItem(key, JSON.stringify({ undo: [[{ from: "../outside", to: "victim" }]], redo: [] }));
+  });
+  await page.locator(".explorer").getByRole("button", { name: "Folder actions" }).click();
+  await page.getByRole("menuitem", { name: /Undo file move/ }).click();
+  await expect(page.locator(".explorer .status")).toContainText("history changed or is unavailable");
+});
+
+test("duplicate checking explains when Web Crypto is unavailable", async ({ page, request }) => {
+  await page.addInitScript(() => { Object.defineProperty(Crypto.prototype, "subtle", { configurable: true, get: () => undefined }); });
+  await put(request, "hist-no-crypto/a.md", "same");
+  await put(request, "hist-no-crypto/b.md", "same");
+  await explorerAt(page, "hist-no-crypto/a.md", "hist-no-crypto");
+  await page.locator(".explorer").getByRole("button", { name: "Folder actions" }).click();
+  await page.getByRole("menuitem", { name: "Find identical files…" }).click();
+  await expect(page.getByRole("region", { name: "Identical files" })).toContainText("requires a secure browser context");
+  await xrow(page, "a.md").click();
+  await page.keyboard.press("F2");
+  await page.getByLabel("New name for a.md").fill("c.md");
+  await page.getByLabel("New name for a.md").press("Enter");
+  await expect(page.locator(".explorer .status")).toContainText("Undo is unavailable");
+  await page.locator(".explorer").getByRole("button", { name: "Folder actions" }).click();
+  await page.getByRole("menuitem", { name: /Undo file move/ }).click();
+  await expect(page.locator(".explorer .status")).toContainText("Identity uncertain or file changed");
+  await expect(xrow(page, "c.md")).toBeVisible();
+});

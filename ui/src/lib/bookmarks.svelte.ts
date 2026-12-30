@@ -229,6 +229,14 @@ export function addBookmark(b: Bookmark): void {
   void writeList("bookmarks", [...bookmarks.list, b]);
   toast("Bookmarked", `${bookmarkTitle(b)} — it is in the sidebar and the palette (${BOOKMARKS_FILE})`, "success");
 }
+/** Move a favorite to a position while keeping the vault file as the source of truth. */
+export function moveBookmark(b: Bookmark, to: number): Promise<void> {
+  const list = [...bookmarks.list], from = list.indexOf(b);
+  if (from < 0 || to < 0 || to >= list.length || from === to) return Promise.resolve();
+  list.splice(from, 1);
+  list.splice(to, 0, b);
+  return writeList("bookmarks", list);
+}
 export const removeBookmark = (b: Bookmark) => writeList("bookmarks", bookmarks.list.filter((x) => x !== b));
 
 /** Whether `path` is starred in `.kandinsky/bookmarks.yaml` (file bookmark without a specific heading). */

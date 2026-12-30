@@ -1,6 +1,6 @@
 <script lang="ts">
   // Vault navigation, open documents and the file tree share a resizable rail.
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { createNote } from "../lib/notes-system";
   import { api } from "../lib/api";
   import { app, toast } from "../lib/state.svelte";
@@ -24,7 +24,7 @@
   import { fullscreen } from "../lib/fullscreen.svelte";
   import { toggleZenMode } from "../lib/zen.svelte";
   import { notificationsInbox, openNotificationsModal, closeNotificationsModal, requestNotificationsSync } from "../lib/notifications-inbox.svelte";
-  import { bookmarks, bookmarkTitle, bookmarkIcon, bookmarkDetail, openBookmark, removeBookmark, isFileStarred, toggleFileStar, type Bookmark } from "../lib/bookmarks.svelte";
+  import { bookmarks, bookmarkTitle, bookmarkIcon, bookmarkDetail, openBookmark, removeBookmark, moveBookmark, isFileStarred, toggleFileStar, type Bookmark } from "../lib/bookmarks.svelte";
   import { FOLDER_COLOR_PALETTE, getCustomFolderColor, setCustomFolderColor, getNoteIcon } from "../lib/folder-colors.svelte";
   import { toggleShowAll, treeView } from "../lib/tree-view.svelte";
   import { collapseFolders, revealPath, setOpen, TREE_SORT_OPTIONS, type TreeSort } from "../lib/file-tree.svelte";
@@ -180,10 +180,36 @@
     open({ kind: "explorer", source: "vault", place: "" });
   }
 
+  let currentInView = $state(false);
+  $effect(() => {
+    const scroller = treeScroller, path = currentFile, shown = pagesOpen;
+    if (!scroller || !path || !shown) { currentInView = false; return; }
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const row = scroller.querySelector<HTMLElement>('.row[aria-current="true"]') ??
+        scroller.querySelector<HTMLElement>(`.row[data-path="${CSS.escape(path)}"]`);
+      const bounds = scroller.getBoundingClientRect(), r = row?.getBoundingClientRect();
+      currentInView = !!r && r.top >= bounds.top && r.bottom <= bounds.bottom;
+    };
+    const check = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    const observer = new MutationObserver(check);
+    observer.observe(scroller, { childList: true, subtree: true, attributeFilter: ["data-path", "aria-current"] });
+    scroller.addEventListener("scroll", check, { passive:true });
+    const resize = new ResizeObserver(check);
+    resize.observe(scroller);
+    check();
+    return () => { cancelAnimationFrame(frame); observer.disconnect(); resize.disconnect(); scroller.removeEventListener("scroll", check); };
+  });
+
   function fileOptions(e: MouseEvent) {
     if (menu?.trigger === e.currentTarget) { menu = null; return; }
     const trigger = e.currentTarget as HTMLButtonElement;
     const items: MenuItem[] = [
+      { label: "Sort files…", icon: "list-ordered", run: () => showSortMenu(trigger) },
+      { label: "Collapse all folders", icon: "chevrons-up", run: () => { collapseAll(); trigger.focus(); } },
+      { label: "Reveal current file", icon: "folder-tree", disabled: !currentFile, run: () => { revealCurrent(); trigger.focus(); } },
+      "sep",
       { label: "Import notes", icon: "arrow-down", run: () => openImportModal() },
       { label: "View as Base", icon: "table", run: () => open(materialsPane("")) },
       "sep",
@@ -193,9 +219,7 @@
     menu = { ...below(e, items), trigger, label: "File options" };
   }
 
-  function sortFiles(e: MouseEvent) {
-    if (menu?.trigger === e.currentTarget) { menu = null; return; }
-    const trigger = e.currentTarget as HTMLButtonElement;
+  function showSortMenu(trigger: HTMLButtonElement) {
     const items: MenuItem[] = TREE_SORT_OPTIONS.map((option) => ({
       label: option.label, icon: sort === option.id ? "check" : option.icon, hint: sort === option.id ? "Current" : undefined,
       run: () => {
@@ -205,7 +229,8 @@
         trigger.focus();
       },
     }));
-    menu = { ...below(e, items), trigger, label: "Sort files" };
+    const r = trigger.getBoundingClientRect();
+    menu = { x: r.left, y: r.bottom, items, trigger, label: "Sort files" };
   }
 
   function revealCurrent() {
@@ -305,18 +330,36 @@
     } };
   }
 
-  function onFavMenu(e: MouseEvent, b: Bookmark) {
+  let draggedFavorite = $state<Bookmark | null>(null);
+  function dropFavorite(e: DragEvent, target: Bookmark) {
+    if (!draggedFavorite) return;
+    e.preventDefault();
+    void moveBookmark(draggedFavorite, bookmarks.list.indexOf(target));
+    draggedFavorite = null;
+  }
+
+  function onFavMenu(e: MouseEvent, b: Bookmark, viaButton = false) {
     e.preventDefault();
     e.stopPropagation();
+    const move = async (direction: -1 | 1) => {
+      await moveBookmark(b, bookmarks.list.indexOf(b) + direction);
+      await tick();
+      const label = `Options for ${bookmarkTitle(b)}`;
+      Array.from(document.querySelectorAll<HTMLButtonElement>(".fav-options"))
+        .find((button) => button.getAttribute("aria-label") === label)?.focus();
+    };
     const items: MenuItem[] = [
       { label: "Open", icon: bookmarkIcon(b), run: () => void openBookmark(b) },
+      { label: "Move up", icon: "arrow-up", disabled: bookmarks.list.indexOf(b) <= 0, run: () => void move(-1) },
+      { label: "Move down", icon: "arrow-down", disabled: bookmarks.list.indexOf(b) >= bookmarks.list.length - 1, run: () => void move(1) },
       { label: "Remove from Favorites", icon: "close", danger: true, run: () => void removeBookmark(b) },
     ];
     if (b.target.kind === "file") {
       const p = b.target.path;
       items.splice(1, 0, { label: "Copy path", icon: "copy", run: () => void navigator.clipboard.writeText(p).then(() => toast("Copied", p)) });
     }
-    menu = atPointer(e, items);
+    const trigger = e.currentTarget as HTMLElement;
+    menu = viaButton ? { ...below(e, items), trigger, label: `Favorite options for ${bookmarkTitle(b)}` } : { ...atPointer(e, items), trigger, label: `Favorite options for ${bookmarkTitle(b)}` };
   }
 
   const rowOf = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>(".row[data-path]");
@@ -617,12 +660,13 @@
             {#each bookmarks.list as b, idx (`${idx}:${bookmarkDetail(b)}`)}
               {@const customIcon = b.target.kind === "file" ? getNoteIcon(b.target.path) : null}
               {@const favActive = b.target.kind === "file" && context.active?.path === b.target.path}
-              <button class="nav-row fav-row" class:active={favActive} onclick={() => void openBookmark(b)} oncontextmenu={(e) => onFavMenu(e, b)} title={bookmarkDetail(b)}>
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <div class="fav-item" ondragover={(e) => { if (draggedFavorite) e.preventDefault(); }} ondrop={(e) => dropFavorite(e, b)}><button class="nav-row fav-row" draggable="true" ondragstart={(e) => { draggedFavorite = b; e.dataTransfer?.setData("text/plain", bookmarkTitle(b)); }} ondragend={() => { draggedFavorite = null; }} class:active={favActive} onclick={() => void openBookmark(b)} oncontextmenu={(e) => onFavMenu(e, b)} title={bookmarkDetail(b)}>
                 <span class="nav-left">
                   {#if customIcon}<span class="fav-glyph">{customIcon}</span>{:else}<Icon name={bookmarkIcon(b)} size={14} />{/if}
                   <span class="trunc">{bookmarkTitle(b)}</span>
                 </span>
-              </button>
+              </button><button type="button" class="fav-options" aria-label="Options for {bookmarkTitle(b)}" aria-haspopup="menu" onclick={(e) => onFavMenu(e, b, true)}><Icon name="more" size={14} /></button></div>
             {/each}
           </div>
         {/if}
@@ -635,10 +679,7 @@
       </button>
       <div class="file-actions" role="group" aria-label="File actions">
         <button class="sec-btn" title={creationDir ? `New folder in ${creationDir}/` : "New folder"} aria-label="New folder" onclick={() => newFolder(creationDir)}><Icon name="folder-plus" size={15} /></button>
-        <button class="sec-btn file-sort" class:on={menu?.trigger?.classList.contains("file-sort")} title="Sort files" aria-label="Sort files" aria-haspopup="menu"
-          aria-expanded={menu?.trigger?.classList.contains("file-sort") ?? false} onclick={sortFiles}><Icon name="list-ordered" size={15} /></button>
-        <button class="sec-btn" title="Collapse all folders" aria-label="Collapse all folders" onclick={collapseAll}><Icon name="chevrons-up" size={14} /></button>
-        <button class="sec-btn" title="Reveal current file" aria-label="Reveal current file" disabled={!currentFile} onclick={revealCurrent}><Icon name="folder-tree" size={15} /></button>
+        {#if currentFile && !currentInView}<button class="sec-btn" title="Reveal current file" aria-label="Reveal current file" onclick={revealCurrent}><Icon name="folder-tree" size={15} /></button>{/if}
         <button class="sec-btn" title="Open file explorer" aria-label="Open file explorer" onclick={browseFiles}><Icon name="folder-open" size={15} /></button>
         <button class="sec-btn file-options" class:on={treeView.showAll || menu?.trigger?.classList.contains("file-options")} title="File options" aria-label="File options" aria-haspopup="menu"
           aria-expanded={menu?.trigger?.classList.contains("file-options") ?? false} onclick={fileOptions}><Icon name="more" size={15} /></button>
@@ -773,6 +814,11 @@
   .pane-main { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 0; font-size: calc(12.5px * var(--ui-scale, 1)); color: inherit; text-align: left; }
   .pane-row:hover .nav-left :global(.icon), .pane-row.active .nav-left :global(.icon) { color: currentColor; }
   .panes-list { max-height: 160px; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 1px; }
+  .fav-item { display: flex; align-items: center; min-width: 0; border-radius: var(--radius); }
+  .fav-row { flex: 1; min-width: 0; }
+  .fav-options { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--radius-sm); color: var(--text-muted); opacity: 0; }
+  .fav-item:hover .fav-options, .fav-item:focus-within .fav-options { opacity: 1; }
+  .fav-options:hover, .fav-options:focus-visible { background: var(--bg-hover); }
   .fav-list { max-height: 136px; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 1px; }
   .pane-close { flex: none; width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; color: var(--text-faint); opacity: 0; transition: opacity .1s, background .1s, color .1s; }
   .pane-close:focus-visible { opacity: 1; }

@@ -367,6 +367,7 @@ export const actions: Action[] = [
   { id: "ui.research", title: "Open research journal", icon: "edit", label: "Journal", run: () => { open({ kind: "research" }); } },
   { id: "ui.daybook", title: "Open Daybook and notebook shelf", icon: "library", label: "Daybook", run: openDaybook },
   { id: "ui.research.vault", title: "Vault health and link repair", icon: "search", run: () => { open({kind: "research", tool: "vault"}); } },
+  { id: "ui.recovery", title: "Recovery Center…", icon: "clock", run: () => void import("./recovery-center").then(m => m.showRecovery()) },
   { id: "ui.research.workspaces", title: "Portable workspaces", icon: "grid", run: () => { open({kind: "research", tool: "workspaces"}); } },
   { id: "ui.research.manuscripts", title: "Manuscripts and draft revisions", icon: "file-text", label: "Manuscripts", plugin: "manuscripts", run: () => { open({kind: "research", tool: "manuscripts"}); } },
   { id: "ui.research.citations", title: "Explore citations and arXiv versions", icon: "graph", plugin: "manuscripts", run: () => { open({kind: "research", tool: "citations"}); } },

@@ -1,0 +1,112 @@
+import { test, expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+import { WS } from "../playwright.config";
+import { openFile } from "./open";
+
+const H = { "x-kandinsky": "1" };
+const NOTE = "notes/save-recovery.md";
+const RECOVERY = ".kandinsky/cache/recovery/" + NOTE;
+const COPY = "notes/save-recovery (draft).md";
+const COPY_2 = "notes/save-recovery (draft 2).md";
+const INITIAL = "# Save recovery\n\nOriginal paragraph.\n";
+const EXTERNAL = "# Save recovery\n\nThe latest disk version.\n";
+const DRAFT_WORDS = "Words typed in this editor";
+
+async function put(request: APIRequestContext, path: string, text: string) {
+  expect((await request.put("/api/file", { headers: H, data: { path, text } })).ok()).toBe(true);
+}
+
+async function read(request: APIRequestContext, path: string): Promise<string | null> {
+  const res = await request.get("/api/file?path=" + encodeURIComponent(path), { headers: H });
+  return res.ok() ? (await res.json()).text : null;
+}
+
+async function openNote(page: Page) {
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  await openFile(page, "save-recovery.md");
+  const content = page.locator('.cm-editor[data-note="notes/save-recovery.md"] .cm-content:visible');
+  await expect(content).toContainText("Original paragraph.");
+  return content;
+}
+
+async function editDraft(page: Page, content: Locator) {
+  await content.getByText("Original paragraph.", { exact: true }).click();
+  await page.keyboard.press("i");
+  await page.keyboard.insertText(DRAFT_WORDS);
+  await page.keyboard.press("Escape");
+  await expect(content).toContainText(DRAFT_WORDS);
+}
+
+test.beforeEach(async ({ request }) => { await put(request, NOTE, INITIAL); });
+test.afterEach(() => {
+  for (const path of [NOTE, COPY, COPY_2, RECOVERY]) rmSync(join(WS, path), { force: true });
+});
+
+test("inspect an external edit and keep both versions without replacing an earlier copy", async ({ page, request }) => {
+  const previous = "An earlier draft copy.";
+  await put(request, COPY, previous);
+  let editedOutside = false;
+  await page.route("**/api/file", async (route) => {
+    if (route.request().method() === "PUT" && route.request().postDataJSON().path === NOTE && !editedOutside) {
+      editedOutside = true;
+      await put(request, NOTE, EXTERNAL);
+    }
+    await route.continue();
+  });
+  const content = await openNote(page);
+  await editDraft(page, content);
+  const conflict = page.getByTestId("editor-conflict");
+  await conflict.getByRole("button", { name: "Compare versions" }).click();
+  const compare = page.getByTestId("draft-compare");
+  await expect(compare).toContainText("Your draft");
+  await expect(compare).toContainText("On disk");
+  await expect(compare.locator(".side.mine")).toContainText(DRAFT_WORDS);
+  await expect(compare.locator(".side.theirs")).toContainText("The latest disk version.");
+  await compare.getByRole("button", { name: "Close", exact: true }).last().click();
+
+  await conflict.getByRole("button", { name: "Keep both" }).click();
+  await expect(conflict).toBeHidden();
+  await expect(content).toContainText("The latest disk version.");
+  expect(await read(request, NOTE)).toBe(EXTERNAL);
+  expect(await read(request, COPY)).toBe(previous);
+  expect(await read(request, COPY_2)).toContain(DRAFT_WORDS);
+});
+
+test("a failed save offers the draft and allows retry", async ({ page, request, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  let reject = true;
+  await page.route("**/api/file", async (route) => {
+    if (route.request().method() === "PUT" && route.request().postDataJSON().path === NOTE && reject) {
+      await route.fulfill({ status: 503, body: "Temporary save failure" });
+    } else await route.continue();
+  });
+  const content = await openNote(page);
+  await editDraft(page, content);
+  const warning = page.getByTestId("editor-save-failed");
+  await expect(warning).toContainText("Draft not saved.");
+  await expect.poll(() => read(request, RECOVERY)).toContain(DRAFT_WORDS);
+  expect(await read(request, NOTE)).toBe(INITIAL);
+  await warning.getByRole("button", { name: "Copy draft" }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain(DRAFT_WORDS);
+  reject = false;
+  await warning.getByRole("button", { name: "Retry save" }).click();
+  await expect(warning).toBeHidden();
+  expect(await read(request, NOTE)).toContain(DRAFT_WORDS);
+});
+
+test("a recovered draft can be compared before restoring it", async ({ page, request }) => {
+  await put(request, RECOVERY, "# Save recovery\n\nRecovered paragraph.\n");
+  const content = await openNote(page);
+  const recovery = page.getByTestId("editor-recovered");
+  await recovery.getByRole("button", { name: "Compare recovered draft" }).click();
+  const compare = page.getByTestId("draft-compare");
+  await expect(compare.locator(".side.mine")).toContainText("Original paragraph.");
+  await expect(compare.locator(".side.theirs")).toContainText("Recovered paragraph.");
+  await compare.getByRole("button", { name: "Close", exact: true }).last().click();
+  await expect(content).toContainText("Original paragraph.");
+  await recovery.getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(content).toContainText("Recovered paragraph.");
+  await expect.poll(() => read(request, NOTE)).toContain("Recovered paragraph.");
+});

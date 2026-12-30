@@ -42,6 +42,7 @@
 "ui.back" = { page = true, note = "the system Back first closes what is open over the page (kandinskyShell.dismiss)" }
 "ui.forward" = "page"
 "ui.history" = "page"
+"ui.recovery" = { page = true, note = "Recovery Center runs in the WebView. Desktop layouts are captured by the desktop app." }
 "ui.graph" = "page"
 "ui.daybook" = { page = true, note = "Home and the standalone Daybook use the WebView, with a collapsible calendar on narrow screens." }
 "ui.research*" = { page = true, note = "Journal, diagnostics, portable layouts and optional manuscripts use the WebView. Online citation lookup needs Catalog · Science on a connected server." }

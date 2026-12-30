@@ -60,3 +60,28 @@ test("Bookmarks: open… with none kept leads into adding one", async ({ page, r
   await expect(bar.getByRole("textbox")).toHaveAttribute("placeholder", /^Bookmark this tab or heading/);
   await page.keyboard.press("Escape");
 });
+
+
+test("Favorites can be reordered from the keyboard and persist", async ({ page, request }) => {
+  const put = (text: string) => request.put("/api/file", { headers: H, data: { path: FILE, text } });
+  await put("pins: []\nbookmarks:\n  - notes/hubbard.md\n  - notes/side-gone-away.md\n");
+  try {
+    await page.goto("/");
+    await page.getByText("Finish the GW notes.").waitFor();
+    const list = page.getByTestId("sidebar").locator('section[aria-label="Favorites"]');
+    const options = list.getByRole("button", { name: "Options for side-gone-away" });
+    await options.focus();
+    await options.press("Enter");
+    await page.getByRole("menuitem", { name: "Move up" }).press("Enter");
+    await expect(list.locator(".fav-row")).toHaveText(["side-gone-away", "hubbard"]);
+    await expect(options).toBeFocused();
+    await expect.poll(() => readFileSync(join(WS, FILE), "utf8")).toMatch(/side-gone-away[\s\S]*hubbard/);
+    await page.reload();
+    await expect(list.locator(".fav-row")).toHaveText(["side-gone-away", "hubbard"]);
+    await list.locator(".fav-row").first().dragTo(list.locator(".fav-row").last());
+    await expect(list.locator(".fav-row")).toHaveText(["hubbard", "side-gone-away"]);
+    await expect.poll(() => readFileSync(join(WS, FILE), "utf8")).toMatch(/hubbard[\s\S]*side-gone-away/);
+  } finally {
+    await put("pins: []\nbookmarks: []\n");
+  }
+});

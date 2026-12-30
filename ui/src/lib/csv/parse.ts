@@ -97,6 +97,9 @@ function records(text: string, d: string, limit = Infinity, progress?: (done: nu
   return out;
 }
 
+/** Clipboard grids are headerless and can include blank cells, tabs, and quoted line breaks. */
+export const readTsv = (text: string): string[][] => records(text, "\t", Infinity, undefined, true).map(r => r.fields);
+
 /** The delimiter whose field count is above one and the most constant over the first lines; ties go to the extension's. */
 function sniff(sample: string, path: string): string {
   const preferred = /\.csv$/i.test(path) ? "," : /\.tsv$/i.test(path) ? "\t" : "";

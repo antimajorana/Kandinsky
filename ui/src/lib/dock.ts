@@ -41,6 +41,7 @@ import { librariesSpec } from "./libraries.svelte";
 import { SveltePane, setOpening, type AnyLoader, type PaneComponents } from "./pane-host";
 import EditorTabActions from "../components/EditorTabActions.svelte";
 import { recentTabItems, trackClosedTabs } from "./recent-tabs";
+import { searchRequest } from "./registry";
 
 export type { PaneProps, PaneComponents } from "./pane-host";
 
@@ -403,12 +404,35 @@ function librariesAsPluginPane(l: SavedLayout): void {
   walk(l.grid?.root);
 }
 
-/** Replace what is open with a saved layout. False (and an empty dock) when it is not usable. */
+/** Check the complete graph before Dockview starts unmounting existing panes. */
+function usableLayout(layout: SavedLayout): boolean {
+  const panels = layout?.panels, root = layout?.grid?.root;
+  if (!panels || !root || !Array.isArray(root.data)) return false;
+  const seen = new Set<string>();
+  const valid = (node: SavedNode, depth: number): boolean => {
+    if (!node?.data || depth > 64) return false;
+    if (Array.isArray(node.data)) return node.data.every(n => valid(n, depth + 1));
+    const { views, activeView } = node.data;
+    if (!Array.isArray(views) || (activeView && !views.includes(activeView))) return false;
+    for (const id of views) {
+      if (typeof id !== "string" || seen.has(id) || !Object.hasOwn(panels, id) || panels[id]?.id !== id) return false;
+      seen.add(id);
+    }
+    return true;
+  };
+  return valid(root, 0) && seen.size > 0;
+}
+
+/** Replace what is open with a saved layout, retaining a usable fallback on error. */
 export function applyLayout(layout: unknown): boolean {
   const dock = getDock();
   if (!dock) return false;
+  let previous: ReturnType<DockviewApi["toJSON"]> | undefined;
   try {
-    dock.fromJSON(migrateLayout(structuredClone(layout)) as Parameters<DockviewApi["fromJSON"]>[0]);
+    const next = migrateLayout(structuredClone(layout)) as Parameters<DockviewApi["fromJSON"]>[0];
+    if (!usableLayout(next as SavedLayout)) return false;
+    previous = dock.toJSON();
+    dock.fromJSON(next);
     for (const g of dock.groups) if (!g.api.isVisible) setContentVisible(g, false);
     // a layout saved before names lost their extension: an automatic "hubbard.md" title reads "hubbard" again
     for (const p of dock.panels) {
@@ -420,8 +444,10 @@ export function applyLayout(layout: unknown): boolean {
     window.dispatchEvent(new Event("kandinsky-layout"));
     return true;
   } catch (err) {
-    console.warn("[kandinsky] layout unusable, starting fresh", err);
-    dock.clear();
+    console.warn("[kandinsky] unusable layout", err);
+    if (previous) {
+      try { dock.fromJSON(previous); } catch { dock.clear(); }
+    }
     return false;
   }
 }
@@ -471,6 +497,10 @@ export function open(spec: PaneSpec, opts: { activate?: boolean; beside?: boolea
   if (spec.kind === "files" && isNotionShell() && !phone.on) {
     window.dispatchEvent(new Event("kandinsky-expand-sidebar"));
     return null;
+  }
+  if (spec.kind === "search" && spec.q) {
+    searchRequest.q = spec.q;
+    window.dispatchEvent(new Event("kandinsky-search-replace"));
   }
   const side = sideIdOf(spec);
   if (side && sideInBar()) { showSide(side); return null; } // it lives in the left bar

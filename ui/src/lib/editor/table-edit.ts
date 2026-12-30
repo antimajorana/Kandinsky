@@ -10,6 +10,8 @@ import { Prec, type Extension } from "@codemirror/state";
 import { keymap, type EditorView } from "@codemirror/view";
 import type { MenuItem } from "../menu";
 import { atPointer, popMenu } from "../menu";
+import { readTsv } from "../csv/parse";
+import { toast } from "../state.svelte";
 import { alignOf, caretIn, cellRangesInLine, formatTableLines, linesOf, tableAt, tableOps, clean, type Align, type Table } from "./table-md";
 
 /** What in a drawn cell is clicked for itself, not to edit the cell. */
@@ -195,6 +197,26 @@ function openCell(view: EditorView, table: HTMLElement, cell: HTMLElement, r: nu
     }
   };
   cell.addEventListener("keydown", key, { signal });
+  cell.addEventListener("paste", (event) => {
+    const text = event.clipboardData?.getData("text/plain");
+    if (!text?.includes("\t") || view.state.readOnly) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (text.length > 500000) return toast("Paste a smaller range into this table");
+    const grid = readTsv(text);
+    const width = grid[0]?.length ?? 0;
+    if (!width || grid.some(row => row.length !== width)) return toast("Select a rectangular range before pasting");
+    const rows = Math.max(t.rows.length, r + grid.length);
+    const cols = Math.max(t.aligns.length, c + width);
+    if (rows * cols > 20000) return toast("Paste a smaller range into this table");
+    // One document edit, so Undo restores every overwritten cell and the original dimensions.
+    finish(undefined, false, x => {
+      while (x.aligns.length < cols) tableOps.insertCol(x, x.aligns.length);
+      while (x.rows.length < rows) tableOps.insertRow(x, x.rows.length);
+      grid.forEach((row, i) => row.forEach((value, j) => { x.rows[r+i][c+j] = clean(value); }));
+    });
+    view.focus();
+  }, { signal });
   for (const k of ["keypress", "keyup", "input", "beforeinput", "paste", "copy", "cut"]) cell.addEventListener(k, (ev) => ev.stopPropagation(), { signal });
   cell.addEventListener("blur", () => finish(), { once: true, signal });
 }

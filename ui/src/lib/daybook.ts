@@ -1,13 +1,14 @@
-// A notebook is an existing journal folder. Its optional question lives in a separate
-// note so adding a question never changes a journal entry.
+// The notebook note holds its cover and optional question separately from journal entries.
 import { stringify } from "yaml";
 import { api } from "./api";
 import { frontmatterOf } from "./property-model";
 import { localDay } from "./local-day";
+import { coverFor, coverProperties, type NotebookCover } from "./notebook-cover";
 import { folders, journalTitle, nameOf, projectOf, slug, stem } from "./research.svelte";
+import type { FileDoc } from "./types";
 
 export const notebookFolder = "research/notebooks/";
-export const questionPath = (name: string) => notebookFolder + name + ".md";
+const notebookPath = (name: string) => notebookFolder + name + ".md";
 export const dateAtNoon = (date: string) => new Date(date + "T12:00:00");
 export function journalDate(path: string): string {
   const d = nameOf(path).slice(0, 10);
@@ -16,7 +17,7 @@ export function journalDate(path: string): string {
 
 export interface Volume {
   name: string;
-  questionPath?: string;
+  notePath?: string;
   entries: string[];
   days: string[];
 }
@@ -34,7 +35,7 @@ export function volumes(files: readonly string[]): Volume[] {
   for (const path of files) {
     if (!path.endsWith(".md")) continue;
     if (path.startsWith(notebookFolder) && !path.slice(notebookFolder.length).includes("/")) {
-      book(nameOf(path)).questionPath = path;
+      book(nameOf(path)).notePath = path;
     } else if (path.startsWith(folders[0]) && path.split("/").length === 4 && journalDate(path)) {
       book(projectOf(path)).entries.push(path);
     }
@@ -71,19 +72,61 @@ export async function writeEntry(project: string, input: JournalInput, files: re
   return path;
 }
 
-export async function createNotebook(name: string, question: string, source: string, next: string, files: readonly string[]) {
-  if (!name || name !== slug(name) || /[\u0000-\u001f]/.test(name)) throw Error("Use a short notebook name without path or link punctuation.");
-  if (!question.trim()) throw Error("Add the question you want to explore.");
+export interface NotebookInput { question: string; source: string; next: string; cover: NotebookCover }
+export interface NotebookNote extends FileDoc { cover: NotebookCover; reading: Reading }
+
+export async function readNotebook(book: Volume): Promise<NotebookNote | undefined> {
+  if (!book.notePath) return;
+  const file = await api.file(book.notePath);
+  return {
+    ...file, cover: coverFor(book.name, frontmatterOf(file.text)?.data), reading: readEntry(file.path, file.text),
+  };
+}
+
+async function writeNotebook(name: string, input: NotebookInput, files: readonly string[]) {
+  const { question, source, next, cover } = input;
   const tasks = checks(next);
-  const text = ["---\n" + stringify({ type: "question", project: name }) + "---", "# " + name,
-    "## Question\n" + question.trim(), source.trim() && "## Source\n" + sourceText(source.trim(), files),
+  const meta = {
+    type: question.trim() ? "question" : "research-notebook", project: name,
+    [coverProperties.pattern]: cover.pattern, [coverProperties.color]: cover.color,
+  };
+  const text = ["---\n" + stringify(meta) + "---", "# " + name,
+    question.trim() && "## Question\n" + question.trim(), source.trim() && "## Source\n" + sourceText(source.trim(), files),
     tasks && "## Next steps\n" + tasks].filter(Boolean).join("\n\n") + "\n";
-  if (!(await api.createFile(questionPath(name), text)).written) throw Error("This notebook already has a question. Open it to edit.");
+  if (!(await api.createFile(notebookPath(name), text)).written) {
+    throw Error("A notebook note already exists. Reopen this dialog to edit it.");
+  }
+}
+
+export async function createNotebook(name: string, input: NotebookInput, files: readonly string[]) {
+  if (!name || name !== slug(name) || /[\u0000-\u001f]/.test(name)) throw Error("Use a short notebook name without path or link punctuation.");
+  await writeNotebook(name, input, files);
+}
+
+export async function updateNotebook(book: Volume, note: NotebookNote | undefined, input: NotebookInput) {
+  if (!note) {
+    if (book.notePath) throw Error("Could not read the notebook note.");
+    return writeNotebook(book.name, input, []);
+  }
+
+  let text = note.text;
+  if (input.cover.pattern !== note.cover.pattern) {
+    ({ text } = await api.editFrontmatter(text, { op: "set", key: coverProperties.pattern, value: input.cover.pattern }));
+  }
+  if (input.cover.color !== note.cover.color) {
+    ({ text } = await api.editFrontmatter(text, { op: "set", key: coverProperties.color, value: input.cover.color }));
+  }
+  if (input.question.trim() && !note.reading.hasQuestion) {
+    const newline = note.text.includes("\r\n") ? "\r\n" : "\n";
+    const separator = text.endsWith(newline + newline) ? "" : text.endsWith(newline) ? newline : newline + newline;
+    text += separator + "## Question" + newline + input.question.trim() + newline;
+  }
+  if (text !== note.text) await api.putFile(note.path, text, note.mtime);
 }
 
 export interface DayTask { path: string; line: number; raw: string; label: string; done: boolean }
 export interface Reading {
-  path: string; title: string; time: string; question: string; summary: string; source: string;
+  path: string; title: string; time: string; question: string; hasQuestion: boolean; summary: string; source: string;
   evidence: string; tasks: DayTask[];
 }
 
@@ -109,7 +152,7 @@ export function readEntry(path: string, raw: string): Reading {
   const meta = frontmatterOf(raw);
   const evidence = meta?.data?.evidence;
   const r: Reading = { path, title:journalTitle(path), time:nameOf(path).slice(11,16).replace("-",":"),
-    question:"", summary:"", source:"", tasks:[], evidence: typeof evidence === "string" && evidence !== "Unreviewed" ? evidence : "" };
+    question:"", hasQuestion:false, summary:"", source:"", tasks:[], evidence: typeof evidence === "string" && evidence !== "Unreviewed" ? evidence : "" };
   const body = raw.slice(meta?.end ?? 0);
   const offset = (raw.slice(0,meta?.end ?? 0).match(/\n/g) || []).length;
   let section = "", fence = "", heading = false;
@@ -123,7 +166,11 @@ export function readEntry(path: string, raw: string): Reading {
     if (start) { fence=start[1]; continue; }
     if (!heading && /^#\s+/.test(line)) { r.title = plain(line.slice(1)); heading = true; continue; }
     const h = /^#{2,6}\s+(.+)/.exec(line);
-    if (h) { section=h[1].trim().toLowerCase(); continue; }
+    if (h) {
+      section=h[1].trim().toLowerCase();
+      if (section==="question") r.hasQuestion=true;
+      continue;
+    }
     if (!line.trim()) continue;
     const task = /^\s*[-+*]\s+\[([ xX])\]\s+(.+)/.exec(line);
     if (task) {

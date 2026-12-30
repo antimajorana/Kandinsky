@@ -6,7 +6,9 @@
   import type { BaseField } from "../../lib/gen/BaseField";
   import type { BaseRow } from "../../lib/gen/BaseRow";
   import type { ViewEdit } from "../../lib/gen/ViewEdit";
-  import { typed, type PreviewRow } from "../../lib/base-forms";
+  import type { FileDoc } from "../../lib/types";
+  import { typed, type BaseEditRow, type PreviewRow } from "../../lib/base-forms";
+  import { applyBulkEdit, bulkHistoryCounts, travelBulkHistory, type BulkDirection } from "../../lib/base-bulk-history";
 
   let {path, rows, fields, properties, onedit, reload}: {
     path:string; rows:BaseRow[]; fields:BaseField[]; properties:string[];
@@ -14,6 +16,7 @@
   } = $props();
   const id = $props.id();
   let active = $state(false);
+  let gridPaste = $state(false);
   let tab = $state("Bulk edit");
   let draft = $state<BaseField[]>([]);
   let search = $state("");
@@ -22,19 +25,47 @@
   let targets = $derived(rows.map(r=>r.path).filter(p=>selected.includes(p)));
   let headers = $state(""), data = $state(""), bulkMode = $state("set");
   let error = $state(""), info = $state(""), busy = $state(false);
-  let schema = $state<number>();
-  let preview = $state.raw<PreviewRow[]>([]), undo = $state.raw<PreviewRow[]>([]);
+  let schema = $state.raw<FileDoc>();
+  let preview = $state.raw<PreviewRow[]>([]);
+  let history = $state({ undo: 0, redo: 0, skipped: 0 });
+  let historyError = $state("");
   const choices = $derived([...new Set([...fields.map(f=>f.key),...properties.filter(p=>!/^(file|formula)\./.test(p)).map(p=>p.replace(/^note\./,""))])]);
   const issues = $derived(preview.filter(r=>r.issues.length));
   const edits = $derived(preview.filter(r=>r.edit));
+  const rowCount = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
   function reset() { preview = []; info = ""; error = ""; }
+  async function loadHistory() {
+    try { history = await bulkHistoryCounts(path); historyError = ""; }
+    catch (e) { history = { undo: 0, redo: 0, skipped: 0 }; historyError = errText(e); }
+  }
   export function show() {
     draft = structuredClone($state.snapshot(fields));
     selected = [];
     active = true;
+    gridPaste = false;
     reset();
+    void loadHistory();
   }
   function move(i:number,by:number) { const field=draft.splice(i,1)[0]; draft.splice(i+by,0,field); }
+
+  async function checkRows(requests: BaseEditRow[], validate = false) {
+    schema = await api.file(path);
+    const all: PreviewRow[]=[];
+    for (let i=0; i<requests.length; i+=40) all.push(...await api.basePreview(path,requests.slice(i,i+40)));
+    preview=all;
+    info=`${requests.length} rows checked · ${issues.length} with issues` + (validate?"":` · ${edits.length} changes`);
+  }
+
+  export async function previewPaste(requests: BaseEditRow[]) {
+    if (busy) return;
+    reset();
+    active = gridPaste = busy = true;
+    tab = "Bulk edit";
+    try { await Promise.all([checkRows(requests), loadHistory()]); }
+    catch(e) { error=errText(e); }
+    finally { busy=false; }
+  }
+
   async function review(validate=false) {
     busy = true;
     reset();
@@ -49,47 +80,32 @@
         if (bulkMode==="paste" && (rect.length!==paths.length || rect.some(row=>row.length!==keys.length))) throw Error(`Paste ${paths.length} rows and ${keys.length} columns, separated by tabs`);
       }
       const requests = paths.map((p,i)=>validate? {path:p} : {path:p,values:Object.fromEntries(keys.map((k,j)=>[k,typed(bulkMode==="set"?data:rect[i][j],fields.find(f=>f.key===k))]))});
-      schema = (await api.file(path)).mtime;
-      const all: PreviewRow[]=[];
-      for(let i=0;i<requests.length;i+=40) all.push(...await api.basePreview(path,requests.slice(i,i+40)));
-      preview=all;
-      info=`${paths.length} rows checked · ${issues.length} with issues` + (validate?"":` · ${edits.length} changes`);
+      await checkRows(requests, validate);
     } catch(e) { error=errText(e); }
     finally { busy=false; }
   }
-  async function apply(revert=false) {
+  async function apply(direction?: BulkDirection) {
     busy=true;
-    const pending = revert?undo:edits;
-    if (!revert && (await api.file(path).catch(()=>null))?.mtime!==schema) {
-      preview=[]; error="This Base changed. Review the current rules and preview again."; busy=false; return;
-    }
-    const failed:PreviewRow[] = [], changed:PreviewRow[] = [];
-    const problems:string[]=[];
-    for (const row of pending) {
-      const edit=row.edit!;
-      try {
-        const current = await api.file(row.path);
-        if (current.text !== (revert?edit.next:edit.original) || (!revert && current.mtime!==edit.mtime)) throw Error("Changed since preview");
-        const saved = await api.putFile(row.path, revert?edit.original:edit.next,current.mtime);
-        if (!saved.written) throw Error("Could not save");
-        changed.push(row);
-      } catch(e) { failed.push(row); problems.push(row.path+" · "+errText(e)); }
-    }
-    reset();
-    undo=revert?failed:changed;
-    info=`${changed.length} rows ${revert?"restored":"updated"}.`;
-    error=problems.join("\n");
-    busy=false;
-    await reload();
+    try {
+      const { changed, problems } = direction ? await travelBulkHistory(path, direction) : await applyBulkEdit(path, schema, edits);
+      reset();
+      const action = direction === "undo" ? "restored" : direction === "redo" ? "reapplied" : "updated";
+      info = `${rowCount(changed)} ${action}.`;
+      error = problems.join("\n");
+      if (changed) await reload();
+    } catch (e) { error=errText(e); }
+    finally { await loadHistory(); busy=false; }
   }
 </script>
 
 {#if active}
   <Dialog label="Data tools" onclose={()=>{if(!busy) active=false;}}>
     <div class="tools-body">
-      <header><h2>Data tools</h2><button class="btn" disabled={busy} onclick={()=>active=false}>Close</button></header>
-      <div class="row">{#each ["Bulk edit","Form","Validation"] as t}<button class="btn" class:primary={tab===t} disabled={busy} onclick={()=>{tab=t;reset();}}>{t}</button>{/each}</div>
-      {#if tab !== "Form" && rows.some(r => !/\.md$/i.test(r.path))}
+      <header><h2>{gridPaste ? "Review pasted cells" : "Data tools"}</h2><button class="btn" disabled={busy} onclick={()=>active=false}>Close</button></header>
+      {#if !gridPaste}
+        <div class="row">{#each ["Bulk edit","Form","Validation"] as t}<button class="btn" class:primary={tab===t} disabled={busy} onclick={()=>{tab=t;reset();}}>{t}</button>{/each}</div>
+      {/if}
+      {#if !gridPaste && tab !== "Form" && rows.some(r => !/\.md$/i.test(r.path))}
         <p>Bulk edits and validation apply to Markdown rows only. Edit other files individually in the table or inspector.</p>
       {/if}
       {#if tab==="Form"}
@@ -120,15 +136,25 @@
         <p>Check all Markdown rows in this view against the {fields.length} saved form fields.</p>
         <button class="btn" disabled={busy||!fields.length} onclick={()=>review(true)}>Validate view</button>
       {:else}
-        {#if undo.length}<button class="btn" disabled={busy} onclick={()=>apply(true)}>Undo last edit · {undo.length} rows</button>{/if}
         {#if !preview.length}
+          <div class="row history">
+            {#if history.undo}<button class="btn" disabled={busy} onclick={()=>apply("undo")}>Undo last edit · {rowCount(history.undo)}</button>{/if}
+            {#if history.redo}<button class="btn" disabled={busy} onclick={()=>apply("redo")}>Redo last edit · {rowCount(history.redo)}</button>{/if}
+            {#if history.skipped}<p role="status">Skipped {rowCount(history.skipped)} with newer revisions.</p>{/if}
+          </div>
+        {/if}
+        {#if gridPaste}
+          {#if preview.length}
+            <button class="btn primary" disabled={busy||!!issues.length||!edits.length} onclick={()=>apply()}>Apply {edits.length} changes</button>
+          {/if}
+        {:else if !preview.length}
           <fieldset disabled={busy}>
             <div class="row"><input type="search" placeholder="Filter rows" bind:value={search}/><button class="btn" onclick={()=>selected=[...new Set([...selected,...filter])]}>Select visible</button><button class="btn" onclick={()=>selected=[]}>Clear</button><span>{targets.length} selected</span></div>
             <div class="paths">{#each filter as p}<label><input type="checkbox" value={p} bind:group={selected}/> {p}</label>{/each}</div>
             <div class="row"><select aria-label="Mode" bind:value={bulkMode}><option value="set">Set one property</option><option value="paste">Paste cells</option></select>
             <input aria-label="Properties" list={id} placeholder={bulkMode==="set"?"Property":"Column keys, separated by commas"} bind:value={headers}/></div>
             <textarea rows="3" placeholder={bulkMode==="set"?"New value":"Paste tab-separated cells in view order"} bind:value={data}></textarea>
-            <p>Empty cells clear values. Unconfigured properties use text. Undo covers the last batch of unchanged notes while this Base is open. Automations and related notes may change separately.</p>
+            <p>Empty cells clear values. Unconfigured properties use text. Undo and redo keep recent bulk edits on this device. Automations and related notes may change separately.</p>
             <button class="btn primary" disabled={!targets.length} onclick={()=>review()}>Preview changes</button>
           </fieldset>
         {:else}
@@ -139,6 +165,7 @@
       {#if busy}<p role="status">Working…</p>{/if}
       {#if info}<p role="status">{info}</p>{/if}
       {#if error}<p role="alert">{error}</p>{/if}
+      {#if historyError}<p role="alert">{historyError}</p>{/if}
       {#each preview as row}
         {#if row.issues.length || row.edit}
           <div class="field"><button class="file" onclick={()=>openPath(row.path)}>{row.path}</button>
@@ -162,4 +189,5 @@
   .field {border-top:1px solid var(--border);padding:10px 0;overflow-wrap:anywhere}
   input:not([type="checkbox"]),select,textarea {background:var(--bg);color:var(--text);border:1px solid var(--border-strong);padding:7px;min-width:0;flex:1;border-radius:var(--radius-sm);font:inherit}
   .paths {max-height:160px;overflow:auto;display:grid;gap:5px}
+  .history:empty {display:none}
 </style>

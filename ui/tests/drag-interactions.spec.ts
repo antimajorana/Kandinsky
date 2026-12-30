@@ -39,41 +39,52 @@ test("Calendar Month drag-reschedules events and Week bottom-edge drag resizes d
   });
   expect(created.ok()).toBeTruthy();
 
-  await page.goto("/");
-  await page.getByText("Finish the GW notes.").waitFor();
-  await page.getByTestId("nav-calendar").click();
-  const pane = page.getByTestId("calendar-pane");
-  await expect(pane).toBeVisible();
+  const {id} = await created.json();
+  try {
+    await page.goto("/");
+    await page.getByText("Finish the GW notes.").waitFor();
+    await page.getByTestId("nav-calendar").click();
+    const pane = page.getByTestId("calendar-pane");
+    await expect(pane).toBeVisible();
 
-  const srcPill = pane.locator(`.cell[data-date="${day1}"] .pill`, { hasText: "Drag Seminar" });
-  const dstCell = pane.locator(`.cell[data-date="${day2}"]`);
-  await expect(srcPill).toBeVisible();
-  await srcPill.dragTo(dstCell);
+    const srcPill = pane.locator(`.cell[data-date="${day1}"] .pill`, { hasText: "Drag Seminar" });
+    const dstCell = pane.locator(`.cell[data-date="${day2}"]`);
+    await expect(srcPill).toBeVisible();
+    await srcPill.dragTo(dstCell);
 
-  await expect.poll(async () => {
-    const r = await (await request.get(`/api/calendar?from=${day1}&to=${day2}`, { headers: H })).json();
-    const ev = (r.events as { title: string; date: string }[]).find((e) => e.title === "Drag Seminar");
-    return ev?.date ?? "";
-  }, { timeout: 5000 }).toBe(day2);
+    await expect.poll(async () => {
+      const r = await (await request.get(`/api/calendar?from=${day1}&to=${day2}`, { headers: H })).json();
+      const ev = (r.events as { title: string; date: string }[]).find((e) => e.title === "Drag Seminar");
+      return ev?.date ?? "";
+    }, { timeout: 5000 }).toBe(day2);
 
-  await pane.getByTestId("cal-mode-week").click();
-  const card = pane.locator(".timed-card", { hasText: "Drag Seminar" });
-  await expect(card).toBeVisible();
-  const grip = card.locator(".resize-edge");
-  await grip.scrollIntoViewIfNeeded();
-  const box = (await grip.boundingBox())!;
-  const cx = box.x + box.width / 2;
-  const cy = box.y + box.height / 2;
-  await page.mouse.move(cx, cy);
-  await page.mouse.down();
-  await page.mouse.move(cx, cy + 44, { steps: 5 });
-  await page.mouse.up();
+    // The write can be visible in the API before Month has repainted. Wait
+    // for the moved pill so switching views cannot mount yesterday's card.
+    await expect(dstCell.locator(".pill", { hasText: "Drag Seminar" })).toBeVisible();
+    await expect(srcPill).toHaveCount(0);
+    await pane.getByTestId("cal-mode-week").click();
+    const card = pane.locator(".timed-card", { hasText: "Drag Seminar" });
+    await expect(card).toBeVisible();
+    const grip = card.locator(".resize-edge");
+    await grip.scrollIntoViewIfNeeded();
+    const box = (await grip.boundingBox())!;
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx, cy + 44, { steps: 5 });
+    await page.mouse.up();
 
-  await expect.poll(async () => {
-    const r = await (await request.get(`/api/calendar?from=${day1}&to=${day2}`, { headers: H })).json();
-    const ev = (r.events as { title: string; end?: string }[]).find((e) => e.title === "Drag Seminar");
-    return ev?.end ?? "";
-  }, { timeout: 5000 }).toBe("12:00");
+    await expect.poll(async () => {
+      const r = await (await request.get(`/api/calendar?from=${day1}&to=${day2}`, { headers: H })).json();
+      const ev = (r.events as { title: string; end?: string }[]).find((e) => e.title === "Drag Seminar");
+      return ev?.end ?? "";
+    }, { timeout: 5000 }).toBe("12:00");
+  } finally {
+    // Retries share the same vault. A second seminar would hide a failure
+    // behind a duplicate selector and leave the calendar changed for later tests.
+    await request.delete("/api/calendar/event", {headers:H,params:{id}});
+  }
 });
 
 test("Editor ⋮⋮ pointer drag reorders math blocks cleanly preserving frontmatter and wikilinks", async ({ page, request }) => {

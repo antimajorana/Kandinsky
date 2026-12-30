@@ -20,6 +20,20 @@ async function open(page: Page, request: APIRequestContext, text: string) {
 
 const SRC = "# Tabled\n\nbefore\n\n| Name | Year | Notes |\n| --- | ---: | --- |\n| Hubbard | 1963 | the **model** |\n| Mott | 1949 | insulators |\n\nafter\n";
 
+test("a spreadsheet range grows a Markdown table and undoes in one step", async ({ page, request }) => {
+  const table = await open(page,request,SRC);
+  await table.locator("td", { hasText:"insulators" }).click();
+  await table.locator(".editing").evaluate(el => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "apples\tred|green\r\npears\tgold\r\n");
+    el.dispatchEvent(new ClipboardEvent("paste",{ clipboardData:data, bubbles:true, cancelable:true }));
+  });
+  await expect(table.locator("td",{hasText:"gold"})).toHaveCount(1);
+  await expect.poll(() => read(request)).toContain("| Mott | 1949 | apples | red\\|green |");
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => read(request)).toBe(SRC);
+});
+
 test("a cell edited in place: its markdown kept, only that cell written, Tab and Enter move on", async ({ page, request }) => {
   const table = await open(page, request, SRC);
   await table.locator("td", { hasText: "model" }).click();

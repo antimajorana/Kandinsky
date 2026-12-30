@@ -1,67 +1,144 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { createNotebook } from "../../lib/daybook";
+  import { createNotebook, updateNotebook, type NotebookNote, type Volume } from "../../lib/daybook";
+  import { coverFor, coverPatterns, coverColors, patternOptions, colorOptions, type CoverPattern, type CoverColor } from "../../lib/notebook-cover";
   import { listVault } from "../../lib/vault";
+  import { openPath } from "../../lib/dock";
   import { errText } from "../../lib/text";
   import Dialog from "../Dialog.svelte";
+  import Icon from "../Icon.svelte";
+  import NotebookCover from "./NotebookCover.svelte";
 
-  let { existing, names, close, created }: {
-    existing?: string; names: string[]; close: () => void; created: (name:string) => void;
+  let { existing, note, names, close, created }: {
+    existing?: Volume; note?: NotebookNote; names: string[]; close: () => void; created: (name:string) => void;
   } = $props();
   const id = $props.id();
   let title = $state(""), question = $state(""), next = $state(""), source = $state("");
-  let error = $state(""), saving = $state(false);
+  let pattern = $state<CoverPattern>(), color = $state<CoverColor>();
+  let error = $state(""), saving = $state(false), showDetails = $state(false), showCover = $state(false);
   let files = $state.raw<string[]>([]);
+  let filesRequest: Promise<void> | undefined;
   let first = $state<HTMLInputElement>();
-  const label = $derived(existing ? "Add a question" : "New notebook");
-  onMount(() => {
-    first?.focus();
-    void listVault().then(paths => { files = paths.filter(p => p.endsWith(".md")); });
-  });
+  const name = $derived(existing?.name ?? title.trim());
+  const label = $derived(existing ? "Edit notebook" : "New notebook");
+  const startingCover = $derived(note?.cover ?? coverFor(name));
+  const cover = $derived({ pattern: pattern ?? startingCover.pattern, color: color ?? startingCover.color });
+  const changed = $derived(cover.pattern !== startingCover.pattern || cover.color !== startingCover.color || Boolean(question.trim()));
+  const valid = $derived(Boolean(name) && (!existing || changed));
+
+  onMount(() => first?.focus());
+
+  function toggleDetails() {
+    showDetails = !showDetails;
+    if (showDetails && !existing && !filesRequest) {
+      filesRequest = listVault().then(paths => { files = paths.filter(p => p.endsWith(".md")); }, () => {});
+    }
+  }
   async function submit() {
-    if (saving) return;
+    if (saving || !valid) return;
     saving = true;
-    const name = existing || title.trim();
+    error = "";
     try {
-      if (!existing && names.some(n => n.toLowerCase()===name.toLowerCase())) throw Error("That notebook is already on the shelf.");
-      await createNotebook(name, question, source, next, files);
+      if (existing) {
+        await updateNotebook(existing, note, { question, source, next, cover });
+      } else {
+        if (names.some(n => n.toLowerCase()===name.toLowerCase())) throw Error("That notebook is already on the shelf.");
+        if (source.trim()) await filesRequest;
+        await createNotebook(name, { question, source, next, cover }, files);
+      }
       created(name);
     } catch (e) { error = errText(e); }
     finally { saving = false; }
   }
   function cancel() { if (!saving) close(); }
+  function openNote() {
+    if (!note || saving) return;
+    close();
+    openPath(note.path);
+  }
 </script>
 
 <Dialog {label} onclose={cancel} center>
   <form class="new-book" onsubmit={e => {e.preventDefault(); void submit();}}>
     <h2>{label}</h2>
     {#if existing}
-      <p>{existing}</p>
+      <p>{name}</p>
     {:else}
-      <label>Notebook name<input bind:this={first} required maxlength="100" bind:value={title} placeholder="Wave speed"/></label>
+      <label>Notebook name<input bind:this={first} required maxlength="100" bind:value={title} placeholder="Wave speed" disabled={saving}/></label>
     {/if}
-    <label>Research question<input required bind:value={question} placeholder="What are you trying to find out?"/></label>
-    <label>Source (optional)<input list={id} bind:value={source} placeholder="Note, URL or citation"/></label>
-    <datalist {id}>{#each files.filter(f=>f.toLowerCase().includes(source.toLowerCase())).slice(0,60) as f}<option value={f}></option>{/each}</datalist>
-    <label>Next step (optional)<input bind:value={next} placeholder="One thing to do next"/></label>
+
+    <section class="cover-picker">
+      {#if !existing}
+        <button type="button" class="disclosure" aria-expanded={showCover} aria-controls={id + "-cover"}
+          onclick={() => showCover=!showCover} disabled={saving}>
+          <span class="mini-cover"><NotebookCover {cover}/></span>
+          <span>Customize cover</span>
+          <Icon name="chevron-down" size={14}/>
+        </button>
+      {/if}
+      <div id={id + "-cover"} class="cover-fields" hidden={!existing && !showCover}>
+        <div class="cover-preview"><NotebookCover {cover}/></div>
+        <div class="cover-options">
+          <label>Cover design
+            <select value={cover.pattern} onchange={e => pattern=e.currentTarget.value as CoverPattern} disabled={saving}>
+              {#each patternOptions as value}<option {value}>{coverPatterns[value]}</option>{/each}
+            </select>
+          </label>
+          <label>Cover color
+            <select value={cover.color} onchange={e => color=e.currentTarget.value as CoverColor} disabled={saving}>
+              {#each colorOptions as value}<option {value}>{coverColors[value].label}</option>{/each}
+            </select>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    {#if !note?.reading.hasQuestion}
+      <section>
+        <button type="button" class="disclosure" aria-expanded={showDetails} aria-controls={id + "-details"}
+          onclick={toggleDetails} disabled={saving}>
+          <span>{existing ? "Add a research question" : "Research details (optional)"}</span>
+          <Icon name="chevron-down" size={14}/>
+        </button>
+        <div id={id + "-details"} class="details" hidden={!showDetails}>
+          <label>Research question<input bind:value={question} placeholder="What are you trying to find out?" disabled={saving}/></label>
+          {#if !existing}
+            <label>Source<input list={id + "-sources"} bind:value={source} placeholder="Note, URL or citation" disabled={saving}/></label>
+            <datalist id={id + "-sources"}>{#each files.filter(f=>f.toLowerCase().includes(source.toLowerCase())).slice(0,60) as f}<option value={f}></option>{/each}</datalist>
+            <label>Next step<input bind:value={next} placeholder="One thing to do next" disabled={saving}/></label>
+          {/if}
+        </div>
+      </section>
+    {/if}
     {#if error}<div role="alert">{error}</div>{/if}
     <div class="buttons">
+      {#if note}<button type="button" class="btn note" disabled={saving} onclick={openNote}>Open note</button>{/if}
       <button type="button" class="btn" disabled={saving} onclick={cancel}>Cancel</button>
-      <button type="submit" class="btn primary" disabled={saving || !question.trim() || !(existing || title.trim())}>{existing ? "Save question" : "Create notebook"}</button>
+      <button type="submit" class="btn primary" disabled={saving || !valid}>{existing ? "Save changes" : "Create notebook"}</button>
     </div>
   </form>
 </Dialog>
 
 <style>
-  .new-book {display:grid;gap:15px;min-width:0;width:min(410px,78vw);padding:22px;box-sizing:border-box;font:14px/1.45 var(--font-ui);color:var(--text);background:var(--bg-elev)}
+  .new-book {display:grid;gap:14px;min-width:0;width:min(410px,88vw);padding:22px;box-sizing:border-box;font:14px/1.45 var(--font-ui);color:var(--text);background:var(--bg-elev)}
   .new-book h2 {margin:0;color:var(--heading);font-size:21px;letter-spacing:-.4px}
-  .new-book p {margin:0;color:var(--text-muted)}
+  .new-book p {margin:0;color:var(--text-muted);overflow-wrap:anywhere}
   .new-book label {display:grid;gap:5px;font-size:13px;font-weight:550;min-width:0}
-  .new-book input {padding:9px 10px;width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);border-radius:var(--radius);font:400 14px/1.45 var(--font-ui)}
-  .buttons {display:flex;flex-wrap:wrap;justify-content:end;gap:9px;margin-top:3px}
+  .new-book :is(input,select) {padding:8px 10px;width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);border-radius:var(--radius);font:400 14px/1.45 var(--font-ui)}
+  .disclosure {display:flex;align-items:center;gap:9px;width:100%;padding:7px 8px;border:1px solid var(--border);border-radius:var(--radius);background:transparent;color:var(--text);font:500 13px/1.45 var(--font-ui);text-align:left;cursor:pointer}
+  .disclosure:hover {background:var(--bg-hover)}
+  .disclosure :global(.icon) {margin-left:auto;color:var(--text-muted)}
+  .disclosure[aria-expanded="false"] :global(.icon) {transform:rotate(-90deg)}
+  .mini-cover {width:40px;height:24px;flex:none}
+  .cover-fields:not([hidden]) {display:grid;align-items:center;grid-template-columns: minmax(0,1fr) minmax(0,1fr);gap:14px}
+  .cover-picker .disclosure + .cover-fields:not([hidden]),.details:not([hidden]) {margin-top:11px}
+  .cover-preview {aspect-ratio:1.55;min-width:0}
+  .cover-options,.details:not([hidden]) {display:grid;gap:10px}
+  .buttons {display:flex;flex-wrap:wrap;justify-content:end;gap:8px;margin-top:3px}
+  .note {margin-right:auto}
   [role="alert"] {color:var(--red)}
   @media(max-width:520px) {
-    .new-book {width:min(360px,88vw);padding:16px;gap:12px}
-    .new-book input {font-size:16px}
+    .new-book {padding:16px;gap:11px}
+    .new-book :is(input,select) {font-size:16px}
   }
 </style>

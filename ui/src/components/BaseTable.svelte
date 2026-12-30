@@ -25,6 +25,7 @@
   import { toast } from "../lib/state.svelte";
   import { propertySpec, watchPropertySpec } from "../lib/property-spec.svelte";
   import { allProps, fieldType, kindOf, propLabel } from "../lib/base-props";
+  import { editGridStyle, gridStyle, type GridStyleEdit } from "../lib/base-grid-style";
   import type { BaseResult } from "../lib/types";
   import type { ViewEdit } from "../lib/gen/ViewEdit";
 
@@ -39,6 +40,7 @@
   } = $props();
 
   let res = $state<BaseResult | null>(null);
+  let source = $state("");
   let error = $state("");
   // svelte-ignore state_referenced_locally -- the initial view only seeds the choice
   let viewName = $state(initialView ?? "");
@@ -55,13 +57,18 @@
   let loadSeq = 0;
   async function load() {
     const seq = ++loadSeq;
-    try { const r = await api.base(path, thisPath); if (seq !== loadSeq) return; res = r; error = r.error ?? ""; }
+    try {
+      const [r, file] = await Promise.all([api.base(path, thisPath), api.file(path).catch(() => undefined)]);
+      if (seq !== loadSeq) return;
+      res = r; source = file?.text ?? ""; error = r.error ?? "";
+    }
     catch (e) { if (seq === loadSeq) error = errText(e); }
   }
 
   /** An embed that names its view (`![[x.base#View]]`, a page's `{view: base, table: …}`) shows that view alone. */
   const pinned = $derived(embedded && !!initialView);
   const view = $derived(res?.views.find((v) => v.name === viewName) ?? res?.views[0] ?? null);
+  const gridDisplay = $derived(gridStyle(source, view?.name ?? ""));
   /** An embed too narrow for a table of its columns draws rows instead. */
   const narrow = $derived(embedded && width > 0 && width < 140 * (view?.columns.length ?? 1));
   const fields = $derived(view && res ? allProps(view, res).map((id) => ({ id, label: propLabel(id, view) })) : []);
@@ -77,6 +84,16 @@
     if (!view) return;
     try { await api.baseView({ path, view: view.name, edit }); await load(); then?.(); }
     catch (e) { fail("Could not change the base")(e); }
+  }
+  async function editGrid(edit: GridStyleEdit) {
+    if (!view) return;
+    const name = view.name;
+    try {
+      const file = await api.file(path);
+      const text = editGridStyle(file.text, name, edit);
+      if (text !== file.text && !(await api.putFile(path, text, file.mtime)).written) throw Error("Could not save the view.");
+      await load();
+    } catch (e) { fail("Could not change the view display")(e); }
   }
   async function write(note: string, key: string, value: unknown) {
     try {
@@ -146,7 +163,12 @@
   {:else if view && (view.kind === "list" || view.kind === "calendar" || narrow)}
     <BaseList {view} />
   {:else if view}
-    <BaseGrid {view} kindOf={kindFor} others={fields.filter((p) => !view.columns.some((c) => c.id === p.id))} onedit={(e) => void editView(e)} onwrite={(p, k, v) => void write(p, k, v)} />
+    {#key view.name}
+      <BaseGrid {view} display={gridDisplay} form={res?.form ?? []} kindOf={kindFor}
+        others={fields.filter((p) => !view.columns.some((c) => c.id === p.id))}
+        onedit={(e) => void editView(e)} ondisplay={(e) => void editGrid(e)}
+        onwrite={(p, k, v) => void write(p, k, v)} onpaste={(rows) => void tools?.previewPaste(rows)} />
+    {/key}
   {:else if res}
     <p class="err">This base has no views.</p>
   {:else}
@@ -154,7 +176,7 @@
   {/if}
 </div>
 
-{#if res && view && !embedded}
+{#if res && view}
   <BaseTools bind:this={tools} {path} rows={view.rows} fields={res.form ?? []} properties={fields.map(p => p.id)}
     onedit={(e, done) => void editView(e, done)} reload={load} />
 {/if}

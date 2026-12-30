@@ -207,6 +207,9 @@ export function tabMenuItems(t: { id: string; path?: string; kind?: string }): M
     { label: pinned ? "Unpin" : "Pin", icon: "pin", hint: keysOf("ui.tabs.pin"), run: () => (pinned ? unpin(t.id) : pin(t.id)) },
   ];
   if (canSplit(t.id)) items.push({ label: "Split right", icon: "panel-right", run: () => splitRight(t.id) });
+  if (t.kind !== "terminal" && tabs.layout !== "vertical" && !fullscreen.on) {
+    items.push({ label: "Tab group…", icon: "folder", run: () => void import("./document-groups").then(m => m.chooseTabGroup(t.id)) });
+  }
   if (tabs.groups.filter(g => g.zone === "main").length > 1 && t.kind !== "terminal") {
     items.push({ label: "Unsplit", icon: "maximize", run: () => unsplit("main") });
   }

@@ -509,16 +509,36 @@ class BlockGutterOverlay {
       this.dropLineEl.hidden = false;
     };
 
+    let frame = 0, pointerY = startY;
+    const scrollEdge = () => {
+      frame = 0;
+      if (!this.dragging) return;
+      if (doc !== this.view.state.doc || this.view.state.readOnly) return finish(false);
+      const scroller = this.view.scrollDOM;
+      const rect = scroller.getBoundingClientRect();
+      const edge = Math.min(54, rect.height / 4);
+      const distance = pointerY < rect.top + edge ? pointerY - rect.top - edge
+        : Math.max(0, pointerY - rect.bottom + edge);
+      const before = scroller.scrollTop;
+      if (distance) scroller.scrollTop += Math.sign(distance) * Math.min(18, Math.ceil(Math.abs(distance) / 3));
+      updateTarget(pointerY);
+      if (before !== scroller.scrollTop) frame = requestAnimationFrame(scrollEdge);
+    };
     const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== downEv.pointerId) return;
       if (!this.dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return;
       if (!this.dragging) {
         this.dragging = true;
         this.dragBtn.classList.add("is-dragging");
       }
-      updateTarget(ev.clientY);
+      pointerY = ev.clientY;
+      if (!frame) frame = requestAnimationFrame(scrollEdge);
     };
 
     const finish = (commit: boolean) => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("blur", onCancel);
+      window.removeEventListener("keydown", escape, true);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
@@ -530,12 +550,23 @@ class BlockGutterOverlay {
       if (wasDragging) {
         this.suppressNextClick = true;
         setTimeout(() => { this.suppressNextClick = false; }, 50);
-        if (commit && targetLine !== null) moveBlockToLine(this.view, span, targetLine);
+        if (commit && doc === this.view.state.doc && !this.view.state.readOnly) {
+          updateTarget(pointerY);
+          this.dropLineEl.hidden = true;
+          if (targetLine !== null) moveBlockToLine(this.view, span, targetLine);
+        }
       }
     };
 
-    const onUp = () => finish(true);
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId === downEv.pointerId) { pointerY = ev.clientY; finish(true); }
+    };
     const onCancel = () => finish(false);
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+    };
+    window.addEventListener("blur", onCancel);
+    window.addEventListener("keydown", escape, true);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);

@@ -61,11 +61,12 @@ test("the QuickAdd adapter previews a capture, rejects stale input and creates a
   }
   await page.goto("/");
   await page.getByTestId("nav-research").waitFor();
+  await page.locator("html[data-plugins-started]").waitFor({state:"attached"});
   const command=async(s:string)=>{
     await page.keyboard.press("F1");
     const palette=page.getByTestId("palette");
     await palette.getByRole("textbox").fill(s);
-    await palette.locator(".item.sel").filter({hasText:"QuickAdd"}).first().click();
+    await palette.locator(".item.sel").filter({hasText:s}).click();
   };
   async function enter(value:string) {
     await page.getByRole("dialog").getByRole("textbox").fill(value);
@@ -85,9 +86,10 @@ test("the QuickAdd adapter previews a capture, rejects stale input and creates a
   await expect.poll(()=>read(request,destination)).toBe("- [ ] Measure again #review\nConcurrent edit\n");
   await command("QuickAdd: choose a capture or template");
   await page.getByTestId("palette").getByText("Research / Reading note").click();
-  await enter("Sample");
+  const sample = `Sample ${test.info().repeatEachIndex}-${test.info().retry}`;
+  await enter(sample);
   await page.getByRole("button",{name:"Create note",exact:true}).click();
-  await expect.poll(()=>read(request,"qa/Paper Sample.md")).toBe("# Sample\n");
+  await expect.poll(()=>read(request,`qa/Paper ${sample}.md`)).toBe(`# ${sample}\n`);
   expect(await read(request,settings)).toBe(data);
   await page.getByRole("button",{name:"More tools"}).click();
   await page.getByRole("menuitem",{name:"Extensions"}).click();
