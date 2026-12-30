@@ -71,6 +71,32 @@ test("several rows picked with Ctrl move together through one Move to…", async
 });
 
 
+test("the folder menu remains usable while a background listing is in flight", async ({ page, request }) => {
+  await put(request, "menu-refresh/note.md");
+  await explorerAt(page, "menu-refresh/note.md", "menu-refresh");
+  await expect(xrow(page, "note.md")).toBeVisible();
+  const trigger = page.locator(".explorer").getByRole("button", {name:"Folder actions"});
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const listing = (url:string) => {
+    const u = new URL(url);
+    return u.pathname === "/api/tree" && u.searchParams.get("path") === "menu-refresh";
+  };
+  await page.route("**/api/tree?**", async route => {
+    if (listing(route.request().url())) await held;
+    await route.continue();
+  });
+  try {
+    await trigger.click();
+    const refreshing = page.waitForRequest(req => listing(req.url()));
+    await page.getByRole("menuitem", {name:"Refresh"}).click();
+    await refreshing;
+    await expect(trigger).toBeEnabled();
+    await trigger.click();
+    await expect(page.getByRole("menuitem", {name:"Undo file move"})).toBeVisible();
+  } finally { release(); }
+});
+
 test("batch rename previews conflicts and supports undo and redo", async ({ page, request }) => {
   await put(request, "batch/a.md");
   await put(request, "batch/b.md");

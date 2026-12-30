@@ -13,6 +13,38 @@ async function start(page: Page) {
   await page.getByText("Finish the GW notes.").waitFor();
 }
 
+test("the tree reads custom note icons when their rows come into view", async ({page,request}) => {
+  const dir = "icon-fixture";
+  const notes = Array.from({length: 80}, (_,i) => `${dir}/row-${String(i).padStart(2,"0")}.md`);
+  const read = new Set<string>();
+  try {
+    await put(request, notes[0]);
+    await page.route("**/api/**", async route => {
+      const url = new URL(route.request().url()), path = url.searchParams.get("path") ?? "";
+      if (url.pathname === "/api/tree" && path === dir) {
+        return route.fulfill({ json: notes.map(p => ({name:p.slice(dir.length+1),path:p,kind:"file",ignored:false})) });
+      }
+      if (notes.includes(path)) {
+        if (url.pathname === "/api/exists") return route.fulfill({json:true});
+        if (url.pathname === "/api/file") {
+          read.add(path);
+          return route.fulfill({json:{path,text:"---\nicon: ★\n---\n",mtime:1}});
+        }
+      }
+      return route.continue();
+    });
+    await start(page);
+    await row(page,dir).click();
+    const first = row(page,notes[0]), last = row(page,notes[79]);
+    await first.scrollIntoViewIfNeeded();
+    await expect(first.locator(".custom-glyph")).toHaveText("★");
+    expect(read.has(notes[79])).toBe(false);
+    await last.scrollIntoViewIfNeeded();
+    await expect(last.locator(".custom-glyph")).toHaveText("★");
+    expect(read.has(notes[40])).toBe(false);
+  } finally { await request.post("/api/fs/trash", {headers,params:{path:dir}}); }
+});
+
 test("the Files toolbar sorts siblings and keeps folders first", async ({ page, request }) => {
   const dir = "sidebar-sort-fixture";
   try {

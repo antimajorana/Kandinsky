@@ -166,7 +166,9 @@
     shown: (loc) => places.markUp(loc),
     left: () => { editing = null; confirm = null; batch = null; stopComparing(); },
   });
-  const folderBusy = $derived(settlingMove || history.busy || b.refreshing);
+  // The watcher refreshes listings in the background. Disabling the trigger
+  // between pointerdown and click would silently swallow an attempt to open it.
+  const folderBusy = $derived(settlingMove || history.busy);
 
   async function finishMove(work: () => Promise<void>): Promise<void> {
     if (settlingMove || history.busy) return;

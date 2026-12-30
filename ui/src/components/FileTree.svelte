@@ -156,6 +156,16 @@
   // a screen of additional rows on each side in that case.
   const { first, last } = $derived(win.range(rows.length, rows.length > 2000 ? Math.max(10, Math.ceil(win.height / win.rowH / 2)) : win.margin));
   const rendered = $derived(rows.slice(first, last));
+  // Keep cached icons while scrolling. Reading Markdown for every passing
+  // row would issue thousands of file requests during a scrollbar drag.
+  let stationaryAt = $state<number>();
+  $effect(() => {
+    const top = win.top;
+    const timer = setTimeout(() => { stationaryAt = top; }, 180);
+    return () => clearTimeout(timer);
+  });
+  const iconStart = $derived(Math.floor(win.top / win.rowH));
+  const iconEnd = $derived(Math.ceil((win.top + win.height) / win.rowH));
   let listEl = $state<HTMLElement>();
   $effect(() => { void rows.length; win.measure(listEl?.querySelector<HTMLElement>(".row")); });
 
@@ -262,7 +272,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the keys belong to the row buttons inside) -->
 <ul class="tree-rows" class:guided={explorer} role={explorer ? "tree" : undefined} aria-label={explorer ? "Vault files" : undefined}
   bind:this={listEl} onkeydown={onKey} onfocusin={focusIn} onfocusout={focusOut} style:padding-top="{first * win.rowH}px" style:padding-bottom="{(rows.length - last) * win.rowH}px">
-  {#each rendered as r (keyOf(r))}
+  {#each rendered as r, offset (keyOf(r))}
     {#if r.kind === "empty"}
       <li class="empty" class:why={!!r.text} style:padding-left="{22 + r.depth * 14}px" title={r.text} aria-hidden={explorer || undefined}>{r.text ?? "empty"}</li>
     {:else if r.kind === "remote"}
@@ -290,7 +300,8 @@
       {@const opensNote = entry.kind === "dir" && !!entry.note}
       {@const isActive = highlight && (activeRow.has(entry.path) || (opensNote && activeRow.has(entry.note!)))}
       {@const tint = resolveFolderTint(entry.path)}
-      {@const customIcon = entry.kind !== "dir" ? getNoteIcon(entry.path) : null}
+      {@const loadIcon = stationaryAt === win.top && first + offset >= iconStart && first + offset < iconEnd}
+      {@const customIcon = entry.kind !== "dir" ? getNoteIcon(entry.path, loadIcon) : null}
       {@const displayName = entry.kind !== "dir" && isNotionShell() && /\.md$/i.test(entry.name) ? entry.name.slice(0, -3) : entry.name}
       <li role={explorer ? "none" : undefined}>
         <button class="row git-{change ?? 'clean'}" class:active={isActive} class:is-dir={entry.kind === "dir"} class:ignored={entry.ignored} class:target={explorer && focusPath === entry.path}

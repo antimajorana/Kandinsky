@@ -157,12 +157,12 @@ export function setCachedNoteIcon(path: string, icon: string | null | undefined)
 }
 
 /** Reactive lookup of a Markdown note's `icon:` frontmatter property for tree rows. */
-export function getNoteIcon(path: string): string | null {
+export function getNoteIcon(path: string, load = true): string | null {
   if (!/\.(md|markdown)$/i.test(path)) return null;
   const np = normPath(path);
   const cached = noteIcons.get(np);
   if (cached !== undefined) return cached || null;
-  if (!pendingIcons.has(np) && pendingIcons.size < 64) {
+  if (load && !pendingIcons.has(np) && pendingIcons.size < 64) {
     pendingIcons.add(np);
     void readText(np)
       .then((txt) => {
