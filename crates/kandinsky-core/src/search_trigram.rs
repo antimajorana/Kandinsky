@@ -30,11 +30,21 @@ enum IndexKind { Vault, Pdf }
 
 pub(super) struct WalkedFile { pub abs: PathBuf, pub rel: String, pub len: u64, pub modified: Option<SystemTime> }
 
+pub(super) struct Walk {
+    files: Vec<WalkedFile>,
+    pub(super) ranking: Mutex<Option<Arc<super::NameRanking>>>,
+}
+
+impl std::ops::Deref for Walk {
+    type Target = [WalkedFile];
+    fn deref(&self) -> &Self::Target { &self.files }
+}
+
 struct WarmWalk {
     root: PathBuf,
     used: Instant,
     walked_at: (crate::vault_changes::Stamp, Instant),
-    files: Arc<Vec<WalkedFile>>,
+    files: Arc<Walk>,
 }
 
 #[derive(Clone)]
@@ -68,7 +78,7 @@ static WALK_CACHE: Mutex<Vec<WarmWalk>> = Mutex::new(Vec::new());
 
 /// Walk the workspace via `walk::keep` (keeping agent files so `o.agent` filters at query time) with size & mtime.
 /// When a complete watcher covers `root` (`vault_changes::stamp`), an unchanged generation reuses the previous walk.
-pub(super) fn walk_vault(root: &Path, cfg: &Config) -> Arc<Vec<WalkedFile>> {
+pub(super) fn walk_vault(root: &Path, cfg: &Config) -> Arc<Walk> {
     static WALKING: crate::key_lock::KeyLocks = crate::key_lock::KeyLocks::new();
     let lk = WALKING.get(root);
     let _one = lk.lock().unwrap_or_else(|e| e.into_inner());
@@ -88,7 +98,7 @@ pub(super) fn walk_vault(root: &Path, cfg: &Config) -> Arc<Vec<WalkedFile>> {
     let iter = WalkDir::new(root).follow_links(false).into_iter().filter_entry(|e| {
         crate::paths::rel_path(root, e.path()).is_some_and(|r| walk::keep(cfg, &r) && !crate::state_dir::names_stale_twin(root, &r))
     });
-    let files = Arc::new(collect_walked(root, iter, |_| true));
+    let files = Arc::new(Walk { files: collect_walked(root, iter, |_| true), ranking: Mutex::default() });
     let now_sys = SystemTime::now();
     if let Some(s) = stamp.filter(|_| !files.iter().any(|f| is_racy(f.modified, now_sys))) {
         let mut warm = WALK_CACHE.lock().unwrap_or_else(|e| e.into_inner());

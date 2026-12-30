@@ -70,3 +70,11 @@ webkit2gtk-sys = { version = "2.0", features = ["v2_24"] }
 gio-sys = "0.18"
 glib-sys = "0.18"
 gobject-sys = "0.18"
+
+[target.'cfg(windows)'.dependencies]
+# A child browser without Tauri's app scripts or access to the editor profile.
+wry = { version = "0.57", default-features = false, features = ["os-webview"] }
+# Tauri must manage the editor as a child too so its resize and focus handlers outlive the tabs.
+tauri = { version = "2", features = ["unstable"] }
+webview2-com = "0.39"
+windows-core = "0.62"

@@ -5,6 +5,8 @@
 mod autostart;
 mod background;
 mod browser;
+#[cfg(windows)]
+mod web_tabs;
 mod tray;
 #[cfg(target_os = "linux")]
 mod tablet;
@@ -345,32 +347,6 @@ fn page_background(dark: bool, plain: bool) -> (u8, u8, u8) {
     }
 }
 
-/// Web pages as tabs on Windows: WebView2 is Chromium, so an extension of the app's own (`webview2/frame-any`, its
-/// declarativeNetRequest rules) removes X-Frame-Options and Content-Security-Policy from the pages Kandinsky's window frames
-/// — and only those (`initiatorDomains`: the core's own address) — and every site shows in a plain iframe, as in
-/// Obsidian. Written out under the cache at each start (WebView2 loads unpacked extensions from a folder). None: it
-/// could not be written; sites that refuse framing then open in a window, as before.
-///
-/// The same extension carries the web tabs' page script (`frame_script`, this run's token in it) as its content
-/// script: Chromium runs it in the extension's isolated world, the one isolated world WebView2 offers (its
-/// `AddScriptToExecuteOnDocumentCreated`, wry's initialization scripts, run in the page's), so a framed site never sees
-/// the token — as on Linux and macOS (`frame_script_isolated`).
-#[cfg(windows)]
-fn frame_any_extension() -> Option<PathBuf> {
-    let root = kandinsky_core::platform::dirs::app(kandinsky_core::platform::dirs::Base::Cache).join("webview2-extensions");
-    let dir = root.join("frame-any");
-    let script = frame_script();
-    let files = [("manifest.json", include_str!("../webview2/frame-any/manifest.json")), ("rules.json", include_str!("../webview2/frame-any/rules.json")), ("frame_page.js", script.as_str())];
-    let written = std::fs::create_dir_all(&dir).and_then(|_| files.iter().try_for_each(|(name, text)| std::fs::write(dir.join(name), text)));
-    match written {
-        Ok(()) => Some(root),
-        Err(e) => {
-            eprintln!("kandinsky-app: web pages as tabs: the WebView2 extension was not written to {}: {e}", dir.display());
-            None
-        }
-    }
-}
-
 /// Web pages as tabs on Linux: the libsoup hook (frames/frames.rs, built by build.rs) is written under the cache and
 /// put in LD_PRELOAD before WebKit starts its processes; it acts in the network process only and takes itself out of
 /// LD_PRELOAD in every process it is loaded into, so the shells and helpers Kandinsky starts never carry it on. False: it
@@ -396,10 +372,10 @@ fn frames_preload() -> bool {
 }
 
 /// Tells the page it is in the desktop app (in a plain browser, web links open the browser's own tabs), whether its
-/// iframes can show any site (lib/web-links.ts: on Windows the extension above removes the headers that forbid it, on
+/// iframes have a page script (lib/web-links.ts, on
 /// Linux the libsoup hook, `frames_preload`), and the token its web tabs' page script signs its messages with.
 fn frames_any_page(frames: bool) -> String {
-    format!("window.__kandinskyDesktop = true; window.__kandinskyFramesAnything = {frames}; window.__kandinskyFrameToken = {:?};", frame_token())
+    format!("window.__kandinskyDesktop = true; window.__kandinskyNativeWeb = {}; window.__kandinskyFramesAnything = {frames}; window.__kandinskyFrameToken = {:?};", cfg!(windows), frame_token())
 }
 
 /// A random token for this run: only Kandinsky's top page (`frames_any_page`) and the web tabs' page script
@@ -410,14 +386,15 @@ fn frame_token() -> &'static str {
 }
 
 /// The web tabs' page script (frame_page.js) with this run's token.
+#[cfg(not(windows))]
 fn frame_script() -> String {
-    include_str!("frame_page.js").replace("__KANDINSKY_FRAME_TOKEN__", frame_token())
+    include_str!("frame_page.js").replace("/*READ_ARTICLE*/null", include_str!("article.js")).replace("__KANDINSKY_FRAME_TOKEN__", frame_token())
 }
 
 /// On Linux and macOS the page script runs in a script world of its own (WebKit's isolated world, as a browser
 /// extension's content script): a framed site's scripts share the page's DOM with it but not its variables, so they
 /// never see the token, nor can they wrap the functions it calls. Added to the window's content manager for every
-/// frame; wry's own scripts go into the page's world. Windows: the content script of `frame_any_extension`.
+/// frame; wry's own scripts go into the page's world.
 #[cfg(target_os = "linux")]
 fn frame_script_isolated(view: &webkit2gtk::WebView) {
     use webkit2gtk::{UserContentInjectedFrames, UserContentManagerExt, UserScript, UserScriptInjectionTime, WebViewExt};
@@ -658,7 +635,7 @@ fn main() -> anyhow::Result<()> {
     #[cfg(target_os = "linux")]
     let frames = frames_preload();
     #[cfg(not(target_os = "linux"))]
-    let frames = cfg!(windows);
+    let frames = false;
     // the installed UI (packaging/install.sh copies it): a new interface reloads into this window
     // without a new program (kandinsky-core ui_files.rs; the page watches /api/ui/build)
     if kandinsky_core::env::var_os("UI_DIR").is_none() {
@@ -689,7 +666,11 @@ fn main() -> anyhow::Result<()> {
     let server = Some(server);
     let vault = root.clone();
 
-    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init()).invoke_handler(tauri::generate_handler![webauthn_get]);
+    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    #[cfg(windows)]
+    let builder = builder.invoke_handler(tauri::generate_handler![webauthn_get, web_tabs::native_web]);
+    #[cfg(not(windows))]
+    let builder = builder.invoke_handler(tauri::generate_handler![webauthn_get]);
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(capture_key(root.clone()));
     // the link a rebuilt window opens with: a locked core's one-time codes are spent, so a fresh one each time
@@ -704,6 +685,8 @@ fn main() -> anyhow::Result<()> {
             webauthn_capability(app, "door-*");
             webauthn_capability(app, "signin-*");
             browser::prepare(&handle, kandinsky_core::config::Config::load(&vault).map(|c| c.web).unwrap_or_default());
+            #[cfg(windows)]
+            web_tabs::allow(app, &url)?;
             let spec = MainSpec { home: url.clone(), core: core.clone(), vault: vault.clone(), frames };
             let open_main: background::OpenMain = Box::new(move |app, open| {
                 let mut to = fresh_link().and_then(|l| l.parse::<tauri::Url>().ok()).unwrap_or_else(|| spec.home.clone());
@@ -750,6 +733,8 @@ fn main() -> anyhow::Result<()> {
             Ok(())
         })
         .on_window_event(|window, event| match (window.label(), event) {
+            #[cfg(windows)]
+            (label, tauri::WindowEvent::Destroyed) => web_tabs::forget_window(label),
             (MAIN_WINDOW, tauri::WindowEvent::CloseRequested { api, .. }) => {
                 if SHELL.get().is_some_and(|s| s.close_requested()) {
                     api.prevent_close();
@@ -870,15 +855,13 @@ impl MainSpec {
         let main = window(app, label, WebviewUrl::External(url))
             .title(title)
             .initialization_script(frames_any_page(self.frames));
-        // a web tab's frame: its address, history, find and Kandinsky's keys (frame_page.js; inert elsewhere), in an
-        // isolated world — Linux and macOS: a script world of the window's, below (`frame_script_isolated`);
-        // Windows: the content script of the app's WebView2 extension, or in the page's world when the extension
-        // could not be written (the script then keeps the functions it calls from before the site's scripts run)
+        // A reloaded editor cannot own children created by its previous document.
         #[cfg(windows)]
-        let main = match frame_any_extension() {
-            Some(dir) => main.browser_extensions_enabled(true).extensions_path(dir),
-            None => main.initialization_script_for_all_frames(frame_script()),
-        };
+        let main = main.on_page_load(|view, load| {
+            if load.event() == tauri::webview::PageLoadEvent::Started {
+                web_tabs::forget_window(view.label());
+            }
+        });
         #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
         let main = main.initialization_script_for_all_frames(frame_script());
         let main = main

@@ -1,12 +1,12 @@
 <script module lang="ts">
   // A thought follows its notebook and day across tab or Home view changes.
-  // Draft text never goes to local storage.
-  type Draft = {notes:string; title:string; next:string; expanded:boolean; fromPrompt?:boolean};
-  const drafts = $state<Record<string,Draft>>({});
+  import { draftOwner, storeDraft, type Thought } from "../../lib/private-drafts";
+  const drafts = $state<Record<string,Thought>>({});
+  const writer = draftOwner();
 </script>
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api } from "../../lib/api";
+  import { api, apiBase } from "../../lib/api";
   import { localDay as day } from "../../lib/local-day";
   import { folders, journalTitle } from "../../lib/research.svelte";
   import { volumes, dateAtNoon, journalDate, notebookFolder, readEntry, readNotebook, writeEntry, toggleStep, type Reading, type DayTask, type Volume, type NotebookNote } from "../../lib/daybook";
@@ -24,6 +24,7 @@
   import NotebookDialog from "./NotebookDialog.svelte";
   import NotebookCover from "./NotebookCover.svelte";
   import Icon from "../Icon.svelte";
+  import PrivateDraftNotice from "../PrivateDraftNotice.svelte";
 
   let { dashboard }: {dashboard?: () => void} = $props();
   let host = $state<HTMLDivElement>();
@@ -49,7 +50,7 @@
   const previous = $derived(selected?.days.filter(d => d < date).at(-1));
   const next = $derived(selected?.days.find(d => d > date));
   const rows = $derived(selected?.entries.filter(path => journalDate(path) === date) ?? []);
-  const key = $derived(JSON.stringify([app.workspace?.root,selected?.name,date]));
+  const key = $derived(JSON.stringify([apiBase(),app.workspace?.root,selected?.name,date]));
   const shown = $derived(previewKey === key ? entries : []);
   const noteResult = $derived(bookNotes.get(selected?.name ?? ""));
   const bookNote = $derived(noteResult?.status === "fulfilled" ? noteResult.value : undefined);
@@ -73,6 +74,25 @@
   const draft = $derived(drafts[key]);
   $effect(() => {
     if (selected && !drafts[key]) drafts[key] = {notes:"",title:"",next:"",expanded:false};
+  });
+  const scope = $derived("daybook:" + key);
+  const started = $derived(Boolean(draft && (draft.notes || draft.title || draft.next)));
+  let copyStatus = $state<"saved" | "failed" | "">("");
+  // Do not clear an older window's recovery copy merely by visiting a day.
+  let previousScope = "";
+  $effect(() => {
+    copyStatus = "";
+    const target = scope;
+    const empty = previousScope === target && !started;
+    previousScope = started ? target : "";
+    if (!app.workspace || (!started && !empty)) return;
+    let stale = false;
+    const copy = started ? { ...draft } : undefined;
+    void storeDraft(target, writer, copy).then(
+      () => { if (!stale && copy) copyStatus = "saved"; },
+      () => { if (!stale) copyStatus = "failed"; }
+    );
+    return () => { stale = true; };
   });
   function coverOf(book: Volume) {
     const note = bookNotes.get(book.name);
@@ -154,11 +174,19 @@
   async function capture() {
     if (!draft?.notes.trim() || !selected || busy) return;
     const notes=draft.notes.trim(), dateKey=key, project=selected.name, target=date;
+    const original = {...draft};
     const title=draft.title.trim() || notes.split(/\r?\n/)[0].slice(0,62) || "Observation";
     busy=true; error="";
     try {
-      await writeEntry(project,{title,notes,next:draft.next,date:target},files);
-      delete drafts[dateKey];
+      await writeEntry(project,{title,notes,next:original.next,date:target},files);
+      const held = drafts[dateKey];
+      if (held && held.notes === original.notes && held.title === original.title && held.next === original.next) {
+        delete drafts[dateKey];
+        // The user can navigate to a different notebook while the write is in flight.
+        void storeDraft("daybook:" + dateKey, writer).catch(() => {
+          error="Entry saved. The local draft could not be removed.";
+        });
+      }
       if (key===dateKey) { chosen=target; name=project; remember(); }
       await refresh();
     } catch (e) { error=errText(e); }
@@ -243,6 +271,11 @@
         </div>
         {#if error}<p role="alert">{error}</p>{/if}
         {#if draft}
+          <PrivateDraftNotice {scope} owner={writer} active={started || busy} resume={copy => {
+            if ("text" in copy || started || busy || !draft) return false;
+            drafts[key] = {...copy};
+            return true;
+          }}/>
           <form class="capture" onsubmit={e=>{e.preventDefault(); void capture();}}>
             {#if draft.expanded}
               <input aria-label="Entry title" placeholder="Entry title (optional)" bind:value={draft.title} disabled={busy}/>
@@ -262,6 +295,11 @@
               <textarea rows="2" placeholder="Next steps (one per line)" aria-label="Next steps" disabled={busy} bind:value={draft.next}></textarea>
             {/if}
           </form>
+          {#if copyStatus === "failed"}
+            <p role="alert">{started ? "Draft recovery is unavailable. Save before closing." : "An older draft may still be on this device."}</p>
+          {:else if started}
+            <span class="draft-kept">{copyStatus === "saved" ? "Draft saved on this device" : "Saving draft…"}</span>
+          {/if}
         {/if}
         {#key selected.name}
           <RecurringPrompts notebook={selected.name} {date} usePrompt={(prompt) => {
@@ -392,6 +430,7 @@
   .pagination select {max-width:48%;min-width:0;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg);color:var(--text);padding:6px}
   .spread {display:grid;grid-template-columns:clamp(238px,30%,304px) minmax(0,1fr);gap:clamp(22px,4.3cqw,50px);margin-top:clamp(20px,3cqw,32px);align-items:start}
   .log {min-width:0}
+  .draft-kept {display:block;font:12px/1.5 var(--font-ui);color:var(--text-muted);margin-top:5px}
   .day-head .tools {gap:1px}
   .day-head button.mobile-date {display:none}
   .byline {color:var(--text-muted);font-size:13px;margin:5px 0 15px;gap:7px;flex-wrap:wrap}

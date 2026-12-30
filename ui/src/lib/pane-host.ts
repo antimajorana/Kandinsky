@@ -82,7 +82,7 @@ export class SveltePane implements IContentRenderer {
       id: api.id,
       kind: this.kind,
       visible: () => api.isVisible,
-      canSleep: () => !app.dirty[api.id] && !!this.instance,
+      canSleep: () => !app.dirty[api.id] && !!this.instance && (this.kind !== "web" || !this.element.querySelector("[data-web-editing]")),
       sleep: () => this.sleep(),
     });
     // opened active (a shortcut, a click) while its code still loads: hold the characters typed meanwhile, so they

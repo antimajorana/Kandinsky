@@ -1,13 +1,15 @@
 <script lang="ts">
-  // Web pane: any URL with a small address bar, in an iframe. In the desktop app the frame shows any site (its hook
-  // lifts the headers that forbid framing, lib/web-links.ts) and carries a page script (kandinsky-app frame_page.js) for
-  // address, title, history and find; elsewhere (a browser, the phone) a plain iframe.
+  // Windows places an isolated native browser over the host rectangle. The app always owns the toolbar.
+  import WebClip from "../components/WebClip.svelte";
+  import ExternalBrowser from "../components/ExternalBrowser.svelte";
+  import { nativeTab } from "../lib/native-web";
+  import { asArticle, chooseBeside, webAddress, type Article } from "../lib/web-reading";
+  import { toast } from "../lib/state.svelte";
   import { onMount } from "svelte";
   import type { PaneProps } from "../lib/dock";
   import { allCommands, bindings } from "../lib/keymap.svelte";
   import { matches } from "../lib/keys";
-  import { open } from "../lib/dock";
-  import { framesAnything, frameToken, openOutside } from "../lib/web-links";
+  import { framesAnything, frameToken, openOutside, nativeWeb, routeWebTab, tryRememberedBrowser } from "../lib/web-links";
   import Icon from "../components/Icon.svelte";
   import { paneSteps } from "../lib/pane-nav";
 
@@ -29,9 +31,78 @@
   let hover = $state("");
   let findBox = $state<HTMLInputElement>();
 
-  // a frame that shows any site (lib/web-links.ts) has Kandinsky's page script (kandinsky-app frame_page.js), spoken to by postMessage
-  const framed = framesAnything;
+  // Native children and desktop frames both provide navigation and text extraction.
+  const framed = framesAnything || nativeWeb;
+  let host = $state<HTMLDivElement>();
+  let tab = $state<ReturnType<typeof nativeTab>>();
+  let failed = $state("");
+  let reader = $state<Article | null>(null);
+  let readerBox = $state<HTMLElement>();
+  let clip = $state<{ page: Article; source: string } | null>(null);
+  let editing = $state(false);
+  let waiting = $state<"article" | "clip" | null>(null);
+  let timeout: ReturnType<typeof setTimeout>;
+  let request = 0;
+  let origin = "";
+  let pageTitle = "";
+  const stopReading = () => { reader = null; clearTimeout(timeout); waiting = null; };
+  $effect(() => tab?.pause(!!reader || !!clip));
+  function mountTab() {
+    tab?.close();
+    failed = "";
+    if (!host || !webAddress(shown)) { failed = "Enter an HTTP or HTTPS address."; return; }
+    tab = nativeTab(host, shown, data => {
+      if (typeof data.open === "string" && webAddress(data.open)) return routeWebTab(data.open);
+      if (typeof data.title === "string") setTitle(data.title, shown);
+      if (data.editing) editing = true;
+      if (data.error) toast("Web tab", "That action was unavailable. The page is still open.", "info");
+      if (typeof data.url === "string" && webAddress(data.url)) {
+        const changed = data.url !== shown;
+        if (changed) {
+          stopReading();
+          shown = data.url; remember(shown);
+          if (document.activeElement !== address) url = shown;
+          panel.updateParameters({ url: shown });
+        }
+        if (typeof data.loading === "boolean") { if (data.loading) editing = false; else tab?.send({op:"status"}); }
+        nav = {
+          back: typeof data.back === "boolean" ? data.back : trail.length > 1,
+          forward: typeof data.forward === "boolean" ? data.forward : nav.forward,
+          loading: typeof data.loading === "boolean" ? data.loading : nav.loading
+        };
+        pageBack = true;
+      }
+      if (data.source && data.source !== shown) return;
+      if ("article" in data && data.request === request) received(data.article);
+      if (typeof data.found === "number") found = data.found;
+    }, message => { failed = message; });
+  }
+  function received(value: unknown) {
+    if (!waiting || origin !== shown) return;
+    clearTimeout(timeout);
+    const page = asArticle(value) ?? {title:"", selected:"", blocks:[], truncated:false, selectionTruncated:false};
+    if (!page.title) page.title = pageTitle || new URL(shown).hostname;
+    if (waiting === "clip") clip = {page, source:origin};
+    else if (page.blocks.length) reader = page;
+    else toast("No readable article found", "Select a passage to clip or save the page link.", "info");
+    waiting = null;
+  }
+  function read(mode: "article" | "clip") {
+    if (reader && mode === "article") return stopReading();
+    if (!webAddress(shown) || waiting) return;
+    origin = shown;
+    waiting = mode;
+    if (reader) {
+      const selection = getSelection();
+      const text = selection && readerBox?.contains(selection.anchorNode) ? selection.toString().trim() : "";
+      return received(text ? {...reader, selected:text.slice(0,300000), selectionTruncated:text.length > 300000} : reader);
+    }
+    if (!framed || failed) return received(null);
+    timeout = setTimeout(() => received(null), 3000);
+    ask({op:"article", request:++request});
+  }
   const ask = (m: Record<string, unknown>) => {
+    if (nativeWeb) return tab?.send(m);
     if (framed) frame?.contentWindow?.postMessage({ kandinskyFrameDo: m }, "*");
   };
 
@@ -40,6 +111,7 @@
     return u && !/^[a-z]+:\/\//i.test(u) ? `https://${u}` : u;
   }
   function setTitle(t: string | null | undefined, u: string) {
+    pageTitle = t?.trim() || "";
     try { panel.setTitle(t?.trim() || new URL(u).host || u); } catch { /* keep */ }
   }
   /** The addresses this tab showed, in order: Back's own way when the page cannot say its history (its script did not
@@ -51,18 +123,21 @@
   let stepping = false;
   const remember = (u: string) => { if (!stepping && trail.at(-1) !== u) trail = [...trail, u].slice(-50); stepping = false; };
   function go() {
-    const u = normal(url);
-    if (!u) return;
+    const u = webAddress(normal(url));
+    if (!u) { toast("Enter an HTTP or HTTPS address", "", "error"); return; }
+    if (tryRememberedBrowser(u)) { url = shown; return; }
+    stopReading();
     url = shown = u;
     remember(u);
     ahead = 0; // a new address: no forward history left
     panel.updateParameters({ url: u });
     setTitle(null, u);
     src = u;
+    if (nativeWeb) { if (failed || !tab) mountTab(); else ask({op:"navigate",url:u}); }
   }
   /** The page (or a link Shift+clicked in it) in the system's browser, as Kandinsky opens any outside link. */
   const inBrowser = (u: string) => void openOutside(u);
-  function reload() { if (framed) ask({ op: "reload" }); else if (frame) frame.src = shown; }
+  function reload() { stopReading(); if (failed) return mountTab(); if (framed) ask({ op: "reload" }); else if (frame) frame.src = shown; }
 
   function openFind() {
     if (!framed) return;
@@ -89,7 +164,7 @@
     const d = (e as CustomEvent).detail as { id: string; url?: string; title?: string; loading?: boolean; back?: boolean; forward?: boolean; open?: string; external?: string; action?: string; hover?: string; key?: { key: string; code: string; ctrl: boolean; shift: boolean; alt: boolean } };
     if (d.id !== panel.id) return;
     if (typeof d.hover === "string") return void (hover = d.hover);
-    if (d.open) return void open({ kind: "web", url: d.open });
+    if (d.open && webAddress(d.open)) return routeWebTab(d.open);
     if (d.external) return void inBrowser(d.external);
     if (d.action === "close") return void panel.close();
     if (d.action === "address") return void address?.select();
@@ -97,7 +172,10 @@
     if ("found" in d) return void (found = (d as { found: number }).found);
     if (d.key) return void superKey(d.key);
     if (d.action === "files" || d.action === "palette") return void allCommands().find((c) => c.id === (d.action === "files" ? "ui.quickOpen" : "ui.palette"))?.run();
-    if (d.url && d.url !== shown) {
+    if ("editing" in d && d.editing) editing = true;
+    if ("article" in d && "request" in d && d.request === request) return received(d.article);
+    if (d.url && d.url !== shown && webAddress(d.url)) {
+      stopReading();
       shown = d.url;
       remember(d.url);
       hover = ""; // a new page: the old one's link is gone
@@ -125,10 +203,11 @@
   let ahead = 0;
   $effect(() => {
     if (!root || !framed) return;
-    return paneSteps(root, (d) => (d < 0 ? nav.back : ahead > 0) && (stepPage(d), true), (d) => (d < 0 ? nav.back : ahead > 0));
+    return paneSteps(root, (d) => (d < 0 ? nav.back : nativeWeb ? nav.forward : ahead > 0) && (stepPage(d), true), (d) => (d < 0 ? nav.back : nativeWeb ? nav.forward : ahead > 0));
   });
   /** One page back or forward in the frame (the bar's arrows, the app's Back). */
   function stepPage(d: -1 | 1) {
+    stopReading();
     ahead = Math.max(0, ahead - d);
     // the page's own history when it says it has one; else this tab's trail (the address before, loaded again)
     if (d < 0 && !pageBack && trail.length > 1) {
@@ -143,14 +222,14 @@
   }
 
   onMount(() => {
-    if (!framed) return;
-    window.addEventListener("message", fromFrame);
-    return () => window.removeEventListener("message", fromFrame);
+    if (nativeWeb) mountTab();
+    else if (framed) window.addEventListener("message", fromFrame);
+    return () => { clearTimeout(timeout); tab?.close(); window.removeEventListener("message", fromFrame); };
   });
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="web-pane" bind:this={root} onkeydown={(e) => { if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); openFind(); } }}>
+<div class="web-pane" data-web-editing={editing || !!clip || undefined} bind:this={root} onkeydown={(e) => { if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); openFind(); } }}>
   <div class="bar">
     {#if framed}
       <button class="icon-btn" title="Back (Alt+←)" disabled={!nav.back} onclick={() => stepPage(-1)}><Icon name="arrow-left" size={14} /></button>
@@ -158,20 +237,45 @@
     {/if}
     <button class="icon-btn" class:spin={nav.loading} title="Reload (F5)" onclick={reload}><Icon name="refresh" size={14} /></button>
     <input bind:this={address} bind:value={url} onkeydown={(e) => { if (e.key === "Enter") go(); }} spellcheck="false" aria-label="Address" />
-    {#if framed}<button class="icon-btn" class:on={finding} title="Find in the page (Ctrl+F)" onclick={() => (finding ? closeFind() : openFind())}><Icon name="search" size={14} /></button>{/if}
-    <button class="icon-btn" title="Open in the browser (Shift+click a link to open it there)" onclick={() => inBrowser(shown)}><Icon name="external-link" size={14} /></button>
+    {#if framed && !reader && !failed}
+      <button class="icon-btn" class:on={finding} title="Find in the page (Ctrl+F)" onclick={openFind}><Icon name="search" size={14} /></button>
+    {/if}
+    {#if framed && !failed}
+      <button class="icon-btn" class:on={reader} aria-pressed={!!reader} title={reader ? "Exit reader mode" : "Reader mode"} disabled={!!waiting} onclick={() => read("article")}><Icon name="text" size={15}/></button>
+    {/if}
+    <button class="icon-btn" title="Save web clip" disabled={!!waiting || !webAddress(shown)} onclick={() => read("clip")}><Icon name="scissors" size={15}/></button>
+    <button class="icon-btn" title="Open a note beside this page" onclick={() => void chooseBeside(panel.id)}><Icon name="columns" size={15}/></button>
+    <ExternalBrowser url={shown} />
   </div>
   {#if framed && finding}
     <div class="find" role="search">
-      <input bind:this={findBox} bind:value={findText} oninput={() => ask({ op: "find", text: findText })} onkeydown={findKey} placeholder="Find in the page" aria-label="Find in the page" spellcheck="false" />
+      <input bind:this={findBox} bind:value={findText} oninput={e => ask({ op: "find", text: e.currentTarget.value, step: 0 })} onkeydown={findKey} placeholder="Find in the page" aria-label="Find in the page" spellcheck="false" />
       <span class="count">{findText ? (found === null ? "" : found ? `${found} match${found === 1 ? "" : "es"}` : "No match") : ""}</span>
       <button class="icon-btn" title="Previous (Shift+Enter)" disabled={!found} onclick={() => ask({ op: "find", text: findText, step: -1 })}><Icon name="arrow-up" size={14} /></button>
       <button class="icon-btn" title="Next (Enter)" disabled={!found} onclick={() => ask({ op: "find", text: findText, step: 1 })}><Icon name="arrow-down" size={14} /></button>
       <button class="icon-btn" title="Close (Esc)" onclick={closeFind}><Icon name="close" size={14} /></button>
     </div>
   {/if}
-  <iframe bind:this={frame} {src} title={shown} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals"></iframe>
-  <!-- the link under the pointer, over the page's bottom corner -->
+  {#if nativeWeb}
+    <div class="native" class:covered={!!reader || !!failed} bind:this={host}></div>
+  {:else}
+    <iframe class:covered={!!reader} bind:this={frame} {src} title={shown} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals"></iframe>
+  {/if}
+  {#if failed}
+    <div class="failure" role="alert"><p>{failed}</p><button class="btn" onclick={mountTab}>Retry</button><button class="btn btn-ghost" onclick={()=>inBrowser(shown)}>Open outside</button></div>
+  {:else if reader}
+    <div class="paper">
+      <article bind:this={readerBox}>
+        <small>{new URL(shown).hostname}</small>
+        <h1>{reader.title}</h1>
+        {#each reader.blocks as block}
+          {#if block.heading}<h2>{block.text}</h2>{:else}<p>{block.text}</p>{/if}
+        {/each}
+        {#if reader.truncated}<small>End of preview. Exit reader mode to read the full page.</small>{/if}
+      </article>
+    </div>
+  {/if}
+  {#if clip}<WebClip page={clip.page} source={clip.source} onclose={()=>{clip=null;}}/>{/if}
   {#if hover}<div class="hover" data-testid="web-hover">{hover}</div>{/if}
 </div>
 
@@ -190,5 +294,16 @@
   .find .count { font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-faint); white-space: nowrap; }
   .spin :global(svg) { animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
+  .native { flex:1; min-height:0; }
+  .covered { display:none; }
+  .web-pane { container-type:inline-size; }
+  .bar { flex-wrap:wrap; }
+  .bar input { flex:1 1 80px; }
+  .failure { margin:auto; padding:24px; max-width:32em; text-align:center; }
+  .paper { flex:1; overflow:auto; }
+  article { margin:0 auto; max-width:var(--prose-width, 42rem); padding:clamp(24px,6cqw,76px); overflow-wrap:anywhere; font:var(--prose-size,18px)/var(--prose-line-height,1.7) var(--prose-font,serif); }
+  article small { font:13px var(--font-ui); color:var(--text-muted); }
+  article h1 { margin:.4em 0 1.1em; font-size:2em; line-height:1.16; letter-spacing:-.03em; }
+  article h2 { margin:1.6em 0 .6em; line-height:1.25; font-size:1.3em; }
   iframe { flex: 1; border: 0; background: white; width: 100%; }
 </style>

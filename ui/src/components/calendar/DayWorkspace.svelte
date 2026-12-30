@@ -1,16 +1,18 @@
 <script module lang="ts">
   // unsaved drafts by note path, kept across workspaces: one closed during a conflict comes back with it next time.
   // `owner`: the workspace that kept or took it up; only it drops the draft, so another one's save never loses it
-  const savedDrafts = new Map<string, { text: string; mtime: number | undefined; conflict?: boolean; owner: symbol }>();
+  const savedDrafts = new Map<string, { text: string; mtime: number | undefined; conflict?: boolean; owner: symbol; writer:string }>();
 </script>
 
 <script lang="ts">
   // Unified Day Workspace: pairs chronological Day Events & Tasks with that day's lazy Daily Note editor (`@container` responsive).
   import { onDestroy, onMount } from "svelte";
   import Icon from "../Icon.svelte";
+  import PrivateDraftNotice from "../PrivateDraftNotice.svelte";
+  import { draftOwner, storeDraft, type Draft } from "../../lib/private-drafts";
   import ShelfArt from "../research/ShelfArt.svelte";
   import EventPopover, { type AnchorRect } from "./EventPopover.svelte";
-  import { api, ApiError } from "../../lib/api";
+  import { api, apiBase, ApiError } from "../../lib/api";
   import { diff } from "../../lib/frontmatter-edit";
   import { openPath } from "../../lib/dock";
   import { createEditor, type KandinskyEditor } from "../../lib/editor/create";
@@ -60,11 +62,42 @@
   let inFlightSave: Promise<void> | null = null;
   let draftSnapshot: { path: string; text: string; mtime: number | undefined } | null = null;
   const me = Symbol("day-workspace");
-  const dropDraft = (path: string) => { if (savedDrafts.get(path)?.owner === me) savedDrafts.delete(path); };
+  const scope = (path:string) => "calendar:" + JSON.stringify([apiBase(), app.workspace?.root, path]);
+  let writer = $state(draftOwner());
+  let copyStatus = $state<"saved" | "failed" | "">("");
+  function protectDraft(path:string, text:string) {
+    const seq = dirtySeq;
+    copyStatus = "";
+    void storeDraft(scope(path), writer, {text,mtime:dirtyMtime,conflict}).then(
+      () => { if (dirty && dirtySeq === seq && dirtyPath === path) copyStatus = "saved"; },
+      () => { if (dirty && dirtySeq === seq && dirtyPath === path) copyStatus = "failed"; }
+    );
+  }
+  function dropDraft(path:string, owner = writer) {
+    const key = scope(path);
+    const held = savedDrafts.get(key);
+    if (held?.writer === owner && held.owner !== me) return;
+    if (held?.owner === me && held.writer === owner) savedDrafts.delete(key);
+    if (owner === writer) copyStatus = "";
+    void storeDraft(key,owner).catch(() => toast("Draft cleanup failed", "An earlier Daily Note draft may still be on this device.", "error"));
+  }
+  function resumeDraft(copy:Draft) {
+    if (!("text" in copy) || dirty || saving || loadingNote || !dayInfo || dayInfo.day !== date || dayInfo.path !== dirtyPath) return false;
+    const info = dayInfo;
+    dirty = true;
+    dirtySeq++;
+    dirtyMtime = copy.mtime;
+    conflict = !!copy.conflict || (copy.mtime === undefined ? info.exists : !info.exists || copy.mtime !== info.mtime);
+    draftSnapshot = {path:info.path,text:copy.text,mtime:copy.mtime};
+    dayInfo = {...info,text:copy.text};
+    mountEditor(dayInfo);
+    protectDraft(info.path,copy.text);
+    return true;
+  }
   /** A draft this closing workspace could not save: kept for when the day is opened again (another's left alone). */
-  const keepDraft = (path: string, text: string, mtime: number | undefined, conflicted: boolean) => {
-    const held = savedDrafts.get(path);
-    if (!held || held.owner === me) savedDrafts.set(path, { text, mtime, conflict: conflicted, owner: me });
+  const keepDraft = (path: string, text: string, mtime: number | undefined, conflicted: boolean, source = writer) => {
+    const held = savedDrafts.get(scope(path));
+    if (!held || held.owner === me) savedDrafts.set(scope(path), { text, mtime, conflict: conflicted, owner: me, writer: source });
   };
 
   // Mini-month picker state follows selected date when opened.
@@ -88,21 +121,22 @@
     if (keepalive) {
       const seqAtStart = dirtySeq;
       const mtimeAtStart = dirtyMtime;
+      const source = writer;
       const live = () => dirtyPath === path && dirtySeq === seqAtStart;
       void api.putFile(path, text, mtimeAtStart, false, true, mtimeAtStart === undefined).then((r) => {
         if (r.written === false) {
-          keepDraft(path, text, mtimeAtStart, true); // created elsewhere: the typed text comes back with a conflict
+          keepDraft(path, text, mtimeAtStart, true, source); // created elsewhere: the typed text comes back with a conflict
           if (live()) conflict = true; // its mtime is not adopted, or the next save would overwrite it
         } else if (live()) {
           dirtyMtime = r.mtime;
           dirty = false;
           if (draftSnapshot?.path === path) draftSnapshot = null;
-          dropDraft(path);
+          dropDraft(path, source);
         }
       }).catch((err) => {
         // not saved: the text is kept, a 409 as a conflict (another write is not overwritten when it comes back)
         const clash = err instanceof ApiError && err.status === 409;
-        keepDraft(path, text, mtimeAtStart, clash);
+        keepDraft(path, text, mtimeAtStart, clash, source);
         if (clash && live()) conflict = true;
       });
       return;
@@ -130,7 +164,7 @@
             break;
           }
           dirtyMtime = r.mtime;
-          dropDraft(savePath);
+          if (dirtySeq === seqAtStart) dropDraft(savePath);
           if (draftSnapshot && draftSnapshot.path === savePath && dirtySeq === seqAtStart) {
             draftSnapshot = null;
           }
@@ -247,7 +281,7 @@
     if (dirty && dirtyPath) {
       const unsaved = editor?.view.state.doc.toString() ?? draftSnapshot?.text;
       if (unsaved !== undefined) {
-        savedDrafts.set(dirtyPath, { text: unsaved, mtime: dirtyMtime, conflict, owner: me });
+        keepDraft(dirtyPath, unsaved, dirtyMtime, conflict);
       }
       toast("Kept unsaved draft", `${dirtyPath} could not be saved yet.`, "error");
     }
@@ -256,7 +290,9 @@
     try {
       const info = await api.dayLog(targetDate);
       if (targetDate !== date) return;
-      const pending = savedDrafts.get(info.path);
+      const pending = savedDrafts.get(scope(info.path));
+      writer = pending?.writer ?? draftOwner();
+      copyStatus = "";
       if (pending) {
         pending.owner = me; // taken up here: this workspace's save or "Load disk version" now drops it
         dayInfo = { ...info, text: pending.text };
@@ -269,6 +305,7 @@
         conflict = !!pending.conflict || (pending.mtime === undefined ? info.exists : pending.mtime !== info.mtime);
         loadedFor = `${info.day}:${info.path}`;
         mountEditor(dayInfo);
+        protectDraft(info.path,pending.text);
       } else {
         dayInfo = info;
         dirty = false;
@@ -305,6 +342,7 @@
           text: editor?.view.state.doc.toString() ?? info.text,
           mtime: dirtyMtime,
         };
+        protectDraft(info.path, draftSnapshot.text);
         scheduleSave(info.path);
       },
       onSave: () => {
@@ -315,6 +353,7 @@
           text: editor?.view.state.doc.toString() ?? info.text,
           mtime: dirtyMtime,
         };
+        protectDraft(info.path, draftSnapshot.text);
         void flushSave(info.path);
       },
       onOpenLink: (target, opts) => {
@@ -356,7 +395,7 @@
     if (dirty && dirtyPath) {
       const text = editor?.view.state.doc.toString() ?? draftSnapshot?.text ?? "";
       // a conflict is not saved over: its draft is kept for when this day is opened again
-      if (conflict) savedDrafts.set(dirtyPath, { text, mtime: dirtyMtime, conflict: true, owner: me });
+      if (conflict) keepDraft(dirtyPath, text, dirtyMtime, true);
       else void flushSave(dirtyPath, text, true);
     }
     editor?.destroy();
@@ -519,9 +558,15 @@
       <div class="note-status">
         <span class="note-path">{dayInfo?.path ?? `Daily Note · ${date}`}</span>
         <span class="draft-pill" class:saved={dayInfo?.exists && !dirty}>
-          {#if saving}Saving…{:else if conflict}Not saved{:else if dirty}Unsaved changes{:else if dayInfo?.exists}Saved{:else}Draft — created when you start writing{/if}
+          {#if saving}Saving…{:else if dirty && copyStatus === "saved"}Draft saved on this device{:else if conflict}Not saved{:else if dirty}Unsaved changes{:else if dayInfo?.exists}Saved{:else}Draft — created when you start writing{/if}
         </span>
       </div>
+      {#if dayInfo && dayInfo.day === date && !loadingNote}
+        <PrivateDraftNotice scope={scope(dayInfo.path)} owner={writer} active={dirty || saving} resume={resumeDraft}/>
+      {/if}
+      {#if dirty && copyStatus === "failed"}
+        <p class="err" role="alert">Draft recovery is unavailable. Save before closing.</p>
+      {/if}
       {#if conflict}
         <div class="conflict-bar" role="alert" data-testid="day-note-conflict">
           <span>The Daily Note changed on disk while you were editing.</span>

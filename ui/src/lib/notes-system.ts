@@ -118,6 +118,8 @@ async function installKit(): Promise<void> {
 }
 
 export const notesActions: Action[] = [
+  { id: "ui.note.evergreen", title: "New evergreen note…", icon: "file-text", run: () => void import("./evergreen").then(m => m.newEvergreen()) },
+  { id: "ui.notes.evergreen", title: "Browse evergreen notes", icon: "file-text", run: () => void import("./evergreen").then(m => m.showEvergreen()) },
   { id: "ui.note.new", title: "New note from a template…", icon: "file-text", label: "New note from a template…", keys: "Super+N", alsoKeys: ["Alt+N"], run: newFromTemplate },
   { id: "ui.kit.install", title: "Starter kit: add the note system's files (inbox, next actions, templates)…", run: () => void installKit() },
 ];

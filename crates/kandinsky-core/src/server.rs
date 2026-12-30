@@ -1818,18 +1818,34 @@ async fn fs_reveal_outside(State(st): S, axum::extract::ConnectInfo(peer): axum:
     }
 }
 
-/// Opens a web address in the system's browser (Shift+click on a link, "Open in the browser"): the desktop window turns
-/// every `window.open` into a tab of Kandinsky, so the page asks here instead. Same guard as the file manager's.
+/// Keep the list of installed browsers local to this desktop. The system handler remains available everywhere
+/// that supports Shift+click. A named browser additionally requires the desktop's own multi-vault core.
+async fn external_browsers_get(State(st): S, axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>) -> Response {
+    if !may_reveal_outside(st.auth.is_some(), peer.ip()) || desktop::of(&st).is_none() {
+        return forbidden("browser choices belong to the desktop app");
+    }
+    match tokio::task::spawn_blocking(crate::platform::open::Browser::installed).await {
+        Ok(browsers) => Json(browsers).into_response(),
+        Err(e) => Error::CommandFailed(e.to_string()).into_response(),
+    }
+}
+
+/// The desktop window turns `window.open` into a web tab, so the page asks here to hand a link to a browser.
 async fn open_outside_post(State(st): S, axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>, Json(q): Json<OutsideRequest>) -> Response {
-    if !may_reveal_outside(st.auth.is_some(), peer.ip()) {
+    if !may_reveal_outside(st.auth.is_some(), peer.ip()) || (q.browser.is_some() && desktop::of(&st).is_none()) {
         return forbidden("the system's browser opens only from the desktop's own core");
     }
     if !outside_scheme(&q.url) {
-        return Error::BadRequest(format!("{}: only http, https and mailto addresses open outside", q.url)).into_response();
+        return Error::BadRequest("only http, https and mailto addresses open outside".into()).into_response();
     }
-    match tokio::task::spawn_blocking(move || crate::platform::open::url(&q.url)).await {
+    let open = move || match q.browser {
+        Some(browser) => browser.open(&q.url),
+        None => crate::platform::open::url(&q.url),
+    };
+    match tokio::task::spawn_blocking(open).await {
+        Ok(Ok(())) => StatusCode::NO_CONTENT.into_response(),
         Ok(Err(why)) => Error::CommandFailed(why).into_response(),
-        _ => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => Error::CommandFailed(e.to_string()).into_response(),
     }
 }
 
@@ -1863,6 +1879,7 @@ async fn capture_key_post(State(st): S, axum::extract::ConnectInfo(peer): axum::
 #[derive(serde::Deserialize)]
 struct OutsideRequest {
     url: String,
+    browser: Option<crate::platform::open::Browser>,
 }
 
 /// A page may send only web and mail addresses to the system (never `file:` or a program's own scheme).
@@ -2440,11 +2457,19 @@ async fn base_view_post(State(st): S, Json(q): Json<BaseViewEdit>) -> Result<Sta
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn base_get(State(st): S, Query(q): Query<BaseQuery>) -> Result<Json<BaseResult>> {
+/// Without an active view this endpoint still returns all views for scripts and widgets.
+#[derive(serde::Deserialize)]
+struct BaseDisplayQuery {
+    #[serde(flatten)]
+    base: BaseQuery,
+    active: Option<String>,
+}
+
+async fn base_get(State(st): S, Query(BaseDisplayQuery { base: q, active }): Query<BaseDisplayQuery>) -> Result<Json<BaseResult>> {
     let (res, spawned) = with_ws(&st, move |ws| {
         let spawned = crate::bases::automations::run_due_passive(&ws, &q.path);
         let src = std::fs::read_to_string(ws.resolve(&q.path)?)?;
-        Ok((crate::bases::evaluate(ws.root(), &ws.config()?, &src, q.this.as_deref()), spawned))
+        Ok((crate::bases::evaluate_view(ws.root(), &ws.config()?, &src, q.this.as_deref(), active.as_deref()), spawned))
     })
     .await?;
     if !spawned.is_empty() {
@@ -2586,17 +2611,19 @@ async fn history_list_get(State(st): S, Query(q): Query<PathQuery>) -> Result<Js
     Ok(Json(with_ws(&st, move |ws| crate::history::list(&ws, &rel)).await?))
 }
 
-async fn history_entry_get(State(st): S, Query(q): Query<HistoryEntryQuery>) -> Result<Json<PageHistoryDetail>> {
-    Ok(Json(with_ws(&st, move |ws| crate::history::entry_detail(&ws, &q.path, q.source, &q.id)).await?))
+async fn history_entry_get(State(st): S, Query(q): Query<HistoryEntryQuery>) -> Result<Response> {
+    let (detail, tag) = with_ws(&st, move |ws| crate::history::preview(&ws, &q.path, q.source, &q.id)).await?;
+    Ok(([(header::ETAG, tag), (header::CACHE_CONTROL, "no-store".to_string())], Json(detail)).into_response())
 }
 
 async fn history_snapshot_post(State(st): S, Json(req): Json<PageSnapshotRequest>) -> Result<Json<PageHistoryEntry>> {
     Ok(Json(with_ws(&st, move |ws| crate::history::create_snapshot(&ws, &req.path, req.label.as_deref())).await?))
 }
 
-async fn history_restore_post(State(st): S, Json(req): Json<PageHistoryRestore>) -> Result<Json<PageHistoryRestored>> {
+async fn history_restore_post(State(st): S, headers: HeaderMap, Json(req): Json<PageHistoryRestore>) -> Result<Json<PageHistoryRestored>> {
     let path = req.path.clone();
-    let res = with_ws(&st, move |ws| crate::history::restore(&ws, &req.path, req.source, &req.id)).await?;
+    let tag = headers.get(header::IF_MATCH).map(|v| v.to_str().map_err(|e| Error::BadRequest(e.to_string()))).transpose()?.map(str::to_owned);
+    let res = with_ws(&st, move |ws| crate::history::restore_checked(&ws, &req.path, req.source, &req.id, tag.as_deref())).await?;
     st.bus.publish(Event::Fs { paths: vec![path] });
     Ok(Json(res))
 }
@@ -3805,7 +3832,7 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/api/sync/conflicts", get(sync_conflicts_get))
         .route("/api/sync/state", get(sync_state_get))
         .route("/api/fs/reveal-outside", post(fs_reveal_outside))
-        .route("/api/open-outside", post(open_outside_post))
+        .route("/api/open-outside", get(external_browsers_get).post(open_outside_post))
         .route("/api/desktop/capture-key", get(capture_key_get).post(capture_key_post))
         .route("/api/link-mention", post(link_mention_post))
         .route("/api/base/preview", post(base_preview))

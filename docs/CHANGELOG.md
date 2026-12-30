@@ -8,6 +8,15 @@ upstream Atlas releases and keep the names that release used.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-31
+
+- **Windows web tabs** open websites directly in native WebView2 views. Tabs share a separate browsing profile. You may need to sign in again after upgrading. Close web tabs before clearing their site data in Files & Links. Tabs with detected form edits stay awake during automatic tab cleanup.
+- **Reading and clipping** — Use the text button for a quiet reading view, scissors to save a passage, article or link to a new note, and the split button to choose a note to open alongside. A clip includes its source and can be marked #evergreen.
+- **Browser choices** — Use the external browser button to open a page in the system default or a detected Windows installation of Vivaldi, Firefox, Chrome or Edge. Remember a choice for one site on this device. Review choices in Settings → Files & Links. Site and sign-in restrictions may still apply.
+- **Evergreen notes** — Search the command palette for “New evergreen note” or “Browse evergreen notes”. The Base collects #evergreen tags across folders. Find unlinked ideas or revisit older notes first.
+- **Draft recovery** — Daybook and Calendar can offer to resume an interrupted draft on the same device. Local copies depend on the app profile. A version restore checks whether the comparison changed before writing.
+- **Search and Bases** — File names, titles and text matches can appear independently. Search keeps the selected result as others arrive. Bases reuse unchanged rows and skip building complete tables for hidden views.
+
 ## [0.9.0] - 2026-12-30
 
 - **Reading and writing** — Pin a linked note beside your draft. Use Alt+Shift+Enter on a link, or choose a link from Page actions. Preview type, spacing, width and palette together before applying them. On small screens the reading margin opens as a sheet.

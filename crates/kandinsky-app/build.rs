@@ -1,8 +1,8 @@
 fn main() {
     frames_library();
-    // the app's one command a page may call: a sign-in window's security key (webauthn.rs), granted per window kind
+    // The sign-in and native web commands are granted separately, per window and origin
     // at run time (main.rs `webauthn_capability`)
-    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&["webauthn_get"])))
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&["webauthn_get", "native_web"])))
         .expect("tauri-build")
 }
 

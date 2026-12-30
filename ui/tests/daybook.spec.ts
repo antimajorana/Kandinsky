@@ -173,3 +173,51 @@ test("custom Home layouts stay in front, with the whole shelf reachable through 
     await expect(book.getByText("Question A?")).toBeVisible();
   } finally { await put(request,"Home.page",home); }
 });
+
+test("thought drafts stay private across windows and resume only on request", async ({page,request,context}) => {
+  await put(request,question,"# Daybook sample\n");
+  await page.goto("/");
+  const book = page.getByTestId("daybook");
+  const thought = book.getByLabel("Add a thought");
+  const notice = book.getByRole("group",{name:"Unsaved draft"});
+  await thought.fill("First window, private");
+  await book.getByLabel("Entry details").click();
+  await book.getByLabel("Entry title").fill("Resume this");
+  await book.getByLabel("Next steps").fill("Review privately");
+  await expect(book.getByText("Draft saved on this device")).toBeVisible();
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("First window, private");
+
+  const other = await context.newPage();
+  await other.goto("/");
+  const second = other.getByTestId("daybook");
+  await second.getByLabel("Add a thought").fill("Second window");
+  await expect(second.getByText("Draft saved on this device")).toBeVisible();
+  await other.close();
+  await page.reload();
+  await expect(notice).toBeVisible();
+  await expect(thought).toHaveValue("");
+  await notice.getByRole("button",{name:"Discard",exact:true}).click();
+  await notice.getByRole("button",{name:"Discard draft"}).click();
+  await notice.getByRole("button",{name:"Resume"}).click();
+  await expect(thought).toHaveValue("First window, private");
+  await expect(book.getByLabel("Entry title")).toHaveValue("Resume this");
+  await expect(book.getByLabel("Next steps")).toHaveValue("Review privately");
+  expect((await index(request)).filter(path => path.startsWith(folder))).toEqual([]);
+  await book.getByLabel("Save thought").click();
+  await expect(book.getByText("Review privately")).toBeVisible();
+  await page.reload();
+  await expect(book.getByText("Review privately")).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
+test("blocked device storage keeps a thought editable without promising a copy", async ({page,request}) => {
+  await put(request,question,"# Daybook sample\n");
+  await page.addInitScript(() => Object.defineProperty(window,"indexedDB", {get() { throw new Error("blocked"); }}));
+  await page.goto("/");
+  const book = page.getByTestId("daybook");
+  await book.getByLabel("Add a thought").fill("Save by hand");
+  await expect(book.getByText(/Draft recovery is unavailable/)).toBeVisible();
+  await expect(book.getByText("Draft saved on this device")).toHaveCount(0);
+  await book.getByLabel("Save thought").click();
+  await expect(book.getByRole("button", {name:"Save by hand"})).toBeVisible();
+});

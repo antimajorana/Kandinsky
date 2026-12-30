@@ -2,11 +2,8 @@
 // Kandinsky's page), through postMessage — the page's address, title and history to the pane (ui/src/panes/Web.svelte), the
 // pane's back / forward / reload / find to the page, Kandinsky's keys back to Kandinsky, Shift+click to the system's browser,
 // the hovered link's address. Every message carries this run's token, which the pane checks: a framed site can post
-// to Kandinsky's page too, and must not open tabs or run commands. The script runs in a world of its own where the
-// platform offers one (Linux and macOS: a WebKit script world; Windows: the content script of the app's WebView2
-// extension), so the site never sees the token; elsewhere it shares the site's world and keeps what it calls from
-// before the site's scripts run. It speaks only to a parent served from this machine (Kandinsky's own page): on Windows the
-// extension reaches the browsing windows too, whose sites must never be told the token.
+// to Kandinsky's page too. The script runs in a separate script world on Linux and macOS.
+// It speaks only to a parent served from this machine. Windows uses native children instead.
 (() => {
   if (window === window.top || window.parent !== window.top) return;
   const above = location.ancestorOrigins && location.ancestorOrigins[0];
@@ -14,6 +11,7 @@
   const token = "__KANDINSKY_FRAME_TOKEN__";
   const parentWin = window.parent, post = parentWin.postMessage.bind(parentWin);
   const say = (m) => post({ kandinskyFrame: m, token }, above);
+  addEventListener("input", () => say({ editing: true }), { capture: true, once: true });
   let last = "";
   const where = () => {
     const now = JSON.stringify([location.href, document.title, history.length]);
@@ -32,6 +30,7 @@
   addEventListener("message", (e) => {
     const d = e.source === parentWin && e.data && e.data.kandinskyFrameDo;
     if (!d) return;
+    if (d.op === "article") say({ article: /*READ_ARTICLE*/null, request: d.request });
     if (d.op === "back") history.back();
     else if (d.op === "forward") history.forward();
     else if (d.op === "reload") location.reload();

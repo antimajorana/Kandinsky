@@ -1,6 +1,6 @@
 //! Web pages as tabs on Linux: a library preloaded into WebKitGTK's network process (main.rs `frames_preload`) that
 //! wraps three libsoup calls WebKit makes for every request, so a site framed by Kandinsky's own page (the core, on a
-//! loopback address) shows and stays signed in, as on Windows (webview2/frame-any) and in Electron apps:
+//! loopback address) shows and stays signed in, as in Electron apps:
 //! - `soup_message_get_response_headers`: for a load inside Kandinsky's page (its first party) that is not a top-level
 //!   navigation, `X-Frame-Options` goes and the CSP loses its `frame-ancestors` directive (the rest of the site's policy stays);
 //! - `soup_cookie_jar_get_cookie_list_with_same_site_info` / `soup_cookie_jar_add_cookie_full`: a request or a cookie
