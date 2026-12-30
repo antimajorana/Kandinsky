@@ -198,6 +198,24 @@ test("move history survives reload and detects same-size changes with unchanged 
   await expect(xrow(page, "b.md")).toBeVisible();
 });
 
+test("a case-only rename lets the core check file identity even when both names exist", async ({page,request}) => {
+  const folder="spelling-change";
+  await put(request,folder+"/sample.md");
+  await explorerAt(page,folder+"/sample.md",folder);
+  // Simulate the positive existence response from a case-insensitive volume.
+  await page.route("**/api/exists?**", route => {
+    const path = new URL(route.request().url()).searchParams.get("path");
+    return path === folder+"/Sample.md" ? route.fulfill({ json:true }) : route.continue();
+  });
+  await xrow(page,"sample.md").click();
+  await page.keyboard.press("F2");
+  const field = page.getByLabel("New name for sample.md");
+  await field.fill("Sample.md");
+  await field.press("Enter");
+  await expect(xrow(page,"Sample.md")).toBeVisible();
+  await expect(xrow(page,"sample.md")).toHaveCount(0);
+});
+
 test("invalid persisted move history is rejected", async ({ page, request }) => {
   await put(request, "hist-invalid/a.md", "a");
   await explorerAt(page, "hist-invalid/a.md", "hist-invalid");

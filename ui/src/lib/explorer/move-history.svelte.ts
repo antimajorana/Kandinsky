@@ -1,7 +1,9 @@
 // Vault-specific browser history. The vault's link-aware move remains the only writer of files.
+import { ApiError } from "../api";
+
 export type Identity = { size: number; modified: number; kind: "file"; digest: string };
 export type Move = { from: string; to: string; identity?: Identity };
-export type MoveResult = { completed: Move[]; failed: string[] };
+export type MoveResult = { completed: Move[]; failed: string[]; occupied?: string[] };
 const MAX_BATCHES = 50, MAX_MOVES = 500;
 const validPath = (p: unknown): p is string => typeof p === "string" && p.length > 0 && p.length <= 4096 &&
   !p.startsWith("/") && !p.includes("\\") && !/[\u0000-\u001f]/.test(p) && p.split("/").every((s) => !!s && s !== "." && s !== "..");
@@ -107,6 +109,7 @@ export class MoveHistory {
   }
   private async perform(moves: Move[], verify: boolean, generation: number): Promise<MoveResult> {
     const completed: Move[] = [], failed: string[] = [];
+    const occupied: string[] = [];
     const targets = new Set<string>(), sources = new Set<string>();
     if (!moves.length || moves.length > MAX_MOVES) return { completed, failed: ["Too many moves for one operation."] };
     for (const { from, to } of moves) {
@@ -118,7 +121,13 @@ export class MoveHistory {
       try {
         if (generation !== this.generation || !this.unchanged()) throw Error("Vault or move history changed; stopped.");
         if (!(await this.exists(m.from))) throw Error("Source no longer exists");
-        if (await this.exists(m.to)) throw Error("Destination already exists");
+        // On a case-insensitive volume a spelling change can name the same
+        // file. Let the core compare file identities and reject a distinct one.
+        if (m.from.toLowerCase() !== m.to.toLowerCase() && await this.exists(m.to)) {
+          occupied.push(m.to);
+          failed.push(`${m.from}: Destination already exists`);
+          continue;
+        }
         if (verify) {
           const actual = await this.identity(m.from);
           if (!m.identity || !actual || actual.kind !== m.identity.kind || actual.size !== m.identity.size || actual.modified !== m.identity.modified || actual.digest !== m.identity.digest)
@@ -129,8 +138,11 @@ export class MoveHistory {
         let identity: Identity | undefined;
         try { identity = await this.identity(m.to); } catch { /* The move succeeded even if inspection failed. */ }
         completed.push({ ...m, identity });
-      } catch (e) { failed.push(`${m.from}: ${e instanceof Error ? e.message : String(e)}`); }
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409 && await this.exists(m.to).catch(() => false)) occupied.push(m.to);
+        failed.push(`${m.from}: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
-    return { completed, failed };
+    return { completed, failed, occupied };
   }
 }

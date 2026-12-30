@@ -641,6 +641,7 @@
             {@const rule = rules.get(col.id)}
             <td class:first={col.id === "file.name"} class:editable={!!kind} class:bool={kind === "bool"} class:num={(c.t === "num" || fmt === "percent" || fmt === "currency") && fmt !== "progress"} class:progress={fmt === "progress"} class:editing={isEditing(r, i)}
               role="gridcell" tabindex={tabCell.path === r.path && tabCell.column === col.id ? 0 : -1}
+              aria-label={kind ? `${col.label} of ${r.path}` : undefined}
               aria-selected={hasSelection(r.path, i)} aria-readonly={!kind}
               class:cursor={cursor?.path === r.path && cursor.column === col.id}
               class:frozen={i < frozenLeft.length} class:freeze-edge={i + 1 === frozenLeft.length} style:left={frozenStyle(i)}

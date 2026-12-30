@@ -93,7 +93,13 @@ export async function finishEdit(h: Here, ed: Editing, value: string, ok: boolea
     if (ed.kind === "new") { await src.mkdir!(loc.place, joinPath(loc.path, to)); h.say(`Made the folder ${to}.`); }
     else {
       if (h.isVault) {
-        const result = await h.history.apply([{ from: joinPath(loc.path, ed.name), to: joinPath(loc.path, now) }]);
+        const destination = joinPath(loc.path, now);
+        const result = await h.history.apply([{ from: joinPath(loc.path, ed.name), to: destination }]);
+        if (result.occupied?.includes(destination)) {
+          h.say(`“${to}” already exists here.`, "bad");
+          h.focus();
+          return;
+        }
         if (result.failed.length) throw new Error(result.failed.join("; "));
         h.say(`Renamed ${base} to ${to}.` + (!result.completed[0]?.identity ? " Undo is unavailable because the file could not be verified." : "") + (h.history.error ? ` ${h.history.error}` : ""));
       } else { await src.rename!(loc.place, joinPath(loc.path, ed.name), joinPath(loc.path, now)); h.say(`Renamed ${base} to ${to}.`); }
