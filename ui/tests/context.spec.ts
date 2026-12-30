@@ -12,6 +12,7 @@ test("hover sync between a note's links and an embedded base", async ({ page, re
   await put(request, "notes/hov-host.md", "# Hover\n\nSee [[hov-a]] and [[hov-b]].\n\n![[hov.base]]\n");
   await put(request, "db/hov.base", "filters: 'kind == \"hov\"'\nviews:\n  - type: table\n    name: H\n    order: [file.name]\n");
   await page.goto("/");
+  await page.locator("html[data-plugins-started]").waitFor({ state:"attached" });
   await openFile(page, "hov-host.md");
   const rows = page.locator(".cm-content .base tbody tr");
   await expect(rows).toHaveCount(2);
