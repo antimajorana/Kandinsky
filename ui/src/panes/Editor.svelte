@@ -4,6 +4,7 @@
   // recovery copy (.kandinsky/cache/recovery/<path>), offered back when the file is opened again.
   import { errText } from "../lib/text";
   import { inPhoneApp } from "../lib/eink";
+  import { showReadingStyle } from "../lib/reading-style";
   import { shownName, shownPath } from "../lib/paths";
   import { keepRecovery as rescueCopy, recoveryPath } from "../lib/recovery";
   import { openLintPanel } from "@codemirror/lint";
@@ -11,7 +12,7 @@
   import { settings, setPropertiesView } from "../lib/settings.svelte";
   import Icon from "../components/Icon.svelte";
   import PaneTopbar from "../components/PaneTopbar.svelte";
-  import { mount, onMount, unmount } from "svelte";
+  import { mount, onMount, tick, unmount } from "svelte";
   import { EditorView, keymap } from "@codemirror/view";
   import { historyKeymap } from "@codemirror/commands";
   import { Compartment, EditorState, Prec, StateEffect, Transaction, type Text } from "@codemirror/state";
@@ -28,6 +29,7 @@
   import NoteHero from "../components/NoteHero.svelte";
   import OracleBar from "../components/OracleBar.svelte";
   import SyncCopies from "../components/SyncCopies.svelte";
+  import SyncCompare from "../components/SyncCompare.svelte";
   import { refreshGitGutter } from "../lib/editor/git-gutter";
   import CodeBar from "../components/CodeBar.svelte";
   import { openWikilink } from "../lib/links";
@@ -38,6 +40,9 @@
   import { setSelection } from "../lib/context.svelte";
   import Backlinks from "../components/Backlinks.svelte";
   import MarginComments from "../components/MarginComments.svelte";
+  import LinkedNoteMargin from "../components/LinkedNoteMargin.svelte";
+  import type { HoverPreviewCard } from "../components/Popover.svelte";
+  import { buildCardData, linkedNoteAtCaret, linkedNotes, PIN_LINK_PREVIEW, type FilePreviewTarget, type PinnedLinkPreview } from "../lib/preview";
   import PropertiesPanel from "../components/PropertiesPanel.svelte";
   import { propsPanel, toggleProperties } from "../lib/properties-panel.svelte";
   import { isNotionShell } from "../lib/shell-mode.svelte";
@@ -72,6 +77,9 @@
   let status = $state<"loading" | "ready" | "error">("loading");
   let loadError = $state("");
   let conflict = $state(false);
+  let saveFailure = $state("");
+  let draftAction = $state(false);
+  let comparingDraft = $state<{ mine: string; theirs: string; mineLabel: string; theirsLabel: string } | null>(null);
   let isNew = $state(false);
   let problems = $state<Problems | null>(null); // this file's counts, for its own code bar (app.problems: the focused file's)
   let docText = $state(""); // what the properties panel reads; set on every change of the text
@@ -84,6 +92,67 @@
   let showComments = $state(false);
   let commentCount = $state(0);
   let commentSel = $state<{ from: number; to: number; quote: string; anchor_line: number } | null>(null);
+  let readingTarget = $state.raw<FilePreviewTarget | null>(null);
+  let readingCard = $state.raw<HoverPreviewCard | null>(null);
+  let readingFailed = $state(false);
+  let readingWidth = $state(0);
+  const readingSheet = $derived(readingWidth < 860);
+  let readingMargin = $state<ReturnType<typeof LinkedNoteMargin>>();
+  let readingReturn: HTMLElement | null = null;
+
+  function keepReadingPlace(): void {
+    if (!ed || readingSheet) return;
+    ed.view.dispatch({ effects: ed.view.scrollSnapshot() });
+  }
+
+  function readInMargin(target: FilePreviewTarget, card?: HoverPreviewCard, focus = false, trigger?: HTMLElement): void {
+    if (!readingTarget) keepReadingPlace();
+    const active = document.activeElement;
+    readingReturn = trigger ?? (active instanceof HTMLElement && host.contains(active) ? active : readingReturn);
+    readingTarget = target;
+    readingCard = card ?? null;
+    readingFailed = false;
+    if (!card) void buildCardData(target).then((data) => {
+      if (readingTarget !== target) return;
+      readingCard = data;
+      readingFailed = !data;
+    }, () => { if (readingTarget === target) readingFailed = true; });
+    if (focus && !readingSheet) void tick().then(() => readingMargin?.focus());
+  }
+
+  function closeReading(restore = true): void {
+    keepReadingPlace();
+    const previous = readingReturn;
+    const inMargin = readingSheet || !!document.activeElement?.closest(".reading-margin");
+    readingTarget = null;
+    readingCard = null;
+    readingReturn = null;
+    if (restore && inMargin && previous) void tick().then(() => {
+      if (!readingTarget && panel.isActive && previous.isConnected) previous.focus({ preventScroll: true });
+    });
+  }
+
+  function openReadingTarget(): void {
+    const target = readingTarget;
+    if (!target) return;
+    closeReading(false);
+    openLink(target.path + (target.subpath ? `#${target.subpath}` : ""));
+  }
+
+  function readAtCaret(view: EditorView): boolean {
+    const target = linkedNoteAtCaret(view, path);
+    if (target) readInMargin(target, undefined, true);
+    else if (readingTarget) readingMargin?.focus();
+    return !!(target || readingTarget);
+  }
+
+  function readingKeys(e: KeyboardEvent): void {
+    if (!readingTarget || readingSheet || e.key !== "Escape" || e.defaultPrevented) return;
+    e.preventDefault();
+    e.stopPropagation();
+    closeReading();
+  }
+
   function openCommentOnSelection(): void {
     if (!ed) return;
     const doc = ed.view.state.doc;
@@ -156,7 +225,10 @@
   const fromDisk = (t: string) => { const nl = t.indexOf("\n"); crlf = nl > 0 && t[nl - 1] === "\r"; return crlf ? lf(t) : t; };
   const toDisk = (t: string) => (crlf ? t.replace(/\n/g, "\r\n") : t);
   const current = () => ed?.view.state.doc.toString() ?? saved;
-  const markDirty = (text = current()) => setDirty(panel.id, text !== saved);
+  const markDirty = (text = current()) => {
+    setDirty(panel.id, text !== saved);
+    if (text === saved && !conflict) saveFailure = "";
+  };
   // "dont autosave code files, but keep a temporary one just in case"
   const autosave = () => isMarkdown(path) || (settings.config?.editor.autosave_code ?? false);
   const RECOVERY = recoveryPath(path);
@@ -168,12 +240,39 @@
   let rescued = false; // text that could not be saved was put in the recovery copy (rescue)
   let recovered = $state<string | null>(null); // a recovery copy that differs from the file, offered back
   let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
+  let recoveryWrites = Promise.resolve();
+  function writeRecovery(text: string): Promise<void> {
+    const write = recoveryWrites.then(async () => { await api.putFile(RECOVERY, text); });
+    recoveryWrites = write.catch(() => {});
+    return write;
+  }
   // an empty copy means none: the API has no delete outside the trash, and a saved file needs no copy
   const keepRecovery = (now = false) => {
     clearTimeout(recoveryTimer);
-    const write = () => void api.putFile(RECOVERY, current() === saved ? "" : current()).catch(() => {});
+    const write = () => {
+      if (recovered !== null) return;
+      const text = current();
+      void writeRecovery(text === saved ? "" : text).catch(() => {});
+    };
     if (now) write(); else recoveryTimer = setTimeout(write, 600);
   };
+
+  function protectDraft(): void {
+    if (recovered !== null || disposed) return;
+    rescued = true;
+    keepRecovery(true);
+  }
+
+  function clearDraftCopy(): void {
+    if (!rescued || recovered !== null) return;
+    rescued = false;
+    void writeRecovery("").catch(() => { rescued = true; });
+  }
+
+  function flagConflict(): void {
+    conflict = true;
+    protectDraft();
+  }
 
   /** `closing`: the tab's last text, the editor already gone — saved all the same, or kept (rescue), never dropped. */
   async function save(force = false, closing?: string): Promise<void> {
@@ -181,8 +280,15 @@
     clearTimeout(timer);
     while (inflight) await inflight; // the text is read after: what was typed meanwhile goes too
     const text = closing ?? (ed ? current() : null);
-    if (text === null || (text === saved && !isNew)) return;
-    if (conflict && !force) { if (closing !== undefined) rescue(text); return; }
+    if (text === null || (text === saved && !isNew)) {
+      if (!conflict) { saveFailure = ""; clearDraftCopy(); }
+      return;
+    }
+    if (conflict && !force) {
+      if (closing !== undefined) rescue(text);
+      else protectDraft();
+      return;
+    }
     // in a room with another device that writes: it saves the shared text, which comes back here through Syncthing
     if (live && !live.writes() && !force) return;
     let again = false;
@@ -191,8 +297,9 @@
         const res = await api.putFile(path, toDisk(text), force || isNew ? undefined : mtime, true);
         mtime = res.mtime;
         saved = text;
-        if (!autosave()) keepRecovery(true);
-        else if (rescued) { rescued = false; void api.putFile(RECOVERY, "").catch(() => {}); }
+        if (!autosave() || (rescued && current() !== text)) keepRecovery(true);
+        else clearDraftCopy();
+        saveFailure = "";
         if (ed) void refreshGitGutter(ed.view, path); // what differs from git changed with this save
         isNew = false;
         conflict = false;
@@ -211,8 +318,11 @@
         if (err instanceof ApiError && err.status === 409) {
           const f = await api.file(path).catch(() => null);
           if (f && lf(f.text) === saved) { mtime = f.mtime; again = true; return; }
-          conflict = true;
-        } else toast(`Could not save ${shownPath(path)}`, errText(err), "error");
+          flagConflict();
+        } else if (closing === undefined) {
+          saveFailure = errText(err);
+          protectDraft();
+        }
         if (closing !== undefined) rescue(text);
       } finally {
         inflight = null;
@@ -240,7 +350,7 @@
         if (!edit) return;
         const shift = typed ? typed.insert.length - (typed.to - typed.from) : 0;
         const at = !typed || edit.to <= typed.from ? edit : edit.from >= typed.to ? { from: edit.from + shift, to: edit.to + shift, insert: edit.insert } : null;
-        if (!at) { conflict = true; return; }
+        if (!at) { flagConflict(); return; }
         base = now;
         merged = now.slice(0, at.from) + at.insert + now.slice(at.to);
       } else {
@@ -265,7 +375,7 @@
   /** The tab closed with text that could not be saved: kept in the recovery copy, offered back when the note opens. */
   function rescue(text: string) {
     rescued = true;
-    void rescueCopy(path, text, "Its text is kept: open the note again to get it back.");
+    void recoveryWrites.then(() => rescueCopy(path, text, "Its text is kept: open the note again to get it back."));
   }
 
   /** Shared live with the other devices that open the note (in a mirrored vault, the core splices the room to the server's). */
@@ -296,17 +406,59 @@
     timer = setTimeout(() => void save(), 600);
   }
 
-  async function reloadFromDisk() {
+  async function reloadFromDisk(expected = current()): Promise<void> {
     try {
       const f = await api.file(path);
+      if (!ed || disposed || current() !== expected) return;
       mtime = f.mtime;
       saved = fromDisk(f.text);
-      ed?.setDoc(saved);
       conflict = false;
+      saveFailure = "";
+      ed.setDoc(saved);
+      clearDraftCopy();
       markDirty();
     } catch (err) {
-      toast(`Could not reload ${shownPath(path)}`, String(err), "error");
+      toast(`Could not reload ${shownPath(path)}`, errText(err), "error");
     }
+  }
+
+  async function compareDisk(): Promise<void> {
+    draftAction = true;
+    try {
+      const file = await api.file(path);
+      if (!disposed) comparingDraft = { mine: current(), theirs: lf(file.text), mineLabel: "Your draft", theirsLabel: "On disk" };
+    } catch (err) {
+      toast("Could not read the disk version", errText(err), "error");
+    } finally { draftAction = false; }
+  }
+
+  async function keepBoth(): Promise<void> {
+    const draft = current();
+    const dot = path.lastIndexOf(".");
+    const hasExtension = dot > path.lastIndexOf("/") + 1;
+    const stem = hasExtension ? path.slice(0, dot) : path;
+    const ext = hasExtension ? path.slice(dot) : "";
+    draftAction = true;
+    try {
+      for (let n = 1; n <= 100; n++) {
+        const copyPath = `${stem} (draft${n === 1 ? "" : ` ${n}`})${ext}`;
+        if (!(await api.createFile(copyPath, toDisk(draft))).written) continue;
+        if (!disposed) await reloadFromDisk(draft);
+        toast("Draft saved as a separate file", shownPath(copyPath), "success", 9000, { label: "Open", run: () => openPath(copyPath) });
+        return;
+      }
+      throw new Error("No available name for the draft copy.");
+    } catch (err) {
+      toast("Could not save a separate draft", errText(err), "error");
+    } finally { draftAction = false; }
+  }
+
+  async function discardRecovery(): Promise<void> {
+    try {
+      await writeRecovery("");
+      recovered = null;
+      rescued = false;
+    } catch (err) { toast("Could not discard the recovery copy", errText(err), "error"); }
   }
 
   function takeSyncCopy(text: string): boolean {
@@ -472,6 +624,8 @@
       docText = saved;
       ed?.setDoc(saved, { keepUndo: true, fromDisk: true });
       conflict = false;
+      saveFailure = "";
+      clearDraftCopy();
       markDirty();
     });
   }
@@ -588,8 +742,18 @@
       "sep",
       ...items,
     ] }, restoreFocus);
+    const chooseLinkedNote = () => {
+      const links = linkedNotes(current(), path);
+      submenu(links.length ? links.map((target) => ({
+        label: shownName(target.path),
+        detail: target.path + (target.subpath ? `#${target.subpath}` : ""),
+        icon: "link" as const,
+        run: () => readInMargin(target, undefined, true, trigger),
+      })) : [{ info: "No linked notes on this page" }]);
+    };
     const direction = { label: "Toggle RTL / LTR text direction", hint: "Ctrl+Shift+X", icon: "text" as const, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:toggle-bidi", { detail: { view: ed?.view ?? null } })); } };
     const layout = () => submenu([
+      { label: "Reading style…", icon: "sliders", run: showReadingStyle },
       { label: smallText ? "Standard text size" : "Small text", icon: "text", run: () => { smallText = !smallText; } },
       { label: isFullWidth ? "Standard reading width" : "Full width page", icon: "maximize", run: () => void toggleFullWidth() },
       { label: typewriterOn ? "Typewriter mode: On" : "Typewriter mode", icon: "rows", run: () => { typewriterOn = !typewriterOn; applyTypewriter(); } },
@@ -609,6 +773,7 @@
             { label: "Reading layout…", icon: "sliders" as const, run: layout },
             { label: "Icon and cover…", icon: "image" as const, disabled: status !== "ready" || isPageLocked, run: appearance },
             { label: rawSource ? "Live preview mode" : "Raw Markdown (Ctrl+E)", hint: "Ctrl+E", icon: "code" as const, run: toggleSource },
+            { label: "Linked notes…", icon: "link" as const, disabled: status !== "ready" || drawn, run: chooseLinkedNote },
             { label: "Properties drawer", icon: "table" as const, run: handleToggleProperties },
             { label: "Add property", icon: "plus" as const, disabled: status !== "ready" || isPageLocked, run: addInlineProperty },
             { label: "Add comment on selection", icon: "notes" as const, run: openCommentOnSelection },
@@ -666,6 +831,11 @@
 
   onMount(() => {
     let heroSlot: HTMLDivElement | null = null;
+    const pinPreview = (event: Event) => {
+      const { target, card } = (event as CustomEvent<PinnedLinkPreview>).detail;
+      readInMargin(target, card);
+    };
+    host.addEventListener(PIN_LINK_PREVIEW, pinPreview);
     const tickInterval = setInterval(() => { nowTick = Date.now(); }, 30_000);
     const onToggleSource = () => {
       if (panel.isActive && ed && isMarkdown(path)) rawSource = ed.toggleSourceMode();
@@ -722,6 +892,9 @@
       });
       const initialLocked = isMarkdown(path) && (frontmatterOf(text)?.data?.locked === true || String(frontmatterOf(text)?.data?.locked ?? "").toLowerCase() === "true");
       ed.view.dispatch({ effects: StateEffect.appendConfig.of(lockSlot.of(lockExt(initialLocked))) });
+      if (isMarkdown(path)) ed.view.dispatch({ effects: StateEffect.appendConfig.of(
+        Prec.high(keymap.of([{ key: "Alt-Shift-Enter", run: readAtCaret }])),
+      ) });
       if (typewriterOn) applyTypewriter();
       if (isMarkdown(path)) {
         heroSlot = document.createElement("div");
@@ -736,7 +909,7 @@
       startLive();
       // unsaved text kept from last time (a code file's, or a note's that could not be saved: rescue); asked through the
       // listings, as most notes have none (a 404 on every open is logged as an error)
-      void readText(RECOVERY).then((r) => { if (!disposed && r && r !== text) { recovered = r; rescued = true; } });
+      void readText(RECOVERY).then((r) => { if (!disposed && r && r !== saved && r !== current()) { recovered = r; rescued = true; } });
       // the line was a one-shot jump; don't replay it on every layout restore
       if (line !== undefined) panel.updateParameters({ line: undefined });
       editors.set(panel.id, {
@@ -812,19 +985,26 @@
       }
     })();
 
+    let diskRead = 0;
     const offFs = on("fs", (e) => {
       if (isMarkdown(path) && touches(e.paths, (p) => p.endsWith(".md"))) refreshUpstream();
       if (!touches(e.paths, (p) => p === path || p.endsWith(`/${path}`))) return;
       if (inflight || !ed) return;
       // shared live: the others' edits arrive as edits, not as a reload of the file under the shared text
       if (live && live.others() > 0) { void api.file(path).then((f) => { mtime = f.mtime; saved = lf(f.text) === current() ? lf(f.text) : saved; markDirty(); }, () => {}); return; }
-      const dirty = current() !== saved;
+      const read = ++diskRead;
       void api.file(path).then((f) => {
-        if (f.mtime === mtime || lf(f.text) === current()) { mtime = f.mtime; return; }
-        if (dirty) { conflict = true; return; } // our next save would 409 anyway: say so now
+        if (disposed || !ed || inflight || read !== diskRead || f.mtime === mtime) return;
+        const text = lf(f.text);
+        const draft = current();
+        if (draft !== saved && text !== draft && text !== saved) { flagConflict(); return; }
         mtime = f.mtime;
+        if (text === saved && draft !== saved) return; // the file was touched, but its text is the same
         saved = fromDisk(f.text);
-        ed?.setDoc(saved);
+        conflict = false;
+        saveFailure = "";
+        ed.setDoc(saved);
+        clearDraftCopy();
         markDirty();
       }, () => {});
     });
@@ -836,6 +1016,7 @@
 
     return () => {
       disposed = true;
+      host.removeEventListener(PIN_LINK_PREVIEW, pinPreview);
       clearInterval(tickInterval);
       window.removeEventListener("kandinsky-toggle-source", onToggleSource);
       offFs();
@@ -879,7 +1060,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="editor-pane" class:is-md={isMarkdown(path)} class:full-width={isFullWidth} class:small-text={smallText} class:is-locked={isPageLocked} class:drawn ondragover={handlePaneDragOver} ondrop={handlePaneDrop}>
+<div class="editor-pane" class:is-md={isMarkdown(path)} class:full-width={isFullWidth} class:small-text={smallText} class:is-locked={isPageLocked} class:drawn ondragover={handlePaneDragOver} ondrop={handlePaneDrop} onkeydowncapture={readingKeys}>
   <PaneTopbar {path} title={shownName(path)} ariaLabel="Path" showFileIcon={!isMarkdown(path)}
     showLocation={isNotionShell() || (settings.config?.editor.breadcrumbs ?? true)}
     showTitle={!isMarkdown(path) || rawSource || drawn || status !== "ready" || !(settings.config?.editor.inline_title ?? true)}
@@ -918,20 +1099,33 @@
     {/snippet}
   </PaneTopbar>
   {#if conflict}
-    <div class="banner banner-warn" role="alert">
+    <div class="banner banner-warn" role="alert" data-testid="editor-conflict">
       <span><strong>{shownPath(path)}</strong> changed on disk while you were editing.</span>
       <span class="banner-actions">
-        <button class="btn btn-ghost" onclick={reloadFromDisk}>Load disk version</button>
-        <button class="btn primary" onclick={() => save(true)}>Keep mine (overwrite)</button>
+        <button class="btn btn-ghost" disabled={draftAction} onclick={() => void compareDisk()}>Compare versions</button>
+        <button class="btn btn-ghost" disabled={draftAction} onclick={() => void keepBoth()}>Keep both</button>
+        <button class="btn btn-ghost" disabled={draftAction} onclick={() => void reloadFromDisk()}>Load disk version</button>
+        <button class="btn primary" disabled={draftAction} onclick={() => save(true)}>Keep mine (overwrite)</button>
+      </span>
+    </div>
+  {:else if saveFailure}
+    <div class="banner banner-warn" role="alert" data-testid="editor-save-failed">
+      <span><strong>Draft not saved.</strong> {saveFailure}</span>
+      <span class="banner-actions">
+        <button class="btn btn-ghost" onclick={() => void copyText(current(), "Draft copied")}>Copy draft</button>
+        <button class="btn primary" onclick={() => void save()}>Retry save</button>
       </span>
     </div>
   {/if}
   {#if isMarkdown(path)}<SyncCopies {path} mine={current} take={takeSyncCopy} />{/if}
   {#if recovered !== null}
-    <div class="banner banner-warn" role="alert">
+    <div class="banner banner-warn" role="alert" data-testid="editor-recovered">
       <span>Unsaved changes to <strong>{shownPath(path)}</strong> were kept from last time.</span>
       <span class="banner-actions">
-        <button class="btn btn-ghost" onclick={() => { recovered = null; rescued = false; void api.putFile(RECOVERY, "").catch(() => {}); }}>Discard them</button>
+        <button class="btn btn-ghost" onclick={() => {
+          if (recovered !== null) comparingDraft = { mine: current(), theirs: recovered, mineLabel: "Current text", theirsLabel: "Recovered draft" };
+        }}>Compare recovered draft</button>
+        <button class="btn btn-ghost" onclick={() => void discardRecovery()}>Discard them</button>
         <button class="btn primary" disabled={isPageLocked} onclick={() => { ed?.setDoc(recovered ?? "", { keepUndo: true }); recovered = null; markDirty(); }}>Restore</button>
       </span>
     </div>
@@ -950,7 +1144,7 @@
   {#if drawn}<div class="note-view" bind:this={viewHost}></div>{/if}
   <!-- the format bar heads the note's column only: the Properties panel beside it runs the full height, its edge the
        one line between them -->
-  <div class="editor-row">
+  <div class="editor-row" bind:clientWidth={readingWidth}>
     <div class="editor-col">
       {#if isMarkdown(path) && status !== "error" && (settings.config?.editor.format_bar ?? false)}<FormatBar view={() => ed?.view ?? null} />{/if}
       <div class="editor-body">
@@ -978,9 +1172,18 @@
     {#if isMarkdown(path) && status === "ready" && (settings.config?.editor.properties === "panel" || propsPanel.open)}
       <PropertiesPanel text={docText} view={() => ed?.view ?? null} onopen={openLink} closable={settings.config?.editor.properties !== "panel"} />
     {/if}
+    {#if readingTarget}
+      <LinkedNoteMargin bind:this={readingMargin} title={shownName(readingTarget.path)} fragment={readingTarget.subpath}
+        card={readingCard} failed={readingFailed} sheet={readingSheet} onclose={closeReading} onopen={openReadingTarget} />
+    {/if}
   </div>
   {#if isMarkdown(path) && status !== "error" && showBacklinks && (settings.config?.editor.backlinks ?? true)}<Backlinks {path} />{/if}
 </div>
+
+{#if comparingDraft}
+  <SyncCompare title={shownPath(path)} mine={comparingDraft.mine} theirs={comparingDraft.theirs}
+    mineLabel={comparingDraft.mineLabel} theirsLabel={comparingDraft.theirsLabel} testid="draft-compare" oncancel={() => (comparingDraft = null)} />
+{/if}
 
 <style>
   .editor-pane { height: 100%; display: flex; flex-direction: column; background: var(--bg); position: relative; }
@@ -1029,5 +1232,5 @@
   .banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
     padding: 8px 14px; font-size: calc(13px * var(--ui-scale, 1)); border-bottom: 1px solid var(--border); }
   .banner-warn { background: color-mix(in srgb, var(--yellow) 14%, var(--bg)); color: var(--text); }
-  .banner-actions { display: flex; gap: 8px; }
+  .banner-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 </style>

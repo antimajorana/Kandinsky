@@ -1,0 +1,35 @@
+import { test, expect } from "@playwright/test";
+
+test("search offers spelling suggestions, recent choices and saved search words", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  await page.keyboard.press("Control+Shift+F");
+  const pane = page.locator(".search-pane");
+  const input = pane.getByLabel("Search", { exact: true });
+  await input.fill("hubabrd");
+  await expect(pane.getByText("Similar filenames")).toBeVisible();
+  await pane.getByRole("button", { name: /hubbard/i }).first().click();
+  await page.keyboard.press("Control+Shift+F");
+  await input.fill("");
+  await expect(pane.getByRole("button", { name: "hubabrd" })).toBeVisible();
+  await pane.getByRole("button", { name: "Clear history" }).click();
+  await expect(pane.getByText("Recent searches")).toHaveCount(0);
+  await input.fill("hubbard");
+  const result = pane.locator(".file-hit").filter({ hasText: "hubbard" }).first();
+  await expect(result.locator("mark").first()).toBeVisible();
+  await result.hover();
+  await expect(page.getByTestId("hover-preview")).toBeVisible();
+  await page.mouse.move(10,10);
+  await pane.getByRole("button", { name: "Save search" }).click();
+  await expect(pane.getByRole("button", { name: "Remove saved search" })).toBeVisible();
+  await input.fill("journal");
+  await expect(pane.locator(".file-hit").first()).toBeVisible();
+  const saved = page.getByTestId("sidebar").locator(".fav-row").filter({ hasText: "Search: hubbard" });
+  await saved.click();
+  await expect(input).toHaveValue("hubbard");
+  await input.fill("");
+  await pane.getByRole("button", { name: "hubbard", exact: true }).click();
+  await expect(input).toHaveValue("hubbard");
+  await pane.getByRole("button", { name: "Remove saved search" }).click();
+  await expect(saved).toHaveCount(0);
+});

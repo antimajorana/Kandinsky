@@ -16,11 +16,19 @@ In a note, select **Contents** to jump to a heading. Choose **Open outline** to 
 
 In **Library → References**, search by title, author or key. Use **Add paper** to look up a paper or drop a PDF into References. **Library actions** opens the inbox, folder scan, duplicate checks and Zotero tools. Select a paper and open **More** to copy citations or edit metadata. In a PDF, **More PDF actions** holds extra tools. On a narrow screen, open **Annotate** to choose a mark.
 
+Right-click a desktop tab and choose **Tab group** to organize related tabs within a pane. Use Ctrl+Shift+T to reopen the last closed file. Drag a favorite to reorder it, or use its menu to move it up or down. **File options** contains sorting, collapse and reveal.
+
+Open **Page actions → Reading layout → Reading style** to preview fonts, spacing, width and palette together. **Apply** changes text settings across the workspace. A page's own full-width or small-text override still applies. In a linked note preview, choose **Pin to reading margin**. You can also put the caret on a link and press Alt+Shift+Enter or use **Linked notes** in Page actions. Escape returns to the note.
+
+With **Search in workspace**, bookmark the current words to save them in Favorites. Clear the query to find saved searches and recent choices. A near match for a mistyped filename appears under **Similar filenames** when there are no direct hits. These suggestions never enter a replacement.
+
 ## Open a notebook
 
 Choose **Daybook** beside the title on Home, from **Journal**, or through F1. The original Today dashboard opens in Daybook when the vault has journal entries, notebook questions, or no other files. **Dashboard** switches back. Kandinsky remembers your choice on this device. A custom Home document stays in place. To embed the shelf on a page, add a `daybook` block.
 
-Each project with dated journal entries already has a cover. Choose **New notebook** to start with a research question, a source and a first step. The question is a regular note in `research/notebooks/<project>.md`. Select it to edit it. Selecting a source linked to a note opens that note.
+Choose **New notebook** and give it a name. The cover, research question, source and first step are optional. **Edit notebook** lets you change the artwork or add a question later. Each notebook has a regular note in `research/notebooks/<project>.md`. An existing collection of journal entries without a notebook note keeps a stable cover based on its name.
+
+Open **Recurring prompts** to write a template for a daily, weekday, weekly or monthly entry. Select a prompt on a matching day to add its text to your draft. You can edit it before saving. Skipping a day leaves the journal untouched.
 
 Select a marked day to read its entries. The arrows beside the date skip to another day with entries. On a phone, the calendar button shows the month. **Today** returns to the current date. Type in **Add a thought** and press Enter to save to the selected date. Shift+Enter adds a line. The pencil opens the title and next steps fields. Checking a step updates its original note. Save drafts before leaving the view.
 

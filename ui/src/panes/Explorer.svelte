@@ -13,10 +13,10 @@
   import { pick } from "../lib/palette.svelte";
   import { createNote } from "../lib/notes-system";
   import { inputDialog } from "../lib/confirm";
-  import { errText } from "../lib/text";
   import { atPointer, below, type MenuAt } from "../lib/menu";
   import type { PaneProps } from "../lib/dock";
-  import { open, openPath } from "../lib/dock";
+  import { getDock, open, openPath } from "../lib/dock";
+  import { resolveSpec } from "../lib/openers";
   import { materialsPane } from "../lib/materials";
   import { hydrateEmbeds } from "../lib/embeds";
   import { embedClass } from "../lib/markdown";
@@ -32,7 +32,8 @@
   import { api } from "../lib/api";
   import { explorerGo, paneFocus } from "../lib/registry";
   import { shownEntries, toggleShowAll, treeView } from "../lib/tree-view.svelte";
-  import { toast } from "../lib/state.svelte";
+  import { app, toast } from "../lib/state.svelte";
+  import { MoveHistory, type Move } from "../lib/explorer/move-history.svelte";
   import { sources, sourceOf, joinPath, parentPath, vaultSource, type Entry } from "../lib/file-sources.svelte";
   import { Browse, type Loc } from "../lib/explorer/browse.svelte";
   import { PlaceGroups } from "../lib/explorer/places.svelte";
@@ -48,8 +49,112 @@
 
   let { spec, panel }: PaneProps<"explorer"> = $props();
 
+  const fileViews = new Set(["editor", "pdf", "image", "table", "base", "excalidraw", "page", "notebook", "canvas"]);
+  async function moveFile(from: string, to: string): Promise<void> {
+    const dock = getDock();
+    const follow = (dock?.panels ?? []).flatMap((tab) => {
+      const { kind, path } = tab.params ?? {};
+      if (typeof path !== "string" || !fileViews.has(kind) || (path !== from && !path.startsWith(from + "/"))) return [];
+      return [{ tab, path, next: to + path.slice(from.length) }];
+    });
+    if (follow.some(({tab}) => app.dirty[tab.id])) throw Error("Save open changes before moving this file or folder.");
+    await api.move(from, to);
+    // Close the old clean tab after following the move. The delayed missing-file check otherwise
+    // opens the destination again and switches away from Explorer while its menu is in use.
+    for (const { tab, path, next } of follow) {
+      if (dock?.getPanel(tab.id) !== tab || tab.params?.path !== path) continue;
+      open(resolveSpec(next), { activate: tab.api.isActive });
+      if (!app.dirty[tab.id] && dock?.getPanel(tab.id) === tab) tab.api.close();
+    }
+  }
+  const history = new MoveHistory((path) => api.exists(path), moveFile, async (path) => {
+    // Do not read large files into memory or assume folder metadata identifies its contents.
+    if (!globalThis.crypto?.subtle) return undefined;
+    const stat = async () => (await api.tree(parentPath(path), true)).find((e) => e.path === path);
+    const entry = await stat();
+    if (!entry || entry.kind !== "file" || entry.size === undefined || entry.modified === undefined || entry.size > 10 * 1024 * 1024) return undefined;
+    const blob = await api.raw(path);
+    if (blob.size !== entry.size) return undefined;
+    const digest = Array.from(new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", await blob.arrayBuffer())), (n) => n.toString(16).padStart(2, "0")).join("");
+    const after = await stat();
+    if (!after || after.kind !== entry.kind || after.size !== entry.size || after.modified !== entry.modified) return undefined;
+    return { kind: "file" as const, size: entry.size, modified: entry.modified, digest };
+  });
+  $effect(() => { history.selectVault(app.workspace?.root ?? ""); });
+  let batch = $state<{ entries: Entry[]; folder: string } | null>(null);
+  let duplicateReport = $state<string[] | null>(null);
+  let checkingDuplicates = $state(false);
+  let comparison = 0;
+  function stopComparing() {
+    comparison++;
+    checkingDuplicates = false;
+    duplicateReport = null;
+  }
+  async function findDuplicates() {
+    if (!globalThis.crypto?.subtle) {
+      duplicateReport = ["File comparison requires a secure browser context with Web Crypto. Open this vault over HTTPS or localhost."];
+      return;
+    }
+    const mine = ++comparison;
+    const folder = loc.path;
+    const files = shown.filter((e) => e.kind === "file" && e.size !== undefined && e.size <= 10 * 1024 * 1024);
+    const groups = new Map<number, Entry[]>();
+    for (const file of files) {
+      const bySize = groups.get(file.size!) ?? [];
+      bySize.push(file);
+      groups.set(file.size!, bySize);
+    }
+    const candidates = [...groups.values()].filter((group) => group.length > 1);
+    if (candidates.reduce((n,g) => n + g.length,0) > 500 || candidates.reduce((n,g) => n + g[0].size! * g.length,0) > 200 * 1024 * 1024) {
+      duplicateReport = ["Narrow the filter to compare up to 500 possible matches or 200 MB at a time."];
+      return;
+    }
+    checkingDuplicates = true;
+    duplicateReport = null;
+    try {
+      const matches: string[] = [];
+      for (const group of candidates) {
+        const sets = new Map<string, string[]>();
+        for (const file of group) {
+          if (mine !== comparison) return;
+          const blob = await api.raw(joinPath(folder, file.name));
+          if (blob.size !== file.size) throw Error("A file changed during the scan. Try again.");
+          const hash = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", await blob.arrayBuffer())).join("-");
+          const names = sets.get(hash) ?? [];
+          names.push(file.name);
+          sets.set(hash, names);
+        }
+        for (const names of sets.values()) if (names.length > 1) matches.push(names.join(" = "));
+      }
+      if (mine !== comparison) return;
+      duplicateReport = matches.length ? matches : ["No identical files found among the visible files up to 10 MB."];
+    } catch (e) { if (mine === comparison) duplicateReport = [`Could not compare files: ${e instanceof Error ? e.message : String(e)}`]; }
+    finally { if (mine === comparison) checkingDuplicates = false; }
+  }
+  let prefix = $state("");
+  let suffix = $state("");
+  let batchConflicts = $state<string[] | null>(null);
+  const batchMoves = $derived.by(() => (batch?.entries ?? []).map((entry) => {
+    const name = basename(entry.name), cut = entry.kind === "file" ? name.lastIndexOf(".") : -1;
+    const stem = cut > 0 ? name.slice(0, cut) : name, ext = cut > 0 ? name.slice(cut) : "";
+    const parent = parentPath(joinPath(batch!.folder, entry.name));
+    return { from: joinPath(batch!.folder, entry.name), to: joinPath(parent, `${prefix}${stem}${suffix}${ext}`) };
+  }));
+  $effect(() => {
+    const moves = batchMoves, active = batch;
+    if (!active) return;
+    let cancelled = false;
+    batchConflicts = null;
+    const invalid = prefix.includes("/") || suffix.includes("/") || prefix.includes("\\") || suffix.includes("\\") || moves.some((m) => m.from === m.to) || new Set(moves.map((m) => m.to)).size !== moves.length || moves.some((m) => moves.some((n) => n.from === m.to));
+    if (invalid) { batchConflicts = ["Choose a prefix or suffix that gives every item a new, distinct name."]; return; }
+    void Promise.all(moves.map(async (m) => await api.exists(m.to) ? `${m.to} already exists` : ""))
+      .then((results) => { if (!cancelled) batchConflicts = results.filter(Boolean); })
+      .catch(() => { if (!cancelled) batchConflicts = ["Could not check destinations."]; });
+    return () => { cancelled = true; };
+  });
   let editing = $state<Editing | null>(null);
   let confirm = $state<Confirm | null>(null);
+  let settlingMove = $state(false);
   let msg = $state<{ text: string; kind: SayKind; open?: string } | null>(null);
   const say = (text: string, kind: SayKind = "ok", open?: string) => { msg = { text, kind, open }; };
 
@@ -59,8 +164,16 @@
     file: (path) => { const h = here(); if (h) void act.openFile(h, path); },
     stale: (text) => say(text, "bad"),
     shown: (loc) => places.markUp(loc),
-    left: () => { editing = null; confirm = null; },
+    left: () => { editing = null; confirm = null; batch = null; stopComparing(); },
   });
+  const folderBusy = $derived(settlingMove || history.busy || b.refreshing);
+
+  async function finishMove(work: () => Promise<void>): Promise<void> {
+    if (settlingMove || history.busy) return;
+    settlingMove = true;
+    try { await work(); }
+    finally { settlingMove = false; }
+  }
 
   // List or Thumbnails: remembered in this browser (one choice for every explorer tab)
   const VIEW = "kandinsky.explorer.view";
@@ -211,7 +324,7 @@
   function here(): Here | null {
     const s = src;
     if (!s) return null;
-    return { src: s, loc: b.loc, isVault, title: placeTitle, say, focus: focusList, reload: (keep) => b.reload(keep),
+    return { history, src: s, loc: b.loc, isVault, title: placeTitle, say, focus: focusList, reload: (keep) => b.reload(keep),
       ask: (c) => { msg = null; confirm = c; } };
   }
   const run = <A extends unknown[]>(f: (h: Here, ...a: A) => unknown, ...a: A) => { const h = here(); if (h) void f(h, ...a); };
@@ -220,7 +333,10 @@
   function finishEdit(value: string, ok: boolean): void {
     const ed = editing;
     editing = null;
-    if (ed) run(act.finishEdit, ed, value, ok); else focusList();
+    const h = here();
+    if (!ed || !h) { focusList(); return; }
+    if (h.isVault && ed.kind === "rename" && ok) void finishMove(() => act.finishEdit(h, ed, value, ok));
+    else void act.finishEdit(h, ed, value, ok);
   }
 
   /** Back / Forward over the explorer (lib/pane-nav.ts): its own folders first. */
@@ -271,11 +387,17 @@
   }
 
   function moreMenu(ev: MouseEvent): void {
+    if (folderBusy) return;
     const items: MenuItem[] = [
       { label: "List", icon: view === "list" ? "check" : "rows", run: () => setView("list") },
       { label: "Thumbnails", icon: view === "thumbs" ? "check" : "grid", run: () => setView("thumbs") },
       { label: preview ? "Hide preview" : "Show preview", icon: "panel-right", run: () => setPreview(!preview) },
     ];
+    if (isVault) items.push(
+      { label: "Find identical files…", icon: "search", disabled: checkingDuplicates, run: () => void findDuplicates() },
+      { label: "Undo file move", detail: "Checks file content, size and modification time", icon: "arrow-up", disabled: !history.undo.length || history.busy, run: () => void travelMoves("undo") },
+      { label: "Redo file move", detail: "Checks file content, size and modification time", icon: "arrow-down", disabled: !history.redo.length || history.busy, run: () => void travelMoves("redo") },
+    );
     if (isVault) items.push({ label: "View as Base", icon: "table", run: () => open(materialsPane(loc.path)) });
     items.push("sep",
       { label: "Sort by…", icon: "arrow-down", run: () => {
@@ -303,6 +425,7 @@
     // several picked and the click on one of them: what can be done to all of them
     if (e && pickedEntries.length > 1 && picked.includes(e.name)) {
       const many = pickedEntries;
+      if (s.rename && isVault) items.push({ label: `Rename ${many.length} items…`, icon: "edit", run: () => { prefix = ""; suffix = ""; batch = { entries: many, folder: loc.path }; } });
       if (s.rename && isVault) items.push({ label: `Move ${many.length} items to…`, icon: "folder-open", run: () => moveTo(many) });
       if (s.remove) items.push({ label: isVault ? `Move ${many.length} items to Trash…` : `Delete ${many.length} items…`, icon: "close", danger: true, run: () => run(act.askDeleteMany, many) });
       items.push({ label: "Clear the picks", icon: "close", hint: "Esc", run: () => { picked = []; } });
@@ -331,7 +454,8 @@
   /** "Move to…": a folder of the vault chosen in the palette (the folders the vault has, this one's first), the entry
    *  moved there with the source's own rename (the vault's: links into it kept up to date by the core's move). */
   function moveTo(es: Entry[]): void {
-    const froms = es.map((e) => joinPath(loc.path, e.name));
+    const folder = loc.path;
+    const froms = es.map((e) => joinPath(folder, e.name));
     const dirs = new Set<string>([""]);
     for (const f of vaultFiles()) for (let i = f.indexOf("/"); i > 0; i = f.indexOf("/", i + 1)) dirs.add(f.slice(0, i));
     const options = [...dirs].filter((d) => d !== loc.path && !froms.some((f) => d === f || d.startsWith(`${f}/`))).sort((a, b) => a.localeCompare(b));
@@ -339,16 +463,34 @@
     pick({
       placeholder: `Move ${what} into which folder?`, tag: "Move to", icon: "folder-open",
       items: options.map((d) => ({ value: d, title: d || "The vault's top", detail: d ? undefined : "/", icon: "folder" })),
-      onpick: async (dir) => {
-        const failed: string[] = [];
-        for (const e of es) {
-          try { await src!.rename!(loc.place, joinPath(loc.path, e.name), joinPath(dir, e.name)); }
-          catch (err) { failed.push(`${e.name}: ${errText(err)}`); }
-        }
-        say(failed.length ? `Not all moved — ${failed.join("; ")}` : `Moved ${what} into ${dir || "the vault's top"}.`, failed.length ? "bad" : "ok", es.length === 1 ? joinPath(dir, es[0].name) : undefined);
+      onpick: (dir) => finishMove(async () => {
+        const result = await history.apply(es.map((e) => ({ from: joinPath(folder, e.name), to: joinPath(dir, e.name) })));
         picked = [];
-        void b.reload();
-      },
+        await b.reload();
+        reportMoves(result, `Moved ${what} into ${dir || "the vault's top"}.`);
+      }),
+    });
+  }
+  function reportMoves(result: { completed: Move[]; failed: string[] }, success: string) {
+    say(result.failed.length ? `${result.completed.length} completed; ${result.failed.join("; ")}` : success + (result.completed.some((m) => !m.identity) ? " Some items cannot be undone safely (file is too large, a folder, or content verification is unavailable)." : "") + (history.error ? ` ${history.error}` : ""), result.failed.length ? "bad" : "ok");
+  }
+  function travelMoves(direction: "undo" | "redo") {
+    return finishMove(async () => {
+      const result = await history.travel(direction);
+      await b.reload();
+      reportMoves(result, `${direction === "undo" ? "Undid" : "Redid"} ${result.completed.length} move(s).`);
+    });
+  }
+  async function applyBatch() {
+    if (!batch || !batchConflicts || batchConflicts.length) return;
+    const moves = batchMoves;
+    batch = null;
+    await finishMove(async () => {
+      const result = await history.apply(moves);
+      picked = [];
+      await b.reload();
+      reportMoves(result, `Renamed ${result.completed.length} items.`);
+      focusList();
     });
   }
   /** "New note here": a note in this folder, made the way every new note is (its template, the vault's rules). */
@@ -501,7 +643,7 @@
       {#if isVault || src?.mkdir || src?.upload}
         <button class="new" title="New or upload" aria-label="New or upload" aria-haspopup="menu" onclick={newMenu}><Icon name="plus" size={15} /><span>New</span></button>
       {/if}
-      <button class="icon-btn more-btn" title="Folder actions" aria-label="Folder actions" aria-haspopup="menu" onclick={moreMenu}><Icon name="more" size={16} /></button>
+      <button class="icon-btn more-btn" title="Folder actions" aria-label="Folder actions" aria-haspopup="menu" disabled={folderBusy} onclick={moreMenu}><Icon name="more" size={16} /></button>
     </header>
     {#if filtering}
       <div class="filter-box">
@@ -510,6 +652,19 @@
           onkeydown={(e) => { e.stopPropagation(); if (e.key === "Escape") closeFilter(); else if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); focusList(); } }} />
         {#if isVault}<button class="in-filter" class:on={deep} aria-pressed={deep} aria-label="Below" title="Include subfolders" onclick={() => (deep = !deep)}><Icon name="folder-tree" size={14} /><span>Include subfolders</span></button>{/if}
         <button class="icon-btn" aria-label="Close filter" onclick={closeFilter}><Icon name="close" size={15} /></button>
+      </div>
+    {/if}
+    {#if checkingDuplicates}<div class="batch" role="status">Comparing files… <button class="btn" onclick={stopComparing}>Cancel</button></div>{/if}
+    {#if duplicateReport}<div class="batch" role="region" aria-label="Identical files"><strong>Identical files</strong><ul>{#each duplicateReport as line}<li>{line}</li>{/each}</ul><button class="btn" onclick={() => { duplicateReport = null; }}>Close</button></div>{/if}
+    {#if batch}
+      <div class="batch" role="region" aria-label="Batch rename">
+        <strong>Rename {batch.entries.length} items</strong>
+        <div class="batch-fields"><label>Prefix <input bind:value={prefix} /></label><label>Suffix <input bind:value={suffix} /></label></div>
+        <p>Extensions stay unchanged.</p>
+        <ul aria-label="Rename preview">{#each batchMoves as move}<li>{move.from} → {move.to}</li>{/each}</ul>
+        {#if batchConflicts === null}<p>Checking destinations…</p>{:else if batchConflicts.length}<p role="alert">{batchConflicts.join("; ")}</p>{/if}
+        <div><button class="btn" disabled={batchConflicts === null || batchConflicts.length > 0 || history.busy} onclick={() => void applyBatch()}>Rename items</button>
+          <button class="btn" onclick={() => { batch = null; focusList(); }}>Cancel</button></div>
       </div>
     {/if}
     {#if confirm}
@@ -595,7 +750,7 @@
       {/if}
     </div>
     <div class="status">
-      <span class="msg {msg?.kind ?? ''}" role="status">{msg?.text ?? ""}</span>
+      <span class="msg {msg?.kind ?? ''}" role="status">{msg?.text ?? history.error}</span>
       {#if msg?.open}{@const o = msg.open}<button onclick={() => openPath(o)}>Open</button>{/if}
       {#if b.mode === "ready"}
         {@const dirs = shown.filter((e) => e.kind === "dir").length}
@@ -669,6 +824,12 @@
   .btn:hover { color: var(--text); background: var(--bg-hover); border-color: var(--border-strong); }
   .btn.danger { color: var(--accent-fg); background: var(--red); border-color: var(--red); }
   .btn:focus-visible, .icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .batch { padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--bg-elev); }
+  .batch-fields { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .batch-fields label { display: flex; gap: 5px; align-items: center; }
+  .batch-fields input { min-width: 0; width: 10em; }
+  .batch p { margin: 5px 0; color: var(--text-muted); }
+  .batch ul { max-height: 120px; overflow: auto; margin: 6px 0; padding-left: 20px; overflow-wrap: anywhere; }
   .confirm { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bg-elev); border-bottom: 1px solid var(--border); flex: none; }
   .confirm span { flex: 1; min-width: 0; }
   .list { flex: 1; min-height: 0; overflow: auto; padding: 6px clamp(6px, 2cqw, 28px) 16px; outline: none; }

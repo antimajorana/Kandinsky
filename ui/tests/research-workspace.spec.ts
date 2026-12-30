@@ -165,7 +165,7 @@ test("Base form, validation, rectangular paste, guarded undo",async({page})=>{
   expect(await read(page,"trials/A.md")).toContain("phase: complete");
   await put(page,"trials/B.md","Other edit\n");
   await dialog.getByText(/Undo last edit/).click();
-  await expect(dialog.getByText(/Changed since preview/)).toBeVisible();
+  await expect(dialog.getByText(/The note changed after this edit/)).toBeVisible();
   expect(await read(page,"trials/A.md")).toContain("phase: open");
   expect(await read(page,"trials/B.md")).toBe("Other edit\n");
   await dialog.getByText("Close",{exact:true}).click();
@@ -202,6 +202,7 @@ test("portable layout preview strips executable panes and checks missing paths",
   let leaf=layout.grid.root;
   while (Array.isArray(leaf.data)) leaf=leaf.data[0];
   leaf.data.views.push("terminal","absent");
+  leaf.data.tabGroups=[{id:"old",label:" Notes ",color:"invalid",collapsed:false,panelIds:["absent","terminal","absent"],componentParams:{command:"omit"}}];
   layout.panels.terminal={params:{kind:"terminal",command:"example"}};
   layout.panels.absent={params:{kind:"editor",path:"Old/Introduction.md"}};
   await put(page,"new-layout/Introduction.md","# Introduction\n");
@@ -216,6 +217,11 @@ test("portable layout preview strips executable panes and checks missing paths",
   const stored=await read(page,".kandinsky/workspaces/Portable test.json");
   expect(stored).toContain("new-layout/Introduction.md");
   expect(stored).not.toContain("example");
+  const saved=JSON.parse(stored).dock;
+  const mapped=Object.keys(saved.panels).find(k=>saved.panels[k].params.path==="new-layout/Introduction.md");
+  let branch=saved.grid.root;
+  while (Array.isArray(branch.data)) branch=branch.data[0];
+  expect(branch.data.tabGroups).toEqual([{id:expect.any(String),label:"Notes",color:"blue",collapsed:false,panelIds:[mapped]}]);
   await pane.getByText("Portable test",{exact:true}).click();
   await expect(page.getByText("Workspace “Portable test” could not be opened")).toHaveCount(0);
 });

@@ -239,3 +239,171 @@ test("a formula is written, changed and removed from the Properties popover, its
   await expect(pop).toHaveCount(0);
   await expect(pane.getByRole("button", { name: "View options" })).toBeFocused(); // Esc gives the focus back
 });
+
+test("a Base range copies as TSV and pastes through a revision-checked review", async ({ page, request }) => {
+  const base = "db/grid-clipboard.base", a = "db/grid-clipboard/a.md", b = "db/grid-clipboard/b.md";
+  const first = "---\nlabel: Alpha\npoints: 1\n---\nFirst body.\n";
+  const second = "---\nlabel: Beta\npoints: 2\n---\nSecond body.\n";
+  try {
+    expect((await put(request, a, first)).ok()).toBe(true);
+    expect((await put(request, b, second)).ok()).toBe(true);
+    expect((await put(request, base, `filters: 'file.inFolder("db/grid-clipboard")'
+form: [{key: points, kind: number}]
+views:
+  - name: Clipboard
+    order: [file.name, label, points]
+    sort: [{property: file.name, direction: ASC}]
+`)).ok()).toBe(true);
+    const pane = await openBase(page, "grid-clipboard.base");
+    const noteName = pane.locator("tbody tr").first().getByRole("gridcell").first();
+    await noteName.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.press("Shift+ArrowDown");
+    await expect(pane.locator('[aria-selected="true"]')).toHaveCount(4);
+    const copied = await page.evaluate(() => {
+      const clipboardData = new DataTransfer();
+      document.activeElement?.dispatchEvent(new ClipboardEvent("copy", {bubbles:true, cancelable:true, clipboardData}));
+      return clipboardData.getData("text/plain");
+    });
+    expect(copied).toBe("Alpha\t1\nBeta\t2");
+    await page.evaluate(() => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", '"Updated\nlabel"\t5\nSecond\t7');
+      document.activeElement?.dispatchEvent(new ClipboardEvent("paste", {bubbles:true, cancelable:true, clipboardData}));
+    });
+    const review = page.getByRole("dialog", {name: "Data tools"});
+    await expect(review.getByRole("heading", {name: "Review pasted cells"})).toBeVisible();
+    const apply = review.getByRole("button", {name: "Apply 2 changes"});
+    await expect(apply).toBeEnabled();
+    expect(await text(request, a)).toBe(first);
+    expect(await text(request, b)).toBe(second);
+    const edited = first.replace("First body.", "Edited outside the Base.");
+    expect((await put(request, a, edited)).ok()).toBe(true);
+    await apply.click();
+    await expect(review.getByRole("alert")).toContainText("Changed since preview");
+    await expect.poll(() => text(request, b)).toContain("points: 7");
+    expect(await text(request, a)).toBe(edited);
+    expect(await text(request, b)).toContain("Second body.");
+  } finally {
+    for (const path of [base, a, b]) await request.post(`/api/fs/trash?path=${encodeURIComponent(path)}`, {headers:H});
+  }
+});
+
+test("frozen Base columns and formatting persist through a normal view edit", async ({ page, request }, info) => {
+  const base = "db/grid-display.base", a = "db/grid-display/a.md", b = "db/grid-display/b.md";
+  try {
+    expect((await put(request, a, "---\npoints: 3\ncomment: Input\n---\n")).ok()).toBe(true);
+    expect((await put(request, b, "---\npoints: 8\ncomment: Output\n---\n")).ok()).toBe(true);
+    expect((await put(request, base, `filters: 'file.inFolder("db/grid-display")'
+views:
+  - name: Display
+    order: [file.name, points, comment]
+    columnSize: {file.name: 120, note.points: 120, note.comment: 1200}
+`)).ok()).toBe(true);
+    const pane = await openBase(page, "grid-display.base");
+    const points = pane.getByRole("button", {name: "Points", exact:true});
+    await points.click();
+    await page.getByRole("menuitem", {name: "Freeze through “Points”"}).click();
+    await expect(pane.locator("thead th.frozen")).toHaveCount(2);
+    const pointX = (await points.boundingBox())!.x;
+    await pane.locator(".scroll").evaluate(el => { el.scrollLeft = 120; });
+    await expect.poll(async () => (await points.boundingBox())?.x).toBe(pointX);
+    await points.click();
+    await page.getByRole("menuitem", {name: "Conditional formatting…"}).click();
+    const rule = page.getByRole("dialog", {name: "Conditional formatting"});
+    await rule.getByLabel("Condition").selectOption("greater");
+    await rule.getByLabel("Value").fill("5");
+    await rule.getByLabel("Highlight color").selectOption("green");
+    await rule.getByRole("button", {name: "Save rule"}).click();
+    await expect(pane.locator('td[data-highlight="green"]')).toHaveText("8");
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate(t => document.documentElement.setAttribute("data-theme", t), theme);
+      await pane.screenshot({path: info.outputPath(`base-display-${theme}.png`)});
+    }
+    await points.click();
+    await page.getByRole("menuitem", {name: "Sort descending"}).click();
+    await expect(pane.locator("tbody tr").first()).toContainText("8");
+    const source = await text(request, base);
+    expect(source).toContain("frozenThrough: points");
+    expect(source).toContain("condition: greater");
+    await page.reload();
+    await openFile(page, "grid-display.base");
+    await expect(pane.locator("thead th.frozen")).toHaveCount(2);
+    await expect(pane.locator('td[data-highlight="green"]')).toHaveText("8");
+  } finally {
+    for (const path of [base, a, b]) await request.post(`/api/fs/trash?path=${encodeURIComponent(path)}`, {headers:H});
+  }
+});
+
+test("Base bulk undo and redo survive reopening and skip a newer revision", async ({ page, request }) => {
+  test.setTimeout(60_000);
+  const base = "db/bulk-history.base", a = "db/bulk-history/a.md", b = "db/bulk-history/b.md";
+  const journal = `.kandinsky/cache/base-bulk/${base}/history.json`;
+  const first = "---\npoints: 1\n---\nFirst body.\n", second = "---\npoints: 2\n---\nSecond body.\n";
+  async function tools() {
+    await openFile(page, "bulk-history.base");
+    await page.locator(".base-pane").getByRole("button", {name: "View options"}).click();
+    await page.getByRole("menuitem", {name: "Data tools"}).click();
+    return page.getByRole("dialog", {name: "Data tools"});
+  }
+  try {
+    expect((await put(request, a, first)).ok()).toBe(true);
+    expect((await put(request, b, second)).ok()).toBe(true);
+    expect((await put(request, base, `filters: 'file.inFolder("db/bulk-history")'
+form: [{key: points, kind: number}]
+views: [{type: table}]
+`)).ok()).toBe(true);
+    await page.goto("/");
+    let dialog = await tools();
+    await dialog.getByRole("button", {name: "Select visible"}).click();
+    await dialog.getByLabel("Properties").fill("points");
+    await dialog.getByPlaceholder("New value").fill("12");
+    await dialog.getByRole("button", {name: "Preview changes"}).click();
+    await dialog.getByRole("button", {name: "Apply 2 changes"}).click();
+    await expect(dialog.getByRole("button", {name: "Undo last edit · 2 rows"})).toBeEnabled();
+    expect(await text(request, a)).toContain("points: 12");
+    const sameText = await text(request, b);
+    // Replacing a file with identical bytes still changes its revision.
+    expect((await put(request, b, sameText)).ok()).toBe(true);
+    const disk = JSON.parse(await text(request, journal));
+    const before = disk.undo[0].rows.find((row: {path:string}) => row.path === b).afterTime;
+    const after = await request.get(`/api/file?path=${encodeURIComponent(b)}`, {headers:H}).then(r => r.json());
+    expect(after.mtime).not.toBe(before);
+
+    await page.reload();
+    dialog = await tools();
+    await dialog.getByRole("button", {name: "Undo last edit · 2 rows"}).click();
+    await expect(dialog.getByRole("alert")).toContainText("The note changed after this edit");
+    expect(await text(request, a)).toBe(first);
+    expect(await text(request, b)).toBe(sameText);
+    await expect(dialog.getByText("Skipped 1 row with newer revisions.")).toBeVisible();
+
+    await page.reload();
+    dialog = await tools();
+    await dialog.getByRole("button", {name: "Redo last edit · 1 row"}).click();
+    await expect(dialog.getByText("1 row reapplied.")).toBeVisible();
+    expect(await text(request, a)).toContain("points: 12");
+    expect(await text(request, b)).toBe(sameText);
+
+    await dialog.getByRole("checkbox", {name: a}).check();
+    await dialog.getByLabel("Properties").fill("points");
+    await dialog.getByPlaceholder("New value").fill("25");
+    await dialog.getByRole("button", {name: "Preview changes"}).click();
+    await dialog.getByRole("button", {name: "Apply 1 changes"}).click();
+    await expect(dialog.getByText("1 row updated.")).toBeVisible();
+    const undo = dialog.getByRole("button", {name: "Undo last edit · 1 row"});
+    await undo.click();
+    await expect.poll(() => text(request, a)).toContain("points: 12");
+    await undo.click();
+    await expect.poll(() => text(request, a)).toBe(first);
+    const redo = dialog.getByRole("button", {name: "Redo last edit · 1 row"});
+    await redo.click();
+    await expect.poll(() => text(request, a)).toContain("points: 12");
+    await redo.click();
+    await expect.poll(() => text(request, a)).toContain("points: 25");
+    expect(await text(request, b)).toBe(sameText);
+  } finally {
+    for (const path of [journal, base, a, b]) await request.post(`/api/fs/trash?path=${encodeURIComponent(path)}`, {headers:H});
+  }
+});

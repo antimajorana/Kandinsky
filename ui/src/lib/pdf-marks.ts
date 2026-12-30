@@ -152,7 +152,7 @@ export interface MarksView {
   change(ops: Op[]): Promise<readonly Mark[]>;
   reload(): void;
   /** Scrolls to mark `id` once its page is drawn and makes it blink (a `[[note#^m-…]]` link); false if not found. */
-  flash(id: string): Promise<boolean>;
+  flash(id: string, wanted?: () => boolean): Promise<boolean>;
   stop(): void;
 }
 
@@ -198,8 +198,8 @@ export function attachPdfMarks(reader: Reader, pdf: string, changed: (marks: rea
     note: () => state.note,
     async change(ops) { const m = await api.changePdfMarks(pdf, ops); if (!gone) set(m); return m.marks; },
     reload: () => void load(),
-    async flash(id) {
-      for (let t = 0; t < 50 && !gone; t++) { // the marks load and the page draws first: up to 5 s
+    async flash(id, wanted = () => true) {
+      for (let t = 0; t < 50 && !gone && wanted(); t++) { // the marks load and the page draws first: up to 5 s
         const m = state.marks.find((x) => x.id === id);
         const g = m && reader.pageLayer(m.page)?.querySelector<SVGGElement>(`svg.kandinsky-marks [data-mark="${id}"]`);
         if (g) {

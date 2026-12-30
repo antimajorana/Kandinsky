@@ -3,13 +3,15 @@
 // reference in rendered Markdown, KaTeX, or CodeMirror source/live-preview lines — opens a crisp
 // Notion × Bauhaus `Popover.svelte` card with full `<Markdown>` + KaTeX rendering.
 import { EditorView } from "@codemirror/view";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import type { SyntaxNode } from "@lezer/common";
 import { mount, unmount } from "svelte";
 import Popover, { type HoverPreviewCard, type VirtualAnchor } from "../components/Popover.svelte";
 import { api } from "./api";
 import { paneElement } from "./dock-panels";
 import { noteEquations, numberedTex, texKey } from "./equations";
 import { fences } from "./fence-walk";
-import { renderMarkdown, stripFrontmatter } from "./markdown";
+import { md, renderMarkdown, stripComments, stripFrontmatter } from "./markdown";
 import { renderMathInto } from "./math";
 import { sectionOf } from "./note-anchor";
 import { dirOf, IMAGE_RE, shownName } from "./paths";
@@ -20,8 +22,9 @@ import { tabs } from "./tabs.svelte";
 import { resolveLink } from "./vault";
 import { wikilinksIn } from "./wikilink-syntax";
 
+export type FilePreviewTarget = { kind: "file"; path: string; title?: string; subpath?: string; page?: number };
 export type PreviewTarget =
-  | { kind: "file"; path: string; title?: string; subpath?: string; page?: number }
+  | FilePreviewTarget
   | { kind: "equation"; notePath: string; ref: string; tex?: string; label?: string; number?: string }
   | { kind: "url"; url: string }
   | { kind: "pane"; title: string; detail: string }
@@ -37,6 +40,10 @@ const PAREN_EQ_RE = /\(([A-Za-z0-9.:*-]{1,24})\)/g;
 
 /** The note an element of a note belongs to: the editor or reading view around it says (`data-note`). */
 const noteOf = (el: Element | null): string => el?.closest<HTMLElement>("[data-note]")?.dataset.note ?? "";
+export const PIN_LINK_PREVIEW = "kandinsky:pin-link-preview";
+export type PinnedLinkPreview = { target: FilePreviewTarget; card: HoverPreviewCard };
+export const isNotePreview = (t: PreviewTarget | null): t is FilePreviewTarget =>
+  t?.kind === "file" && /\.(md|markdown)$/i.test(t.path);
 
 /** Reads the live CodeMirror buffer if `path` is currently mounted in the DOM, falling back to disk via `api.file`. */
 function liveBufferOf(path: string): string | null {
@@ -144,6 +151,50 @@ function resolveWikiString(raw: string, fromNote: string, includeMissing: boolea
   return includeMissing ? { kind: "missing", path: notePart } : null;
 }
 
+function markdownTarget(href: string, fromNote: string): PreviewTarget | null {
+  if (/^https?:\/\//i.test(href)) return { kind: "url", url: href };
+  if (!href || /^[a-z][a-z0-9+.-]*:/i.test(href)) return null;
+  const hash = href.indexOf("#");
+  try {
+    const file = decodeURI(hash < 0 ? href : href.slice(0, hash));
+    const subpath = hash < 0 ? undefined : decodeURIComponent(href.slice(hash + 1)) || undefined;
+    const path = file ? resolveLink(file, dirOf(fromNote), false) : subpath ? fromNote : "";
+    return path ? { kind: "file", path, subpath } : null;
+  } catch { return null; } // a malformed percent escape is not a usable link
+}
+
+/** Markdown note links in the live draft, in reading order. Code, comments and embeds have their own tokens. */
+export function linkedNotes(text: string, fromNote: string): FilePreviewTarget[] {
+  const targets = new Map<string, FilePreviewTarget>();
+  for (const token of md.parse(stripComments(stripFrontmatter(text)), {})) {
+    for (const link of token.children ?? []) {
+      const wiki = link.meta?.target, href = link.attrGet("href");
+      const target = link.type === "wikilink" && typeof wiki === "string" ? resolveWikiString(wiki, fromNote, false)
+        : link.type === "link_open" && typeof href === "string" ? markdownTarget(href, fromNote) : null;
+      if (!isNotePreview(target)) continue;
+      targets.set(`${target.path}#${target.subpath ?? ""}`, target);
+    }
+  }
+  return [...targets.values()];
+}
+
+/** A linked note under the editor's caret, including a link currently shown as source. */
+export function linkedNoteAtCaret(view: EditorView, fromNote: string): FilePreviewTarget | null {
+  const { state } = view;
+  const pos = state.selection.main.head;
+  const tree = ensureSyntaxTree(state, pos, 20) ?? syntaxTree(state);
+  for (let node: SyntaxNode | null = tree.resolveInner(pos, -1); node; node = node.parent) {
+    if (node.name !== "Wikilink" && node.name !== "Link") continue;
+    const wiki = node.name === "Wikilink";
+    const part = node.getChild(wiki ? "WikilinkTarget" : "URL");
+    if (!part) continue;
+    const raw = state.sliceDoc(part.from, part.to).replace(/^<|>$/g, "");
+    const target = wiki ? resolveWikiString(raw, fromNote, false) : markdownTarget(raw, fromNote);
+    return isNotePreview(target) ? target : null;
+  }
+  return null;
+}
+
 /** What a hovered element points at, or null when it is not a link, equation ref, or tab. */
 export function targetOf(el: Element, ctrlHeld = false): PreviewTarget | null {
   const on = (key: "link_preview" | "tab_preview") =>
@@ -159,6 +210,8 @@ export function targetOf(el: Element, ctrlHeld = false): PreviewTarget | null {
   if (!ctrlHeld && !on("link_preview")) return null;
 
   const fromNote = noteOf(el);
+  const searchHit = el.closest<HTMLElement>(".search-pane .hit[data-path]");
+  if (searchHit?.dataset.path) return { kind: "file", path: searchHit.dataset.path };
 
   // Explicit equation link (`a[data-eq]`) or KaTeX `\eqref{...}` span
   const eqAnchor = el.closest<HTMLElement>("a[data-eq]");
@@ -178,7 +231,7 @@ export function targetOf(el: Element, ctrlHeld = false): PreviewTarget | null {
 
   // Rendered or live-preview wikilinks (`a[data-wikilink]`, `.cm-wikilink`, `.cm-hmd-internal-link`, `a.internal-link[data-href]`, `[data-href]`)
   const wiki = el.closest<HTMLElement>(
-    "a[data-wikilink], .cm-wikilink, .cm-hmd-internal-link, a.internal-link[data-href], .markdown [data-href], .live-cm [data-href]"
+    "a[data-wikilink], .cm-wikilink, .cm-hmd-internal-link, a.internal-link[data-href], .markdown [data-href], .live-cm [data-href]:not(.cm-link)"
   );
   if (wiki) {
     const raw =
@@ -194,17 +247,7 @@ export function targetOf(el: Element, ctrlHeld = false): PreviewTarget | null {
   // Standard Markdown links (`[text](url)` or `[text](other.md#heading)`)
   const md = el.closest<HTMLElement>(".cm-link[data-href], .markdown a[href]:not(.internal-link)");
   if (md) {
-    const href = md.dataset.href ?? md.getAttribute("href") ?? "";
-    if (/^https?:\/\//i.test(href)) return { kind: "url", url: href };
-    if (href.startsWith("#") && href.length > 1 && fromNote) {
-      return { kind: "file", path: fromNote, subpath: decodeURIComponent(href.slice(1)) };
-    }
-    if (!href || /^[a-z][a-z0-9+.-]*:/i.test(href)) return null;
-    const hashIdx = href.indexOf("#");
-    const filePart = decodeURI(hashIdx >= 0 ? href.slice(0, hashIdx) : href);
-    const subpath = hashIdx >= 0 ? decodeURIComponent(href.slice(hashIdx + 1)) || undefined : undefined;
-    const path = resolveLink(filePart, dirOf(fromNote), false);
-    return path ? { kind: "file", path, subpath } : null;
+    return markdownTarget(md.dataset.href ?? md.getAttribute("href") ?? "", fromNote);
   }
 
   return null;
@@ -242,22 +285,8 @@ function matchTextSpanAtCol(
   const mdLinkRe = /\[([^\]]*)\]\(([^)\s]+)\)/g;
   for (let m = mdLinkRe.exec(lineText); m; m = mdLinkRe.exec(lineText)) {
     if (col >= m.index && col <= m.index + m[0].length) {
-      const href = m[2];
-      if (/^https?:\/\//i.test(href)) {
-        return { target: { kind: "url", url: href }, start: m.index, end: m.index + m[0].length };
-      }
-      if (href.startsWith("#") && href.length > 1 && notePath) {
-        return {
-          target: { kind: "file", path: notePath, subpath: decodeURIComponent(href.slice(1)) },
-          start: m.index,
-          end: m.index + m[0].length,
-        };
-      }
-      const hashIdx = href.indexOf("#");
-      const filePart = decodeURI(hashIdx >= 0 ? href.slice(0, hashIdx) : href);
-      const subpath = hashIdx >= 0 ? decodeURIComponent(href.slice(hashIdx + 1)) || undefined : undefined;
-      const path = resolveLink(filePart, dirOf(notePath), false);
-      if (path) return { target: { kind: "file", path, subpath }, start: m.index, end: m.index + m[0].length };
+      const target = markdownTarget(m[2], notePath);
+      if (target) return { target, start: m.index, end: m.index + m[0].length };
     }
   }
 
@@ -311,7 +340,7 @@ function resolveCtrlHover(x: number, y: number, el: Element | null): { target: P
               Math.max(16, (cEnd?.bottom ?? cStart.bottom) - cStart.top)
             )
           : new DOMRect(x - 6, y - 8, 12, 18);
-        return { target: hit.target, anchor: { rect: () => rect, inBar: false } };
+        return { target: hit.target, anchor: { rect: () => rect, inBar: false, source: cmDom } };
       }
     }
   }
@@ -323,7 +352,7 @@ function resolveCtrlHover(x: number, y: number, el: Element | null): { target: P
       el.closest("[data-tab-id], a[data-wikilink], .cm-wikilink, .cm-hmd-internal-link, a.internal-link, a[href], [data-href], .katex-error") ?? el;
     return {
       target: domTarget,
-      anchor: { rect: () => anchorEl.getBoundingClientRect(), inBar: !!anchorEl.closest("[data-tab-id]") },
+      anchor: { rect: () => anchorEl.getBoundingClientRect(), inBar: !!anchorEl.closest("[data-tab-id]"), source: anchorEl },
     };
   }
 
@@ -401,7 +430,7 @@ function caretTextAt(
 const same = (a: PreviewTarget | null, b: PreviewTarget | null) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Builds the structured `HoverPreviewCard` data for `Popover.svelte`. */
-async function buildCardData(t: PreviewTarget, width = CARD_W): Promise<HoverPreviewCard | null> {
+export async function buildCardData(t: PreviewTarget, width = CARD_W): Promise<HoverPreviewCard | null> {
   if (t.kind === "url") {
     const p = document.createElement("div");
     p.className = "preview-url";
@@ -600,7 +629,7 @@ function miniature(src: HTMLElement, width: number): HTMLElement | null {
   return frame;
 }
 
-type Anchor = { rect: () => DOMRect; inBar: boolean; within?: Element };
+type Anchor = { rect: () => DOMRect; inBar: boolean; within?: Element; source?: Element };
 
 let mountedPopover: Record<string, unknown> | null = null;
 let shown: PreviewTarget | null = null;
@@ -628,7 +657,7 @@ async function show(t: PreviewTarget, a: Anchor): Promise<void> {
   } catch {
     data = null;
   }
-  if (!same(wanted, t)) return;
+  if (!same(wanted, t) || a !== anchor || (a.source && !a.source.isConnected)) return;
   if (!data) {
     hide();
     return;
@@ -641,6 +670,7 @@ async function show(t: PreviewTarget, a: Anchor): Promise<void> {
     inBar: a.inBar,
     isConnected: false,
   };
+  const pin = a.source?.closest(".editor-host");
   mountedPopover = mount(Popover, {
     target: document.body,
     props: {
@@ -649,6 +679,14 @@ async function show(t: PreviewTarget, a: Anchor): Promise<void> {
       width: CARD_W,
       preview: data,
       hoverMode: true,
+      onpin: pin && isNotePreview(t) ? () => {
+        pin.dispatchEvent(new CustomEvent<PinnedLinkPreview>(PIN_LINK_PREVIEW, {
+          bubbles: true,
+          detail: { target: t, card: data },
+        }));
+        wanted = null;
+        hide();
+      } : undefined,
       onclose: () => {
         wanted = null;
         hide();
@@ -733,7 +771,7 @@ export function installPreviews(): void {
     }
     if (!t && anchor?.within?.contains(el)) return;
     const at = t ? (el.closest("[data-tab-id]") ?? el) : null;
-    want(t, at && { rect: () => at.getBoundingClientRect(), inBar: !!at.closest("[data-tab-id]") });
+    want(t, at && { rect: () => at.getBoundingClientRect(), inBar: !!at.closest("[data-tab-id]"), source: at });
   });
 
   const off = () => {
@@ -764,6 +802,7 @@ export function installPreviews(): void {
       return;
     }
     if (e.key === "Shift" || e.key === "Alt") return;
+    if (e.key !== "Escape" && popoverEl()?.contains(e.target as Node)) return;
     off();
   }, true);
 

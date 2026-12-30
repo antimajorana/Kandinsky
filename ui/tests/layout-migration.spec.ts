@@ -1,0 +1,117 @@
+import { test, expect, type APIRequestContext } from "@playwright/test";
+import { openFile, runCommand } from "./open";
+import { WS } from "../playwright.config";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+
+const headers = {"x-kandinsky":"1"};
+const layout = ".kandinsky/cache/layout.json", history = ".kandinsky/cache/layout-history.json", shell = ".kandinsky/cache/shell.json";
+const put = async (request:APIRequestContext,path:string,text:string) => {
+  expect((await request.put("/api/file",{headers,data:{path,text}})).ok()).toBeTruthy();
+};
+async function read(request:APIRequestContext,path:string) {
+  const result = await request.get("/api/file",{headers,params:{path}});
+  return result.ok() ? (await result.json()).text as string : "";
+}
+
+
+test("a damaged session falls back to the last disk layout with legacy tabs", async ({page,request}) => {
+  await page.goto("/");
+  await openFile(page,"hubbard.md");
+  const tab = page.locator(".document-group .dv-tab").filter({hasText:"hubbard"}).first();
+  await expect(tab).toBeVisible();
+  await expect.poll(() => read(request,layout)).toContain("hubbard.md");
+  const saved = JSON.parse(await read(request,layout));
+  for (const p of Object.values<any>(saved.panels)) p.tabComponent = "atlas";
+  await put(request,layout,JSON.stringify(saved));
+  await page.addInitScript(() => {
+    const key = Object.keys(sessionStorage).find(k=>k.startsWith("kandinsky.layout.window"));
+    if (key) sessionStorage.setItem(key,JSON.stringify({panels:{},grid:{root:{data:[{data:{views:["missing"]}}]}}}));
+  });
+  await page.reload();
+  await expect(tab).toBeVisible();
+});
+
+test("a restored session reopens a closed file and can return to an earlier layout", async ({page,request}) => {
+  test.setTimeout(60_000);
+  const config = (await (await request.get("/api/config",{headers})).json()).config;
+  for (const p of [layout,history,shell]) rmSync(join(WS,p),{force:true});
+  try {
+    await request.put("/api/config",{headers,data:{...config,ui:{...config.ui,restore_layout:true}}});
+    await page.goto("/");
+    await openFile(page,"hubbard.md");
+    const tab = (name:string) => page.locator(".document-group .dv-tab").filter({hasText:name}).first();
+    await expect.poll(() => read(request,history)).toContain("hubbard.md");
+    await openFile(page,"journal.md");
+    await expect.poll(() => read(request,history)).toContain("journal.md");
+    await tab("journal").click({button:"middle"});
+    await expect.poll(async () => JSON.parse(await read(request,shell)||"{}").closedTabs?.files).toContainEqual({path:"journal.md",kind:"editor"});
+    await expect.poll(() => read(request,layout)).not.toContain("journal.md");
+    await page.reload();
+    await expect(tab("hubbard")).toBeVisible();
+    await expect(tab("journal")).toHaveCount(0);
+    await page.keyboard.press("Control+Shift+t");
+    await expect(tab("journal")).toBeVisible();
+    await runCommand(page,"Recovery Center","Recovery Center");
+    const dialog = page.getByRole("dialog",{name:"Recovery Center"});
+    await dialog.locator(".entry").filter({hasText:"hubbard.md",hasNotText:"journal.md"}).first().getByRole("button",{name:"Restore layout"}).click();
+    await expect(dialog).toBeHidden();
+    await expect(tab("journal")).toHaveCount(0);
+    await expect(tab("hubbard")).toBeVisible();
+  } finally {
+    await page.close();
+    await request.put("/api/config",{headers,data:config});
+    for (const p of [layout,history,shell]) rmSync(join(WS,p),{force:true});
+  }
+});
+
+test("layouts saved in another window survive a checkpoint conflict", async ({page, request}) => {
+  const config = (await (await request.get("/api/config",{headers})).json()).config;
+  for (const p of [layout,history,shell]) rmSync(join(WS,p),{force:true});
+  let conflict = false;
+  try {
+    await request.put("/api/config",{headers,data:{...config,ui:{...config.ui,restore_layout:true}}});
+    await page.route("**/api/file", async route => {
+      const req = route.request();
+      if (!conflict && req.method() === "PUT" && req.postDataJSON().path === history && req.postDataJSON().text.includes("journal.md")) {
+        conflict = true;
+        const earlier = await read(request,history);
+        await put(request,history,earlier.replaceAll("hubbard.md","other-window.md"));
+        return route.fulfill({ status:409, body:"Concurrent write" });
+      }
+      return route.continue();
+    });
+    await page.goto("/");
+    await openFile(page,"hubbard.md");
+    await expect.poll(() => read(request,history)).toContain("hubbard.md");
+    await openFile(page,"journal.md");
+    await expect.poll(() => read(request,history)).toContain("journal.md");
+    expect(conflict).toBe(true);
+    expect(await read(request,history)).toContain("other-window.md");
+  } finally {
+    await page.close();
+    await request.put("/api/config",{headers,data:config});
+    for (const p of [layout,history,shell]) rmSync(join(WS,p),{force:true});
+  }
+});
+
+test("Recovery Center saves a draft without replacing an earlier copy", async ({page,request}) => {
+  const path = ".kandinsky/cache/recovery/Inbox/Lost draft.md", first="Recovered/Lost draft.md", second="Recovered/Lost draft (2).md";
+  try {
+    await put(request,path,"Second version");
+    await put(request,first,"First version");
+    await page.goto("/");
+    await runCommand(page,"Recovery Center","Recovery Center");
+    const dialog = page.getByRole("dialog",{name:"Recovery Center"});
+    await dialog.locator(".entry").filter({hasText:"Inbox/Lost draft.md"}).getByRole("button",{name:"Review"}).click();
+    await expect(dialog.getByLabel("Draft preview")).toHaveValue("Second version");
+    await dialog.getByRole("button",{name:"Save a copy"}).click();
+    await expect(dialog).toBeHidden();
+    expect(await read(request,first)).toBe("First version");
+    expect(await read(request,second)).toBe("Second version");
+    expect(await read(request,path)).toBe("Second version");
+  } finally {
+    await page.close();
+    for (const p of [path,first,second]) rmSync(join(WS,p),{force:true});
+  }
+});

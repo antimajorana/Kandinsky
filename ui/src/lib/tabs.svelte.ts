@@ -17,6 +17,7 @@ import { paneIcon, paneId, paneTitle, type IconName, type PaneKind, type PaneSpe
 import { load, save, KEYS } from "./prefs";
 import { onSettings, settings } from "./settings.svelte";
 import { glance, trackRecent } from "./tab-glance";
+import { clearClosedTabs, reopenLastTab } from "./recent-tabs";
 import { toast } from "./state.svelte";
 import { iconSvg } from "./icons";
 import { phone } from "./phone.svelte";
@@ -128,6 +129,13 @@ function refresh(): void {
       for (const el of g.element.querySelectorAll<HTMLElement>(".dv-tab[data-tab-panel-id]")) {
         const p = d.getPanel(el.dataset.tabPanelId!);
         const spec = p?.params as PaneSpec | undefined;
+        const icon = el.querySelector<HTMLElement>(".kandinsky-tab-icon");
+        if (p && spec && icon && el.classList.contains("tab-pinned") !== isPinned(p.id)) {
+          const pinned = isPinned(p.id);
+          el.classList.toggle("tab-pinned", pinned);
+          icon.innerHTML = iconSvg(pinned ? "pin" : paneIcon(spec), 14);
+          icon.title = pinned ? "Pinned" : "";
+        }
         if (!p || !spec || !("path" in spec) || !spec.path) continue;
         const title = p.title ?? paneTitle(spec);
         const detail = hints.get(p.id);
@@ -139,7 +147,7 @@ function refresh(): void {
           el.querySelector(".kandinsky-tab-title")?.after(label);
         } else if (detail && extra && extra.textContent !== detail) extra.textContent = detail;
         else if (!detail) extra?.remove();
-        const name = detail ? `${title}, ${detail}` : title;
+        const name = (detail ? `${title}, ${detail}` : title) + (isPinned(p.id) ? ", pinned" : "");
         if (el.getAttribute("aria-label") !== name) el.setAttribute("aria-label", name);
       }
     }
@@ -513,6 +521,8 @@ export function focusTabList(): void {
 
 const nth = (n: number): Action => ({ id: `ui.tabs.${n}`, title: `Go to tab ${n}`, keys: `Ctrl+${n}`, run: () => gotoTab(n) });
 export const tabActions: Action[] = [
+  { id: "ui.tabs.reopen", title: "Reopen last closed tab", keys: "Ctrl+Shift+T", run: () => reopenLastTab(open) },
+  { id: "ui.tabs.clearClosed", title: "Clear recently closed files", run: clearClosedTabs },
   { id: "ui.tabs.next", title: "Next tab (glance over this split's tabs)", keys: "Ctrl+Tab", fromTerminal: true, run: () => switchTab(1) },
   { id: "ui.tabs.prev", title: "Previous tab", keys: "Ctrl+Shift+Tab", fromTerminal: true, run: () => switchTab(-1) },
   ...[1, 2, 3, 4, 5, 6, 7, 8].map(nth),

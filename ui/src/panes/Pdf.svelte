@@ -34,6 +34,9 @@
   import Icon from "../components/Icon.svelte";
   import PdfThumbs from "../components/PdfThumbs.svelte";
   import PdfMarksList from "../components/PdfMarksList.svelte";
+  import LinkedNoteMargin from "../components/LinkedNoteMargin.svelte";
+  import type { HoverPreviewCard } from "../components/Popover.svelte";
+  import { buildCardData } from "../lib/preview";
   import { settings } from "../lib/settings.svelte";
   import { chosenEngine, engine, otherEngine, type EngineName } from "../lib/pdf-engine";
   import { extractArxivId, insertIntoActiveNote } from "../lib/editor-insert-bus";
@@ -74,11 +77,37 @@
   const ZOOM = { "page-width": "page-width", "page-fit": "page-fit", actual: 1 } as const;
   const openZoom = (): Zoom => ZOOM[pdfCfg()?.open_zoom ?? "page-width"];
   let status = $state("");
+  let readerWidth = $state(0);
+  let marginNote = $state<string | null>(null);
+  let marginCard = $state.raw<HoverPreviewCard | null>(null);
+  let marginFailed = $state(false);
+  let openingMargin = $state(false);
   let annotateOpen = $state(false);
   let readerMenu: HTMLDetailsElement;
   function closeReaderMenu(focus = false) {
     readerMenu.open = false;
     if (focus) readerMenu.querySelector("summary")?.focus();
+  }
+  async function readCompanion(): Promise<void> {
+    if (openingMargin) return;
+    if (marginNote) { closeMargin(); return; }
+    openingMargin = true;
+    try {
+      const note = marks?.note() ?? await readingNote(spec.path);
+      if (disposed || !panel.isActive) return;
+      if (!note) { flash("This PDF has no companion note yet"); return; }
+      readingAt = Promise.resolve(note);
+      marginNote = note;
+      marginFailed = false;
+      marginCard = await buildCardData({ kind: "file", path: note });
+      marginFailed = !marginCard;
+    } catch { marginFailed = true; }
+    finally { openingMargin = false; }
+  }
+  function closeMargin(): void {
+    if (document.activeElement?.closest(".margin-column")) readerMenu.querySelector("summary")?.focus({ preventScroll: true });
+    marginNote = null;
+    marginCard = null;
   }
   let findOpen = $state(false);
   let spread = $state(false);
@@ -124,7 +153,7 @@
       ...textRows, ...markRows,
       { label: `Copy link to page ${at.n}`, icon: "link", run: () => void copyPlace({ page: at.n }) },
       { label: hasBookmark ? `Take page ${at.n}'s bookmark away` : `Bookmark page ${at.n}`, icon: "bookmark", hint: "B",
-        run: () => void tools?.toggleBookmark(at.n).then((on) => { seeBookmark(); flash(on ? `Page ${at.n} bookmarked` : "Bookmark taken away"); }) },
+        run: () => void toggleBookmark(at.n) },
     ], spec.path);
   }
   let rotation = $state(0);
@@ -144,21 +173,34 @@
   // per-viewer conveniences (which page, which zoom, dark pages): browser storage, never required
   const posKey = () => pdfPosKey(spec.path);
   let posTimer = 0;
+  const positionOf = (reader: Reader) => ({ ...reader.where(), scale: String(reader.zoom), t: Date.now() });
+  let latestPosition: ReturnType<typeof positionOf> | null = null;
+  function writePosition(): void {
+    posTimer = 0;
+    if (!latestPosition) return;
+    const position = latestPosition;
+    latestPosition = null;
+    save(posKey(), position);
+    notePlace(position.page);
+    if (panel.isActive) tellWhere({ path: spec.path, page: position.page });
+  }
   function rememberPosition() {
-    if (!container?.clientWidth) return; // hidden: nothing being read to remember
+    if (!r || !container?.clientWidth) return; // hidden: nothing being read to remember
+    latestPosition = positionOf(r);
     clearTimeout(posTimer);
     posTimer = window.setTimeout(() => {
-      if (!r || !container?.clientWidth) return;
-      const at = r.where();
-      save(posKey(), { page: at.page, y: at.y, scale: String(r.zoom), t: Date.now() });
-      notePlace(at.page);
-      if (panel.isActive) tellWhere({ path: spec.path, page: r.page }); // the page, for a device that follows this one
+      if (r && container?.clientWidth) latestPosition = positionOf(r);
+      writePosition();
     }, 400);
   }
   // where you are, also in the PDF's note when it has one (lib/pdf-reading.ts): a page held a while, then written once
   let readingAt: Promise<string | null> | null = null;
-  const noteOfPdf = () => (readingAt ??= readingNote(spec.path));
+  const noteOfPdf = () => {
+    const note = marks?.note();
+    return note ? Promise.resolve(note) : (readingAt ??= readingNote(spec.path));
+  };
   let noteTimer = 0, notedPage = 0, pendingPage = 0;
+  let placeWrite = Promise.resolve();
   const NOTE_AFTER_MS = 8000; // a page turned past, not read, is not written
   function notePlace(page: number) {
     pendingPage = page;
@@ -168,9 +210,14 @@
   function flushPlace() {
     clearTimeout(noteTimer); noteTimer = 0;
     const page = pendingPage, total = r?.pages ?? 0;
-    if (!page || page === notedPage) return;
-    notedPage = page;
-    void noteOfPdf().then((note) => (note ? writePlace(note, page, total) : undefined)).catch(() => { notedPage = 0; });
+    if (!page) return;
+    placeWrite = placeWrite.then(async () => {
+      if (page === notedPage) return;
+      const note = await noteOfPdf();
+      if (!note) return;
+      await writePlace(note, page, total);
+      notedPage = page;
+    }).catch(() => {});
   }
   /** The page and zoom this PDF was left at (the zoom saved as "page-width", "page-fit" or a number). */
   function savedPosition(): { page?: number; y?: number | null; zoom?: Zoom } {
@@ -234,21 +281,26 @@
   const placeBarSoon = () => { requestAnimationFrame(placeBar); setTimeout(placeBar, 250); };
   const unpick = () => tools?.select(null);
   /** A mark clicked in the Marks list: its page shown, the mark picked (its bar) and blinking. */
+  let markPick = 0;
   function pickFromList(m: Mark, y: number | null) {
+    const request = ++markPick;
+    const wanted = () => request === markPick && outlineOpen && side === "marks";
     r?.goto(m.page, y);
-    void marks?.flash(m.id).then((ok) => { if (ok && tool === "select" && !erasing) { tools?.select(m.id); placeBarSoon(); } });
+    void marks?.flash(m.id, wanted).then((ok) => { if (ok && wanted() && tool === "select" && !erasing) { tools?.select(m.id); placeBarSoon(); } });
   }
   const editPicked = (next: Mark) => { void tools?.edit(next); };
   function deletePicked() {
     if (!picked || !tools) return;
     const id = picked.id;
     tools.select(null);
-    void tools.remove(id).then(() => flash("Mark deleted — Ctrl+Z brings it back"));
+    void tools.remove(id).then((removed) => { if (removed) flash("Mark deleted — Ctrl+Z brings it back"); });
   }
-  async function toggleBookmark() {
+  async function toggleBookmark(page = current) {
     if (!tools) return;
-    bookmarked = await tools.toggleBookmark(current);
-    flash(bookmarked ? `Page ${current} bookmarked` : "Bookmark taken away");
+    const before = !!marks?.marks().some((m) => m.page === page && m.kind === "bookmark");
+    const after = await tools.toggleBookmark(page);
+    seeBookmark();
+    if (after !== before) flash(after ? `Page ${page} bookmarked` : "Bookmark taken away");
   }
 
   // Settings → PDF → "export on save": the note follows the marks, a moment after the last one
@@ -354,6 +406,12 @@
       e.preventDefault();
       e.stopPropagation();
       closeReaderMenu(true);
+      return;
+    }
+    if (e.key === "Escape" && marginNote && readerWidth >= 860) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeMargin();
       return;
     }
     const mod = e.ctrlKey || superOf(e);
@@ -531,6 +589,7 @@
       disposed = true;
       document.removeEventListener("selectionchange", onSelChange);
       marks?.stop(); offPan(); offActive.dispose(); pdfPages.delete(panel.id); ro.disconnect(); clearTimeout(posTimer); clearTimeout(exportTimer); clearTimeout(selTimer);
+      if (posTimer) writePosition(); // a quick close after turning still keeps the latest page
       if (noteTimer) flushPlace(); // closed while a page was being held: its place still goes to the note
       // closed within the export's wait: the note still follows the last marks, once they are saved
       const reader = r;
@@ -541,7 +600,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="pdf-pane" {onkeydown} onpointerdown={markUsed} bind:this={paneEl}>
+<div class="pdf-pane" {onkeydown} onpointerdown={markUsed} bind:this={paneEl} bind:clientWidth={readerWidth}>
   <div class="reader-controls">
     <header class="reader-head">
       <div class="title" title={spec.path}>
@@ -559,6 +618,9 @@
             <button aria-pressed={spread} onclick={() => { toggleSpread(); closeReaderMenu(true); }}><Icon name="library" size={15} />Two pages</button>
             <button aria-pressed={dark} onclick={() => { toggleDark(); closeReaderMenu(true); }}><Icon name="moon" size={15} />Dark pages</button>
             <hr />
+            <button disabled={openingMargin} onclick={() => { closeReaderMenu(true); void readCompanion(); }}>
+              <Icon name="panel-right" size={15} />{marginNote ? "Close reading margin" : "Read companion note in margin"}
+            </button>
             <button onclick={() => { void toNotes(); closeReaderMenu(true); }}><Icon name="quote" size={15} />Highlights into the note</button>
             <button onclick={() => { void exportWithMarks(spec.path, "flat"); closeReaderMenu(true); }}><Icon name="download" size={15} />Export flattened PDF</button>
           </div>
@@ -645,6 +707,12 @@
       </div>
     </div>
   </div>
+  {#if pages}
+    <div class="reading-progress" role="progressbar" aria-label="Reading progress" aria-valuemin={0} aria-valuemax={pages}
+      aria-valuenow={current} aria-valuetext={`Page ${current} of ${pages}`} title={`Page ${current} of ${pages}`}>
+      <span style:width={`${100 * current / pages}%`}></span>
+    </div>
+  {/if}
 
   {#if findOpen}
     <div class="findbar">
@@ -686,7 +754,7 @@
           <button onmousedown={(e) => e.preventDefault()} onclick={() => void copyPlace({ page: selPage, quote: selPassage })}>Copy link</button>
         </div>
       {/if}
-      <div class="viewer-container" tabindex="-1" onscroll={() => { if (picked) placeBar(); else if (selPassage) placeSelPill(); }} class:inking={tool === "ink"} class:noting={tool === "text" || tool === "postit" || tool === "clip" || tool === "stamp"} class:can-pan={tool === "select" && !erasing} class:erasing class:dark bind:this={container} onwheel={pinch} onclickcapture={eraseClick} oncontextmenu={pageMenu} ondblclick={columnZoom}>
+      <div class="viewer-container" tabindex="-1" onscroll={() => { rememberPosition(); if (picked) placeBar(); else if (selPassage) placeSelPill(); }} class:inking={tool === "ink"} class:noting={tool === "text" || tool === "postit" || tool === "clip" || tool === "stamp"} class:can-pan={tool === "select" && !erasing} class:erasing class:dark bind:this={container} onwheel={pinch} onclickcapture={eraseClick} oncontextmenu={pageMenu} ondblclick={columnZoom}>
         <div class="pdfViewer"></div>
       </div>
       {#if error}
@@ -696,6 +764,10 @@
         </div>
       {/if}
     </div>
+    {#if marginNote}
+      <LinkedNoteMargin title={shownName(marginNote)} card={marginCard} failed={marginFailed} sheet={readerWidth < 860} onclose={closeMargin}
+        onopen={() => { closeMargin(); void notesBeside(spec.path); }} />
+    {/if}
   </div>
   {#if status}<div class="status" role="status">{status}</div>{/if}
 </div>
@@ -772,6 +844,8 @@
   .zoom-label { min-width: 3.3em; padding: 4px; border-radius: var(--radius-sm); color: var(--text); font-variant-numeric: tabular-nums; }
   .zoom-label:hover { background: var(--bg-hover); }
   .icon-btn .count { font-size: .8em; line-height: 1; color: var(--text-muted); }
+  .reading-progress { height: 2px; flex: none; background: var(--border); }
+  .reading-progress span { display: block; height: 100%; background: var(--reader-green); }
   .findbar { display: flex; align-items: center; gap: 6px; padding: 5px max(8px, 2%); border-bottom: 1px solid var(--border); background: var(--reader-wash); flex: none; }
   .findbar input { flex: 0 1 280px; min-width: 0; background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text); font: inherit; padding: 5px 8px; }
   .body { flex: 1; min-height: 0; display: flex; position: relative; }
@@ -783,6 +857,7 @@
   .viewer-wrap { position: relative; flex: 1; min-width: 0; }
   /* the reader scrolls this box (lib/pdf-reader.ts) */
   .viewer-container { position: absolute; inset: 0; overflow: auto; background: var(--pdf-bg); outline: none; }
+  .viewer-container :global(.kandinsky-note-input[aria-invalid="true"]) { outline: 2px solid var(--red); }
   .overlay button { margin-top: 8px; padding: 4px 12px; border: 1px solid var(--border-strong); border-radius: 6px; pointer-events: auto; }
   .overlay button:hover { background: var(--bg-hover); }
   @container reader (max-width: 700px) {

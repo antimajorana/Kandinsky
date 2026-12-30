@@ -13,6 +13,7 @@
   import InputDialog from "../InputDialog.svelte";
   import CellValue from "./CellValue.svelte";
   import CellEditor from "./CellEditor.svelte";
+  import CellFormatting from "./CellFormatting.svelte";
   import { below, type MenuAt } from "../../lib/menu";
   import { openPath } from "../../lib/dock";
   import { shownName } from "../../lib/paths";
@@ -27,23 +28,34 @@
   import { context, setHover } from "../../lib/context.svelte";
   import { groupRows, NO_VALUE } from "../../lib/base-groups";
   import { propertySpec } from "../../lib/property-spec.svelte";
+  import { toast } from "../../lib/state.svelte";
+  import { errText } from "../../lib/text";
+  import { typed, type BaseEditRow } from "../../lib/base-forms";
+  import { cellText, conditions, matchesRule, type GridStyle, type GridStyleEdit } from "../../lib/base-grid-style";
+  import { readTsv } from "../../lib/csv/parse";
+  import { writeTsv } from "../../lib/csv/write";
   import { RowWindow } from "../../lib/windowed.svelte";
   import type { BaseView } from "../../lib/gen/BaseView";
   import type { BaseRow } from "../../lib/gen/BaseRow";
   import type { BaseCell } from "../../lib/gen/BaseCell";
+  import type { BaseField } from "../../lib/gen/BaseField";
   import type { PropertyKind } from "../../lib/gen/PropertyKind";
   import type { PropertySpec } from "../../lib/gen/PropertySpec";
   import type { ViewEdit } from "../../lib/gen/ViewEdit";
   import type { SummaryKind } from "../../lib/gen/SummaryKind";
 
-  let { view, kindOf, others, onedit, onwrite }: {
+  let { view, display, form, kindOf, others, onedit, ondisplay, onwrite, onpaste }: {
     view: BaseView;
+    display: GridStyle;
+    form: BaseField[];
     /** a column's property kind (the cell editor it gets) */
     kindOf: (id: string) => PropertyKind;
     /** the properties the "+" column offers */
     others: { id: string; label: string }[];
     onedit: (e: ViewEdit) => void;
+    ondisplay: (e: GridStyleEdit) => void;
     onwrite: (path: string, key: string, value: unknown) => void;
+    onpaste: (rows: BaseEditRow[]) => void;
   } = $props();
 
   // hover sync: a row under the pointer is the shared hover; one hovered elsewhere lights up
@@ -56,6 +68,7 @@
   let relDialog = $state<{ column: string; label: string; current: string } | null>(null);
   let relInputVal = $state("");
   let editing = $state<{ path: string; col: number } | null>(null);
+  let formatting = $state<{ column: string; label: string } | null>(null);
   const focusRelInput = (el: HTMLInputElement) => { void tick().then(() => { el.focus(); el.select(); }); };
   function openRelDialog(c: BaseView["columns"][number]) {
     relInputVal = c.back_relation ?? "";
@@ -97,6 +110,20 @@
   let dragCol = $state<number | null>(null);
   let overCol = $state<number | null>(null);
   const ids = $derived(view.columns.map((c) => c.id));
+  const frozenIndex = $derived(view.columns.findIndex(c => c.id === display.frozenThrough));
+  const rules = $derived(new Map(display.rules.map(rule => [rule.column, rule])));
+  let scrollerWidth = $state(0);
+  const frozenLeft = $derived.by(() => {
+    const offsets: number[] = [];
+    let left = 0;
+    for (const c of view.columns.slice(0, frozenIndex + 1)) {
+      if (left + widthOf(c) > scrollerWidth - 80) break;
+      offsets.push(left);
+      left += widthOf(c);
+    }
+    return offsets;
+  });
+  const frozenStyle = (i: number) => i < frozenLeft.length ? `${frozenLeft[i]}px` : undefined;
   const move = (from: number, to: number) => { if (to >= 0 && to < ids.length && from !== to) onedit({ op: "order", columns: reorder(ids, from, to) }); };
   const sortedBy = (id: string) => view.sort[0]?.property === id ? view.sort[0].direction : null;
 
@@ -154,6 +181,17 @@
       { label: "Move right", icon: "arrow-right", disabled: i === ids.length - 1, run: () => move(i, i + 1) },
       { label: "Rename…", icon: "edit", run: () => (dialog = { column: c.id, label: c.label }) });
     if (c.id !== "file.name") items.push({ label: "Display format…", icon: "sliders", detail: fmtDetail, run: () => formatMenu(anchor, c) });
+    const rule = rules.get(c.id);
+    items.push({
+      label: "Conditional formatting…", icon: "highlighter", detail: rule && conditions[rule.condition],
+      run: () => formatting = { column: c.id, label: c.label },
+    });
+    if (i !== frozenIndex) {
+      items.push({ label: `Freeze through “${c.label}”`, icon: "pin", run: () => ondisplay({ frozenThrough: c.id }) });
+    }
+    if (frozenIndex >= 0) {
+      items.push({ label: "Unfreeze columns", icon: "close", run: () => ondisplay({ frozenThrough: null }) });
+    }
     if (c.key !== null && !c.rollup) {
       items.push({
         label: "Bidirectional relation…",
@@ -381,7 +419,6 @@
     editing = null;
     if (cell) void tick().then(() => cell.focus());
   }
-  const cellKey = (e: KeyboardEvent, r: BaseRow, i: number) => { if ((e.key === "Enter" || e.key === "F2") && !isEditing(r, i)) { e.preventDefault(); activate(r, i); } };
   const asBool = (c: BaseCell): BaseCell => (c.t === "null" ? { t: "bool", value: false } : c);
 
   // --- the window: a group's title and a row are one height (32px), and only those around the view are drawn; a view
@@ -406,10 +443,147 @@
   $effect(() => win.follow(scroller));
   const { first, last } = $derived(win.range(lines.length));
   $effect(() => { void lines.length; win.measure(scroller?.querySelector<HTMLElement>("tbody tr:not(.pad, .group, .empty-row)")); });
+
+  // Identify selection endpoints by file and property so a refresh keeps the current cell.
+  type Address = { path: string; column: string };
+  type Point = { row: number; col: number };
+  let cursor = $state<Address>(), anchor = $state<Address>();
+  const tableRows = $derived(lines.flatMap(l => l.kind === "row" ? [l.r] : []));
+  const rowIndices = $derived(new Map(tableRows.map((r, i) => [r.path, i])));
+  const lineIndices = $derived(new Map(lines.flatMap((l, i) => l.kind === "row" ? [[l.r.path, i] as const] : [])));
+  const formFields = $derived(new Map(form.map(f => [f.key, f])));
+  const activeCell = $derived(pointOf(cursor));
+  const firstVisible = $derived(lines.slice(first, last).find(l => l.kind === "row")?.r.path);
+  const tabCell = $derived(cursor && activeCell && (lineIndices.get(cursor.path) ?? -1) >= first &&
+    (lineIndices.get(cursor.path) ?? -1) < last ? cursor : { path: firstVisible, column: ids[0] });
+  const rectangle = $derived(activeCell ? bounds(activeCell, pointOf(anchor) ?? activeCell) : undefined);
+
+  function pointOf(address?: Address): Point | undefined {
+    if (!address) return;
+    const row = rowIndices.get(address.path);
+    const col = ids.indexOf(address.column);
+    if (row !== undefined && col >= 0) return { row, col };
+  }
+  function bounds(a: Point, b: Point) {
+    return { top: Math.min(a.row, b.row), bottom: Math.max(a.row, b.row), left: Math.min(a.col, b.col), right: Math.max(a.col, b.col) };
+  }
+  function hasSelection(path: string, col: number) {
+    const row = rowIndices.get(path);
+    return row !== undefined && !!rectangle && row >= rectangle.top && row <= rectangle.bottom &&
+      col >= rectangle.left && col <= rectangle.right;
+  }
+  function select(address: Address, extend = false, from = address) {
+    if (!extend) anchor = address;
+    else if (!pointOf(anchor)) anchor = from;
+    cursor = address;
+  }
+  async function focusCell(row: number, col: number) {
+    if (!scroller) return;
+    const line = lineIndices.get(tableRows[row].path)!;
+    const head = scroller.querySelector("thead")?.offsetHeight ?? win.rowH;
+    const foot = scroller.querySelector("tfoot")?.offsetHeight ?? win.rowH;
+    const top = line * win.rowH;
+    if (top < scroller.scrollTop) scroller.scrollTop = top;
+    else if (top + win.rowH + head + foot > scroller.scrollTop + scroller.clientHeight) {
+      scroller.scrollTop = top + win.rowH + head + foot - scroller.clientHeight;
+    }
+    win.top = scroller.scrollTop;
+    await tick();
+    const cell = scroller?.querySelector<HTMLTableCellElement>("td.cursor");
+    if (!cell || !scroller) return;
+    if (col >= frozenLeft.length) {
+      const rect = cell.getBoundingClientRect(), frame = scroller.getBoundingClientRect();
+      const pinned = view.columns.slice(0, frozenLeft.length).reduce((n, c) => n + widthOf(c), 0);
+      if (rect.left < frame.left + pinned) scroller.scrollLeft += rect.left - frame.left - pinned;
+      else if (rect.right > frame.left + scroller.clientWidth) scroller.scrollLeft += rect.right - frame.left - scroller.clientWidth;
+    }
+    cell.focus({ preventScroll: true });
+  }
+  function clickCell(e: MouseEvent, r: BaseRow, i: number) {
+    if (isEditing(r, i) || (e.target as HTMLElement).closest("a, button, input, select")) return;
+    select({ path: r.path, column: ids[i] }, e.shiftKey);
+    (e.currentTarget as HTMLElement).focus({ preventScroll: true });
+    if (e.shiftKey) e.preventDefault();
+    else activate(r, i);
+  }
+  function cellKey(e: KeyboardEvent, r: BaseRow, i: number) {
+    if (e.target !== e.currentTarget || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || isEditing(r, i)) return;
+    const here = { path: r.path, column: ids[i] };
+    if (e.key === "Enter" || e.key === "F2") {
+      e.preventDefault();
+      select(here);
+      if (editable(r, i)) activate(r, i);
+      else if (e.key === "Enter" && ids[i] === "file.name") openPath(r.path);
+      return;
+    }
+    if (e.key === "Escape" && rectangle) {
+      select(here);
+      return;
+    }
+    const row = rowIndices.get(r.path)!;
+    const page = Math.max(1, Math.floor(win.height / win.rowH) - 2);
+    const moves: Record<string, [number, number]> = {
+      ArrowDown: [row + 1, i], ArrowUp: [row - 1, i], ArrowRight: [row, i + 1], ArrowLeft: [row, i - 1],
+      Home: [row, 0], End: [row, ids.length - 1], PageUp: [row - page, i], PageDown: [row + page, i],
+    };
+    if (!Object.hasOwn(moves, e.key)) return;
+    const [targetRow, targetCol] = moves[e.key];
+    const nextRow = Math.max(0, Math.min(tableRows.length - 1, targetRow));
+    const nextCol = Math.max(0, Math.min(ids.length - 1, targetCol));
+    e.preventDefault();
+    select({ path: tableRows[nextRow].path, column: ids[nextCol] }, e.shiftKey, here);
+    void focusCell(nextRow, nextCol);
+  }
+
+  function clipboardBounds(r: BaseRow, i: number) {
+    const point = { row: rowIndices.get(r.path)!, col: i };
+    return rectangle && cursor?.path === r.path && cursor.column === ids[i] ? rectangle : bounds(point, point);
+  }
+  function copyCells(e: ClipboardEvent, r: BaseRow, i: number) {
+    if (e.target !== e.currentTarget || !e.clipboardData || isEditing(r, i)) return;
+    const { top, bottom, left, right } = clipboardBounds(r, i);
+    const cells = tableRows.slice(top, bottom + 1).map(row => row.cells.slice(left, right + 1).map((cell, j) => {
+      const value = row.values[left + j];
+      return Array.isArray(value) ? JSON.stringify(value) : row.edit[left + j] ?? cellText(cell);
+    }));
+    e.clipboardData.setData("text/plain", writeTsv(cells));
+    e.preventDefault();
+  }
+  function pasteCells(e: ClipboardEvent, r: BaseRow, i: number) {
+    if (e.target !== e.currentTarget || !e.clipboardData || isEditing(r, i)) return;
+    const text = e.clipboardData.getData("text/plain");
+    if (!text) return;
+    e.preventDefault();
+    const { top, left } = clipboardBounds(r, i);
+    try {
+      const block = readTsv(text), width = block[0].length;
+      if (block.some(line => line.length !== width)) throw Error("Paste a rectangular selection.");
+      if (top + block.length > tableRows.length || left + width > ids.length) {
+        throw Error("Choose a starting cell where the pasted cells fit in this view.");
+      }
+      const requests = block.map((line, y): BaseEditRow => {
+        const row = tableRows[top + y];
+        if (!/\.md$/i.test(row.path)) throw Error("Paste into Markdown notes.");
+        const values = line.map((raw, x) => {
+          const index = left + x, col = view.columns[index];
+          const key = col.key;
+          if (!key || !editable(row, index) || col.back_relation || key === "locked") {
+            throw Error(`“${col.label}” cannot be edited by pasting cells.`);
+          }
+          return [key, typed(raw, formFields.get(key) ?? { key, kind: cellKind(row, index) })] as const;
+        });
+        if (new Set(values.map(([key]) => key)).size !== values.length) throw Error("Paste into distinct properties.");
+        return { path: row.path, values: Object.fromEntries(values) };
+      });
+      onpaste(requests);
+    } catch (error) {
+      toast("Could not paste cells", errText(error), "error");
+    }
+  }
 </script>
 
-<div class="scroll" bind:this={scroller}>
-  <table style:width="max(100%, {total}px)">
+<div class="scroll" bind:this={scroller} bind:clientWidth={scrollerWidth}>
+  <table role="grid" aria-label={view.name} aria-multiselectable="true" style:width="max(100%, {total}px)">
     <colgroup>
       {#each view.columns as c (c.id)}<col style:width="{widthOf(c)}px" />{/each}
       <col />
@@ -419,6 +593,7 @@
         {#each view.columns as c, i (c.id)}
           {@const dir = sortedBy(c.id)}
           <th class:over={overCol === i && dragCol !== i} class:dragging={dragCol === i}
+            class:frozen={i < frozenLeft.length} class:freeze-edge={i + 1 === frozenLeft.length} style:left={frozenStyle(i)}
             ondragover={(e) => { if (dragCol !== null) { e.preventDefault(); overCol = i; } }}
             ondrop={(e) => { e.preventDefault(); if (dragCol !== null) move(dragCol, i); dragCol = overCol = null; }}>
             <!-- the label drags, not the whole header: its edge is the resize handle -->
@@ -463,9 +638,16 @@
             {@const fmt = effectiveColumnFormat(col, c, colSpec)}
             {@const k = cellKind(r, i)}
             {@const kind = editable(r, i) ? k : null}
+            {@const rule = rules.get(col.id)}
             <td class:first={col.id === "file.name"} class:editable={!!kind} class:bool={kind === "bool"} class:num={(c.t === "num" || fmt === "percent" || fmt === "currency") && fmt !== "progress"} class:progress={fmt === "progress"} class:editing={isEditing(r, i)}
-              tabindex={kind ? 0 : undefined} aria-label={kind ? `${col.label} of ${r.path}` : undefined}
-              onclick={() => activate(r, i)} onkeydown={(e) => cellKey(e, r, i)} ondblclick={() => { if (!kind && col.id !== "file.name") openPath(r.path); }}>
+              role="gridcell" tabindex={tabCell.path === r.path && tabCell.column === col.id ? 0 : -1}
+              aria-selected={hasSelection(r.path, i)} aria-readonly={!kind}
+              class:cursor={cursor?.path === r.path && cursor.column === col.id}
+              class:frozen={i < frozenLeft.length} class:freeze-edge={i + 1 === frozenLeft.length} style:left={frozenStyle(i)}
+              data-highlight={rule && matchesRule(c, rule) ? rule.tone : undefined}
+              onclick={(e) => clickCell(e, r, i)} onkeydown={(e) => cellKey(e, r, i)}
+              oncopy={(e) => copyCells(e, r, i)} onpaste={(e) => pasteCells(e, r, i)}
+              ondblclick={() => { if (!kind && col.id !== "file.name") openPath(r.path); }}>
               {#if isEditing(r, i) && kind}
                 <CellEditor {kind} fromPath={r.path} column={col} value={r.values[i]} label={col.label} oncommit={(v) => onwrite(r.path, col.key!, v)} onclose={closeEditor} />
               {:else if col.id === "file.name" && c.t === "link"}
@@ -498,8 +680,8 @@
     </tbody>
     <tfoot>
       <tr>
-        {#each view.columns as c (c.id)}
-          <td><button type="button" class="sum" class:set={!!c.summary} class:left={!isNumericColumn(c.id) || effectiveColumnFormat(c) === "progress"} onclick={(e) => summaryMenu(e, c)} title="Summary of “{c.label}”" aria-label="Summary of {c.label}">
+        {#each view.columns as c, i (c.id)}
+          <td class:frozen={i < frozenLeft.length} class:freeze-edge={i + 1 === frozenLeft.length} style:left={frozenStyle(i)}><button type="button" class="sum" class:set={!!c.summary} class:left={!isNumericColumn(c.id) || effectiveColumnFormat(c) === "progress"} onclick={(e) => summaryMenu(e, c)} title="Summary of “{c.label}”" aria-label="Summary of {c.label}">
             {#if c.summary}<span class="sum-kind">{c.summary.kind}</span><span class="sum-val">{#if c.summary.value}<CellValue cell={{ t: "text", value: c.summary.value }} />{:else}—{/if}</span>{:else}<span class="sum-kind">Summarize</span>{/if}
           </button></td>
         {/each}
@@ -512,6 +694,10 @@
 {#if menu}<ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />{/if}
 {#if dialog}
   <InputDialog title="Name of the column “{dialog.label}” (every view)" value={dialog.label} onsubmit={(v) => { const d = dialog!; dialog = null; onedit({ op: "display_name", column: d.column, name: v || null }); }} oncancel={() => (dialog = null)} />
+{/if}
+{#if formatting}
+  <CellFormatting column={formatting.column} label={formatting.label} initial={rules.get(formatting.column)} close={() => formatting=null}
+    save={(rule) => { if (formatting) ondisplay({ column: formatting.column, rule }); formatting=null; }}/>
 {/if}
 {#if relDialog}
   <Dialog label="Bidirectional relation for “{relDialog.label}”" onclose={() => (relDialog = null)}>
@@ -545,7 +731,7 @@
   table { border-collapse: separate; border-spacing: 0; table-layout: fixed; }
   th, td { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
   th + th, td + td { border-left: 1px solid color-mix(in srgb, var(--border) 65%, transparent); }
-  th { position: sticky; top: 0; z-index: 1; background: var(--journal-wash); padding: 0; user-select: none; }
+  th { position: sticky; top: 0; z-index: 3; background: var(--journal-wash); padding: 0; user-select: none; }
   th.over { box-shadow: inset 2px 0 0 var(--accent); }
   th.dragging { opacity: .5; }
   .head { display: flex; align-items: center; gap: 4px; width: 100%; height: 30px; padding: 0 10px; color: var(--journal-ink); font: inherit; font-weight: 600; font-size: .9em; text-align: left; }
@@ -561,10 +747,19 @@
   td.editable:hover { background: var(--bg-hover); }
   td.editing { position: relative; padding: 2px 4px; overflow: visible; white-space: normal; }
   /* inside the cell (the row clips it); `.editable` outweighs the global [tabindex] ring */
-  td.editable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  td[role="gridcell"]:focus-visible,.scroll:focus-within td.cursor:not(.editing) { outline: 2px solid var(--accent); outline-offset: -2px; }
   td.num { text-align: right; }
   tbody tr:hover td { background: var(--bg-hover); }
   tbody tr.lit td { background: var(--accent-soft); }
+  tbody td.frozen { position: sticky; z-index: 1; background: var(--bg); }
+  thead th.frozen, tfoot td.frozen { z-index: 4; }
+  .freeze-edge { box-shadow: 2px 0 0 var(--border-strong); }
+  td[data-highlight="green"] { --highlight: var(--green); }
+  td[data-highlight="amber"] { --highlight: var(--yellow); }
+  td[data-highlight="red"] { --highlight: var(--red); }
+  td[data-highlight="accent"] { --highlight: var(--accent); }
+  tbody tr td[data-highlight] { background: color-mix(in srgb, var(--highlight) 17%, var(--bg)); }
+  .scroll:focus-within tbody tr td[aria-selected="true"]:not(.editing) { background: color-mix(in srgb, var(--accent) 21%, var(--bg)); }
   /* the footer's top edge is the last row's: one line, not two */
   tbody tr:last-child td { border-bottom: 0; }
   .name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
@@ -595,7 +790,7 @@
   .tree-caret { width: 16px; height: 18px; display: inline-grid; place-items: center; border-radius: 4px; color: var(--text-faint); font-size: 11px; flex: none; }
   .tree-caret:hover { background: var(--bg-hover); color: var(--text); }
   .tree-rollup { margin-left: 4px; padding: 0 6px; border-radius: 99px; background: var(--bg-side); border: 1px solid var(--border); color: var(--text-muted); font-size: .78em; font-variant-numeric: tabular-nums; flex: none; }
-  tfoot td { position: sticky; bottom: 0; background: var(--bg); border-bottom: 0; border-top: 1px solid var(--border); padding: 0; height: 28px; }
+  tfoot td { position: sticky; bottom: 0; z-index: 2; background: var(--bg); border-bottom: 0; border-top: 1px solid var(--border); padding: 0; height: 28px; }
   /* no column lines in the footer: unsummarised it is not read as one more, empty row */
   tfoot td + td { border-left: 0; }
   .sum { display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; width: 100%; height: 100%; padding: 0 10px; font: inherit; font-size: .88em; color: var(--text-faint); }

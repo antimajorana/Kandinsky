@@ -2,7 +2,8 @@ import { paneId,paneTitle,type PaneSpec } from "./panes";
 import { foldedSections, sidebarWidth } from "./sidebar-layout";
 import type { SavedWorkspaceRecord } from "./workspaces";
 
-type Node = {type:string;size:number;data:Node[]|{views:string[];id:string;activeView?:string}};
+type TabGroup = {id:string;label:string;color:string;collapsed:boolean;panelIds:string[]};
+type Node = {type:string;size:number;data:Node[]|{views:string[];id:string;activeView?:string;tabGroups?:TabGroup[]}};
 type Panel = {params:PaneSpec;id:string;title:string;contentComponent:string;tabComponent:string};
 type Layout = {grid:{root:Node;width:number;height:number;orientation:string}; panels:Record<string,Panel>;activeGroup?:string};
 const size=(n:number)=>Number.isFinite(n)?Math.min(20000,Math.max(1,n)):500;
@@ -39,12 +40,14 @@ export function portable(record:SavedWorkspaceRecord|null,from="",to="") {
       return data.length?{type:"branch",size:size(node.size),data}:null;
     }
     const views:string[]=[];
+    const remap=new Map<string,string>();
     let activeView:string|undefined;
     for(const old of node.data.views) {
       const spec=specOf(layout.panels[old]?.params,from,to);
       if(!spec) continue;
       const id=paneId(spec);
       if(panels[id]) continue;
+      remap.set(old,id);
       panels[id]={id,title:paneTitle(spec),tabComponent:"kandinsky",contentComponent:spec.kind,params:spec};
       if ("path" in spec && spec.path) paths.push(spec.path);
       if(node.data.activeView===old) activeView=id;
@@ -53,7 +56,25 @@ export function portable(record:SavedWorkspaceRecord|null,from="",to="") {
     if(!views.length) return null;
     const id=String(++groups);
     if(layout.activeGroup===node.data.id) activeGroup=id;
-    return {type:"leaf",size:size(node.size),data:{id,views,activeView:activeView||views[0]}};
+    activeView ||= views[0];
+    const tabGroups:TabGroup[]=[];
+    if (Array.isArray(node.data.tabGroups)) {
+      for (const group of node.data.tabGroups.slice(0,500)) {
+        if (!Array.isArray(group?.panelIds) || typeof group.label !== "string") continue;
+        const label=group.label.trim().replace(/\s+/g," ").slice(0,60);
+        if (!label) continue;
+        const panelIds:string[]=[];
+        for (const key of group.panelIds) {
+          const pane=remap.get(key);
+          if (pane) { panelIds.push(pane); remap.delete(key); }
+        }
+        if (!panelIds.length) continue;
+        const color=["blue","green","orange","purple"].includes(group.color)?group.color:"blue";
+        tabGroups.push({id:`group-${id}-${tabGroups.length}`,label,color,panelIds,
+          collapsed:group.collapsed===true && !panelIds.includes(activeView)});
+      }
+    }
+    return {type:"leaf",size:size(node.size),data:{id,views,activeView,...(tabGroups.length?{tabGroups}:{})}};
   }
   const root=walk(layout.grid.root,0);
   if(!root || root.type!=="branch") throw Error("This layout contains no portable panes");

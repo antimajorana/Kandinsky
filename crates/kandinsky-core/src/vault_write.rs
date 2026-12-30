@@ -283,9 +283,14 @@ pub fn append(abs: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 /// Move a file or folder; the destination's parents are made. Replaces a file at `to` (as `rename(2)`): callers that
-/// must not overwrite check first.
+/// need to preserve the destination use [`rename_new`].
 pub fn rename(from: &Path, to: &Path) -> Result<()> {
     run(from, |rel| WriteKind::Rename { to: rel(to) }, Some(to), || raw::rename(from, to))
+}
+
+/// Move only if the destination does not exist, atomically at the filesystem boundary.
+pub fn rename_new(from: &Path, to: &Path) -> Result<()> {
+    run(from, |rel| WriteKind::Rename { to: rel(to) }, Some(to), || raw::rename_new(from, to))
 }
 
 /// Copy a file's bytes to `to` (replacing it; parents made).
@@ -462,6 +467,82 @@ mod raw {
     pub fn rename(from: &Path, to: &Path) -> Result<()> {
         mkdir_parent(to)?;
         Ok(std::fs::rename(from, to)?)
+    }
+
+    /// Exclusive rename for files and directories. Unsupported platforms fail closed.
+    pub fn rename_new(from: &Path, to: &Path) -> Result<()> {
+        mkdir_parent(to)?;
+        let result = rename_exclusive(from, to);
+        match result {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(Error::Conflict { current: None }),
+            #[cfg(unix)]
+            Err(e) if e.raw_os_error() == Some(libc::ENOTEMPTY) => Err(Error::Conflict { current: None }),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+    fn rename_exclusive(from: &Path, to: &Path) -> std::io::Result<()> {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        let path = |p: &Path| {
+            CString::new(p.as_os_str().as_bytes())
+                .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "path contains NUL"))
+        };
+        let from = path(from)?;
+        let to = path(to)?;
+        // SAFETY: both C strings are NUL-terminated and live throughout the syscall. Directory fds are AT_FDCWD.
+        #[cfg(not(target_vendor = "apple"))]
+        let rc = unsafe {
+            libc::syscall(
+                libc::SYS_renameat2,
+                libc::AT_FDCWD,
+                from.as_ptr(),
+                libc::AT_FDCWD,
+                to.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        };
+        // SAFETY: both C strings are NUL-terminated and remain alive for the call.
+        #[cfg(target_vendor = "apple")]
+        let rc = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) };
+        if rc == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+
+    #[cfg(windows)]
+    fn rename_exclusive(from: &Path, to: &Path) -> std::io::Result<()> {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::MoveFileW;
+        let path = |p: &Path| -> std::io::Result<Vec<u16>> {
+            let mut s: Vec<u16> = p.as_os_str().encode_wide().collect();
+            if s.contains(&0) {
+                return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "path contains NUL"));
+            }
+            s.push(0);
+            Ok(s)
+        };
+        let from = path(from)?;
+        let to = path(to)?;
+        // SAFETY: both vectors are NUL-terminated UTF-16 strings and live through the call.
+        let rc = unsafe { MoveFileW(from.as_ptr(), to.as_ptr()) };
+        if rc != 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "android", target_vendor = "apple", windows)))]
+    fn rename_exclusive(_from: &Path, _to: &Path) -> std::io::Result<()> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "atomic non-overwriting move is unavailable on this platform",
+        ))
     }
 
     pub fn copy(from: &Path, to: &Path) -> Result<()> {

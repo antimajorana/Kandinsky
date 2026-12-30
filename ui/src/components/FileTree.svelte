@@ -31,13 +31,16 @@
 
   /** A folder's entries, once fetched (the key: its path). */
   const kids = new SvelteMap<string, TreeEntry[]>();
-  const loading = new SvelteMap<string, true>();
+  const loading = new SvelteMap<string, symbol>();
 
   async function fetchDir(dir: string): Promise<void> {
-    loading.set(dir, true);
-    try { kids.set(dir, await api.tree(dir, treeView.showAll)); }
-    catch { kids.set(dir, []); }
-    finally { loading.delete(dir); }
+    const token = Symbol();
+    loading.set(dir, token);
+    const entries = await api.tree(dir, treeView.showAll).catch(() => []);
+    // A folder refresh can overtake its first read during a rename.
+    if (loading.get(dir) !== token) return;
+    loading.delete(dir);
+    kids.set(dir, entries);
   }
   // an open folder is fetched once it is reachable — its parent drawn open (a folder named only by a remembered or
   // revealed path that is gone was asked for and 404'd; the old tree asked only for what it drew)
@@ -49,8 +52,12 @@
     seen = version;
     // the open folders still drawn (the roots were just re-read: a folder gone is not asked for); the rest forgotten
     untrack(() => {
-      const drawn = new Set(rows.flatMap((r) => (r.kind === "entry" && r.open ? [r.e.path] : [])));
-      for (const d of [...kids.keys()]) { if (drawn.has(d)) void fetchDir(d); else kids.delete(d); }
+      const drawn = new Set<string>();
+      for (const row of rows) if (row.kind === "entry" && row.open) drawn.add(row.e.path);
+      for (const d of new Set([...kids.keys(), ...loading.keys()])) {
+        if (drawn.has(d)) void fetchDir(d);
+        else { kids.delete(d); loading.delete(d); }
+      }
     });
   });
 
@@ -145,7 +152,9 @@
   // most whatever the vault, against 2 258 for the whole tree after a day
   const win = new RowWindow(100);
   $effect(() => win.follow(scroller));
-  const { first, last } = $derived(win.range(rows.length));
+  // Large jumps in a long tree replace every mounted row. Keep roughly half
+  // a screen of additional rows on each side in that case.
+  const { first, last } = $derived(win.range(rows.length, rows.length > 2000 ? Math.max(10, Math.ceil(win.height / win.rowH / 2)) : win.margin));
   const rendered = $derived(rows.slice(first, last));
   let listEl = $state<HTMLElement>();
   $effect(() => { void rows.length; win.measure(listEl?.querySelector<HTMLElement>(".row")); });
@@ -180,9 +189,10 @@
   let kept = false; // the tree had the focus and lost it only because its row left the window
   const rowEl = (key: string) => listEl?.querySelector<HTMLElement>(`.row[data-key="${CSS.escape(key)}"]`) ?? null;
   function focusRow(i: number) {
-    const r = rows[Math.max(0, Math.min(rows.length - 1, i))];
+    const index = Math.max(0, Math.min(rows.length - 1, i));
+    const r = rows[index];
     if (!r || r.kind === "empty" || !scroller) return;
-    const y = rows.indexOf(r) * win.rowH;
+    const y = index * win.rowH;
     if (y < scroller.scrollTop) scroller.scrollTop = y;
     else if (y + win.rowH > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = y + win.rowH - scroller.clientHeight;
     win.top = scroller.scrollTop;

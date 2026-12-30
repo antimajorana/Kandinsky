@@ -4,8 +4,9 @@
   import Dialog from "./Dialog.svelte";
   import { compose, runs, type Side } from "../lib/line-merge";
 
-  let { title, mine, theirs, onapply, oncancel }: {
-    title: string; mine: string; theirs: string; onapply: (text: string) => void; oncancel: () => void;
+  let { title, mine, theirs, onapply, oncancel, mineLabel = "This device", theirsLabel = "The other device", testid = "sync-compare" }: {
+    title: string; mine: string; theirs: string; onapply?: (text: string) => void; oncancel: () => void;
+    mineLabel?: string; theirsLabel?: string; testid?: string;
   } = $props();
 
   const rs = $derived(runs(mine, theirs));
@@ -19,14 +20,18 @@
   const all = (s: Side) => (choice = choice.map(() => s));
 </script>
 
-<Dialog label="Compare: {title}" onclose={oncancel} center testid="sync-compare">
+{#snippet lines(text: string[])}
+  {#each text as l, n (n)}<pre>{l}</pre>{:else}<pre class="none">(nothing)</pre>{/each}
+{/snippet}
+
+<Dialog label="Compare: {title}" onclose={oncancel} center {testid}>
   <div class="dialog">
     <header>
       <strong>{title}</strong>
       <span class="muted">{diffs} {diffs === 1 ? "difference" : "differences"}</span>
-      <span class="all">Every one: {#each SIDES as [s, label] (s)}<button class="btn btn-ghost" onclick={() => all(s)}>{label}</button>{/each}</span>
+      {#if onapply}<span class="all">Every one: {#each SIDES as [s, label] (s)}<button class="btn btn-ghost" onclick={() => all(s)}>{label}</button>{/each}</span>{/if}
     </header>
-    <div class="cols"><span>This device</span><span>The other device</span></div>
+    <div class="cols"><span>{mineLabel}</span><span>{theirsLabel}</span></div>
     <div class="body">
       {#each rs as r, i (i)}
         {#if "same" in r}
@@ -35,23 +40,28 @@
           {#each head as l, k (k)}<div class="same"><pre>{l}</pre><pre>{l}</pre></div>{/each}
           {#if r.same.length > head.length + tail.length}<div class="fold">{r.same.length - head.length - tail.length} lines the same</div>{/if}
           {#each tail as l, k (k)}<div class="same"><pre>{l}</pre><pre>{l}</pre></div>{/each}
-        {:else}
+        {:else if onapply}
           {@const k = rs.slice(0, i).filter((x) => "mine" in x).length}
           <div class="diff" data-choice={choice[k]}>
             <button class="side mine" class:on={choice[k] !== "theirs"} onclick={() => (choice[k] = "mine")} title="Keep this device's lines">
-              {#each r.mine as l, n (n)}<pre>{l}</pre>{:else}<pre class="none">(nothing)</pre>{/each}
+              {@render lines(r.mine)}
             </button>
             <button class="side theirs" class:on={choice[k] !== "mine"} onclick={() => (choice[k] = "theirs")} title="Take the other device's lines">
-              {#each r.theirs as l, n (n)}<pre>{l}</pre>{:else}<pre class="none">(nothing)</pre>{/each}
+              {@render lines(r.theirs)}
             </button>
             <span class="pick">{#each SIDES as [s, label] (s)}<button class:sel={choice[k] === s} onclick={() => (choice[k] = s)}>{label}</button>{/each}</span>
+          </div>
+        {:else}
+          <div class="diff">
+            <div class="side mine on">{@render lines(r.mine)}</div>
+            <div class="side theirs on">{@render lines(r.theirs)}</div>
           </div>
         {/if}
       {/each}
     </div>
     <footer>
-      <button class="btn" onclick={oncancel}>Cancel</button>
-      <button class="btn primary" onclick={() => onapply(compose(rs, choice))} title="This note becomes the text chosen; the other version goes to the trash">Use this</button>
+      <button class="btn" onclick={oncancel}>{onapply ? "Cancel" : "Close"}</button>
+      {#if onapply}<button class="btn primary" onclick={() => onapply?.(compose(rs, choice))} title="This note becomes the text chosen; the other version goes to the trash">Use this</button>{/if}
     </footer>
   </div>
 </Dialog>
@@ -69,7 +79,8 @@
   .same { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; color: var(--text-muted); }
   .fold { text-align: center; color: var(--text-faint); font-family: var(--font-ui, inherit); font-size: .9em; padding: 2px 0; border-block: 1px dashed var(--border); margin: 2px 0; }
   .diff { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0; position: relative; }
-  .side { text-align: left; font: inherit; color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 3px 6px; background: none; cursor: pointer; opacity: .45; }
+  .side { text-align: left; font: inherit; color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 3px 6px; background: none; opacity: .45; }
+  button.side { cursor: pointer; }
   .side.on { opacity: 1; }
   .side.mine.on { background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: var(--accent); }
   .side.theirs.on { background: color-mix(in srgb, var(--green, #3a3) 14%, transparent); border-color: var(--green, #3a3); }

@@ -22,9 +22,9 @@ export class RowWindow {
   }
 
   /** The rows `first`..`last` (exclusive) of `n` to draw now. */
-  range(n: number): { first: number; last: number } {
-    const last = Math.min(n, Math.ceil((this.top + this.height) / this.rowH) + this.margin);
-    return { first: Math.min(last, Math.max(0, Math.floor(this.top / this.rowH) - this.margin)), last };
+  range(n: number, margin = this.margin): { first: number; last: number } {
+    const last = Math.min(n, Math.ceil((this.top + this.height) / this.rowH) + margin);
+    return { first: Math.min(last, Math.max(0, Math.floor(this.top / this.rowH) - margin)), last };
   }
 
   /** The row height as the theme draws it (a phone's rows are taller), read off a drawn row. */

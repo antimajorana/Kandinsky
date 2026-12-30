@@ -1,3 +1,7 @@
+<script module lang="ts">
+  // Keep only completed searches in this window. A saved search is an explicit bookmark.
+  let history = $state<string[]>([]);
+</script>
 <script lang="ts">
   // Workspace search (/api/search): filename hits + ripgrep line hits; Enter/click opens at line.
   // Replace (VS Code): the hits preview the change; files can be left out; one confirm, then disk.
@@ -16,9 +20,12 @@
   import Icon from "../components/Icon.svelte";
   import InputDialog from "../components/InputDialog.svelte";
   import { editors, paneFocus, searchRequest } from "../lib/registry";
-  import { toast } from "../lib/state.svelte";
+  import { app, toast } from "../lib/state.svelte";
   import { openWeb } from "../lib/web-links";
   import { copy, partMenu } from "../lib/app-menu";
+  import { bookmarks, addBookmark, removeBookmark } from "../lib/bookmarks.svelte";
+  import { similarNames } from "../lib/search-suggestions";
+  import { fuzzy, highlightMatch } from "../lib/fuzzy";
 
   let { spec, panel }: PaneProps<"search"> = $props();
   // Seed the input before focus, so the pane host appends any keys typed while this component loaded.
@@ -33,6 +40,24 @@
   let error = $state("");
   let input: HTMLInputElement;
   let sel = $state(0);
+  const saved = $derived(bookmarks.list.flatMap(b => b.target.kind === "search" ? [{ b, text: b.target.q }] : []));
+  const favorite = $derived(saved.find(s => s.text === q.trim()));
+  const recent = $derived(history.filter(t => !saved.some(s => s.text === t)));
+  let suggestions = $state<string[]>([]);
+  function remember() {
+    const text = q.trim();
+    if (text && text.length <= 256) history = [text, ...history.filter(h => h !== text)].slice(0, 8);
+  }
+  function searchAgain(text: string) {
+    q = text;
+    opts = { case:false, word:false, regex:false, agent:false, pdf:false, all:false };
+    toggleReplace(false);
+    input.focus();
+  }
+  function highlighted(name: string) {
+    const m = fuzzy(q.trim(), name);
+    return m ? highlightMatch(name, m.indices) : escapeHtml(name);
+  }
 
   /** A row the keys move over: a file (at a line), or a plugin's hit (opened by its tool). */
   type Row = { path: string; line?: number; text?: string; plugin?: string; hit?: PluginHit };
@@ -68,7 +93,7 @@
   // `all`: every text file's lines, not only the notes' (code, logs, a run's outputs) — off: they are most of a vault's
   // bytes and few of its answers
   let opts = $state({ case: false, word: false, regex: false, agent: false, pdf: false, all: false });
-  const searches = new Newest(180);
+  const searches = new Newest(75);
   /** This pane's lane: its newer search stops the core reading files for the one before (search.rs `Turn`). */
   const lane = `search-${Math.random().toString(36).slice(2, 10)}`;
   let rerun = $state(0); // bumped after a replace: same query, new results
@@ -77,9 +102,11 @@
     const o = { ...opts };
     const query = q.trim();
     others = [];
+    suggestions = [];
+    error = "";
     if (!query) { searches.stop(); res = null; busy = false; return; } // a search still answering is now stale
+    busy = true;
     searches.run(async (still) => {
-      busy = true;
       // the plugins asked beside the files (the core waits for each at most a second and a half): their groups when they come
       if (!o.pdf && !o.regex) void api.searchPlugins(query).then((r) => { if (still()) others = r; }, () => {});
       // notes found by their title: after the names, one list for the keys
@@ -101,7 +128,11 @@
         const full = api.search(query, { ...o, lane }).then((r) => ((read = true), r));
         if (!o.pdf) void Promise.all([api.search(query, { ...o, names: true }), titled]).then(([n, all]) => { if (still() && !read) show(n, all); }, () => {});
         const [r, all] = await Promise.all([full, titled]);
-        if (still()) { show(r, all); error = ""; }
+        if (still()) {
+          show(r, all);
+          error = "";
+          if (!o.regex && !o.pdf && !o.word && !o.case && !r.files.length && !all.length && !r.lines.length) suggestions = similarNames(query);
+        }
       } catch (err) {
         if (still()) error = errText(err);
       } finally {
@@ -163,6 +194,7 @@
   let replaceInput = $state<HTMLInputElement>();
   const included = $derived([...allGroups.keys()].filter((p) => !excluded.has(p)));
   const includedHits = $derived(included.reduce((n, p) => n + countOf(p), 0));
+  const canReplace = $derived(!busy && !error && includedHits > 0);
   const capped = $derived(allGroups.size >= 500); // search.rs MAX_FILES: there may be more files than listed
   function toggleReplace(on = !replacing) {
     replacing = on;
@@ -176,10 +208,14 @@
   }
   async function replaceAll() {
     confirming = false;
-    // unsaved editor text first, so the files on disk are the ones the user sees
-    await Promise.all([...editors.values()].map((e) => e.flush().catch(() => {})));
+    if (!canReplace) return;
+    const request = { q: q.trim(), with: withText, ...opts, only: [...included] };
     try {
-      const r = await api.replace({ q: q.trim(), with: withText, ...opts, only: excluded.size ? included : undefined });
+      const selected = new Set(request.only);
+      const targets = [...editors].filter(([, editor]) => selected.has(editor.path));
+      await Promise.all(targets.map(([, editor]) => editor.flush()));
+      if (targets.some(([id]) => app.dirty[id])) throw Error("Resolve unsaved changes in the selected files first.");
+      const r = await api.replace(request);
       toast("Replaced", `${r.replacements} match${r.replacements === 1 ? "" : "es"} in ${r.files.length} file${r.files.length === 1 ? "" : "s"}`, "success");
       excluded = new Set();
       rerun++;
@@ -198,12 +234,13 @@
     ], path, undefined, line);
   }
   function go(r: Row) {
+    remember();
     if (r.plugin && r.hit) return openHit(r.plugin, r.hit);
     if (q.trim()) api.usage({ kind: "search", q: q.trim() });
     openPath(r.path, r.line);
   }
   function onkeydown(e: KeyboardEvent) {
-    if (e.key === "ArrowDown") { e.preventDefault(); sel = Math.min(sel + 1, rows.length - 1); scrollSel(); }
+    if (e.key === "ArrowDown") { e.preventDefault(); sel = Math.max(0, Math.min(sel + 1, rows.length - 1)); scrollSel(); }
     else if (e.key === "ArrowUp") { e.preventDefault(); sel = Math.max(sel - 1, 0); scrollSel(); }
     else if (e.key === "Enter" && rows[sel]) { e.preventDefault(); go(rows[sel]); }
   }
@@ -213,7 +250,7 @@
     input?.focus(); // now: keys typed right after Ctrl+Shift+F belong here
     if (document.activeElement !== input) requestAnimationFrame(() => input?.focus());
     const onReplace = () => {
-      if (searchRequest.q) { q = searchRequest.q; searchRequest.q = undefined; }
+      if (searchRequest.q) { searchAgain(searchRequest.q); searchRequest.q = undefined; }
       if (searchRequest.replace) { searchRequest.replace = false; toggleReplace(true); }
     };
     onReplace();
@@ -230,6 +267,13 @@
     <button class="opt toggle" class:on={replacing} aria-pressed={replacing} disabled={opts.pdf} title={opts.pdf ? "Replace works on the files, not the PDFs' text" : "Replace in files (Ctrl+Shift+H)"} aria-label="Toggle replace" onclick={() => toggleReplace()}><Icon name="chevron" size={12} /></button>
     <input bind:this={input} bind:value={q} {onkeydown} placeholder={opts.pdf ? "Search only the PDFs' text…" : "Search…"} spellcheck="false" aria-label="Search" />
     {#if busy}<span class="spin"></span>{/if}
+    {#if q.trim() && !replacing}
+      <button class="opt save-search" class:on={!!favorite} aria-pressed={!!favorite}
+        aria-label={favorite ? "Remove saved search" : "Save search"} title={favorite ? "Remove from Favorites" : "Save these words to Favorites"}
+        onclick={() => favorite ? removeBookmark(favorite.b) : addBookmark({ target: { kind: "search", q: q.trim() } })}>
+        <Icon name="bookmark" size={14} />
+      </button>
+    {/if}
     <span class="opts">
       <button class="opt" class:on={opts.case} aria-pressed={opts.case} title="Match case" aria-label="Match case" onclick={() => (opts.case = !opts.case)}>Aa</button>
       <button class="opt" class:on={opts.word} aria-pressed={opts.word} title="Whole word" aria-label="Whole word" onclick={() => (opts.word = !opts.word)}><u>ab</u></button>
@@ -242,8 +286,8 @@
   {#if replacing}
     <div class="replace-box">
       <input bind:this={replaceInput} bind:value={withText} placeholder="Replace" spellcheck="false" aria-label="Replace with"
-        onkeydown={(e) => { if (e.key === "Enter" && includedHits) { e.preventDefault(); confirming = true; } }} />
-      <button class="btn" disabled={!includedHits} onclick={() => (confirming = true)} title="Replace every match in the ticked files">Replace all</button>
+        onkeydown={(e) => { if (e.key === "Enter" && canReplace) { e.preventDefault(); confirming = true; } }} />
+      <button class="btn" disabled={!canReplace} onclick={() => (confirming = true)} title="Replace every match in the ticked files">Replace all</button>
     </div>
     {#if opts.regex}<p class="faint small hint">Use <code>$1</code>, <code>${"{"}name{"}"}</code> for groups.</p>{/if}
   {/if}
@@ -254,7 +298,7 @@
         <div class="group-label">Files <span class="n">{res.files.length}</span></div>
         {#each shownFiles as f, i (f)}
           <button class="hit file-hit" class:sel={sel === i} data-idx={i} data-path={f} onclick={() => go({ path: f })} onmouseenter={() => (sel = i)}>
-            <Icon name={fileIcon(f)} size={14} />{#if titles.has(f)}<span class="fname">{titles.get(f)}</span><span class="fdir">{shownName(f)}</span>{:else}<span class="fname">{shownName(f)}</span><span class="fdir">{f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : ""}</span>{/if}
+            <Icon name={fileIcon(f)} size={14} />{#if titles.has(f)}<span class="fname">{@html highlighted(titles.get(f)!)}</span><span class="fdir">{shownName(f)}</span>{:else}<span class="fname">{@html highlighted(shownName(f))}</span><span class="fdir">{f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : ""}</span>{/if}
           </button>
         {/each}
         {#if res.files.length > nFiles}<button class="more" onclick={() => (nFiles += PAGE)}>Show {Math.min(PAGE, res.files.length - nFiles)} more of {res.files.length - nFiles}</button>{/if}
@@ -286,18 +330,34 @@
         {/each}
       {/each}
       <!-- an empty result says what to try next: the switches that narrowed it, else fewer words -->
+      {#if suggestions.length && !busy && !replacing && !others.length}
+        <div class="group-label">Similar filenames</div>
+        {#each suggestions as path}
+          <button class="hit" data-path={path} onclick={() => go({path})}><Icon name={fileIcon(path)} size={14}/>{shownPath(path)}</button>
+        {/each}
+      {/if}
       {#if !busy && !res.files.length && !res.lines.length && !others.length}<p class="faint small pad">{opts.pdf ? "No PDF has" : "No file has"} “{q}”. {opts.case || opts.word || opts.regex
         ? `Try with ${[opts.case && "Match case", opts.word && "Whole word", opts.regex && "Regular expression"].filter(Boolean).join(", ")} off.`
         : opts.all || opts.pdf ? "Try fewer or shorter words." : "Try fewer or shorter words — or All, for code, logs and data too."}</p>{/if}
     {:else}
+      {#if !q.trim() && !replacing}
+        {#if saved.length}
+          <div class="group-label">Saved searches</div>
+          {#each saved as s}<button class="hit recall" onclick={() => searchAgain(s.text)}><Icon name="bookmark" size={14}/>{s.text}</button>{/each}
+        {/if}
+        {#if recent.length}
+          <div class="group-label">Recent searches <button class="opt" onclick={() => history = []}>Clear history</button></div>
+          {#each recent as text}<button class="hit recall" onclick={() => searchAgain(text)}><Icon name="clock" size={14}/>{text}</button>{/each}
+        {/if}
+      {/if}
       <p class="faint small pad">{opts.pdf ? "Type to search the text of every PDF: each hit opens its page." : "Type to search the names and the text of every file, the PDFs' included."}<span class="keys-only keys-line"><kbd>↑</kbd> <kbd>↓</kbd> to move, <kbd>Enter</kbd> to open</span></p>
     {/if}
   </div>
 </div>
 
 {#if confirming}
-  <InputDialog title="Replace {includedHits}{capped ? '+' : ''} match{includedHits === 1 ? '' : 'es'} in {included.length}{capped && !excluded.size ? '+' : ''} file{included.length === 1 ? '' : 's'}?"
-    hint="“{q.trim()}” → “{withText}”. Files are rewritten on disk; git can undo it." confirm="Replace all"
+  <InputDialog title="Replace {includedHits}{capped ? '+' : ''} match{includedHits === 1 ? '' : 'es'} in {included.length} file{included.length === 1 ? '' : 's'}?"
+    hint="“{q.trim()}” → “{withText}”. Only the selected files in these results will be rewritten." confirm="Replace all"
     onsubmit={() => void replaceAll()} oncancel={() => (confirming = false)} />
 {/if}
 
@@ -308,6 +368,11 @@
   .search-box input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: calc(13px * var(--ui-scale, 1)); }
   .keys-line { display: block; margin-top: 4px; }
   .opts { display: inline-flex; gap: 2px; margin-left: auto; }
+  .search-pane { container-type:inline-size; }
+  @container (max-width: 425px) {
+    .search-box:has(.opts) { flex-wrap:wrap; padding-block:5px; row-gap:4px; }
+    .opts { flex-basis:100%; flex-wrap:wrap; }
+  }
   .opt { font-family: var(--font-mono); font-size: calc(11.5px * var(--ui-scale, 1)); min-height: 24px; padding: 1px 5px; border-radius: 4px; color: var(--text-muted); border: 1px solid transparent; }
   :global(html.phone) .opt { min-width: 36px; min-height: 36px; font-size: 14px; }
   .opt:hover { color: var(--text); background: var(--bg-hover); }
@@ -320,6 +385,10 @@
   .hit { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; padding: 4px 8px; border-radius: var(--radius-sm); color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); }
   .hit.sel { background: var(--bg-active); color: var(--text); }
   .file-hit { align-items: center; }
+  .save-search { display:grid; place-items:center; }
+  .recall { align-items:center; overflow-wrap:anywhere; min-height:32px; }
+  .hit:hover { background:var(--bg-hover); }
+  .fname :global(mark) { color:var(--accent-strong); background:var(--accent-soft); }
   .plugin-hit { flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
   .plugin-hit .detail { flex-basis: 100%; min-width: 0; color: var(--text-faint); font-size: calc(11.5px * var(--ui-scale, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fname { color: var(--text); white-space: nowrap; }

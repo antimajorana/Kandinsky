@@ -240,6 +240,58 @@ for (const eng of ["pdfium", "pdfjs"] as const) test.describe(`with ${eng}`, () 
     await expect.poll(async () => (await marks(page)).length, { timeout: 20000 }).toBe(0);
   });
 
+  test("a failed note save leaves the draft in place so Enter can retry it", async ({ page }) => {
+    let failed = false;
+    await page.route("**/api/pdf-marks?*", async (route) => {
+      if (failed || route.request().method() !== "POST") return route.continue();
+      failed = true;
+      await route.fulfill({ status: 503, body: "Temporary save failure" });
+    });
+    const pane = await openReader(page);
+    await pane.getByTitle("Text note (T)").click();
+    const pg = (await pane.locator('.page[data-page-number="1"]').boundingBox())!;
+    await page.mouse.click(pg.x + pg.width * 0.5, pg.y + 260);
+    const draft = pane.getByRole("textbox", { name: "Annotation text" });
+    await draft.fill("A passage to revisit");
+    await draft.press("Enter");
+    await expect(draft).toHaveAttribute("aria-invalid", "true");
+    await expect(draft).toHaveValue("A passage to revisit");
+    await draft.press("Enter");
+    await expect(draft).toBeHidden();
+    await expect.poll(async () => (await marks(page)).map((mark) => mark.text)).toEqual(["A passage to revisit"]);
+  });
+
+  test("marks search navigates results and a companion note opens alongside the current page", async ({ page }) => {
+    await page.request.put("/api/file", { headers: H, data: { path: NOTE, text: "# Companion\n\nThe collection of reading notes." } });
+    await page.request.post("/api/pdf-marks?pdf=" + encodeURIComponent(PATH), { headers: H, data: [
+      { op: "put", mark: { id: "m-find0001", page: 1, version: 1, kind: "highlight", quads: [[72, 696, 200, 716]], quote: { exact: "Quantum model", prefix: "", suffix: "" } } },
+      { op: "put", mark: { id: "m-find0002", page: 2, version: 1, kind: "highlight", quads: [[72, 696, 200, 716]], quote: { exact: "Quantum result", prefix: "", suffix: "" } } },
+      { op: "put", mark: { id: "m-find0003", page: 3, version: 1, kind: "bookmark", title: "Revisit" } },
+    ] });
+    const pane = await openReader(page);
+    const progress = pane.getByRole("progressbar", { name: "Reading progress" });
+    await expect(progress).toHaveAttribute("aria-valuetext", "Page 1 of 3");
+    await pane.getByRole("button", { name: "Marks", exact: true }).click();
+    const list = pane.getByRole("navigation", { name: "Marks" });
+    const search = list.getByRole("searchbox", { name: "Search marks" });
+    await search.fill("quantum");
+    await expect(list.getByRole("status")).toHaveText("2 matches");
+    await search.press("Enter");
+    await expect(list.getByRole("button", { name: "Quantum model" })).toHaveAttribute("aria-current", "true");
+    await list.getByRole("button", { name: "Next matching mark" }).click();
+    await expect(list.getByRole("button", { name: "Quantum result" })).toHaveAttribute("aria-current", "true");
+    await expect(progress).toHaveAttribute("aria-valuetext", "Page 2 of 3");
+
+    await pane.getByRole("button", { name: "Marks", exact: true }).click();
+    await pane.getByLabel("More PDF actions").click();
+    await pane.getByRole("button", { name: "Read companion note in margin" }).click();
+    const margin = pane.getByRole("complementary", { name: "Reading margin" });
+    await expect(margin).toContainText("The collection of reading notes.");
+    await expect(progress).toHaveAttribute("aria-valuetext", "Page 2 of 3");
+    await margin.getByRole("button", { name: "Close reading margin" }).click();
+    await expect(margin).toBeHidden();
+  });
+
   test("underline, a post-it on a highlight, a stamp, an area clip and a bookmark: each a mark of the note", async ({ page }) => {
     const pane = await openReader(page);
     const select = async (hasText: string, from = 0.05, to = 0.6) => {

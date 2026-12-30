@@ -6,6 +6,14 @@
   import { download } from "../../lib/research.svelte";
   import { scan,replacement,linksIn,type Issue } from "../../lib/research-audit";
   import { anchorLine } from "../../lib/note-anchor";
+  import { app } from "../../lib/state.svelte";
+  import { editors } from "../../lib/registry";
+  import { drafts, showRecovery } from "../../lib/recovery-center";
+  let recoverable = $state(0), recoveryError = $state("");
+  function checkDraft(path:string) {
+    if ([...editors].some(([id, ed]) => ed.path === path && app.dirty[id]))
+      throw Error("Save or recover your open edits before repairing this link.");
+  }
   const id=$props.id();
   let report=$state.raw<Awaited<ReturnType<typeof scan>>>(), active=$state(false), message=$state(""), error=$state("");
   let query=$state(""), kind=$state("All findings"), take=$state(80);
@@ -16,6 +24,8 @@
   let controller:AbortController;
   async function run() {
     active=true;error="";current=undefined;pending=undefined;controller=new AbortController();
+    recoverable=0; recoveryError="";
+    void drafts().then(files => { recoverable=files.length; }, e => { recoveryError=errText(e); });
     try {
       report=await scan((n,total)=>message=`Checked ${n} of ${total} documents`,controller.signal);
       message=`${report.files.length} files · ${report.issues.length} findings · ${report.references.length} links`;
@@ -33,6 +43,7 @@
     try {
       error="";
       const {path,ref}=current;
+      checkDraft(path);
       if (!report?.files.includes(target) || /[\[\]#|\n]/.test(target) || /[\[\]|\n]/.test(fragment)) throw Error("Choose an existing, linkable destination");
       if (fragment&&target.endsWith(".md")&&!anchorLine((await api.file(target)).text,fragment)) throw Error("Heading or block not found");
       const doc=await api.file(path);
@@ -47,7 +58,7 @@
   async function apply() {
     if (!pending) return;
     const edit=pending;pending=undefined;
-    try { await api.putFile(edit.path,edit.next,edit.mtime);await run(); }
+    try { checkDraft(edit.path);await api.putFile(edit.path,edit.next,edit.mtime);await run(); }
     catch(e){error=errText(e);}
   }
 </script>
@@ -59,6 +70,13 @@
   </div>
   <p>Checks indexed vault files, note links, headings, blocks, attachments, PDF marks, Canvas files, Base rules, properties, dependencies, conflicts and plugin syntax. Web links are left alone.</p>
   <p role="status">{message}</p>
+  {#if recoverable || recoveryError}
+    <div class="row">
+      {#if recoveryError}Could not check recovery copies. {recoveryError}
+      {:else}{recoverable} recovery {recoverable === 1 ? "copy" : "copies"} available.{/if}
+      <button onclick={showRecovery}>Recovery Center…</button>
+    </div>
+  {/if}
   {#if error}<p role="alert">{error}</p>{/if}
   {#if report&&!active}
     <div class="row">

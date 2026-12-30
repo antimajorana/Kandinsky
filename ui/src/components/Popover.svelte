@@ -8,6 +8,7 @@
   import { closable } from "../lib/back";
   import { FOCUSABLE, trapTab } from "../lib/focus-return";
   import { renderMathInto } from "../lib/math";
+  import Icon from "./Icon.svelte";
   import Markdown from "./Markdown.svelte";
 
   export interface VirtualAnchor {
@@ -39,6 +40,7 @@
     width,
     preview,
     hoverMode = false,
+    onpin,
     onpointerenter,
     onpointerleave,
   }: {
@@ -50,6 +52,7 @@
     width?: number;
     preview?: HoverPreviewCard;
     hoverMode?: boolean;
+    onpin?: () => void;
     onpointerenter?: () => void;
     onpointerleave?: () => void;
   } = $props();
@@ -152,7 +155,7 @@
   class="popover"
   class:hover-preview={isHover}
   data-testid={isHover ? "hover-preview" : undefined}
-  role={isHover ? "tooltip" : "dialog"}
+  role={isHover && !onpin ? "tooltip" : "dialog"}
   aria-label={label}
   tabindex="-1"
   bind:this={el}
@@ -177,6 +180,10 @@
       </div>
       {#if preview.badge}
         <span class="preview-badge tone-{preview.badgeTone ?? 'accent'}">{preview.badge}</span>
+      {/if}
+      {#if onpin}
+        <button type="button" class="preview-pin" aria-label="Pin to reading margin" title="Pin to reading margin"
+          onmousedown={(e) => e.preventDefault()} onclick={onpin}><Icon name="pin" size={15} /></button>
       {/if}
     </div>
     <div class="preview-body" class:is-eq={!!preview.equationTex} class:is-md={preview.markdown !== undefined && !preview.equationTex}
@@ -246,6 +253,17 @@
     flex: 1;
     overflow: hidden;
   }
+
+  .preview-pin {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    flex: none;
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+  }
+  .preview-pin:hover, .preview-pin:focus-visible { background: var(--bg-hover); color: var(--accent); }
 
   .preview-path {
     color: var(--text-faint);

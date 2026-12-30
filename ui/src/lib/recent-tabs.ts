@@ -3,7 +3,8 @@ import { api } from "./api";
 import { panelZone } from "./dock-instance";
 import type { MenuItem } from "./menu";
 import { visits } from "./nav-history";
-import { paneIcon, paneTitle, type PaneKind, type PaneSpec } from "./panes";
+import { paneIcon, paneId, paneTitle, type PaneKind, type PaneSpec } from "./panes";
+import { saveShellPrefs, shellPart } from "./shell-prefs";
 import { resolveInVault } from "./paths";
 import { toast } from "./state.svelte";
 
@@ -25,18 +26,60 @@ function detail(spec: PaneSpec): string | undefined {
 }
 
 // Back/forward navigation drops the forward branch on a new visit. Keep the last
-// few actual closures independently and in closing order, for this window only.
+// few actual closures independently and in closing order, per vault.
 const closedFiles = new Map<string, PaneSpec>();
+shellPart("closedTabs", {
+  get: () => ({ files: [...closedFiles.values()].map(spec => ({kind:spec.kind, path:vaultFile(spec)})) }),
+  set: ({files}) => {
+    if (!Array.isArray(files)) return;
+    closedFiles.clear();
+    for (const entry of files.slice(-20)) {
+      if (typeof entry?.path !== "string" || !vaultFile(entry)) continue;
+      const spec = {kind:entry.kind, path:entry.path} as PaneSpec;
+      closedFiles.set(paneId(spec), spec);
+    }
+  },
+});
+
+export function clearClosedTabs(): void {
+  closedFiles.clear();
+  saveShellPrefs("closedTabs");
+  toast("Recently closed files cleared");
+}
+
+function forgetClosed(id: string): void {
+  if (closedFiles.delete(id)) saveShellPrefs("closedTabs");
+}
+
 export function trackClosedTabs(dock: DockviewApi): void {
   closedFiles.clear();
-  dock.onDidAddPanel(p => closedFiles.delete(p.id));
+  dock.onDidAddPanel(p => forgetClosed(p.id));
   dock.onDidRemovePanel(p => {
     const spec = p.params as PaneSpec | undefined;
     if (!spec || panelZone(p) !== "main" || !vaultFile(spec)) return;
     closedFiles.delete(p.id);
     closedFiles.set(p.id, spec);
     if (closedFiles.size > 20) closedFiles.delete(closedFiles.keys().next().value!);
+    saveShellPrefs("closedTabs");
   });
+}
+
+async function reopenFile(id: string, spec: PaneSpec, show: (id: string) => boolean, reopen: (spec: PaneSpec) => void) {
+  const path = vaultFile(spec);
+  if (!path || show(id)) return;
+  try {
+    if (!await api.exists(path)) {
+      forgetClosed(id);
+      return toast("File no longer exists", path, "error");
+    }
+    if (!show(id)) reopen(spec);
+  } catch { toast("Could not check the file. Try again.", path, "error"); }
+}
+
+export function reopenLastTab(reopen: (spec: PaneSpec) => void): void {
+  const last = [...closedFiles].at(-1);
+  if (!last) return toast("No recently closed files");
+  void reopenFile(last[0], last[1], () => false, reopen);
 }
 
 export function recentTabItems(dock: DockviewApi, show: (id: string) => boolean, reopen: (spec: PaneSpec) => void): MenuItem[] {
@@ -53,14 +96,7 @@ export function recentTabItems(dock: DockviewApi, show: (id: string) => boolean,
   const closed: Row[] = [];
   for (const [id, spec] of [...closedFiles].reverse()) {
     if (panels.has(id)) continue;
-    const path = vaultFile(spec);
-    if (!path) continue;
-    closed.push({ label: paneTitle(spec), spec, run: async () => {
-      if (show(id)) return;
-      const exists = await api.exists(path).catch(() => false);
-      if (!exists) return toast("Could not reopen tab", path, "error");
-      if (!show(id)) reopen(spec);
-    } });
+    closed.push({ label: paneTitle(spec), spec, run: () => void reopenFile(id, spec, show, reopen) });
   }
 
   const counts = new Map<string, number>();

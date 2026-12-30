@@ -2,6 +2,20 @@
 
 For changes to Kandinsky's own source (this repo). To extend Kandinsky *from a vault* without touching the source, read [EXTENDING.md](EXTENDING.md) first — most needs end there. Its goal: the code can be maintained by anyone, without depending on whoever (or whichever agent) wrote it.
 
+## Reading, daily use and recovery
+
+The reading style dialog previews a local draft of the active palette and editor settings. Apply follows the existing device look policy. `preview.ts` resolves a local link and heading for the hover card or reading margin. The margin belongs to its source editor. Pinning leaves the source selection and scroll position alone. The PDF reader uses the same component for its companion note. Search suggestions stay separate from the result list used by replacement.
+
+The Daybook cover and recurring prompts are data in the vault. Prompts are read from `research/daybook-prompts.json` and fill a draft on request. The monthly rule matches the starting day number. No entry is written until the user saves. Tab groups are part of Dockview's layout. Portable imports remap group members only after checking each pane. The recent closures list in `.kandinsky/cache/shell.json` holds up to 20 local file paths and built-in viewers. A session with layout restoration disabled skips that list at startup.
+
+The editor and Bases grid share TSV decoding. A grid paste goes through the bulk preview. A Markdown table paste uses one editor transaction. The per-view `kandinskyGrid` mapping in a Base stores the frozen boundary and highlight rules. The bulk edit journal under `.kandinsky/cache/base-bulk/` contains before and after text in the vault and is bounded to 10 batches and 4 MiB per Base. Exact content and revisions are checked on replay. A conflict skips the row.
+
+Explorer history is per vault on this device. Replay checks size, modification time and SHA-256 on eligible files. Folder moves and files over 10 MiB cannot be verified. Duplicate scanning considers visible files up to 10 MiB and limits same-size candidates to 500 files and 200 MiB. Both use Web Crypto. The core uses exclusive native renames for ordinary moves. A case-only rename of the same file on a case-insensitive volume stays on the existing rename path.
+
+With layout restoration on, `layout-history.ts` keeps up to 12 distinct portable layouts within 2 MB in `.kandinsky/cache/layout-history.json`. Restoring checks for missing files, parks editors and preserves the current portable layout. Tabs, groups and splits can be restored without changing note content. Per-page history continues to hold file versions. Recovery Center reads `.kandinsky/cache/recovery/` and saves a new Markdown or text copy under `Recovered/` using create-only writes. Neither version is removed by this action. These caches live in the vault and can contain private text. Keep a separate backup for disk loss.
+
+Run `KANDINSKY_PERF=1 npm test -- tests/perf-workspace.spec.ts` from `ui/` for the opt-in 50,000-entry browser scenario. It measures the UI with synthetic index and search responses. Use the core index benchmark to assess filesystem work. The tree test checks that keyboard navigation works and the number of mounted rows stays bounded. Timings depend on the machine and CPU throttling.
+
 ## Navigation and portable preferences
 
 `ui/src/lib/navigation.svelte.ts` combines app tiles with Journal and Calendar. The sidebar, shortcut editor and browser phone bar read the same visible order from `ui.apps_order` and `ui.apps_hidden`. These choices change launchers only. Document panes still participate in tab history. Palette filters use the existing modes and keyboard prefixes. The Home page pairs its title and date when the greeting leads the page or follows the standalone guide. Layout editing preserves the original rows.

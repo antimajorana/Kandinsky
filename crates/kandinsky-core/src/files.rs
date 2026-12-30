@@ -483,7 +483,11 @@ pub fn put_bytes(ws: &Workspace, rel: &str, bytes: &[u8], replace: bool) -> Resu
 /// Move / rename inside the workspace; never overwrites (409).
 pub fn move_path(ws: &Workspace, from: &str, to: &str) -> Result<()> {
     let (a, b) = move_paths(ws, from, to)?;
-    vault_write::rename(&a, &b)?;
+    if case_only(&a, &b) {
+        vault_write::rename(&a, &b)?;
+    } else {
+        vault_write::rename_new(&a, &b)?;
+    }
     // a drawing's companion note follows it; a failure there never undoes the move
     if let Err(e) = crate::drawing_note::moved(ws, from, to) {
         eprintln!("kandinsky: the note of {from} did not follow it to {to}: {e}");
@@ -635,6 +639,61 @@ mod manage_tests {
         let twice: Vec<String> = ["one", "two"].iter().map(|t| { std::fs::write(d.path().join("c.md"), t).unwrap(); to_vault_trash(d.path(), "c.md").unwrap() }).collect();
         assert_ne!(twice[0], twice[1]);
         assert_eq!([0, 1].map(|i| std::fs::read_to_string(d.path().join(&twice[i])).unwrap()), ["one", "two"]);
+    }
+
+    #[test]
+    fn move_rejects_destination_created_after_preflight() {
+        use std::sync::{
+            atomic::{AtomicBool, Ordering},
+            Arc,
+        };
+        struct Interloper {
+            destination: std::path::PathBuf,
+            aborted: Arc<AtomicBool>,
+        }
+        impl crate::vault_write::WriteGuard for Interloper {
+            fn before(
+                &self,
+                _: &str,
+                _: &crate::vault_write::WriteKind,
+                _: Option<crate::vault_write::ContentHash>,
+            ) -> Result<()> {
+                std::fs::write(&self.destination, "intervening")?;
+                Ok(())
+            }
+            fn after(&self, _: &str, _: &crate::vault_write::WriteKind, _: Option<crate::vault_write::ContentHash>) {
+                panic!("a failed move cannot commit the guard");
+            }
+            fn abort(&self, _: &str, _: &crate::vault_write::WriteKind) {
+                self.aborted.store(true, Ordering::SeqCst);
+            }
+        }
+        let d = tempfile::tempdir().unwrap();
+        let ws = Workspace::open(d.path()).unwrap();
+        std::fs::write(d.path().join("source.md"), "source").unwrap();
+        let aborted = Arc::new(AtomicBool::new(false));
+        ws.set_write_guard(Arc::new(Interloper { destination: d.path().join("target.md"), aborted: aborted.clone() }));
+        let result = move_path(&ws, "source.md", "target.md");
+        ws.clear_write_guard();
+        assert!(matches!(result, Err(Error::Conflict { .. })));
+        assert!(aborted.load(Ordering::SeqCst));
+        assert_eq!(std::fs::read_to_string(d.path().join("source.md")).unwrap(), "source");
+        assert_eq!(std::fs::read_to_string(d.path().join("target.md")).unwrap(), "intervening");
+    }
+
+    #[test]
+    fn move_folder_to_new_nested_parents_does_not_replace_a_folder() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = Workspace::open(d.path()).unwrap();
+        std::fs::create_dir(d.path().join("source")).unwrap();
+        std::fs::write(d.path().join("source/note.md"), "note").unwrap();
+        move_path(&ws, "source", "new/deep/destination").unwrap();
+        assert_eq!(std::fs::read_to_string(d.path().join("new/deep/destination/note.md")).unwrap(), "note");
+        std::fs::create_dir(d.path().join("other")).unwrap();
+        std::fs::write(d.path().join("other/other.md"), "other").unwrap();
+        assert!(matches!(move_path(&ws, "other", "new/deep/destination"), Err(Error::Conflict { .. })));
+        assert_eq!(std::fs::read_to_string(d.path().join("other/other.md")).unwrap(), "other");
+        assert_eq!(std::fs::read_to_string(d.path().join("new/deep/destination/note.md")).unwrap(), "note");
     }
 
     #[test]

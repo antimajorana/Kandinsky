@@ -9,6 +9,7 @@
   import type { GuestInfo } from "../../lib/gen/GuestInfo";
   import { closeGuest } from "../../lib/guest.svelte";
   import { setAlwaysOn } from "../../lib/vaults";
+  import { showRecovery } from "../../lib/recovery-center";
 
   // `alwaysOn`: started with the app, its schedules, plugin rounds and notices going on with no window on it (null: a
   // server's page, where every vault it serves runs)
@@ -46,6 +47,7 @@
 </script>
 
 <section class="settings-panel vaults-sync" data-testid="vaults-sync">
+  <button class="btn" onclick={showRecovery}>Recovery Center…</button>
   <h3>Vaults</h3>
   <p class="desc">How each vault on this device is kept in step: what carries its files, whether its server answers, and what is left to look at. The phone's vault list says the same.</p>
   {#if error}<p class="bad">{error}</p>{/if}

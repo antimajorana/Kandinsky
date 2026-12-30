@@ -30,9 +30,10 @@ test("the Files toolbar sorts siblings and keeps folders first", async ({ page, 
     const children = page.getByRole("tree", { name: "Vault files" }).locator(`[data-path^="${dir}/"] .name`);
     await expect(children).toHaveText(["nested", "A", "M", "Z"]);
 
-    const sort = action(page, "Sort files");
+    const sort = action(page, "File options");
     const options = page.getByRole("menu", { name: "Sort files" });
     await sort.press("Enter");
+    await page.getByRole("menuitem", { name: "Sort files…" }).click();
     await expect(options.getByRole("menuitem", { name: /Name \(A to Z\)/ })).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
@@ -40,6 +41,7 @@ test("the Files toolbar sorts siblings and keeps folders first", async ({ page, 
     await expect(children).toHaveText(["nested", "Z", "M", "A"]);
 
     await sort.press("Enter");
+    await page.getByRole("menuitem", { name: "Sort files…" }).click();
     await options.getByRole("menuitem", { name: "Last modified", exact: true }).click();
     await expect(children).toHaveText(["nested", "M", "Z", "A"]);
   } finally {
@@ -70,9 +72,10 @@ test("the Files tree creates relative to the selected row and reveals a collapse
 
     await leaf.click();
     await expect(page.locator(`.live-cm[data-note="${note}"] .cm-content`)).toBeVisible();
-    const collapse = action(page, "Collapse all folders");
-    await collapse.press("Enter");
-    await expect(collapse).toBeFocused();
+    const options = action(page, "File options");
+    await options.press("Enter");
+    await page.getByRole("menuitem", { name: "Collapse all folders" }).click();
+    await expect(options).toBeFocused();
     await expect(root).toHaveAttribute("aria-expanded", "false");
     await expect(leaf).toHaveCount(0);
 

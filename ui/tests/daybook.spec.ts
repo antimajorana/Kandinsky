@@ -78,9 +78,11 @@ test("a new question is a linked Markdown note, and the calendar fits a narrow s
   await page.getByRole("button",{name:"Daybook",exact:true}).click();
   const book = page.getByTestId("daybook");
   await expect(page.getByRole("button",{name:"Page tools"})).toHaveCount(0);
+  await expect(book.getByRole("heading",{name:"Start your first notebook"})).toBeVisible();
   await book.getByRole("button",{name:"New notebook"}).click();
   const dialog = page.getByRole("dialog",{name:"New notebook"});
   await dialog.getByLabel("Notebook name").fill("Daybook sample");
+  await dialog.getByRole("button",{name:"Research details (optional)"}).click();
   await dialog.getByLabel("Research question").fill("How does the speed change?");
   await dialog.getByLabel("Source").fill("FOCUS.md");
   await dialog.getByLabel("Next step").fill("Compare estimates");
@@ -102,6 +104,48 @@ test("a new question is a linked Markdown note, and the calendar fits a narrow s
   await expect(page.locator(".cm-content").first()).toContainText("Finish the GW notes.");
 });
 
+test("a name is enough to start a notebook and cover changes follow the note", async ({page,request}) => {
+  await page.goto("/");
+  await page.getByRole("button",{name:"Daybook",exact:true}).click();
+  const book = page.getByTestId("daybook");
+  await book.getByRole("button",{name:"New notebook"}).click();
+  const create = page.getByRole("dialog",{name:"New notebook"});
+  await create.getByLabel("Notebook name").fill("Daybook sample");
+  await create.getByRole("button",{name:"Create notebook"}).click();
+  const volume = book.getByRole("button",{name:"Daybook sample",exact:true});
+  await expect(volume).toBeVisible();
+  expect(await read(request,question)).not.toContain("## Question");
+
+  const thought = book.getByRole("textbox",{name:"Add a thought"});
+  const hint = book.getByText("adds a line",{exact:false});
+  await expect(hint).toBeHidden();
+  await thought.click();
+  await expect(hint).toBeVisible();
+  await thought.fill("First line");
+  await thought.press("Shift+Enter");
+  await thought.press("End");
+  await thought.pressSequentially("Second line");
+  await expect(thought).toHaveValue("First line\nSecond line");
+  await thought.press("Enter");
+  await expect(book.getByRole("button",{name:"First line"})).toBeVisible();
+
+  await book.getByRole("button",{name:"Edit notebook"}).click();
+  const edit = page.getByRole("dialog",{name:"Edit notebook"});
+  await edit.getByLabel("Cover design").selectOption("mosaic");
+  await edit.getByLabel("Cover color").selectOption("gold");
+  await edit.getByRole("button",{name:"Add a research question"}).click();
+  await edit.getByLabel("Research question").fill("What did we learn?");
+  await edit.getByRole("button",{name:"Save changes"}).click();
+  await expect(volume.locator("[data-pattern=mosaic][data-color=gold]")).toBeVisible();
+  await expect(book.getByRole("button",{name:"What did we learn?"})).toBeVisible();
+  const saved = await read(request,question);
+  expect(saved).toContain("notebook-color: gold");
+  expect(saved).toContain("# Daybook sample");
+  expect(saved).toContain("## Question\nWhat did we learn?");
+  await page.reload();
+  await expect(volume.locator("[data-pattern=mosaic][data-color=gold]")).toBeVisible();
+});
+
 test("custom Home layouts stay in front, with the whole shelf reachable through F1", async ({page,request}) => {
   await page.goto("/");
   await expect(page.getByTestId("capture").first()).toBeVisible();
@@ -114,7 +158,16 @@ test("custom Home layouts stay in front, with the whole shelf reachable through 
     await expect(page.getByTestId("daybook")).toHaveCount(0);
     await runCommand(page,"daybook","Open Daybook");
     const book = page.getByTestId("daybook");
+    const cover = book.getByRole("button",{name:"Daybook B",exact:true}).locator("[data-pattern]");
+    await expect(cover).toBeVisible();
+    const pattern = await cover.getAttribute("data-pattern"), color = await cover.getAttribute("data-color");
+    await put(request,"research/notebooks/Daybook 0.md","# Daybook 0\n");
+    await expect(book.getByRole("button",{name:"Daybook 0",exact:true})).toBeVisible();
+    await expect(cover).toHaveAttribute("data-pattern",pattern!);
+    await expect(cover).toHaveAttribute("data-color",color!);
     await book.getByLabel("Next notebooks").click();
+    await expect(book.getByText("Question C?")).toBeVisible();
+    await book.getByLabel("Choose notebook").selectOption("Daybook D");
     await expect(book.getByText("Question D?")).toBeVisible();
     await book.getByLabel("Choose notebook").selectOption("Daybook A");
     await expect(book.getByText("Question A?")).toBeVisible();

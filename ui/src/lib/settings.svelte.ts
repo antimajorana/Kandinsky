@@ -60,6 +60,11 @@ function resolveShape(uiShape: WorkspaceConfig["ui"]["shape"]): WorkspaceConfig[
   return "paper";
 }
 
+export function proseFamily(name: string): string {
+  const fallback = name === "Georgia" ? "var(--journal-serif)" : name === "Courier New" ? "var(--font-mono)" : "var(--font-ui)";
+  return name.trim() ? JSON.stringify(name.trim()) + ", " + fallback : fallback;
+}
+
 function apply(c: WorkspaceConfig): void {
   const root = document.documentElement;
   const ui = lookOf(c.ui); // the look: the vault's, or this device's own over it (device-look.svelte.ts)
@@ -91,7 +96,7 @@ function apply(c: WorkspaceConfig): void {
   root.dataset.notices = c.ui.notices ?? "bottom-right"; // Toasts.svelte: the corner the notices appear in // base.css: "instant" turns transitions and fades off
   root.style.setProperty("--code-font", font(c.editor.code_font, "var(--font-mono)"));
   root.style.setProperty("--code-size", px(c.editor.code_font_size));
-  root.style.setProperty("--prose-font", font(c.editor.prose_font, "var(--font-ui)"));
+  root.style.setProperty("--prose-font", proseFamily(c.editor.prose_font));
   const defaultProse = settings.defaults?.editor.prose_font_size;
   const prosePx = defaultProse && c.editor.prose_font_size === defaultProse && c.editor.prose_font_size < 16 ? 16 : (c.editor.prose_font_size || 16);
   root.style.setProperty("--prose-size", px(prosePx));
