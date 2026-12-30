@@ -1,5 +1,5 @@
-import { test, expect, type APIRequestContext } from "@playwright/test";
-import { openFile, runCommand } from "./open";
+import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
+import { runCommand } from "./open";
 import { WS } from "../playwright.config";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
@@ -15,9 +15,19 @@ async function read(request:APIRequestContext,path:string) {
 }
 
 
+// Desktop deep links are handled after session restoration. Opening from a
+// startup palette could type into the previous vault query before Home loaded.
+async function startNote(page: Page) {
+  await page.goto("/?open=notes%2Fhubbard.md");
+  await expect(page.locator('.cm-editor[data-note="notes/hubbard.md"]:visible')).toBeVisible();
+}
+async function openJournal(page: Page) {
+  await page.evaluate(() => (window as any).__kandinsky.open("journal.md"));
+  await expect(page.locator('.cm-editor[data-note="journal.md"]:visible')).toBeVisible();
+}
+
 test("a damaged session falls back to the last disk layout with legacy tabs", async ({page,request}) => {
-  await page.goto("/");
-  await openFile(page,"hubbard.md");
+  await startNote(page);
   const tab = page.locator(".document-group .dv-tab").filter({hasText:"hubbard"}).first();
   await expect(tab).toBeVisible();
   await expect.poll(() => read(request,layout)).toContain("hubbard.md");
@@ -38,11 +48,10 @@ test("a restored session reopens a closed file and can return to an earlier layo
   for (const p of [layout,history,shell]) rmSync(join(WS,p),{force:true});
   try {
     await request.put("/api/config",{headers,data:{...config,ui:{...config.ui,restore_layout:true}}});
-    await page.goto("/");
-    await openFile(page,"hubbard.md");
+    await startNote(page);
     const tab = (name:string) => page.locator(".document-group .dv-tab").filter({hasText:name}).first();
     await expect.poll(() => read(request,history)).toContain("hubbard.md");
-    await openFile(page,"journal.md");
+    await openJournal(page);
     await expect.poll(() => read(request,history)).toContain("journal.md");
     await tab("journal").click({button:"middle"});
     await expect.poll(async () => JSON.parse(await read(request,shell)||"{}").closedTabs?.files).toContainEqual({path:"journal.md",kind:"editor"});
@@ -81,10 +90,9 @@ test("layouts saved in another window survive a checkpoint conflict", async ({pa
       }
       return route.continue();
     });
-    await page.goto("/");
-    await openFile(page,"hubbard.md");
+    await startNote(page);
     await expect.poll(() => read(request,history)).toContain("hubbard.md");
-    await openFile(page,"journal.md");
+    await openJournal(page);
     await expect.poll(() => read(request,history)).toContain("journal.md");
     expect(conflict).toBe(true);
     expect(await read(request,history)).toContain("other-window.md");

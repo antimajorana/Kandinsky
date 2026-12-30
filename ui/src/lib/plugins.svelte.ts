@@ -124,13 +124,23 @@ let listed = false; // the vault's list was read (a failed read must not close e
 addEventListener("kandinsky-layout", () => { if (listed) closeOrphanViews(); });
 
 const told = new Set<string>();
+let pluginGeneration = 0;
 export async function loadPlugins(): Promise<void> {
+  // Settings can arrive while the startup list is still loading. An older
+  // response must never replace a newer list or declare its extensions ready.
+  const generation = ++pluginGeneration;
+  if (typeof document !== "undefined") delete document.documentElement.dataset.pluginsStarted;
   let known = false;
   try {
-    plugins.list = await api.plugins(inPhoneApp ? "android" : undefined);
+    const list = await api.plugins(inPhoneApp ? "android" : undefined);
+    if (generation !== pluginGeneration) return;
+    plugins.list = list;
     forgetRoles();
     known = true;
-  } catch { plugins.list = []; }
+  } catch {
+    if (generation !== pluginGeneration) return;
+    plugins.list = [];
+  }
   plugins.loaded = true;
   registerActions(plugins.list);
   listed = known;
@@ -141,10 +151,13 @@ export async function loadPlugins(): Promise<void> {
   // a meta plugin's main.js runs before its subplugins' (they may use what it registers), level by level
   const levels = new Map<number, Plugin[]>();
   for (const p of plugins.list) levels.set(depth(p), [...(levels.get(depth(p)) ?? []), p]);
-  for (const level of [...levels.keys()].sort((a, b) => a - b)) await Promise.all(levels.get(level)!.map(startMain));
+  for (const level of [...levels.keys()].sort((a, b) => a - b)) {
+    await Promise.all(levels.get(level)!.map(startMain));
+    if (generation !== pluginGeneration) return;
+  }
   await startInit();
   // every main.js has run: what a test waits for before typing into what plugins shape (snippets, completions)
-  if (typeof document !== "undefined") document.documentElement.dataset.pluginsStarted = "";
+  if (generation === pluginGeneration && typeof document !== "undefined") document.documentElement.dataset.pluginsStarted = "";
 }
 
 // `.kandinsky/init.js` (docs/guides/MALLEABLE.md rung 8): the workspace's own startup script — `register(kandinsky)`
