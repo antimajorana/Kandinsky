@@ -111,6 +111,9 @@ jobs:
       - name: Build the core, the CLI and the capture box
         run: node scripts/dev/ci-annotate.mjs cargo build --locked -p kandinsky-core -p kandinsky -p kandinsky-capture -p kandinsky-app
       # Git for Windows' sh, Python and tar are on the runners: the tests that start them run here, unlike under Wine
+      - name: Exercise Windows web tabs and their isolated profile
+        if: runner.os == 'Windows'
+        run: node scripts/dev/web-tabs-windows.mjs
       - name: The core's tests
         run: node scripts/dev/ci-annotate.mjs cargo test --locked -p kandinsky-core
 
