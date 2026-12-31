@@ -115,6 +115,23 @@ jobs:
           cd crates/kandinsky-app
           node "$RUNNER_TEMP/tauri/node_modules/@tauri-apps/cli/tauri.js" build --ci \
             --config "$RUNNER_TEMP/tauri-bundle.json"
+      - name: Install the Windows package and check the bundled programs
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw ui/package.json | ConvertFrom-Json).version
+          $installer = Get-Item "target/release/bundle/nsis/Kandinsky_${version}_x64-setup.exe"
+          $dest = Join-Path $env:RUNNER_TEMP "installed-kandinsky"
+          $install = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$dest" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Installer exited with $($install.ExitCode)" }
+          foreach ($program in 'kandinsky-app.exe','kandinsky.exe','kandinsky-capture.exe') {
+            $file = Get-Item (Join-Path $dest $program)
+            if ($file.Length -le 0) { throw "Empty program $program" }
+          }
+          $actual = & (Join-Path $dest 'kandinsky.exe') --version
+          if ($LASTEXITCODE -ne 0 -or $actual -ne "kandinsky $version") { throw "Unexpected installed version $actual" }
+          Write-Host "Verified installed $actual"
       - uses: actions/upload-artifact@v7
         with:
           name: kandinsky-${{ runner.os }}
