@@ -86,8 +86,9 @@ async function signInAgainIfGated(to: string): Promise<void> {
 // Every call goes to this vault's own core (apiBase): a mirrored vault's writes are local, and the core asks the server
 // for a lease first (core mirror_guard.rs; docs/design/DESIGN-mirror-v2.md). `base: ""` is the desktop's own core
 // whatever vault the page shows (ownCore).
-async function request<T>(method: string, path: string, opts: { query?: Query; body?: unknown; base?: string; signal?: AbortSignal; keepalive?: boolean } = {}): Promise<T> {
+async function request<T>(method: string, path: string, opts: { query?: Query; body?: unknown; base?: string; signal?: AbortSignal; keepalive?: boolean; ifMatch?: string; onTag?: (tag:string) => void } = {}): Promise<T> {
   const headers: Record<string, string> = { "x-kandinsky": "1" };
+  if (opts.ifMatch) headers["if-match"] = opts.ifMatch;
   if (opts.body !== undefined) headers["content-type"] = "application/json";
   const to = url(path, opts.query, opts.base);
   let res: Response;
@@ -115,6 +116,7 @@ async function request<T>(method: string, path: string, opts: { query?: Query; b
     const msg = typeof data === "object" && data && "error" in data ? String((data as { error: unknown }).error) : text || res.statusText;
     throw new ApiError(res.status, `${method} ${path}: ${res.status} ${msg}`, data);
   }
+  opts.onTag?.(res.headers.get("etag") ?? "");
   return data as T;
 }
 
@@ -336,8 +338,9 @@ export const api = {
   editMaterial: (body: import("./materials").MaterialEdit) => request<null>("PUT", "/api/base/material", { body }),
   movePreview: (from: string, to: string) =>
     request<import("./materials").MovePreview>("GET", "/api/fs/move-preview", { query: { from, to } }),
-  base: (path: string, thisPath?: string) =>
-    request<import("./types").BaseResult>("GET", "/api/base", { query: thisPath ? { path, this: thisPath } : { path } }),
+  /** Omit active for all views. A pane asks for just its current view plus the other views' metadata and counts. */
+  base: (path: string, thisPath?: string, active?: string) =>
+    request<import("./types").BaseResult>("GET", "/api/base", { query: { path, this: thisPath, active } }),
   keys: () => request<import("./types").Keymap>("GET", "/api/keys"),
   setKey: (id: string, keys: string | null) => request<import("./types").Keymap>("PUT", "/api/keys", { body: { id, keys } }),
   newCommand: (c: import("./types").NewCommand) => request<import("./types").CommandInfo>("POST", "/api/commands", { body: c }),
@@ -490,14 +493,19 @@ export const api = {
   /** Per-page local snapshot + Git commit history list (core history.rs). */
   pageHistory: (path: RelPath) => request<import("./gen/PageHistoryList").PageHistoryList>("GET", "/api/history", { query: { path } }),
   /** One snapshot or Git commit version of `path`, with unified diff against current text. */
-  pageHistoryEntry: (path: RelPath, source: import("./gen/HistorySource").HistorySource, id: string) =>
-    request<import("./gen/PageHistoryDetail").PageHistoryDetail>("GET", "/api/history/entry", { query: { path, source, id } }),
+  pageHistoryEntry: async (path: RelPath, source: import("./gen/HistorySource").HistorySource, id: string) => {
+    let tag = "";
+    const detail = await request<import("./gen/PageHistoryDetail").PageHistoryDetail>("GET", "/api/history/entry", {
+      query: { path, source, id }, onTag: value => { tag = value; },
+    });
+    return { ...detail, tag };
+  },
   /** Save an explicit local snapshot of `path` now. */
   createPageSnapshot: (path: RelPath, label?: string) =>
     request<import("./gen/PageHistoryEntry").PageHistoryEntry>("POST", "/api/history/snapshot", { body: { path, ...(label ? { label } : {}) } }),
   /** Restore `path` to a snapshot or Git commit (snapshots current text first). */
-  restorePageHistory: (path: RelPath, source: import("./gen/HistorySource").HistorySource, id: string) =>
-    request<import("./gen/PageHistoryRestored").PageHistoryRestored>("POST", "/api/history/restore", { body: { path, source, id } }),
+  restorePageHistory: (path: RelPath, source: import("./gen/HistorySource").HistorySource, id: string, ifMatch: string) =>
+    request<import("./gen/PageHistoryRestored").PageHistoryRestored>("POST", "/api/history/restore", { body: { path, source, id }, ifMatch }),
   /** Import a `.zip` / `.one` / `.html` / `.md` / `.csv` archive or file by raw bytes. */
   importArchive: async (data: Blob, opts: { format?: import("./gen/ImportFormat").ImportFormat; target_dir?: string; filename?: string } = {}) => {
     const res = await fetch(url("/api/import/archive", {

@@ -321,14 +321,28 @@ fn read_historical_text(ws: &Workspace, rel: &str, source: HistorySource, id: &s
     }
 }
 
+// A coalesced snapshot can change contents without changing its id. Check both
+// sides of a comparison, including the distinction between absent and empty.
+fn preview_tag(old_text: &str, current: Option<&str>) -> String {
+    let old = sha256_hex(old_text.as_bytes());
+    let latest = current.map_or_else(|| "missing".to_owned(), |text| sha256_hex(text.as_bytes()));
+    format!("\"{old}-{latest}\"")
+}
+
 pub fn entry_detail(ws: &Workspace, rel: &str, source: HistorySource, id: &str) -> Result<PageHistoryDetail> {
+    Ok(preview(ws, rel, source, id)?.0)
+}
+
+pub(crate) fn preview(ws: &Workspace, rel: &str, source: HistorySource, id: &str) -> Result<(PageHistoryDetail, String)> {
     let rel = normalize_rel(ws, rel)?;
     let old_text = read_historical_text(ws, &rel, source, id)?;
-    let current_text = match files::read_text(ws, &rel) {
-        Ok(doc) => doc.text,
-        Err(Error::NotFound(_)) => String::new(),
+    let current = match files::read_text(ws, &rel) {
+        Ok(doc) => Some(doc.text),
+        Err(Error::NotFound(_)) => None,
         Err(e) => return Err(e),
     };
+    let tag = preview_tag(&old_text, current.as_deref());
+    let current_text = current.unwrap_or_default();
     let diff = similar::TextDiff::from_lines(&old_text, &current_text);
     let added = diff.iter_all_changes().filter(|c| c.tag() == similar::ChangeTag::Insert).count() as u32;
     let removed = diff.iter_all_changes().filter(|c| c.tag() == similar::ChangeTag::Delete).count() as u32;
@@ -338,19 +352,36 @@ pub fn entry_detail(ws: &Workspace, rel: &str, source: HistorySource, id: &str) 
         let body = diff.unified_diff().context_radius(3).header(&format!("a/{rel}"), &format!("b/{rel}")).to_string();
         format!("diff --git a/{rel} b/{rel}\n{body}")
     };
-    Ok(PageHistoryDetail { path: rel, id: id.to_string(), source, old_text, current_text, unified_diff, added, removed })
+    Ok((PageHistoryDetail { path: rel, id: id.to_string(), source, old_text, current_text, unified_diff, added, removed }, tag))
 }
 
 pub fn restore(ws: &Workspace, rel: &str, source: HistorySource, id: &str) -> Result<PageHistoryRestored> {
+    restore_checked(ws, rel, source, id, None)
+}
+
+pub(crate) fn restore_checked(ws: &Workspace, rel: &str, source: HistorySource, id: &str, tag: Option<&str>) -> Result<PageHistoryRestored> {
     let rel = normalize_rel(ws, rel)?;
     let old_text = read_historical_text(ws, &rel, source, id)?;
-    if let Ok(cur) = files::read_text(ws, &rel) {
+    let current = match files::read_text(ws, &rel) {
+        Ok(doc) => Some(doc),
+        Err(Error::NotFound(_)) => None,
+        Err(e) => return Err(e),
+    };
+    let base_mtime = current.as_ref().map(|doc| doc.mtime);
+    if tag.is_some_and(|expected| expected != preview_tag(&old_text, current.as_ref().map(|doc| doc.text.as_str()))) {
+        return Err(Error::Conflict { current: base_mtime });
+    }
+    if let Some(cur) = current {
         if cur.text != old_text {
             save_unthrottled(ws, &rel, &cur.text, "Before restore")?;
         }
     }
-    let req = FileWrite { path: rel.clone(), text: old_text.clone(), base_mtime: None, only_new: false, apply_here: false };
+    // Guard the write as well: another writer might have saved during the backup.
+    let req = FileWrite { path: rel.clone(), text: old_text.clone(), base_mtime, only_new: base_mtime.is_none(), apply_here: false };
     let written = files::write_text(ws, &req)?;
+    if !written.written {
+        return Err(Error::Conflict { current: Some(written.mtime) });
+    }
     save_unthrottled(ws, &rel, &old_text, "Restored")?;
     Ok(PageHistoryRestored { path: rel, text: old_text, mtime: written.mtime })
 }
@@ -358,6 +389,31 @@ pub fn restore(ws: &Workspace, rel: &str, source: HistorySource, id: &str) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restore_checks_both_sides_of_the_preview() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = Workspace::open(d.path()).unwrap();
+        let path = "plan.md";
+        let file = d.path().join(path);
+        std::fs::write(&file, "old").unwrap();
+        let snap = create_snapshot(&ws, path, None).unwrap();
+        let tag = || preview(&ws, path, HistorySource::Snapshot, &snap.id).unwrap().1;
+        let apply = |expected: &str| restore_checked(&ws, path, HistorySource::Snapshot, &snap.id, Some(expected));
+        let original = tag();
+        std::fs::write(&file, "new").unwrap();
+        assert!(matches!(apply(&original), Err(Error::Conflict { .. })));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
+        let previewed = tag();
+        let snapshot = bucket_dir(&ws, path).join(format!("{}.snap", snap.id));
+        std::fs::write(snapshot, "changed snapshot").unwrap();
+        assert!(matches!(apply(&previewed), Err(Error::Conflict { .. })));
+        std::fs::remove_file(&file).unwrap();
+        let missing = tag();
+        std::fs::write(&file, "").unwrap();
+        assert!(matches!(apply(&missing), Err(Error::Conflict { .. })));
+        assert_eq!(apply(&tag()).unwrap().text, "changed snapshot");
+    }
 
     #[test]
     fn snapshot_baseline_coalescing_git_diff_restore_and_pruning() {

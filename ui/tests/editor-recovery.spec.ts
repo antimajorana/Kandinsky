@@ -2,7 +2,7 @@ import { test, expect, type APIRequestContext, type Locator, type Page } from "@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { WS } from "../playwright.config";
-import { openFile } from "./open";
+import { openFile, runCommand } from "./open";
 
 const H = { "x-kandinsky": "1" };
 const NOTE = "notes/save-recovery.md";
@@ -109,4 +109,26 @@ test("a recovered draft can be compared before restoring it", async ({ page, req
   await recovery.getByRole("button", { name: "Restore", exact: true }).click();
   await expect(content).toContainText("Recovered paragraph.");
   await expect.poll(() => read(request, NOTE)).toContain("Recovered paragraph.");
+});
+
+test("version restore rechecks the note after preview and requires a fresh comparison", async ({page,request}) => {
+  const label = "A deliberate checkpoint";
+  const snap = await request.post("/api/history/snapshot", {headers:H, data:{path:NOTE,label}});
+  expect(snap.ok()).toBe(true);
+  await openNote(page);
+  await runCommand(page,"version history","Version history");
+  const modal = page.getByTestId("page-history-modal");
+  await modal.getByTestId("history-entry-row").filter({hasText:label}).first().click();
+  const restore = modal.getByTestId("history-restore-btn");
+  await expect(restore).toBeEnabled();
+  await put(request,NOTE,EXTERNAL);
+  await restore.click();
+  await expect(modal.getByRole("alert")).toContainText("The note or snapshot changed");
+  expect(await read(request,NOTE)).toBe(EXTERNAL);
+  await expect(restore).toBeDisabled();
+  await modal.getByRole("button",{name:"Refresh comparison"}).click();
+  await expect(restore).toBeEnabled();
+  await restore.click();
+  await expect(modal).toBeHidden();
+  expect(await read(request,NOTE)).toBe(INITIAL);
 });

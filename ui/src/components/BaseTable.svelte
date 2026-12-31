@@ -25,6 +25,7 @@
   import { toast } from "../lib/state.svelte";
   import { propertySpec, watchPropertySpec } from "../lib/property-spec.svelte";
   import { allProps, fieldType, kindOf, propLabel } from "../lib/base-props";
+  import { reconcileBase } from "../lib/base-refresh";
   import { editGridStyle, gridStyle, type GridStyleEdit } from "../lib/base-grid-style";
   import type { BaseResult } from "../lib/types";
   import type { ViewEdit } from "../lib/gen/ViewEdit";
@@ -39,11 +40,12 @@
     inspecting?: boolean;
   } = $props();
 
-  let res = $state<BaseResult | null>(null);
+  let res = $state.raw<BaseResult | null>(null);
   let source = $state("");
   let error = $state("");
   // svelte-ignore state_referenced_locally -- the initial view only seeds the choice
   let viewName = $state(initialView ?? "");
+  let pendingView: string | undefined;
   let host: HTMLElement;
   let width = $state(0);
   let tools = $state<BaseTools>();
@@ -57,12 +59,23 @@
   let loadSeq = 0;
   async function load() {
     const seq = ++loadSeq;
+    const active = pendingView ?? viewName;
     try {
-      const [r, file] = await Promise.all([api.base(path, thisPath), api.file(path).catch(() => undefined)]);
+      const [r, file] = await Promise.all([api.base(path, thisPath, active), api.file(path).catch(() => undefined)]);
       if (seq !== loadSeq) return;
-      res = r; source = file?.text ?? ""; error = r.error ?? "";
+      // Commit the selection with its rows. A slow reply must not briefly show an empty grid.
+      viewName = active;
+      pendingView = undefined;
+      res = reconcileBase(res, r);
+      source = file?.text ?? ""; error = r.error ?? "";
     }
     catch (e) { if (seq === loadSeq) error = errText(e); }
+  }
+
+  function pickView(name: string) {
+    if (!error && name === view?.name && pendingView === undefined) return;
+    pendingView = name;
+    void load();
   }
 
   /** An embed that names its view (`![[x.base#View]]`, a page's `{view: base, table: …}`) shows that view alone. */
@@ -82,7 +95,12 @@
   const fail = (what: string) => (e: unknown) => toast(what, errText(e), "error");
   async function editView(edit: ViewEdit, then?: () => void) {
     if (!view) return;
-    try { await api.baseView({ path, view: view.name, edit }); await load(); then?.(); }
+    try {
+      await api.baseView({ path, view: view.name, edit });
+      if (edit.op === "add" || edit.op === "board" || edit.op === "duplicate" || edit.op === "rename") pendingView = edit.name;
+      await load();
+      then?.();
+    }
     catch (e) { fail("Could not change the base")(e); }
   }
   async function editGrid(edit: GridStyleEdit) {
@@ -144,7 +162,7 @@
   {#if res && view && !inspecting}
     <div class="top">
       <Toolbar basePath={path} {thisPath} {res} {view} {pinned} compact={embedded && width < 560} props={fields} {typeOf}
-        actions={embedded ? [] : extraActions} onpick={(n) => (viewName = n)} onedit={(e, then) => void editView(e, then)} onnew={startNewRow} />
+        actions={embedded ? [] : extraActions} onpick={pickView} onedit={(e, then) => void editView(e, then)} onnew={startNewRow} />
       {#if embedded}<button type="button" class="open" onclick={() => openPath(path)} title="Open {path}">{shownName(path)}</button>{/if}
     </div>
   {/if}

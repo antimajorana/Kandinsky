@@ -3,10 +3,12 @@
   import Dialog from "./Dialog.svelte";
   import DiffView from "./DiffView.svelte";
   import Icon from "./Icon.svelte";
-  import { api } from "../lib/api";
-  import { open } from "../lib/dock";
+  import { api, ApiError } from "../lib/api";
+  import { getDock } from "../lib/dock-instance";
+  import { saveDraftCopy } from "../lib/recovery-center";
+  import { open, openPath } from "../lib/dock";
   import { shownPath } from "../lib/paths";
-  import { toast } from "../lib/state.svelte";
+  import { app, toast } from "../lib/state.svelte";
   import { bytes, errReason } from "../lib/text";
   import { pageHistoryModal, closePageHistory } from "../lib/page-history.svelte";
   import type { PageHistoryList } from "../lib/gen/PageHistoryList";
@@ -25,7 +27,8 @@
   let filter = $state<FilterKind>("all");
   let mode = $state<ViewMode>("unified");
   let selectedKey = $state<string | null>(null);
-  let detail = $state<PageHistoryDetail | null>(null);
+  let detail = $state<(PageHistoryDetail & {tag:string}) | null>(null);
+  let warning = $state("");
   let loadingList = $state(false);
   let loadingDetail = $state(false);
   let savingSnapshot = $state(false);
@@ -44,6 +47,8 @@
     selectedKey ? ((list?.entries ?? []).find((e) => entryKey(e) === selectedKey) ?? null) : null,
   );
 
+  const ready = $derived(Boolean(detail && selected && !loadingList && !loadingDetail && !restoring && !savingSnapshot &&
+    detail.id === selected.id && detail.source === selected.source));
   const toMs = (raw: number): number => (raw > 1e11 ? raw : raw * 1000);
 
   function relativeTime(raw: number): string {
@@ -125,6 +130,7 @@
   async function selectEntry(entry: PageHistoryEntry): Promise<void> {
     const path = pageHistoryModal.path;
     if (!path) return;
+    warning = "";
     selectedKey = entryKey(entry);
     const seq = ++detailSeq;
     loadingDetail = true;
@@ -140,6 +146,7 @@
   }
 
   async function loadHistory(path: string, preferKey?: string): Promise<void> {
+    warning = "";
     const seq = ++listSeq;
     loadingList = true;
     errorMsg = "";
@@ -191,19 +198,38 @@
 
   async function restoreSelected(): Promise<void> {
     const path = pageHistoryModal.path;
-    if (!path || !selected || restoring) return;
+    if (!path || !selected || !ready || !detail?.tag || warning) return;
+    if (getDock()?.panels.some(panel => app.dirty[panel.id] && panel.params?.path === path)) {
+      warning = "This note has unsaved edits. Save them before restoring a version.";
+      return;
+    }
     const cb = pageHistoryModal.onRestored;
     restoring = true;
     try {
-      const res = await api.restorePageHistory(path, selected.source, selected.id);
+      const res = await api.restorePageHistory(path, selected.source, selected.id, detail.tag);
       cb?.(res);
       toast("Version restored", `${shownPath(path)} (previous version snapshotted)`, "success");
       handleClose();
     } catch (err) {
-      toast("Could not restore version", errReason(err), "error");
+      if (err instanceof ApiError && err.status === 409) {
+        warning = "The note or snapshot changed. Refresh the comparison before restoring, or keep the preview as a copy.";
+      } else toast("Could not restore version", errReason(err), "error");
     } finally {
       restoring = false;
     }
+  }
+
+  async function savePreview() {
+    if (!ready || !detail) return;
+    restoring = true;
+    try {
+      const path = await saveDraftCopy(detail.path, detail.old_text);
+      handleClose();
+      openPath(path);
+      toast("Saved a copy", path, "success");
+    } catch (e) {
+      toast("Could not save a copy", errReason(e), "error");
+    } finally { restoring = false; }
   }
 
   function setFilter(next: FilterKind): void {
@@ -318,7 +344,7 @@
                 type="button"
                 class="restore-btn"
                 data-testid="history-restore-btn"
-                disabled={!selected || restoring || loadingDetail}
+                disabled={!ready || !detail?.tag || !!warning}
                 onclick={() => void restoreSelected()}
               >
                 <Icon name="undo" size={13} />
@@ -327,6 +353,13 @@
             </div>
           </div>
 
+          {#if detail && (warning || !detail.tag)}
+            <div class="history-warning" role="alert">
+              <span>{warning || "This comparison could not be verified. You can still save a separate copy."}</span>
+              <button type="button" class="ghost-btn" disabled={!ready} onclick={() => selected && void selectEntry(selected)}>Refresh comparison</button>
+              <button type="button" class="ghost-btn" disabled={!ready} onclick={() => void savePreview()}>Save a copy</button>
+            </div>
+          {/if}
           <div class="diff-stage">
             {#if errorMsg}
               <p class="err-box">{errorMsg}</p>
@@ -427,6 +460,8 @@
   .restore-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 6px; font-size: 12.5px; font-weight: 600; background: var(--accent); color: var(--accent-fg, #fff); }
   .restore-btn:hover:not(:disabled) { opacity: 0.92; }
   .restore-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .history-warning { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 12px; background:var(--bg-hover); font-size:13px }
+  .history-warning span { flex:1 1 260px }
   .diff-stage { flex: 1; min-height: 0; overflow: auto; padding: 12px; }
   .empty-msg, .identical-card { margin: 24px auto; padding: 24px 18px; text-align: center; color: var(--text-muted); font-size: 13px; border: 1px dashed var(--border-strong); border-radius: 8px; max-width: 440px; }
   .err-box { margin: 0; padding: 10px 12px; border-radius: 6px; color: var(--red); background: var(--red-soft); border: 1px solid color-mix(in srgb, var(--red) 35%, transparent); font-size: 12.5px; }

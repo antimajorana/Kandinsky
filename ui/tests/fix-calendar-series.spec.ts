@@ -124,3 +124,42 @@ test("an automation's edit that meets text typed during the save raises the Day 
   expect(await text()).toBe(saved);
   expect(saved).toContain("alpha beta");
 });
+
+test("a conflicted Daily Note survives reload without replacing the new disk version", async ({page,request}) => {
+  const day = "2031-07-14";
+  const path = "log/" + day + ".md";
+  const note = "fix-cal-resume.md";
+  const put = async (path:string, text:string) => {
+    expect((await request.put("/api/file",{headers:H,data:{path,text}})).ok()).toBe(true);
+  };
+  await put(path, "# Original\n");
+  await put("notes/" + note, "# Day\n\n```view\ntype: calendar-pane\nview: day\ndate: " + day + "\n```\n");
+  await page.goto("/");
+  await openFile(page,note);
+  const ws = page.locator(".cm-content").getByTestId("day-workspace");
+  const editor = ws.getByTestId("day-note-editor").locator(".cm-content");
+  await expect(editor).toContainText("Original");
+  let intercepted = false;
+  await page.route("**/api/file*", async route => {
+    const req = route.request();
+    if (intercepted || req.method() !== "PUT" || req.postDataJSON()?.path !== path) return route.continue();
+    intercepted = true;
+    await put(path, "# Changed elsewhere\n");
+    await route.continue();
+  });
+  await editor.click();
+  if (await page.locator(".cm-fat-cursor").count()) await page.keyboard.press("i");
+  await page.keyboard.insertText("Local edit");
+  await expect(ws.getByTestId("day-note-conflict")).toBeVisible();
+  await expect(ws.getByText("Draft saved on this device")).toBeVisible();
+  await page.reload();
+  await openFile(page,note);
+  await expect(editor).toContainText("Changed elsewhere");
+  await ws.getByRole("button",{name:"Resume",exact:true}).click();
+  await expect(editor).toContainText("Local edit");
+  await expect(ws.getByTestId("day-note-conflict")).toBeVisible();
+  expect((await (await request.get("/api/file",{headers:H,params:{path}})).json()).text).toBe("# Changed elsewhere\n");
+  await ws.getByRole("button",{name:"Load disk version"}).click();
+  await expect(editor).toContainText("Changed elsewhere");
+  await expect(ws.getByRole("button",{name:"Resume",exact:true})).toHaveCount(0);
+});

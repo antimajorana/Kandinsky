@@ -73,4 +73,4 @@ document.addEventListener("click", (e) => {
 // the desktop app's hand-off: a page a plugin, a mail or a PDF opened with window.open (or a link that would have
 // replaced the app) comes back here as a Web tab when `[web] open_links = "tab"` (crates/kandinsky-app main.rs `web_link`)
 (window as unknown as { __kandinskyOpenWeb?: (url: string) => void }).__kandinskyOpenWeb = (url) =>
-  void import("./lib/dock").then((m) => m.open({ kind: "web", url }));
+  void import("./lib/web-links").then((m) => m.routeWebTab(url));

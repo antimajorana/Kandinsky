@@ -122,7 +122,7 @@ pub fn search_in_lane(root: &Path, cfg: &Config, q: &str, o: Opts, lane: Option<
     let names = if o.regex {
         Vec::new()
     } else {
-        match_names(root, walked.iter().filter(|f| o.agent || !cfg.is_agent_file(&f.rel)).map(|f| f.rel.clone()), q, props)
+        match_names(root, cfg, &walked, q, o.agent, props)
     };
     // trigram candidate filter (search_trigram.rs) + exact ripgrep verification of the files `o.within` reads, PDFs'
     // text at the same time; then ranked
@@ -184,7 +184,7 @@ pub fn names_with(root: &Path, cfg: &Config, q: &str, o: Opts) -> Vec<String> {
     }
     let props = |rel: &str| index.parsed.get(rel).and_then(|p| p.props_whole());
     let walked = trigram::walk_vault(root, cfg);
-    match_names(root, walked.iter().filter(|f| o.agent || !cfg.is_agent_file(&f.rel)).map(|f| f.rel.clone()), q, props)
+    match_names(root, cfg, &walked, q, o.agent, props)
 }
 
 /// `key:value` — the notes whose property `key` holds `value` (case ignored; a list's items each; a link's name
@@ -257,7 +257,7 @@ fn pdf_lines(root: &Path, cfg: &Config, q: &str, o: Opts, walked: &[trigram::Wal
 /// Every whitespace token must appear (case-insensitive) in the path; basename hits rank first.
 pub fn match_files(root: &Path, cfg: &Config, q: &str, agent: bool) -> Vec<String> {
     let walked = trigram::walk_vault(root, cfg);
-    match_names(root, walked.iter().filter(|f| agent || !cfg.is_agent_file(&f.rel)).map(|f| f.rel.clone()), q, |_| None)
+    match_names(root, cfg, &walked, q, agent, |_| None)
 }
 
 /// How well a file's name answers the query, best first.
@@ -290,12 +290,19 @@ fn name_rank(stem: &str, base: &str, tokens: &[String], whole: &str) -> NameRank
     }
 }
 
-/// [`match_files`] over paths already walked.
-fn match_names<'p>(root: &Path, paths: impl Iterator<Item = String>, q: &str, props: impl Fn(&str) -> Option<&'p crate::note_props::Props> + Copy) -> Vec<String> {
+/// The names-only and full searches run concurrently. Share the sort for their immutable walk,
+/// keeping only the latest query. Changing the walk automatically discards all indices into it.
+struct NameRanking {
+    query: String,
+    indices: std::sync::OnceLock<Vec<usize>>,
+}
+
+fn rank_names<'a>(paths: impl Iterator<Item = &'a str>, q: &str) -> Vec<usize> {
     let tokens: Vec<String> = q.split_whitespace().map(str::to_lowercase).collect();
     let whole = tokens.join(" ");
-    let mut hits: Vec<(NameRank, bool, usize, String)> = paths
-        .filter_map(|rel| {
+    let mut hits: Vec<_> = paths
+        .enumerate()
+        .filter_map(|(i, rel)| {
             let low = rel.to_lowercase();
             if !tokens.iter().all(|t| low.contains(t.as_str())) {
                 return None;
@@ -304,14 +311,30 @@ fn match_names<'p>(root: &Path, paths: impl Iterator<Item = String>, q: &str, pr
             let stem = base.rsplit_once('.').map_or(base, |(s, _)| s);
             let rank = name_rank(stem, base, &tokens, &whole);
             // then notes before other files, then the shorter name, then the path
-            Some((rank, !low.ends_with(".md"), stem.len(), rel))
+            Some((rank, !low.ends_with(".md"), stem.len(), rel, i))
         })
         .collect();
-    hits.sort();
+    hits.sort_unstable();
+    hits.into_iter().map(|hit| hit.4).collect()
+}
+
+fn match_names<'p>(
+    root: &Path, cfg: &Config, walked: &trigram::Walk, q: &str, agent: bool,
+    props: impl Fn(&str) -> Option<&'p crate::note_props::Props> + Copy,
+) -> Vec<String> {
+    let ranking = {
+        let mut last = walked.ranking.lock().unwrap_or_else(|e| e.into_inner());
+        if last.as_ref().is_some_and(|r| r.query != q) { *last = None; }
+        last.get_or_insert_with(|| std::sync::Arc::new(NameRanking { query: q.to_string(), indices: Default::default() })).clone()
+    };
+    let hits = ranking.indices.get_or_init(|| rank_names(walked.iter().map(|f| f.rel.as_str()), q));
+    // Apply exclusions and resolve companions per request, before capping the results.
     // one hit per thing: a PDF's ink, a mail's attachment, a hidden note are their thing's hit (companion::thing_of)
     let mut seen = std::collections::HashSet::new();
-    hits.into_iter()
-        .map(|(_, _, _, p)| crate::companion::thing_in(root, &p, props).unwrap_or(p))
+    hits.iter()
+        .map(|&i| &walked[i].rel)
+        .filter(|p| agent || !cfg.is_agent_file(p))
+        .map(|p| crate::companion::thing_in(root, p, props).unwrap_or_else(|| p.clone()))
         .filter(|p| seen.insert(p.clone()))
         .take(MAX_NAMES)
         .collect()
@@ -630,14 +653,15 @@ mod tests {
         let cfg = Config::load(root).unwrap();
         for q in ["zzqx", "zzqx"] {
             let t = std::time::Instant::now();
-            let walked: Vec<_> = walk::files(root, &cfg).filter(|(_, rel)| !cfg.is_agent_file(rel)).collect();
+            let walked = trigram::walk_vault(root, &cfg);
             let walk = t.elapsed();
             let index = crate::links::snapshot(root, &cfg);
             let snap = t.elapsed();
             let props = |rel: &str| index.parsed.get(rel).and_then(|p| p.props_whole());
-            let names = match_names(root, walked.iter().map(|(_, rel)| rel.clone()), q, props);
+            let names = match_names(root, &cfg, &walked, q, false, props);
             let named = t.elapsed();
-            let texts: Vec<_> = walked.iter().filter(|&(abs, _)| small(abs)).cloned().collect();
+            let texts: Vec<_> = walked.iter().filter(|f| !cfg.is_agent_file(&f.rel) && small(&f.abs))
+                .map(|f| (f.abs.clone(), f.rel.clone())).collect();
             let bytes: u64 = texts.iter().filter_map(|(abs, _)| std::fs::metadata(abs).ok()).map(|m| m.len()).sum();
             let sized = t.elapsed();
             // the sniff alone (remembered after the first query), then the search of what passed it
@@ -1120,6 +1144,24 @@ mod tests {
     }
 
     #[test]
+    fn shared_ranking_still_checks_exclusions_and_query() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        let mut cfg = Config::default();
+        cfg.editor.index_exclude = vec!["memory".into()];
+        std::fs::create_dir(root.join("memory")).unwrap();
+        std::fs::write(root.join("memory/report.md"), "").unwrap();
+        std::fs::write(root.join("reporting.md"), "").unwrap();
+        let walk = trigram::walk_vault(root, &cfg);
+        let names = |q, agent| match_names(root, &cfg, &walk, q, agent, |_| None);
+        assert_eq!(names("report", true), ["memory/report.md", "reporting.md"]);
+        let first = walk.ranking.lock().unwrap().clone().unwrap();
+        assert_eq!(names("report", false), ["reporting.md"]);
+        assert!(std::sync::Arc::ptr_eq(&first, walk.ranking.lock().unwrap().as_ref().unwrap()));
+        assert_eq!(names("memory", true), ["memory/report.md"]);
+    }
+
+    #[test]
     fn trigram_watched_walk_cache_invalidates_on_touch() {
         let d = tempfile::tempdir().unwrap();
         let r = d.path();
@@ -1139,9 +1181,10 @@ mod tests {
     #[test]
     fn a_name_that_is_the_query_leads() {
         let paths = ["a/Report draft 2.md", "notes/projects/Report.md", "x/reports/old.md", "Reporting.pdf", "y/Quarterly report.md", "Report.pdf"];
-        let got = match_names(Path::new("/nonexistent"), paths.iter().map(|p| p.to_string()), "report", |_| None);
+        let got: Vec<_> = rank_names(paths.iter().copied(), "report").into_iter().map(|i| paths[i]).collect();
         assert_eq!(got, ["notes/projects/Report.md", "Report.pdf", "a/Report draft 2.md", "Reporting.pdf", "y/Quarterly report.md", "x/reports/old.md"]);
-        let words = match_names(Path::new("/nonexistent"), ["b/Cluster DMFT.md", "a/xcl dmx.md"].iter().map(|p| p.to_string()), "cl dm", |_| None);
+        let paths = ["a/xcl dmx.md", "b/Cluster DMFT.md"];
+        let words: Vec<_> = rank_names(paths.iter().copied(), "cl dm").into_iter().map(|i| paths[i]).collect();
         assert_eq!(words, ["b/Cluster DMFT.md", "a/xcl dmx.md"], "word starts before letters inside words");
     }
 

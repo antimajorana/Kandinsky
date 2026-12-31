@@ -19,6 +19,8 @@
 "ui.commands" = "page"
 "ui.new" = { page = true, note = "the app's + calls it (KandinskyActivity)" }
 "ui.note.new" = "page"
+"ui.note.evergreen" = "page"
+"ui.notes.evergreen" = "page"
 "ui.drawing" = "page"
 "ui.today" = { page = true, note = "the Home place of the app's bottom bar calls it (KandinskyActivity)" }
 "ui.files" = { native = "FilesScreen", note = "the bottom bar's Files: the core's tree on a PlaceList, breadcrumbs, a menu per row; the page's pane stays for the desktop and the browser" }

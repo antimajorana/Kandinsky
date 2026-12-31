@@ -40,6 +40,7 @@
   let error = $state("");
   let input: HTMLInputElement;
   let sel = $state(0);
+  let navigating = false;
   const saved = $derived(bookmarks.list.flatMap(b => b.target.kind === "search" ? [{ b, text: b.target.q }] : []));
   const favorite = $derived(saved.find(s => s.text === q.trim()));
   const recent = $derived(history.filter(t => !saved.some(s => s.text === t)));
@@ -104,13 +105,19 @@
     others = [];
     suggestions = [];
     error = "";
-    if (!query) { searches.stop(); res = null; busy = false; return; } // a search still answering is now stale
+    sel = 0;
+    navigating = false;
+    nFiles = nGroups = PAGE;
+    res = null;
+    if (!query) { searches.stop(); busy = false; return; }
     busy = true;
     searches.run(async (still) => {
-      // the plugins asked beside the files (the core waits for each at most a second and a half): their groups when they come
-      if (!o.pdf && !o.regex) void api.searchPlugins(query).then((r) => { if (still()) others = r; }, () => {});
-      // notes found by their title: after the names, one list for the keys
-      const show = (r: SearchResult, all: Titled[]) => {
+      // Each source can finish first. A late name-only answer must never erase text hits.
+      let r: SearchResult = { files: [], lines: [], counts: {} };
+      let all: Titled[] = [];
+      let finished = false;
+      const show = () => {
+        const selected = navigating ? rows[sel] : undefined;
         const t = besides(all, r.files);
         titles = new Map(t.map((x) => [x.path, x.title]));
         // a note whose title is the query, or starts with it, leads: before names that only contain it
@@ -118,21 +125,33 @@
         const lead = (x: Titled) => x.title.toLowerCase() === want ? 0 : x.title.toLowerCase().startsWith(want) ? 1 : 2;
         const first = t.filter((x) => lead(x) < 2).sort((a, b) => lead(a) - lead(b)).map((x) => x.path);
         res = { ...r, files: [...first, ...r.files, ...t.filter((x) => lead(x) === 2).map((x) => x.path)] };
+        // Keep the keyboard on the same file, line or plugin hit when higher-ranked rows arrive.
+        // Inserting a title above the last displayed name can push it past a page boundary.
+        if (selected) {
+          if (!selected.plugin && selected.line === undefined) nFiles = Math.max(nFiles, res.files.indexOf(selected.path) + 1);
+          const index = rows.findIndex(row => row.path === selected.path && row.line === selected.line && row.hit === selected.hit);
+          if (index >= 0) { sel = index; scrollSel(); return; }
+        }
+        navigating = false;
         sel = 0;
-        nFiles = nGroups = PAGE;
       };
       try {
-        // the names and titles first (no file read: a tenth of a second), then the lines once the files are read
-        let read = false;
-        const titled = o.pdf ? Promise.resolve([]) : titledNotes(query);
-        const full = api.search(query, { ...o, lane }).then((r) => ((read = true), r));
-        if (!o.pdf) void Promise.all([api.search(query, { ...o, names: true }), titled]).then(([n, all]) => { if (still() && !read) show(n, all); }, () => {});
-        const [r, all] = await Promise.all([full, titled]);
-        if (still()) {
-          show(r, all);
-          error = "";
-          if (!o.regex && !o.pdf && !o.word && !o.case && !r.files.length && !all.length && !r.lines.length) suggestions = similarNames(query);
+        if (!o.pdf && !o.regex) {
+          void api.searchPlugins(query).then(hits => {
+            if (still()) { others = hits; if (!res && hits.length) show(); }
+          }, () => {});
+          void api.search(query, { ...o, names: true }).then(names => {
+            if (still() && !finished) { r = names; show(); }
+          }, () => {});
         }
+        const titled = o.pdf ? undefined : titledNotes(query).then(hits => {
+          if (still() && hits.length) { all = hits; show(); }
+        });
+        const full = api.search(query, { ...o, lane }).then(result => {
+          if (still()) { finished = true; r = result; show(); }
+        });
+        await Promise.all([full, titled]);
+        if (still() && !o.regex && !o.pdf && !o.word && !o.case && !r.files.length && !all.length && !r.lines.length) suggestions = similarNames(query);
       } catch (err) {
         if (still()) error = errText(err);
       } finally {
@@ -240,11 +259,11 @@
     openPath(r.path, r.line);
   }
   function onkeydown(e: KeyboardEvent) {
-    if (e.key === "ArrowDown") { e.preventDefault(); sel = Math.max(0, Math.min(sel + 1, rows.length - 1)); scrollSel(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); sel = Math.max(sel - 1, 0); scrollSel(); }
+    if (e.key === "ArrowDown") { e.preventDefault(); navigating = !!rows.length; sel = Math.max(0, Math.min(sel + 1, rows.length - 1)); scrollSel(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); navigating = !!rows.length; sel = Math.max(sel - 1, 0); scrollSel(); }
     else if (e.key === "Enter" && rows[sel]) { e.preventDefault(); go(rows[sel]); }
   }
-  function scrollSel() { requestAnimationFrame(() => document.querySelector(`.search-pane [data-idx="${sel}"]`)?.scrollIntoView({ block: "nearest" })); }
+  function scrollSel() { requestAnimationFrame(() => input?.closest(".search-pane")?.querySelector(`[data-idx="${sel}"]`)?.scrollIntoView({ block: "nearest" })); }
 
   onMount(() => {
     input?.focus(); // now: keys typed right after Ctrl+Shift+F belong here
@@ -297,7 +316,7 @@
       {#if res.files.length}
         <div class="group-label">Files <span class="n">{res.files.length}</span></div>
         {#each shownFiles as f, i (f)}
-          <button class="hit file-hit" class:sel={sel === i} data-idx={i} data-path={f} onclick={() => go({ path: f })} onmouseenter={() => (sel = i)}>
+          <button class="hit file-hit" class:sel={sel === i} data-idx={i} data-path={f} onclick={() => go({ path: f })} onmousemove={() => (sel = i)}>
             <Icon name={fileIcon(f)} size={14} />{#if titles.has(f)}<span class="fname">{@html highlighted(titles.get(f)!)}</span><span class="fdir">{shownName(f)}</span>{:else}<span class="fname">{@html highlighted(shownName(f))}</span><span class="fdir">{f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : ""}</span>{/if}
           </button>
         {/each}
@@ -313,7 +332,7 @@
               aria-label="{excluded.has(path) ? 'Include' : 'Exclude'} {path}"><Icon name={excluded.has(path) ? "plus" : "close"} size={12} /></button>{/if}
           </div>
           {#each hits as h (h.idx)}
-            <button class="hit line-hit" class:sel={sel === h.idx} data-idx={h.idx} data-path={path} data-line={h.line} onclick={() => go({ path, line: h.line })} oncontextmenu={(e) => hitMenu(e, path, h.line, h.text)} onmouseenter={() => (sel = h.idx)}>
+            <button class="hit line-hit" class:sel={sel === h.idx} data-idx={h.idx} data-path={path} data-line={h.line} onclick={() => go({ path, line: h.line })} oncontextmenu={(e) => hitMenu(e, path, h.line, h.text)} onmousemove={() => (sel = h.idx)}>
               <span class="ln">{h.line}</span><span class="txt">{@html mark(h.text)}</span>
             </button>
           {/each}
@@ -323,7 +342,7 @@
       {#each others as g, gi (g.plugin)}
         <div class="group-label">{g.name} <span class="n">{g.hits.length}</span></div>
         {#each g.hits as h, i (i)}
-          <button class="hit plugin-hit" class:sel={sel === pluginIdx(gi, i)} data-idx={pluginIdx(gi, i)} onclick={() => openHit(g.plugin, h)} onmouseenter={() => (sel = pluginIdx(gi, i))} title={h.detail ?? ""}>
+          <button class="hit plugin-hit" class:sel={sel === pluginIdx(gi, i)} data-idx={pluginIdx(gi, i)} onclick={() => openHit(g.plugin, h)} onmousemove={() => (sel = pluginIdx(gi, i))} title={h.detail ?? ""}>
             <span class="fname">{h.title || "(no subject)"}</span>{#if h.date}<span class="fdir">{shortDate(h.date)}</span>{/if}
             {#if h.detail}<span class="detail">{h.detail}</span>{/if}
           </button>
@@ -339,7 +358,7 @@
       {#if !busy && !res.files.length && !res.lines.length && !others.length}<p class="faint small pad">{opts.pdf ? "No PDF has" : "No file has"} “{q}”. {opts.case || opts.word || opts.regex
         ? `Try with ${[opts.case && "Match case", opts.word && "Whole word", opts.regex && "Regular expression"].filter(Boolean).join(", ")} off.`
         : opts.all || opts.pdf ? "Try fewer or shorter words." : "Try fewer or shorter words — or All, for code, logs and data too."}</p>{/if}
-    {:else}
+    {:else if !busy}
       {#if !q.trim() && !replacing}
         {#if saved.length}
           <div class="group-label">Saved searches</div>

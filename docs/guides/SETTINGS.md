@@ -179,12 +179,12 @@ After a day of features, Settings had fallen behind: many new things were not in
     `type: log` as properties and the day as a heading, now in the vault's date names (Spanish when
     `editor.date_names` says so; it was always English). A named template that is missing falls back, so a capture
     never fails over it.
-  - `web.open_links = "tab"` (the new default): what links already did — a tab of Kandinsky when the
-    site allows framing, else a browsing window — but now a choice. `window` and `browser` skip the tab
-    (`web-links.ts`); the app treats `tab` as `window` for what it opens (`main.rs`).
-  - In the desktop app a web tab is a frame inside its pane — any site shows, signed in, and Kandinsky's menus draw over it
-    (DEVELOPING.md "Web pages as tabs, per platform"). In a plain browser (a vault on a server) a web link opens a tab
-    of that browser instead, whatever these say. (`web.tab_view` and its `"native"` view are gone; the key is ignored.)
+  - **Files & Links → Web links open in** (`web.open_links`) offers Tab, Window and Browser.
+    Tab uses a native WebView2 child on Windows. Window opens a separate app window.
+    Browser uses the default browser. Use the external browser button in a tab to remember a
+    choice for one host. Files & Links lists saved choices and lets you forget them. On Windows,
+    close web tabs before clearing their separate cookies and site data. A server viewed in a
+    normal browser uses that browser's tabs.
   - `draw.page_format`: `ask` (default) or one of the formats of "New drawing" (A4, A4 landscape, A5, Letter, Boox,
     an endless canvas, a canvas with a corner); set, the question is skipped.
 - **Blurbs and commands** brought up to date: zen split and fullscreen (Appearance); default template,

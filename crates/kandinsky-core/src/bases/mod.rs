@@ -102,6 +102,32 @@ struct View {
 }
 
 impl View {
+    fn name(&self) -> &str {
+        self.name.as_deref().unwrap_or(&self.kind)
+    }
+
+    fn metadata(&self, count: u32) -> BaseView {
+        let group_by = self.group_by.as_ref().map(|g| g.property().to_string());
+        BaseView {
+            name: self.name().to_owned(),
+            kind: self.kind.clone(),
+            group_key: group_by.as_deref().and_then(prop_key),
+            group_by,
+            columns: Vec::new(),
+            rows: Vec::new(),
+            count,
+            properties: Vec::new(),
+            filters: self.filters.as_ref().and_then(crate::api::Filter::from_yaml),
+            sort: self.sort.iter().map(SortSpec::key).collect(),
+            image: self.image.clone(),
+            date_property: self.date_property.clone(),
+            end_date_property: self.end_date_property.clone(),
+            sub_items_by: self.sub_items_by.clone(),
+            blocked_by: self.blocked_by.clone(),
+            row_template: self.row_template.clone(),
+        }
+    }
+
     fn summary(&self, id: &str) -> Option<SummaryKind> {
         let key = prop_key(id).map(|k| format!("note.{k}"));
         let v = self.summaries.get(id).or_else(|| key.as_ref().and_then(|k| self.summaries.get(k)))
@@ -389,29 +415,49 @@ impl Context for Ctx<'_> {
     }
 }
 
-/// A recursive `and` / `or` / `not` tree of expression strings; a list is an implicit `and`.
-/// Unparseable leaves pass (real vaults have typos; hiding rows silently would be worse).
-fn passes(node: &serde_yaml::Value, ctx: &dyn Context) -> bool {
-    use serde_yaml::Value as Y;
-    match node {
-        Y::String(s) => expr::parse(s).map_or(true, |e| expr::eval(&e, ctx).truthy()),
-        Y::Sequence(seq) => seq.iter().all(|i| passes(i, ctx)),
-        Y::Mapping(m) => m.iter().all(|(k, v)| {
-            let items: Vec<&Y> = match v {
-                Y::Sequence(seq) => seq.iter().collect(),
-                other => vec![other],
-            };
-            match k.as_str().unwrap_or("") {
-                // an empty group constrains nothing (one just added in the view's settings, not filled in yet)
-                _ if items.is_empty() => true,
-                "and" => items.iter().all(|i| passes(i, ctx)),
-                "or" => items.iter().any(|i| passes(i, ctx)),
-                "not" => !items.iter().any(|i| passes(i, ctx)),
-                _ => true,
-            }
-        }),
-        _ => true,
+/// Compile the expressions once per evaluation, even when thousands of notes use the same filter.
+enum Predicate {
+    Leaf(Expr),
+    All(Vec<Self>),
+    Any(Vec<Self>),
+    NoneOf(Vec<Self>),
+}
+
+impl Predicate {
+    fn compile(node: &serde_yaml::Value) -> Self {
+        use serde_yaml::Value as Y;
+        match node {
+            // Unparseable leaves pass (real vaults have typos; hiding rows silently would be worse).
+            Y::String(s) => expr::parse(s).map_or_else(|_| Self::All(vec![]), Self::Leaf),
+            Y::Sequence(seq) => Self::All(seq.iter().map(Self::compile).collect()),
+            Y::Mapping(m) => Self::All(m.iter().filter_map(|(k, v)| {
+                let items = v.as_sequence().map_or_else(|| std::slice::from_ref(v), Vec::as_slice);
+                // An empty group, even "or", is a filter the user has not filled in yet.
+                if items.is_empty() { return None; }
+                let children = items.iter().map(Self::compile);
+                match k.as_str()? {
+                    "and" => Some(Self::All(children.collect())),
+                    "or" => Some(Self::Any(children.collect())),
+                    "not" => Some(Self::NoneOf(children.collect())),
+                    _ => None,
+                }
+            }).collect()),
+            _ => Self::All(vec![]),
+        }
     }
+
+    fn matches(&self, ctx: &dyn Context) -> bool {
+        match self {
+            Self::Leaf(e) => expr::eval(e, ctx).truthy(),
+            Self::All(xs) => xs.iter().all(|x| x.matches(ctx)),
+            Self::Any(xs) => xs.iter().any(|x| x.matches(ctx)),
+            Self::NoneOf(xs) => !xs.iter().any(|x| x.matches(ctx)),
+        }
+    }
+}
+
+fn passes(node: &serde_yaml::Value, ctx: &dyn Context) -> bool {
+    Predicate::compile(node).matches(ctx)
 }
 
 fn resolve_field(ctx: &Ctx, id: &str) -> Val {
@@ -573,6 +619,12 @@ fn kinds(notes: &[Note]) -> BTreeMap<String, PropertyKind> {
 /// Evaluates the `.base` at `base_path` (workspace-relative); `this` is the note embedding it
 /// (Obsidian's `this.file`), else the base file itself.
 pub fn evaluate(root: &Path, cfg: &Config, base_src: &str, this: Option<&str>) -> BaseResult {
+    evaluate_view(root, cfg, base_src, this, None)
+}
+
+/// A pane requests one view plus the other views' names and counts. Callers that need every row
+/// (automations, widgets, the public API without a view parameter) still get complete results.
+pub(crate) fn evaluate_view(root: &Path, cfg: &Config, base_src: &str, this: Option<&str>, active: Option<&str>) -> BaseResult {
     let base: BaseFile = match serde_yaml::from_str(base_src) {
         Ok(b) => b,
         Err(e) => {
@@ -613,34 +665,53 @@ pub fn evaluate(root: &Path, cfg: &Config, base_src: &str, this: Option<&str>) -
     // a formula may use another (`formula.x`), whatever their order: one pass per formula reaches the end of any chain
     let rounds = if base.formulas.values().any(|v| v.contains("formula.")) { formulas.len() } else { 1 };
 
+    // View filters share this snapshot of each row's formulas, host, linked values and base filter.
+    // Retain a context only when some displayed view needs it, even for a sparse single-view Base.
+    let active = active.map(|name| base.views.iter().position(|v| v.name() == name).unwrap_or(0));
+    let filter = base.filters.as_ref().map(Predicate::compile);
+    let filters: Vec<_> = base.views.iter().map(|view| view.filters.as_ref().map(Predicate::compile)).collect();
+    let mut contexts = Vec::new();
+    let mut matches = vec![Vec::new(); base.views.len()];
+    let mut counts = vec![0u32; base.views.len()];
+    for note in &notes {
+        if filters.is_empty() { break; }
+        if members.as_ref().is_some_and(|m| !m.contains(note.path)) { continue; }
+        let mut ctx = Ctx {
+            note,
+            this: host,
+            notes_by_path: &notes_by_path,
+            vault: &vault,
+            base_props: &base.properties,
+            props: note.props(),
+            formulas: BTreeMap::new(),
+        };
+        for _ in 0..rounds {
+            for (name, e) in &formulas {
+                let v = e.as_ref().map_or(Val::Null, |e| expr::eval(e, &ctx));
+                ctx.formulas.insert(name.clone(), v);
+            }
+        }
+        if filter.as_ref().is_some_and(|f| !f.matches(&ctx)) { continue; }
+        let mut keep = false;
+        for (i, view_filter) in filters.iter().enumerate() {
+            if view_filter.as_ref().is_some_and(|f| !f.matches(&ctx)) { continue; }
+            counts[i] += 1;
+            if active.is_none_or(|index| i == index) {
+                matches[i].push(contexts.len());
+                keep = true;
+            }
+        }
+        if keep { contexts.push(ctx); }
+    }
+
     let views = base
         .views
         .iter()
-        .map(|view| {
-            let mut rows: Vec<Ctx> = notes
-                .iter()
-                .filter(|note| members.as_ref().is_none_or(|m| m.contains(note.path)))
-                .filter_map(|note| {
-                    let mut ctx = Ctx {
-                        note,
-                        this: host,
-                        notes_by_path: &notes_by_path,
-                        vault: &vault,
-                        base_props: &base.properties,
-                        props: note.props(),
-                        formulas: BTreeMap::new(),
-                    };
-                    for _ in 0..rounds {
-                        for (name, e) in &formulas {
-                            let v = e.as_ref().map_or(Val::Null, |e| expr::eval(e, &ctx));
-                            ctx.formulas.insert(name.clone(), v);
-                        }
-                    }
-                    let ok = base.filters.as_ref().is_none_or(|f| passes(f, &ctx))
-                        && view.filters.as_ref().is_none_or(|f| passes(f, &ctx));
-                    ok.then_some(ctx)
-                })
-                .collect();
+        .enumerate()
+        .map(|(i, view)| {
+            let metadata = view.metadata(counts[i]);
+            if active.is_some_and(|index| i != index) { return metadata; }
+            let mut rows: Vec<&Ctx> = matches[i].iter().map(|&index| &contexts[index]).collect();
             rows.sort_by(|a, b| {
                 view.sort
                     .iter()
@@ -657,7 +728,6 @@ pub fn evaluate(root: &Path, cfg: &Config, base_src: &str, this: Option<&str>) -
                     .find(|o| o.is_ne())
                     .unwrap_or(std::cmp::Ordering::Equal)
             });
-            let count = rows.len() as u32;
             // properties the matching notes have that the view does not show (the "+ column" menu)
             let mut seen: BTreeMap<String, u32> = BTreeMap::new();
             for r in &rows {
@@ -676,7 +746,6 @@ pub fn evaluate(root: &Path, cfg: &Config, base_src: &str, this: Option<&str>) -
                 seen.into_iter().filter(|(k, _)| !shown.contains(k)).map(|(k, n)| (n, k)).collect();
             properties.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
             rows.truncate(view.limit.unwrap_or(usize::MAX));
-            let group_by = view.group_by.as_ref().map(|g| g.property().to_string());
             let mut order = if view.order.is_empty() { vec!["file.name".to_string()] } else { view.order.clone() };
             let has_col = |cols: &[String], cand: &str| {
                 let bare = cand.strip_prefix("note.").unwrap_or(cand);
@@ -755,7 +824,7 @@ pub fn evaluate(root: &Path, cfg: &Config, base_src: &str, this: Option<&str>) -
                     // a cell's link found as the note's own links are (its folder first, then the shortest path)
                     let resolve = |t: &str| vault.resolve(t, ctx.note.path);
                     BaseRow {
-                    group: group_by.as_ref().map(|g| cell_text(&cell(&resolve_field(ctx, g), &resolve))),
+                    group: metadata.group_by.as_ref().map(|g| cell_text(&cell(&resolve_field(ctx, g), &resolve))),
                     image: view.image.as_ref().and_then(|p| picture(&resolve_field(ctx, p), ctx.note.path, &vault)),
                     edit: columns_raw(&order, ctx.note, &base.properties),
                     is_list: order.iter().map(|id| raw_value(id, ctx.note, &base.properties).is_some_and(|v| v.is_sequence())).collect(),
@@ -777,22 +846,10 @@ pub fn evaluate(root: &Path, cfg: &Config, base_src: &str, this: Option<&str>) -
                 })
                 .collect();
             BaseView {
-                name: view.name.clone().unwrap_or_else(|| view.kind.clone()),
-                kind: view.kind.clone(),
-                group_key: group_by.as_deref().and_then(prop_key),
-                group_by,
                 columns,
                 rows,
-                count,
                 properties: properties.into_iter().map(|(_, k)| k).collect(),
-                filters: view.filters.as_ref().and_then(crate::api::Filter::from_yaml),
-                sort: view.sort.iter().map(SortSpec::key).collect(),
-                image: view.image.clone(),
-                date_property: view.date_property.clone(),
-                end_date_property: view.end_date_property.clone(),
-                sub_items_by: view.sub_items_by.clone(),
-                blocked_by: view.blocked_by.clone(),
-                row_template: view.row_template.clone(),
+                ..metadata
             }
         })
         .collect();
@@ -931,6 +988,53 @@ fn val_kind(v: &Val) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn active_view_keeps_matching_counts_sort_limits_summaries_and_formula_filters() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        for (name, price) in [("alpha", 1), ("beta", 3), ("gamma", 2), ("skip", 8)] {
+            std::fs::write(root.join(format!("{name}.md")), format!("---\nprice: {price}\n---\n")).unwrap();
+        }
+        let src = r#"filters:
+  not: file.name == "skip"
+formulas:
+  cost: formula.unit * 2
+  unit: price + 1
+views:
+  - name: All
+    order: [file.name, formula.cost]
+    summaries: {formula.cost: Sum}
+  - name: Top
+    filters:
+      or: [formula.cost > 5, file.name == "skip"]
+    sort:
+      - {property: formula.cost, direction: DESC}
+    order: [file.name, formula.cost]
+    summaries: {formula.cost: Sum}
+    limit: 1
+"#;
+        let cfg = Config::default();
+        let check = |top: &str, count: u32, sum: &str| {
+            let all = evaluate(root, &cfg, src, None);
+            assert_eq!(all.error, None);
+            assert_eq!(all.views[0].count, 3);
+            assert_eq!(all.views[0].columns[1].summary.as_ref().unwrap().value, sum);
+            for (name, active) in [("All", 0), ("Top", 1), ("missing", 0)] {
+                let result = evaluate_view(root, &cfg, src, None, Some(name));
+                assert_eq!(result.views[1].count, count);
+                assert_eq!(result.views[0].count, 3);
+                assert!(result.views[1 - active].rows.is_empty());
+                assert!(result.views[1 - active].columns.is_empty());
+                assert_eq!(serde_json::to_value(&result.views[active]).unwrap(), serde_json::to_value(&all.views[active]).unwrap());
+            }
+            assert_eq!(all.views[1].rows.len(), 1);
+            assert_eq!(all.views[1].rows[0].path, top);
+        };
+        check("beta.md", 2, "18");
+        std::fs::write(root.join("alpha.md"), "---\nprice: 12\n---\n").unwrap();
+        check("alpha.md", 3, "40");
+    }
 
     #[test]
     fn an_empty_group_lets_every_note_through() {
