@@ -6,6 +6,19 @@ async function start(page: Page) {
   await page.getByText("Finish the GW notes.").waitFor();
 }
 
+test("Notifications and Reminders open independently of the hidden phone sidebar", async ({page}) => {
+  await start(page);
+  await page.setViewportSize({width:390, height:844});
+  await expect(page.locator(".phone-bar")).toBeVisible();
+  await runCommand(page, "Notifications and alerts", "Notifications and alerts");
+  const modal = page.getByRole("dialog", {name:"Notifications", exact:true});
+  await expect(modal).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(modal).toBeHidden();
+  await runCommand(page, "Reminders: add", "Reminders: add");
+  await expect(modal.getByLabel("Reminder title")).toBeVisible();
+});
+
 test("Notifications links to one Inbox with a keyboard-accessible empty state", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await start(page);

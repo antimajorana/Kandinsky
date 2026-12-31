@@ -72,7 +72,8 @@
   import { pageHistoryModal } from "./lib/page-history.svelte";
   import { importNotesModal } from "./lib/import-modal.svelte";
   import { paperWorkflowModal, zoteroModal } from "./lib/paper-modals.svelte";
-  import { recordLiveNotice, withdrawLiveNotice } from "./components/NotificationsModal.svelte";
+  import NotificationsModal, { recordLiveNotice, withdrawLiveNotice } from "./components/NotificationsModal.svelte";
+  import { notificationsInbox, closeNotificationsModal } from "./lib/notifications-inbox.svelte";
 
   let dockEl: HTMLDivElement;
   let settingsReady: Promise<unknown> = Promise.resolve();
@@ -328,6 +329,7 @@
   {#if phone.on && !nativeShell.on && !keyboardBar.on}<PhoneBar />{/if}
 </div>
 <IndexProgress />
+{#if notificationsInbox.modalOpen}<NotificationsModal onclose={closeNotificationsModal} />{/if}
 {#if navigation.customizing}{#await import("./components/sidebar/ShortcutDialog.svelte") then dialog}<dialog.default/>{/await}{/if}
 <Palette />
 <QuickCapture />

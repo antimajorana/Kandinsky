@@ -23,7 +23,7 @@
   import { tabs, activate, closeTab, unsplit, unpin, isPinned, pinId, setSidebarWidth, toggleSidebar, toggleSection } from "../lib/tabs.svelte";
   import { fullscreen } from "../lib/fullscreen.svelte";
   import { toggleZenMode } from "../lib/zen.svelte";
-  import { notificationsInbox, openNotificationsModal, closeNotificationsModal, requestNotificationsSync } from "../lib/notifications-inbox.svelte";
+  import { notificationsInbox, openNotificationsModal, requestNotificationsSync } from "../lib/notifications-inbox.svelte";
   import { bookmarks, bookmarkTitle, bookmarkIcon, bookmarkDetail, openBookmark, removeBookmark, moveBookmark, isFileStarred, toggleFileStar, type Bookmark } from "../lib/bookmarks.svelte";
   import { FOLDER_COLOR_PALETTE, getCustomFolderColor, setCustomFolderColor, getNoteIcon } from "../lib/folder-colors.svelte";
   import { toggleShowAll, treeView } from "../lib/tree-view.svelte";
@@ -48,7 +48,6 @@
   import type { MenuItem } from "../lib/menu";
   import InputDialog from "./InputDialog.svelte";
   import TrashModal from "./TrashModal.svelte";
-  import NotificationsModal from "./NotificationsModal.svelte";
   import { openImportModal } from "../lib/import-modal.svelte";
 
   const collapsed = $derived(tabs.sidebar.collapsed || fullscreen.on);
@@ -712,7 +711,6 @@
   onsubmit={(v) => { const d = dialog!; dialog = null; d.submit(v); }}
   oncancel={() => { const path = dialog?.returnPath; dialog = null; if (path) tree?.refocus(path); }} />{/if}
 {#if trashOpen}<TrashModal onclose={() => (trashOpen = false)} />{/if}
-{#if notificationsInbox.modalOpen}<NotificationsModal onclose={closeNotificationsModal} />{/if}
 
 <style>
   .notion-slot { flex: none; position: relative; align-self: stretch; min-height: 0; overflow: visible; z-index: 30; --sb-collapsed-w: 44px; }
