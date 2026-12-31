@@ -35,7 +35,7 @@
     <label class="tag"><input type="checkbox" bind:checked={evergreen}/> Add #evergreen</label>
     <footer>
       <button type="button" class="btn btn-ghost" onclick={onclose} disabled={saving}>Cancel</button>
-      <button class="btn btn-primary" disabled={saving || !title.trim()}>{saving ? "Saving…" : "Save note"}</button>
+      <button class="btn primary" disabled={saving || !title.trim()}>{saving ? "Saving…" : "Save note"}</button>
     </footer>
   </form>
 </Dialog>

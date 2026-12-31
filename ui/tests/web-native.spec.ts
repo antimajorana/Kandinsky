@@ -20,6 +20,7 @@ async function start(page:Page, broken = false) {
         invoke: async (name:string, {id, request}:{id:string; request:{op:string; request?:number}}) => {
           if (name !== "native_web") throw new Error("Unexpected bridge call");
           commands.push(request.op);
+          if (request.op === "mount") Object.assign(window,{child:id});
           if (broken && request.op === "mount") throw new Error("Unavailable");
           const emit = (data:unknown) => window.dispatchEvent(new CustomEvent("kandinsky-native-page", {detail:{id,data}}));
           if (request.op === "article") emit({source:address, request:request.request, article:{
@@ -67,4 +68,26 @@ test("a failed native mount leaves retry and external browser actions", async ({
   await expect(page.getByRole("button",{name:"Open outside"})).toBeVisible();
   await page.getByRole("button",{name:"Retry",exact:true}).click();
   await expect.poll(async ()=>(await actions(page)).filter(op=>op==="mount").length).toBe(2);
+});
+
+test("sleep releases a background web tab, while a form in progress stays open", async ({page}) => {
+  await start(page);
+  await expect.poll(()=>actions(page)).toContain("place");
+  const background = async () => {
+    await page.evaluate(() => (window as unknown as {__kandinsky:{open(path:string):void}}).__kandinsky.open("notes/hubbard.md"));
+    await expect(page.locator('.live-cm[data-note="notes/hubbard.md"]')).toBeVisible();
+    await page.evaluate(() => (window as unknown as {__kandinsky:{hibernate(age:number):void}}).__kandinsky.hibernate(0));
+  };
+  await background();
+  await expect.poll(()=>actions(page)).toContain("close");
+  await page.evaluate(u => (window as unknown as {__kandinskyOpenWeb(u:string):void}).__kandinskyOpenWeb(u), address);
+  await expect.poll(async ()=>(await actions(page)).filter(op=>op==="mount").length).toBe(2);
+  await page.evaluate(() => {
+    const id = (window as unknown as {child:string}).child;
+    window.dispatchEvent(new CustomEvent("kandinsky-native-page",{detail:{id,data:{editing:true}}}));
+  });
+  await expect(page.locator(".web-pane")).toHaveAttribute("data-web-editing","true");
+  await background();
+  await expect.poll(async ()=>(await actions(page)).at(-1)).toBe("hide");
+  expect((await actions(page)).filter(op=>op==="close")).toHaveLength(1);
 });
