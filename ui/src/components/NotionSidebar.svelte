@@ -61,7 +61,7 @@
   let trashOpen = $state(false);
   let homePath = $state<string | null>(null);
 
-  let roots = $state<TreeEntry[]>([]);
+  let roots = $state.raw<TreeEntry[]>([]);
   let error = $state("");
   let version = $state(0);
   let menu = $state<(MenuAt & { filter?: string; trigger?: HTMLElement; label?: string }) | null>(null);

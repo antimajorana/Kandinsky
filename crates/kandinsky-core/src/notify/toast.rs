@@ -78,15 +78,16 @@ pub(super) fn toast_xml(n: &Notice) -> String {
 #[cfg(windows)]
 pub(super) use winrt::Toasts;
 
-// A scheduled toast has a 16-character id. The first 12 characters
-// distinguish vaults without putting a path into Windows notifications.
+// Windows Server rejects 16-character scheduled IDs (0x803E0120). Use seven
+// ASCII characters, six for the vault and one for the slot. Never pass a path.
 #[cfg(any(windows, test))]
 fn schedule_plan(scope: &str, times: &[i64], now: i64) -> Result<(String, Vec<i64>), String> {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
     use sha2::{Digest, Sha256};
     if scope.is_empty() || scope.len() > 4096 || times.len() > 64 {
         return Err("Invalid reminder schedule".into());
     }
-    let digest = format!("{:x}", Sha256::digest(scope.as_bytes()));
+    let digest = URL_SAFE_NO_PAD.encode(Sha256::digest(scope.as_bytes()));
     let mut ticks = Vec::new();
     for &ms in times {
         if ms <= now {
@@ -98,7 +99,13 @@ fn schedule_plan(scope: &str, times: &[i64], now: i64) -> Result<(String, Vec<i6
     }
     ticks.sort_unstable();
     ticks.dedup();
-    Ok((format!("r{}", &digest[..11]), ticks))
+    Ok((digest[..6].to_owned(), ticks))
+}
+
+#[cfg(any(windows, test))]
+fn schedule_id(prefix: &str, slot: usize) -> String {
+    let suffix = base64::alphabet::URL_SAFE.as_str().as_bytes()[slot] as char;
+    format!("{prefix}{suffix}")
 }
 
 #[cfg(test)]
@@ -106,7 +113,9 @@ fn schedule_plan(scope: &str, times: &[i64], now: i64) -> Result<(String, Vec<i6
 fn private_reminder_schedule_handles_clock_changes_duplicates_and_vaults() {
     let (a, times) = schedule_plan("a", &[99, 100, 103, 101, 101], 100).unwrap();
     assert_eq!(times, [116_444_736_001_010_000, 116_444_736_001_030_000]);
-    assert_eq!(a.len(), 12);
+    let ids = (0..64).map(|i| schedule_id(&a, i)).collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(ids.len(), 64);
+    assert!(ids.iter().all(|id| id.is_ascii() && id.len() == 7));
     assert_eq!(a, schedule_plan("a", &[], 0).unwrap().0);
     assert_ne!(a, schedule_plan("b", &[], 0).unwrap().0);
     assert!(schedule_plan("a", &[1; 65], 0).is_err());
@@ -160,11 +169,11 @@ mod winrt {
             let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(APP_ID))?;
             let scheduled = notifier.GetScheduledToastNotifications()?;
             let mut stale = Vec::new();
-            let mut wanted = times.iter().enumerate().map(|(i, &due)| (format!("{prefix}{i:04}"), due)).collect::<std::collections::BTreeMap<_, _>>();
+            let mut wanted = times.iter().enumerate().map(|(i, &due)| (super::schedule_id(&prefix, i), due)).collect::<std::collections::BTreeMap<_, _>>();
             for i in 0..scheduled.Size()? {
                 let item = scheduled.GetAt(i)?;
                 let id = item.Id()?.to_string();
-                if id.starts_with(&prefix) {
+                if id.len() == 7 && id.starts_with(&prefix) {
                     if wanted.get(&id) == Some(&item.DeliveryTime()?.UniversalTime) {
                         wanted.remove(&id);
                     } else {
@@ -317,7 +326,7 @@ mod winrt {
         fn windows_accepts_a_private_scheduled_alert_without_enqueuing_it() {
             let now = chrono::Utc::now().timestamp_millis();
             let (prefix, times) = super::super::schedule_plan("test vault", &[now + 600_000], now).unwrap();
-            let id = format!("{prefix}0001");
+            let id = super::super::schedule_id(&prefix, 63);
             let alert = match scheduled_alert(&id, times[0]) {
                 Ok(alert) => alert,
                 Err(e) if std::env::var_os("CI").is_none() => return eprintln!("no WinRT scheduled toasts available: {e}"),

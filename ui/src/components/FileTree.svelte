@@ -192,6 +192,13 @@
   });
   const iconStart = $derived(Math.floor(win.top / win.rowH));
   const iconEnd = $derived(Math.ceil((win.top + win.height) / win.rowH));
+  // Subscribe once per window. A per-row subscription to the shared icon
+  // map can keep recycled list items alive after they leave the tree.
+  const visibleIcons = $derived(rendered.map((r, offset) => {
+    if (r.kind !== "entry" || r.e.kind === "dir") return null;
+    const load = stationaryAt === win.top && first + offset >= iconStart && first + offset < iconEnd;
+    return getNoteIcon(r.e.path, load);
+  }));
   let listEl = $state<HTMLElement>();
   $effect(() => { void rows.length; void navigation.compact; win.measure(listEl?.querySelector<HTMLElement>(".row")); });
 
@@ -327,8 +334,7 @@
       {@const opensNote = entry.kind === "dir" && !!entry.note}
       {@const isActive = highlight && (activeRow.has(entry.path) || (opensNote && activeRow.has(entry.note!)))}
       {@const tint = resolveFolderTint(entry.path)}
-      {@const loadIcon = stationaryAt === win.top && first + offset >= iconStart && first + offset < iconEnd}
-      {@const customIcon = entry.kind !== "dir" ? getNoteIcon(entry.path, loadIcon) : null}
+      {@const customIcon = visibleIcons[offset]}
       {@const displayName = entry.kind !== "dir" && isNotionShell() && /\.md$/i.test(entry.name) ? entry.name.slice(0, -3) : entry.name}
       <li role={explorer ? "none" : undefined}>
         <button class="row git-{change ?? 'clean'}" class:active={isActive} class:is-dir={entry.kind === "dir"} class:ignored={entry.ignored} class:target={explorer && focusPath === entry.path}

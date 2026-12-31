@@ -154,6 +154,7 @@ test("long session in a 50k-note workspace", async ({page,context,browserName}, 
   let rounds = 0, lastSample = 0, samples = 0;
   const interval = Math.min(60_000, Math.max(1000, minutes * 6000));
   const initial: number[] = [], recent: number[] = [];
+  const initialNodes: number[] = [], recentNodes: number[] = [];
   try {
     do {
       // Batch repeated actions in the browser so a multi-hour run does not
@@ -208,6 +209,11 @@ test("long session in a 50k-note workspace", async ({page,context,browserName}, 
       const sample = { elapsedMs: lastSample - started, rounds, rows, heapMiB, ...dom };
       appendFileSync(report, JSON.stringify(sample) + "\n");
       console.log("[perf] endurance", sample);
+      if (dom) {
+        if (initialNodes.length < 3) initialNodes.push(dom.nodes);
+        recentNodes.push(dom.nodes);
+        if (recentNodes.length > 3) recentNodes.shift();
+      }
       if (heapMiB !== null) {
         if (samples < 3) initial.push(heapMiB);
         recent.push(heapMiB);
@@ -216,6 +222,11 @@ test("long session in a 50k-note workspace", async ({page,context,browserName}, 
       }
     } while (Date.now() < stop);
     if (samples >= 6) expect([...recent].sort((a,b) => a-b)[1]).toBeLessThan(Math.max(...initial) + 96);
+    // The heap can look almost flat even when an icon subscription holds
+    // detached file rows. Leave room for transient UI and late lazy imports.
+    if (samples >= 6 && recentNodes.length === 3) {
+      expect(recentNodes.sort((a,b) => a-b)[1]).toBeLessThan(Math.max(...initialNodes) + 3000);
+    }
   } finally {
     if (lastSample) await info.attach("Endurance samples", { path: report, contentType: "application/x-ndjson" });
     await cdp?.detach();

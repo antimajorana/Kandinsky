@@ -5,7 +5,10 @@ import { isBookkeeping, on } from "./bus";
 import type { Change } from "./gen/Change";
 import type { GitRepo } from "./gen/GitRepo";
 
-export const gitTree = $state({ files: {} as Record<string, Change>, dirs: {} as Record<string, Change>, repo: null as GitRepo | null });
+// Replace a listing as one value. A path like "constructor" must be a plain
+// lookup and scrolling past thousands of clean files needs no per-path state.
+const changes = (): Record<string, Change> => Object.create(null);
+export const gitTree = $state({ files: changes(), dirs: changes(), repo: null as GitRepo | null });
 
 /** Whether the vault is a git repository, asked once (what says "not committed yet" needs to know). */
 export function knowRepo(): void {
@@ -22,7 +25,7 @@ export async function refreshGitTree(): Promise<void> {
   const key = JSON.stringify(st?.entries ?? []);
   if (key === lastTree) return; // the same answer: nothing redrawn
   lastTree = key;
-  const files: Record<string, Change> = {}, dirs: Record<string, Change> = {};
+  const files = changes(), dirs = changes();
   for (const e of st?.entries ?? []) {
     const c = e.unstaged ?? e.staged;
     if (!c) continue;
