@@ -3,6 +3,7 @@
 import { errText } from "./text";
 import type { Action } from "./actions";
 import { api } from "./api";
+import { inputDialog } from "./confirm";
 import { context } from "./context.svelte";
 import { openPath } from "./dock";
 import { pick, type PickItem } from "./palette.svelte";
@@ -23,6 +24,15 @@ export async function createNote(title: string, template?: string, dir?: string,
     const r = await api.newNote({ title, template, dir, near: nearDir(), values });
     openPath(r.path, r.line);
   } catch (e) { toast("The note was not created", errText(e), "error"); }
+}
+
+/** Home and the sidebar follow Search's template and filing rules. The file tree
+ *  retains a separate, literal file action for people choosing an exact path. */
+export async function askNewNote(): Promise<void> {
+  const folder = nearDir() ?? (settings.config?.notes.dir ?? "notes").trim().replace(/^\/+|\/+$/g, "");
+  const where = folder ? `${folder}/` : "the top of this folder";
+  const title = await inputDialog("New note", "", `Saves in ${where} unless a template chooses a different folder.`, "Create");
+  if (title) await createNote(title.replace(/\.md$/i, ""));
 }
 
 /** The templates a list offers (`[notes] templates`, default templates/): every one but the vault's default — a plain

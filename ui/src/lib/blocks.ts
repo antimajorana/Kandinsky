@@ -139,7 +139,7 @@ registerBlock({
   mount: (host, ctx) => mountRows(host, ctx.doc, deadlinesSrc(ctx.options)),
 });
 registerBlock(lazyBlock("tags", "Tags (every tag, its notes)", () => import("../components/views/Tags.svelte"), () => ({})));
-registerBlock(lazyBlock("vaults", "Vaults (new, open, switch)", () => import("../components/views/VaultsBlock.svelte"), () => ({})));
+registerBlock(lazyBlock("vaults", "Vaults (new, open, switch)", () => import("../components/views/VaultsBlock.svelte"), (c) => ({ sample: c.options.sample === true })));
 registerBlock({ ...lazyBlock("welcome", "Getting started (where things are, plugins to add)", () => import("../components/views/Welcome.svelte"), (c) => ({ doc: c.doc })), icon: "home", card: true });
 registerBlock({ ...lazyBlock("daybook", "Daybook", () => import("../components/research/Daybook.svelte"), () => ({})), icon: "library" });
 registerBlock(lazyBlock("suggestions", "Drafted for you", () => import("../components/ToolDrafts.svelte"), () => ({ compact: true })));

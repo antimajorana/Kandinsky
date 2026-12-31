@@ -153,7 +153,8 @@ test("calm default (developer_mode = false) hides developer chrome and reveals i
     await expect(sb.getByTestId("nav-calendar")).toBeVisible();
     await expect(sb.getByTestId("nav-library")).toBeVisible();
     await sb.getByRole("button", { name: "More tools" }).click();
-    for (const name of ["Notifications","All pages","Graph","Extensions","Portable workspaces","Vault health"]) {
+    await expect(page.getByRole("menuitem", { name: "All pages" })).toHaveCount(0);
+    for (const name of ["Notifications","Graph","Extensions","Portable workspaces","Vault health"]) {
       await expect(page.getByRole("menuitem", { name, exact: name !== "Graph" })).toBeVisible();
     }
     await page.keyboard.press("Escape");

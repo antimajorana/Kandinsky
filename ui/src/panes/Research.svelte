@@ -1,12 +1,11 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import { api } from "../lib/api";
   import { builtinOn } from "../lib/builtin-plugins";
   import { open, type PaneProps } from "../lib/dock";
   import { paneIcon, paneTitle } from "../lib/panes";
   import { folders, nameOf, projectOf, research } from "../lib/research.svelte";
   import { notebookFolder } from "../lib/daybook";
-  import { openDaybook } from "../lib/actions";
+  import Daybook from "../components/research/Daybook.svelte";
   import { reloadOnChange } from "../lib/reload-on-change";
   import { openSettingsAt } from "../lib/settings-nav.svelte";
   import { errText } from "../lib/text";
@@ -16,7 +15,9 @@
   let { spec }: PaneProps<"research"> = $props();
   const writing = $derived(spec.tool === "manuscripts" || spec.tool === "citations");
   const enabled = $derived(!writing || builtinOn("manuscripts"));
-  const projectFilter = $derived(!spec.tool || spec.tool === "manuscripts");
+  let entry = $state<{ project: string; date: string } | null>(null);
+  const shelf = $derived(!spec.tool && !entry);
+  const projectFilter = $derived(!!entry || spec.tool === "manuscripts");
   let files = $state.raw<string[]>([]), error = $state("");
   let host = $state<HTMLDivElement>();
   const projects = $derived([...new Set(files.flatMap(f => f.startsWith(notebookFolder) && f.endsWith(".md")
@@ -27,7 +28,8 @@
     try { files = await api.files({index:true}); error = ""; }
     catch (e) { error = errText(e); }
   }
-  onMount(() => {
+  // Daybook only needs the journal folders. Load the full source list on demand.
+  $effect(() => {
     if (enabled && (projectFilter || spec.tool === "workspaces")) void refresh();
     if (enabled && projectFilter) return reloadOnChange(refresh, {
       host: () => host, wait:350, wants: path => path.startsWith("research/")
@@ -35,17 +37,20 @@
   });
 </script>
 
-<div class="research-pane" bind:this={host} data-testid="research-pane" data-tool={spec.tool || "journal"}>
+<div class="research-host" class:research-pane={!shelf} bind:this={host} data-testid="research-pane" data-tool={spec.tool || "journal"}>
+  {#if shelf}
+    <Daybook researchEntry={(project, date) => { entry = { project, date }; host?.scrollTo(0, 0); }}/>
+  {:else}
   <div class="content">
     {#if !enabled}
       <p>Manuscripts &amp; citations is off in this vault. Your drafts are still available in Pages.</p>
       <button class="link" onclick={() => openSettingsAt("plugins")}>Open Extensions</button>
     {:else}
       <header>
-        <h1><Icon name={paneIcon(spec)} size={21}/>{paneTitle(spec)}</h1>
-        {#if !spec.tool}
-          <button class="link" onclick={openDaybook}><Icon name="library" size={15}/> Daybook</button>
+        {#if entry}
+          <button class="link" onclick={() => { entry = null; host?.scrollTo(0, 0); }}><Icon name="arrow-left" size={15}/> Notebooks</button>
         {/if}
+        <h1><Icon name={paneIcon(spec)} size={21}/>{entry ? "Research entry" : paneTitle(spec)}</h1>
         {#if writing}
           <button class="link" onclick={() => open({kind:"research", tool:spec.tool === "citations" ? "manuscripts" : "citations"})}>
             {spec.tool === "citations" ? "Manuscripts" : "Citations"} →
@@ -66,15 +71,16 @@
         {#await import("../plugins/manuscripts/Manuscripts.svelte") then page}<page.default {files} {refresh}/>{/await}
       {:else if spec.tool === "citations"}
         {#await import("../plugins/manuscripts/Citations.svelte") then page}<page.default/>{/await}
-      {:else}
-        <Journal {files} {refresh}/>
+      {:else if entry}
+        <Journal {files} {refresh} start={entry}/>
       {/if}
     {/if}
   </div>
+  {/if}
 </div>
 
 <style>
-  .research-pane {height:100%;overflow:auto;container-type:inline-size;color:var(--text);background:var(--bg);font:calc(13px * var(--ui-scale,1))/1.55 var(--font-ui)}
+  .research-host {height:100%;overflow:auto;container-type:inline-size;color:var(--text);background:var(--bg);font:calc(13px * var(--ui-scale,1))/1.55 var(--font-ui)}
   .content {max-width:1080px;padding:clamp(16px,4cqw,42px);margin:0 auto}
   header,h1,.project,.research-pane :global(.row) {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   h1 {margin:0 auto 0 0;font:var(--journal-title);letter-spacing:-.03em;color:var(--heading)}

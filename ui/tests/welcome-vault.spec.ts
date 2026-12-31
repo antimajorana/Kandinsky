@@ -1,0 +1,66 @@
+import { test, expect, type Page } from "@playwright/test";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { WS } from "../playwright.config";
+
+// Use the desktop template itself in the disposable test vault. Folder selection and opening stay local to the test.
+const welcome = readFileSync(new URL("../../crates/kandinsky-app/src/main.rs", import.meta.url), "utf8")
+  .match(/const WELCOME_PAGE: &str = r#"([\s\S]*?)"#;/)![1];
+
+test.afterEach(() => {
+  for (const name of ["First steps.page", "Weekend walk.md"]) rmSync(join(WS, name), { force: true });
+});
+
+async function showWelcome(page: Page) {
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  await page.keyboard.press("Control+p");
+  await page.keyboard.type("First steps");
+  await page.getByTestId("palette").getByRole("button", { name: /First steps/ }).first().click();
+  const block = page.getByTestId("vaults-block");
+  await expect(block.getByRole("button", { name: "New vault…" })).toBeEnabled();
+  return block;
+}
+
+test("the Welcome vault explains changes, treats cancellation as a no-op and keeps the sample optional", async ({ page, request }) => {
+  const headers = { "x-kandinsky": "1" };
+  const result = await request.put("/api/file", { headers, data: { path: "First steps.page", text: welcome } });
+  expect(result.ok()).toBe(true);
+  const path = join(WS, "Weekend walk.md");
+  const picked: string[] = [];
+  const opened: unknown[] = [];
+  await page.route("**/api/vaults/pick", (route) => {
+    picked.push(route.request().postDataJSON().purpose);
+    return route.fulfill({ json: {} });
+  });
+  await page.route("**/api/vaults/open", (route) => {
+    opened.push(route.request().postDataJSON());
+    return route.fulfill({ json: {} });
+  });
+  const block = await showWelcome(page);
+  await expect(block).toContainText(".kandinsky/ and Home.page");
+  const server = block.getByText("Connect to a server…");
+  await expect(server).toBeHidden();
+  await block.getByText("More options").click();
+  await expect(server).toBeVisible();
+  for (const name of ["Open a folder…", "New vault…"]) {
+    await Promise.all([
+      page.waitForResponse(r => r.url().endsWith("/api/vaults/pick")),
+      block.getByRole("button", { name }).click(),
+    ]);
+  }
+  expect(picked).toEqual(["open", "create"]);
+  expect(opened).toEqual([]);
+  expect(existsSync(path)).toBe(false);
+  const tryNote = block.getByRole("button", { name: "Try a sample note" });
+  await tryNote.click();
+  const editor = page.locator('.live-cm[data-note*="Weekend walk"]');
+  await expect(editor).toBeVisible();
+  expect(readFileSync(path, "utf8")).toContain("- [ ] Pack lunch");
+  await page.keyboard.press("Control+w");
+  await expect(tryNote).toBeVisible();
+  writeFileSync(path, "# My walk\nA different route\n");
+  await tryNote.click();
+  await expect(editor).toBeVisible();
+  expect(readFileSync(path, "utf8")).toBe("# My walk\nA different route\n");
+});

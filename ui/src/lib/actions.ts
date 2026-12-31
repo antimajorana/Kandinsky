@@ -55,14 +55,14 @@ export interface Action {
   run(): void | Promise<void>;
 }
 
+export function openDaybook(): void {
+  open({ kind: "research" });
+}
+
 /** The home document (`home` in config; a note of live blocks), or the classic Today pane when off.
  *  Resolved once per setting: the first screen must not wait on a request twice, and a home chosen in Settings is the
  *  one opened next. */
 let home: { setting: string | undefined; doc: Promise<{ path: string | null; title: string | null }> } | null = null;
-export function openDaybook(): void {
-  open({ kind: "block", src: "type: daybook\n", doc: "", title: "Daybook", icon: "library" });
-}
-
 export const homeDoc = () => {
   const setting = settings.config?.home;
   if (home && home.setting === undefined) home.setting = setting; // asked before the settings came: that answer is theirs
@@ -346,7 +346,7 @@ export const actions: Action[] = [
   // one Library page: References is its first library
   // the Library page is the Catalog's: its tile and key stay when References (the built-in "library") is off — a
   // vault of books and films only, no papers — and open the page at its first library then
-  { id: "ui.library", title: "Library: references, then the vault's other libraries", icon: "library", label: "Library", keys: "Super+Shift+L", run: () => openLibraries(builtinOn("library") ? "references" : undefined) },
+  { id: "ui.library", title: "Library: references", icon: "library", label: "Library", keys: "Super+Shift+L", run: () => openLibraries(builtinOn("library") ? "references" : undefined) },
   { id: "ui.git", title: "Git: changes and history", icon: "git", label: "Git", keys: "Super+G", developerOnly: true, run: () => { open({ kind: "git" }); } },
   { id: "ui.git.blame", title: "Git: who changed each line (blame)", icon: "git", developerOnly: true, run: () => void toggleBlame() },
   { id: "note.history", title: "Page: Version history, diff & restore…", icon: "clock", run: () => {
@@ -364,8 +364,8 @@ export const actions: Action[] = [
   { id: "ui.sidePanel", title: "Show / hide the side panel (files, search, outline, git)", icon: "folder-tree", label: "Side panel (show / hide)", keys: "Super+B", run: () => toggleSidePanel() },
   { id: "ui.sidePanel.move", title: "Move side panel (beside the editors ↔ in the left bar)", run: () => placeSidePanel(sideInBar() ? "dock" : "sidebar") },
   { id: "ui.customizeSidebar", title: "Customize sidebar and phone shortcuts", icon: "sliders", run: () => void import("./navigation.svelte").then(({ navigation }) => { navigation.customizing = true; }) },
-  { id: "ui.research", title: "Open research journal", icon: "edit", label: "Journal", run: () => { open({ kind: "research" }); } },
-  { id: "ui.daybook", title: "Open Daybook and notebook shelf", icon: "library", label: "Daybook", run: openDaybook },
+  { id: "ui.research", title: "Open Journal (Daybook)", icon: "edit", label: "Journal", run: openDaybook },
+  { id: "ui.daybook", title: "Open Daybook and notebook shelf", icon: "edit", label: "Journal", run: openDaybook },
   { id: "ui.research.vault", title: "Vault health and link repair", icon: "search", run: () => { open({kind: "research", tool: "vault"}); } },
   { id: "ui.recovery", title: "Recovery Center…", icon: "clock", run: () => void import("./recovery-center").then(m => m.showRecovery()) },
   { id: "ui.research.workspaces", title: "Portable workspaces", icon: "grid", run: () => { open({kind: "research", tool: "workspaces"}); } },

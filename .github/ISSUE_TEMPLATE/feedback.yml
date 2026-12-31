@@ -1,0 +1,24 @@
+name: Feedback
+description: Tell us about your experience with Kandinsky, including the public beta
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This feedback will be public. Leave out personal notes, account details and file paths.
+        For security issues, follow the [private reporting instructions](https://github.com/antimajorana/Kandinsky/blob/main/docs/SECURITY.md).
+  - type: textarea
+    id: experience
+    attributes:
+      label: What were you trying to do?
+      description: What worked well? Where did you get stuck?
+      placeholder: "I wanted to make a shopping list. I found New note right away, then had trouble finding that note again."
+    validations: { required: true }
+  - type: textarea
+    id: improvement
+    attributes:
+      label: What would make that easier?
+  - type: input
+    id: version
+    attributes:
+      label: Kandinsky version
+      description: Use Settings → About & feedback → Copy version.

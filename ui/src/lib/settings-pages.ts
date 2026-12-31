@@ -1,4 +1,4 @@
-// Settings categories: organized into 7 clear human-centered pages with server/plumbing tucked under Advanced.
+// Seven settings categories and an About page. Server tools stay in Advanced.
 import type { IconName } from "./panes";
 import { keyText } from "./keys";
 import type { BuiltinId } from "./builtin-plugins";
@@ -10,17 +10,19 @@ export type PageId =
   | "files"
   | "papers"
   | "keyboard"
-  | "plugins";
+  | "plugins"
+  | "about";
 
 export type Panel =
-  | "overview" | "device" | "preview" | "apps" | "snippets" | "keys" | "plugins"
+  | "about" | "device" | "preview" | "apps" | "snippets" | "keys" | "plugins"
   | "scripts" | "drafts" | "openwith" | "capturekey" | "server" | "agents" | "templates" | "file"
   | "libraries" | "webdata" | "vaultssync" | "vaults" | "syncconflicts" | "signins";
 
-export type Group = "workspace" | "extensions";
+export type Group = "workspace" | "extensions" | "help";
 export const GROUPS: { id: Group; title: string }[] = [
   { id: "workspace", title: "Workspace" },
   { id: "extensions", title: "Extensions" },
+  { id: "help", title: "Help" },
 ];
 
 export interface NextRung {
@@ -142,6 +144,16 @@ export const PAGES: PageDef[] = [
     advancedFields: ["desktop.*", "terminal.*", "automation.*", "lsp.*", "notifications.*"],
     features: [],
     panels: ["plugins", "apps", "server", "agents", "scripts", "drafts", "file", "signins"],
+  },
+  {
+    id: "about",
+    title: "About & feedback",
+    group: "help",
+    icon: "globe",
+    blurb: "Copy the Kandinsky version and build, report a bug, give feedback, or find beta releases and updates on GitHub.",
+    fields: [],
+    features: [],
+    panels: ["about"],
   },
 ];
 

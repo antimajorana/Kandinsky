@@ -6,7 +6,6 @@
   import InputDialog from "../InputDialog.svelte";
   import ToolDrafts from "../ToolDrafts.svelte";
   import SettingField from "./SettingField.svelte";
-  import OverviewPanel from "./OverviewPanel.svelte";
   import BuildInfo from "./BuildInfo.svelte";
   import PreviewPanel from "./PreviewPanel.svelte";
   import { showReadingStyle } from "../../lib/reading-style";
@@ -37,8 +36,8 @@
   import type { ObsidianThemeInfo } from "../../lib/types";
   import type { Schema } from "../../lib/settings-schema";
 
-  let { page, fields, pages = [], go = () => {}, embedded = false }: {
-    page: Placed; fields: Map<string, Schema>; pages?: Placed[]; go?: (id: string) => void; embedded?: boolean;
+  let { page, fields, embedded = false }: {
+    page: Placed; fields: Map<string, Schema>; embedded?: boolean;
   } = $props();
 
   const def = $derived(pageDef(page.page));
@@ -51,7 +50,7 @@
   let naming = $state<null | "snippet" | "plugin" | "block">(null);
   let obsidianThemes = $state<ObsidianThemeInfo[]>([]);
   onMount(() => { void api.obsidianThemes().then((t) => { obsidianThemes = t; }, () => {}); });
-  const PRIMARY_PANELS = new Set(["preview", "device", "snippets", "templates", "keys", "plugins", "openwith", "capturekey", "overview", "libraries", "syncconflicts", "webdata"]);
+  const PRIMARY_PANELS = new Set(["preview", "device", "snippets", "templates", "keys", "plugins", "openwith", "capturekey", "about", "libraries", "syncconflicts", "webdata"]);
   const showSnippets = $derived(devMode);
   const mainPanels = $derived(
     (def?.panels ?? []).filter(
@@ -99,7 +98,7 @@
   {/if}
 
   {#each mainPanels.filter(p => p !== "preview") as panel (panel)}
-    {#if panel === "overview"}<OverviewPanel {pages} {go} />
+    {#if panel === "about"}<BuildInfo />
     {:else if panel === "device"}<DeviceLookPanel />
     {:else if panel === "snippets"}<SnippetsPanel onnew={() => (naming = "snippet")} />
     {:else if panel === "templates"}<TemplatesPanel />
@@ -189,7 +188,6 @@
       {/each}
     </details>
   {/if}
-  {#if page.page === "appearance"}<BuildInfo />{/if}
 </article>
 
 {#if naming === "snippet"}<InputDialog title="New CSS snippet" hint="A name, e.g. wide-notes" onsubmit={(n) => { naming = null; void newSnippet(n); }} oncancel={() => (naming = null)} />{/if}

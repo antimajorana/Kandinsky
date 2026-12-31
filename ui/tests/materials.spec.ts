@@ -119,6 +119,7 @@ test("Daybook can collect a file from another folder without relocating it", asy
   await put(request, notebook, "# Resonance\n");
   await put(request, first, csv);
   await page.goto("/");
+  await page.getByTestId("nav-research").click();
   const book = page.getByTestId("daybook");
   await book.locator(".volume", { hasText: "Resonance" }).click();
   await book.getByRole("button", { name: "Project files" }).click();

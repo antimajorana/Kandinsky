@@ -2,6 +2,11 @@ name: Bug
 description: Something does not work as it should
 labels: [bug]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Use sample notes and remove names, file paths and account details from screenshots or logs.
+        For security issues, follow the [private reporting instructions](https://github.com/antimajorana/Kandinsky/blob/main/docs/SECURITY.md).
   - type: textarea
     id: what
     attributes:
@@ -25,16 +30,15 @@ body:
     id: version
     attributes:
       label: Version
-      description: "`kandinsky --version`, or the commit"
+      description: "Use Settings → About & feedback → Copy version, or enter the version on the installer."
     validations: { required: true }
   - type: input
     id: os
     attributes:
       label: Operating system and desktop
-      placeholder: "Fedora 44, KDE Plasma 6 (Wayland)"
+      placeholder: "Windows 11 x64"
   - type: textarea
     id: logs
     attributes:
       label: Logs or screenshots
-      description: The terminal Kandinsky was started from, or the browser console. Remove anything private first.
-      render: text
+      description: Share a cropped screenshot or relevant lines from an error message if that helps.

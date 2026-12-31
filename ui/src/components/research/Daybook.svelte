@@ -26,7 +26,7 @@
   import Icon from "../Icon.svelte";
   import PrivateDraftNotice from "../PrivateDraftNotice.svelte";
 
-  let { dashboard }: {dashboard?: () => void} = $props();
+  let { researchEntry }: { researchEntry?: (project: string, date: string) => void } = $props();
   let host = $state<HTMLDivElement>();
   let today = $state(day());
   let files = $state.raw<string[]>([]);
@@ -203,10 +203,11 @@
 
 <div class="daybook" bind:this={host} data-testid="daybook">
   <div class="top">
-    <h1>Daybook</h1>
+    <h1>{researchEntry ? "Journal" : "Daybook"}</h1>
     <div class="tools">
-      {#if dashboard}
-        <button class="quiet" aria-label="Dashboard" title="Dashboard" onclick={dashboard}><Icon name="grid" size={16}/><span>Dashboard</span></button>
+      {#if researchEntry && !pending}
+        <button class="quiet" aria-label="Research entry" title="Research entry and archive"
+          onclick={() => researchEntry?.(selected?.name ?? "", date)}><Icon name="edit" size={16}/><span>Research entry</span></button>
       {/if}
       {#if shelf.length}
         <button class="primary" aria-label="New notebook" onclick={() => dialog={}}>
@@ -374,7 +375,7 @@
     <div class="blank">
       <div class="books" aria-hidden="true">{#each coverSamples as cover}<span class="cover"><NotebookCover {cover}/></span>{/each}</div>
       <h2>Start your first notebook</h2>
-      <p>Collect your thoughts, sources and next steps for a project.</p>
+      <p>Keep thoughts and plans together, one day at a time.</p>
       <button class="primary" onclick={() => dialog={}}><Icon name="plus" size={16}/>New notebook</button>
     </div>
   {/if}

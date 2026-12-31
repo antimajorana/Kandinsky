@@ -1,7 +1,7 @@
 <script lang="ts">
   // Vault navigation, open documents and the file tree share a resizable rail.
   import { onMount, tick, untrack } from "svelte";
-  import { createNote } from "../lib/notes-system";
+  import { askNewNote, createNote } from "../lib/notes-system";
   import { api } from "../lib/api";
   import { app, toast } from "../lib/state.svelte";
   import { context } from "../lib/context.svelte";
@@ -152,7 +152,6 @@
     if (menu?.trigger === e.currentTarget) { menu = null; return; }
     const items: MenuItem[] = [
       { label: "Quick capture", icon: "edit", hint: captureKey && chordLabel(captureKey).join(" "), run: () => openQuickCapture() },
-      { label: "All pages", icon: "pages", run: browseFiles },
       { label: "Open captures", icon: "inbox", run: () => openCaptures() },
       { label: "Notifications", icon: "bell", run: () => openNotificationsModal() },
       { label: "Focus mode", icon: "maximize", hint: keysOf("ui.zen"), run: () => void toggleZenMode() },
@@ -287,13 +286,12 @@
     toast(what, e instanceof Error && /409/.test(e.message) ? "Something with that name already exists." : errText(e), "error");
 
   function newFile(dir: string) {
-    dialog = { title: dir ? `New note in ${dir}/` : "New note", hint: "No extension → Markdown note (.md)", ok: "Create", submit: async (name) => {
+    dialog = { title: dir ? `New file in ${dir}/` : "New file here", hint: "Leave off the extension for a Markdown note (.md).", ok: "Create", submit: async (name) => {
       const path = join(dir, /\.[a-z0-9]+$/i.test(name) ? name : `${name}.md`);
       try {
         // A root-level blank note has a literal destination. Passing an empty dir to
         // newNote would silently route it beside the active note or into notes/.
-        const templates = settings.config?.notes;
-        if ((dir || templates?.template_rules.length || templates?.default_template) && /\.md$/i.test(path) && !name.includes("/")) {
+        if (dir && /\.md$/i.test(path) && !name.includes("/")) {
           return createNote(name.replace(/\.md$/i, ""), undefined, dir);
         }
         const { written } = await api.createFile(path, "");
@@ -374,7 +372,7 @@
     const isDir = !row || row.classList.contains("is-dir");
     const dir = isDir ? path : dirOf(path);
     const items: MenuItem[] = [
-      { label: "New note…", icon: "file-text", run: () => newFile(dir) },
+      { label: "New file here…", icon: "file-text", run: () => newFile(dir) },
       { label: "New folder…", icon: "folder", run: () => newFolder(dir) },
       { label: "Import notes…", icon: "move-in", run: () => openImportModal(dir) },
     ];
@@ -530,7 +528,7 @@
           <span class="nav-left"><Icon name="search" size={16} />{#if wide}<span>Search</span>{/if}</span>
           {#if wide && searchKey}<span class="kbd">{chordLabel(searchKey).join(" ")}</span>{/if}
         </button>
-        <button class="nav-row new-note" aria-label="New note" title="New note" onclick={() => newFile("")}>
+        <button class="nav-row new-note" aria-label="New note" title="New note" onclick={() => void askNewNote()}>
           <Icon name="plus" size={17} />{#if wide}<span class="new-note-label">New note</span>{/if}
         </button>
       </div>

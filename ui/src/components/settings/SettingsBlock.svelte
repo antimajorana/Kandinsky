@@ -9,7 +9,6 @@
   import { apiBase } from "../../lib/api";
   import { me, loadMe } from "../../lib/me.svelte";
   import SettingsPage from "./SettingsPage.svelte";
-  import { open } from "../../lib/dock";
 
   let { src }: { src: string } = $props();
   const rawWant = $derived(/^\s*page:\s*["']?([\w-]+)/m.exec(src)?.[1] ?? "appearance");
@@ -25,7 +24,7 @@
   {#if !settings.config || !settings.schema}
     <p class="muted">Loading settings…</p>
   {:else if page}
-    <SettingsPage {page} {fields} {pages} go={() => open({ kind: "settings" })} embedded />
+    <SettingsPage {page} {fields} embedded />
   {:else}
     <p class="view-error">No settings page “{want}”. Known: {pages.map((p) => p.page).join(", ")}.</p>
   {/if}

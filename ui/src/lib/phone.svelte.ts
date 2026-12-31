@@ -9,7 +9,7 @@ import { fullscreen, toggleFullscreen } from "./fullscreen.svelte";
 export const PHONE_QUERY = "(max-width: 720px), (max-height: 480px) and (pointer: coarse)";
 /** Inside the phone app (KandinskyActivity's bridge) the page is a phone's whatever its shape. */
 const inApp = "KandinskyNative" in globalThis;
-export const phone = $state({ on: false, sheet: false, daybook: "" });
+export const phone = $state({ on: false, sheet: false });
 /** Whether the row above the keyboard shows (components/KeyboardBar.svelte: a note is being typed in on a phone). */
 export const keyboardBar = $state({ on: false });
 /** Whether the on-screen keyboard is up: it covers the bottom (a browser, `--keyboard`) or the window shrank under it

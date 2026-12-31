@@ -46,7 +46,7 @@
 "ui.history" = "page"
 "ui.recovery" = { page = true, note = "Recovery Center runs in the WebView. Desktop layouts are captured by the desktop app." }
 "ui.graph" = "page"
-"ui.daybook" = { page = true, note = "Home and the standalone Daybook use the WebView, with a collapsible calendar on narrow screens." }
+"ui.daybook" = { page = true, note = "The Daybook command opens Journal, with a collapsible calendar on narrow screens." }
 "ui.research*" = { page = true, note = "Journal, diagnostics, portable layouts and optional manuscripts use the WebView. Online citation lookup needs Catalog · Science on a connected server." }
 "ui.deadlines" = "page"
 "ui.home.addDeadlines" = "page"
@@ -193,6 +193,7 @@
 [settings]
 # ---- the page's Settings (PAGES in ui/src/lib/settings-pages.ts), opened by the app's ⋮ → Vault settings ----
 "appearance" = "page"
+"about" = "page"
 "writing" = "page"
 "files" = "page"
 "papers" = "page"
