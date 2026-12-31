@@ -30,7 +30,7 @@ Run `KANDINSKY_PERF=1 npm test -- tests/perf-workspace.spec.ts` from `ui/` for t
 
 ## Journal and optional writing tools
 
-`Page.svelte` offers a local Daybook view of `Home.page`. The initial choice checks the stock Today layout and the vault file list. The Home switch and last notebook selection live in per-vault device preferences. The `daybook` block also works in a standalone tab and on custom pages.
+`Page.svelte` always displays the configured dashboard. Both Journal commands (`ui.research` and the older `ui.daybook`) open the same pane. `Research.svelte` starts with the notebook shelf and opens the structured research entry form on request. The last notebook selection lives in per-vault device preferences. The `daybook` block also works on custom pages.
 
 `ui/src/lib/daybook.ts` groups journal paths by project and local date. An optional `research/notebooks/<project>.md` holds the question and its source. Both entry forms call `writeEntry`, which uses create-only writes. Daybook loads the latest twelve entries on the selected date and the question note. Each preview carries the path and one-based task lines from that revision. The core checks the task text before completion. Reopening checks the original line and file revision. See `ui/tests/daybook.spec.ts`.
 
@@ -746,6 +746,8 @@ In the desktop app, everything WebKitGTK-only (ad blocking, web tabs, pinch, `wi
 **Windows from Linux**: `bash scripts/dev/windows.sh build | test | run <program> | wine …`. It builds with `cargo-xwin` (`x86_64-pc-windows-msvc`, Microsoft's CRT and SDK in `local/xwin`) and runs under Wine in `local/wine`, never `~/.wine`. Everything goes through `heavy.sh`. The e2e suite runs against the Windows core with `KANDINSKY_SERVER_CMD="bash scripts/dev/windows.sh run kandinsky" npx playwright test`. **macOS** cannot be built here (osxcross needs Xcode's SDK): CI's macOS job builds and tests it. CI's steps run through `scripts/dev/ci-annotate.mjs`, which turns a failed step's compile errors, build-script panics, failing tests and end-to-end specs into annotations: `curl https://api.github.com/repos/<owner>/<repo>/check-runs/<job id>/annotations` reads them with no sign-in, where a job's log needs one. Installers come from `cargo tauri build`, configured by `tauri.windows.conf.json` (NSIS; cross-building it needs `makensis`) and `tauri.macos.conf.json` (`.app`, `.dmg`). The plan and what has been checked are in the internal design notes.
 
 ## Releasing to the desktop
+
+For a Windows public beta, use a numbered version such as `0.11.0-beta.1` with both version scripts. Update the beta download links in the README and [beta guide](BETA.md) and add a changelog section for that exact version. Use `--windows` when tagging. CI installs the x64 package on its disposable Windows runner and checks the bundled programs and CLI version. GitHub publishes a prerelease, preserving the regular release and the server's Docker `latest` tag. The Windows beta resolves the default plugin catalog against its own tag at runtime. Shared vault settings, custom catalogs and disabled catalogs keep their existing values.
 
 For a Windows release, run `node scripts/dev/release-tag.mjs <version> --windows` from the committed release and push the tag. The tag selects the Windows packaging job. Once the versioned x64 installer is built, GitHub publishes it with a SHA-256 checksum and the changelog. Regular tags still build an all-platform draft.
 

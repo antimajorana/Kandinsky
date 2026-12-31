@@ -50,7 +50,7 @@
   // every plugin has a page (its problems, actions); the bar lists those with settings
   const plugin = $derived(current.startsWith("plugin:") ? plugins.list.find((p) => pluginPageId(p.id) === current) : undefined);
   const accounts = $derived(current === ACCOUNTS);
-  // a plugin's page before the plugins load: nothing yet, not Overview (a plugin since removed: Overview)
+  // Wait for plugin pages before falling back to the first settings page.
   const page = $derived(plugin || accounts || (current.startsWith("plugin:") && !plugins.loaded) ? undefined : (pages.find((p) => p.page === current) ?? pages[0]));
   // the lit entry in sight: a page opened from elsewhere may sit below the fold (Plugins' list is long)
   // (and again once laid out, a frame after the pane's kept scroll is put back: lib/pane-scroll.ts)
@@ -96,14 +96,16 @@
         const hay = `${fieldTitle(path)} ${path} ${s?.description ?? ""} ${sectionDescription(path.split(".")[0])} ${p.title}`.toLowerCase();
         return words.every((w) => hay.includes(w));
       });
-      return opts.length || feats.length ? [{ page: p, opts, feats }] : [];
+      // Informational pages such as About have no searchable options.
+      const summary = !allPageFields.length && !feats.length && words.every((w) => (p.title + " " + p.blurb).toLowerCase().includes(w));
+      return opts.length || feats.length || summary ? [{ page: p, opts, feats, summary }] : [];
     });
   });
   // the search box by keyboard: Esc empties it (VS Code), ↓ or Enter goes to the first option found
   function searchKeys(e: KeyboardEvent) {
     if (e.key === "Escape" && filter) { e.preventDefault(); e.stopPropagation(); filter = ""; }
     else if ((e.key === "ArrowDown" || e.key === "Enter") && words.length) {
-      const first = body?.querySelector<HTMLElement>(".hit :is(input, select, textarea, button):not(.hit-h):not([disabled])");
+      const first = body?.querySelector<HTMLElement>(".hit :is(input, select, textarea, button):not(.hit-h):not([disabled]), .hit .summary");
       if (first) { e.preventDefault(); first.focus(); }
     }
   }
@@ -171,11 +173,12 @@
       <p class="muted">Loading…</p>
     {:else if words.length}
       {@const n = hits.reduce((n, h) => n + h.opts.length, 0)}
-      {@const actions = hits.reduce((n, h) => n + h.feats.length, 0)}
+      {@const actions = hits.reduce((n, h) => n + h.feats.length + Number(h.summary), 0)}
       {#if hits.length}<p class="match-count" role="status">{#if actions}{n + actions} {n + actions === 1 ? "result" : "results"} for “{filter}”{:else}{n} {n === 1 ? "option matches" : "options match"} “{filter}”{/if}</p>{/if}
       {#each hits as h (h.page.page)}
         <section class="hit">
-          <button class="hit-h" onclick={() => go(h.page.page)}><Icon name={h.page.icon} size={14} /> {h.page.title} →</button>
+          <button class="hit-h" class:summary={h.summary} onclick={() => go(h.page.page)}><Icon name={h.page.icon} size={14} /> {h.page.title} →</button>
+          {#if h.summary}<div class="muted">{h.page.blurb}</div>{/if}
           {#each h.feats as a (a.id)}<button class="feat" onclick={() => void a.run()}>{a.title} <span>Try</span></button>{/each}
           {#each h.opts as path (path)}{@const s = fields.get(path)}{#if s}<SettingField {path} schema={s} />{/if}{/each}
         </section>
@@ -191,8 +194,7 @@
       {/if}
       {#key plugin.id}<PluginPage {plugin} />{/key}
     {:else if page}
-      <SettingsPage {page} {fields} {pages} {go} />
-      {#if page.page === "overview"}<p class="where">Saved to <code>{settings.path}</code> for this workspace · changes apply at once</p>{/if}
+      <SettingsPage {page} {fields} />
     {/if}
   </main>
 </div>
@@ -228,7 +230,6 @@
   .back-ext:hover { background: var(--bg-hover); color: var(--text); }
   h1 { margin: 0 6px 16px; font: 500 calc(26px * var(--ui-scale, 1))/1.2 var(--journal-serif); color: var(--heading); letter-spacing: -.025em; }
   .muted { color: var(--text-muted); }
-  .where { margin-top: 18px; color: var(--text-faint); font-size: calc(12px * var(--ui-scale, 1)); }
   .hit { margin-top: 14px; padding: 6px 0 8px; border-top: 1px solid var(--border); }
   .hit-h { display: inline-flex; gap: 8px; align-items: center; margin: 8px 0 4px; font-size: calc(11px * var(--ui-scale, 1)); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
   .hit-h:hover { color: var(--accent); }

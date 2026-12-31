@@ -7,12 +7,16 @@ use crate::plugins::{self, Permissions, PLUGINS_DIR};
 use crate::{vault_write, Error, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use ts_rs::TS;
 
 /// Where a plugin was installed from, kept beside it (`.source`, TOML) so `update` can go back there.
 const SOURCE_FILE: &str = ".source";
 /// Not copied from a folder: version control, build output, dependencies fetched by a tool.
 const SKIP: [&str; 4] = [".git", "node_modules", "target", "__pycache__"];
+const ARCHIVE_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
+// The optional release index must not keep the bundled catalog waiting on a stalled connection.
+const INDEX_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
@@ -207,7 +211,7 @@ fn fetch(source: &Source, work: &Path) -> Result<Option<String>> {
         Source::Download(url) => {
             let name = url.split(['?', '#']).next().unwrap_or_default().rsplit('/').next().unwrap_or("plugin.tar.gz");
             let file = work.with_file_name(format!("{}-{name}", work.file_name().unwrap_or_default().to_string_lossy()));
-            let got = download(url, &file).and_then(|_| unpack(&file, work));
+            let got = download(url, &file, None).and_then(|_| unpack(&file, work));
             let _ = vault_write::cache::remove_file(&file);
             got?;
             Ok(None)
@@ -230,16 +234,20 @@ fn unpack(archive: &Path, work: &Path) -> Result<()> {
 }
 
 /// Fetches `url` into `to` (redirects followed: a release's `latest/download/…` address is one).
-fn download(url: &str, to: &Path) -> Result<()> {
+fn download(url: &str, to: &Path, deadline: Option<Duration>) -> Result<()> {
     let client = reqwest::blocking::Client::builder().use_preconfigured_tls(crate::tls_chain::config())
         .user_agent(concat!("kandinsky/", env!("CARGO_PKG_VERSION")))
-        .timeout(std::time::Duration::from_secs(300))
+        .timeout(ARCHIVE_DOWNLOAD_TIMEOUT)
         .build()
         .map_err(|e| Error::CommandFailed(format!("download: {e}")))?;
     // the address without its query in what is said: a release's address may carry a token there
     let shown = url.split(['?', '#']).next().unwrap_or(url);
     let failed = |e: reqwest::Error| Error::CommandFailed(format!("download {shown}: {}", e.without_url()));
-    let mut res = client.get(url).send().and_then(|r| r.error_for_status()).map_err(failed)?;
+    let mut request = client.get(url);
+    if let Some(deadline) = deadline {
+        request = request.timeout(deadline);
+    }
+    let mut res = request.send().and_then(|r| r.error_for_status()).map_err(failed)?;
     // streamed to the file, not held whole in memory
     let mut file = vault_write::cache::file(to)?;
     res.copy_to(&mut file).map_err(failed)?;
@@ -534,7 +542,7 @@ pub fn available(root: &Path, index: &str) -> Result<Vec<Available>> {
     }
     let cfg = crate::config::Config::load(root)?;
     let work = vault_write::cache::unique(&crate::state_dir::dir(root).join(format!("cache/plugin-index-{}", stamp()))).with_extension("json");
-    let got = download(index, &work).and_then(|_| Ok(std::fs::read_to_string(&work)?));
+    let got = download(index, &work, Some(INDEX_DOWNLOAD_TIMEOUT)).and_then(|_| Ok(std::fs::read_to_string(&work)?));
     let _ = vault_write::cache::remove_file(&work);
     let entries: Vec<IndexEntry> = serde_json::from_str(&got?).map_err(|e| Error::BadRequest(format!("{index}: not a plugin index: {e}")))?;
     let base = index.rsplit_once('/').map(|(b, _)| b).unwrap_or(index);
@@ -633,8 +641,7 @@ fn manifest_runs_here(path: &Path) -> bool {
     true
 }
 
-/// Instant catalog combining local `bundled-plugins/` folders (Obsidian-bridge + official pure-JS plugins)
-/// with `bundled-plugins/remote-index.json` (or live `index` fallback) for compiled multi-platform engines.
+/// Combines local `bundled-plugins/` folders with the cached remote index or a short live lookup.
 pub fn catalog(root: &Path, index: &str) -> Result<Vec<Available>> {
     catalog_in(root, index, bundled_dir().as_deref())
 }
@@ -1424,6 +1431,10 @@ mod tests {
 
     /// Serves `body` with HTTP `status` once on a local port; returns the port.
     fn serve_status(status: &str, body: Vec<u8>) -> u16 {
+        serve_status_after(status, body, || {})
+    }
+
+    fn serve_status_after(status: &str, body: Vec<u8>, before_body: impl FnOnce() + Send + 'static) -> u16 {
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = server.local_addr().unwrap().port();
         let status = status.to_string();
@@ -1433,6 +1444,7 @@ mod tests {
             let mut req = [0u8; 4096];
             let _ = c.read(&mut req);
             let _ = c.write_all(format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes());
+            before_body();
             let _ = c.write_all(&body);
         });
         port
@@ -1503,6 +1515,25 @@ mod tests {
         if bundled_dir().is_none() {
             assert!(got_dead.is_empty());
         }
+    }
+
+    #[test]
+    fn bundled_catalog_is_available_when_the_release_index_stalls() {
+        let (vault, bundled) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let dice = source(bundled.path(), "1.0.0");
+        let index = serde_json::json!([
+            {"id": "remote-only", "title": "Remote only", "version": "1.0.0", "tier": "beta", "file": "remote-only.tar.gz", "platforms": "any", "sha256": "x"},
+        ]);
+        let (release, stalled) = std::sync::mpsc::channel::<()>();
+        let port = serve_status_after("200 OK", index.to_string().into_bytes(), move || {
+            let _ = stalled.recv_timeout(INDEX_DOWNLOAD_TIMEOUT + Duration::from_secs(2));
+        });
+
+        let got = catalog_in(vault.path(), &format!("http://127.0.0.1:{port}/plugins.json"), Some(bundled.path())).unwrap();
+        let _ = release.send(());
+        assert_eq!(got.len(), 1);
+        assert_eq!((got[0].id.as_str(), got[0].url.as_str()), ("dice-plugin", dice.to_str().unwrap()));
+        assert!(got[0].runs_here);
     }
 
     #[test]

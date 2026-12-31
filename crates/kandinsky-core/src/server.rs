@@ -590,7 +590,7 @@ struct PluginFrom {
 
 /// What the bundled catalog and configured release offer ([plugins] release_index), for Settings → Plugins and "Install a plugin".
 async fn plugins_available_get(State(st): S) -> Result<Json<Vec<crate::plugin_install::Available>>> {
-    Ok(Json(with_ws(&st, move |ws| crate::plugin_install::catalog(ws.root(), &ws.config()?.plugins.release_index)).await?))
+    Ok(Json(with_ws(&st, move |ws| crate::plugin_install::catalog(ws.root(), ws.config()?.plugins.catalog_url())).await?))
 }
 
 #[derive(serde::Deserialize)]

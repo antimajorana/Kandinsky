@@ -69,6 +69,9 @@
     }
     return { from: addDays(selectedDate, -7), to: addDays(selectedDate, 7) };
   });
+  const queryFrom = $derived(queryWindow.from);
+  const queryTo = $derived(queryWindow.to);
+  const queryBases = $derived(basesCustomized || calCfg?.bases !== undefined ? selectedBases : undefined);
 
   const dateRange = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
   const periodHeading = $derived(mode === "month"
@@ -77,13 +80,19 @@
 
   // only the latest request is shown: an older period's answer arriving late must not replace the current one
   let loadSeq = 0;
+  let loadKey = "";
   async function loadCalendar(): Promise<void> {
     const seq = ++loadSeq;
+    const key = JSON.stringify([queryFrom, queryTo, queryBases]);
+    if (key !== loadKey) {
+      // Keep results during a refresh of the same query only.
+      loadKey = key;
+      rangeData = null;
+    }
     loading = true;
     error = "";
     try {
-      const bases = basesCustomized || calCfg?.bases !== undefined ? selectedBases : undefined;
-      const r = await api.calendar(queryWindow.from, queryWindow.to, bases);
+      const r = await api.calendar(queryFrom, queryTo, queryBases);
       if (seq === loadSeq) rangeData = r;
     } catch (err) {
       if (seq === loadSeq) error = errText(err);
@@ -102,9 +111,6 @@
   }
 
   $effect(() => {
-    void queryWindow.from;
-    void queryWindow.to;
-    void selectedBases;
     void loadCalendar();
   });
 
@@ -211,7 +217,7 @@
     if (exporting) return;
     exporting = true;
     try {
-      const bases = basesCustomized || calCfg?.bases !== undefined ? selectedBases : undefined;
+      const bases = queryBases;
       let blob: Blob;
       if (bases !== undefined) {
         const qs = new URLSearchParams({ bases: bases.join(",") }).toString();
@@ -381,13 +387,15 @@
       ontoggle={(ev) => void toggleTask(ev)}
     />
   {:else if mode === "agenda"}
-    <AgendaList
-      days={rangeData?.days ?? []}
-      events={rangeData?.events ?? []}
-      onselectday={selectDay}
-      oneditevent={editEvent}
-      ontoggle={(ev) => void toggleTask(ev)}
-    />
+    {#if rangeData}
+      <AgendaList
+        days={rangeData.days}
+        events={rangeData.events}
+        onselectday={selectDay}
+        oneditevent={editEvent}
+        ontoggle={(ev) => void toggleTask(ev)}
+      />
+    {/if}
   {:else}
     <DayWorkspace
       date={selectedDate}

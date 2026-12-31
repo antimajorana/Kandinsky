@@ -66,3 +66,48 @@ views:
   await expect(pane.locator("tbody tr")).toHaveCount(2);
   await expect(row("apple").locator("td").nth(1)).toContainText("8");
 });
+
+test("a slow view edit preserves a newer explicit view selection", async ({ page, request }) => {
+  const write = await request.put("/api/file", { headers, data: { path, text: `filters: 'file.inFolder("db/orders-refresh")'
+views:
+  - name: Orders
+    order: [file.name]
+  - name: Large orders
+    order: [file.name]
+` } });
+  expect(write.ok()).toBe(true);
+
+  let release!: () => void;
+  const saved = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/base/view", async route => {
+    await saved;
+    await route.continue();
+  });
+  try {
+    await page.goto("/");
+    await openFile(page, "refresh-orders.base");
+    const viewSwitch = page.locator(".base-pane .view-switch");
+    await expect(viewSwitch).toHaveText("Orders");
+    await viewSwitch.click();
+    const editing = page.waitForRequest(r => new URL(r.url()).pathname === "/api/base/view");
+    await page.getByRole("menuitem", { name: "Duplicate view" }).click();
+    await editing;
+
+    await viewSwitch.click();
+    await page.getByRole("menuitem", { name: /^Large orders/ }).click();
+    await expect(viewSwitch).toHaveText("Large orders");
+    const refreshing = page.waitForRequest(r => {
+      const url = new URL(r.url());
+      return url.pathname === "/api/base" && url.searchParams.get("path") === path;
+    });
+    release();
+    expect(new URL((await refreshing).url()).searchParams.get("active")).toBe("Large orders");
+    await expect.poll(async () => {
+      await viewSwitch.click();
+      const copied = await page.getByRole("menuitem", { name: /^Orders copy/ }).isVisible();
+      await page.keyboard.press("Escape");
+      return copied;
+    }).toBe(true);
+    await expect(viewSwitch).toHaveText("Large orders");
+  } finally { release(); }
+});

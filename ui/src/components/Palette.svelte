@@ -296,8 +296,16 @@
         const ran = cq ? [] : recentCommands();
         const suggested = ["ui.note.new", "ui.research", "ui.capture", "ui.customizeSidebar"];
         const order = query ? ran : [...ran, ...suggested];
+        // Keep old shortcuts and searchable names. Show the best matching command once per destination.
+        const seen = new Set<string>();
         const cmds = score(allCommands().filter(c => c.id !== "ui.palette" && c.id !== "ui.quickSwitcher" && (query || order.includes(c.id))), (c) => c.title, cq)
           .sort((a, b) => ranAt(order, a.item.id) - ranAt(order, b.item.id))
+          .filter(({ item }) => {
+            const id = item.id === "ui.libraries" ? "ui.library" : item.id === "ui.daybook" ? "ui.research" : item.id;
+            if (seen.has(id)) return false;
+            seen.add(id);
+            return true;
+          })
           .slice(0, query.startsWith(">") ? undefined : query ? 12 : 6)
           .map(({ item: c, score: s, hl }) => ({ key: `c:${c.id}`, section: ran.includes(c.id) ? "Recent commands" : query ? "Commands" : "Quick actions",
             title: query || ran.includes(c.id) ? c.title : c.label ?? c.title, detail: c.description ?? (c.source === "script" ? "script" : undefined),

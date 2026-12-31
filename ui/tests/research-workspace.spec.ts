@@ -42,7 +42,7 @@ test("journal is independent and plugin activation survives reload",async({page}
   await writing(page,false);
   await expect(page.getByLabel("Manuscript title")).toHaveCount(0);
   await page.getByTestId("nav-research").click();
-  await expect(pane.getByLabel("Entry title")).toBeVisible();
+  await expect(pane.getByRole("button",{name:"Research entry"})).toBeVisible();
 });
 
 test.afterEach(async({request})=>{
@@ -53,9 +53,40 @@ test.afterEach(async({request})=>{
   }
 });
 
+test("a delayed research entry save preserves newer edits", async ({page}) => {
+  const pane = await research(page);
+  await pane.getByRole("button", {name:"Research entry"}).click();
+  await pane.getByPlaceholder("All projects").fill("Journal save test");
+  await pane.getByLabel("Entry title").fill("First version");
+  const body = pane.getByLabel("Notes", {exact:true});
+  await body.fill("First observation");
+  let resume!: () => void;
+  const held = new Promise<void>(resolve => { resume = resolve; });
+  let path = "";
+  await page.route("**/api/file", async route => {
+    if (route.request().method() !== "PUT" || !route.request().postDataJSON().path.includes("/Journal save test/")) return route.continue();
+    path = route.request().postDataJSON().path;
+    await held;
+    await route.continue();
+  });
+  try {
+    await pane.getByText("Save entry").click();
+    await expect.poll(() => path).not.toBe("");
+    await body.fill("Newer observation");
+    resume();
+    await expect(pane.getByText(/Newer edits are still in the form/)).toBeVisible();
+    await expect(body).toHaveValue("Newer observation");
+    expect(await read(page, path)).toContain("First observation");
+  } finally {
+    resume();
+    if (path) await page.request.post("/api/fs/trash", {headers, params:{path}});
+  }
+});
+
 test("journal and manuscript use real linked notes and frozen revisions",async({page})=>{
   await put(page,"checks/Introduction.md","# Introduction\n\nA measurable prediction.\n");
   let pane=await research(page);
+  await pane.getByRole("button",{name:"Research entry"}).click();
   await pane.getByPlaceholder("All projects").fill("Test project");
   await pane.getByLabel("Entry title").fill("First run");
   await pane.getByLabel("Notes",{exact:true}).fill("Trial results");

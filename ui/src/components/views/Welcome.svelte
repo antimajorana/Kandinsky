@@ -1,7 +1,7 @@
 <script lang="ts">
   // Keep the guide available without fetching a plugin catalogue each time Home opens.
   import { recentFiles } from "../../lib/recent";
-  import { tabs } from "../../lib/tabs.svelte";
+  import { askNewNote } from "../../lib/notes-system";
   import { openPath } from "../../lib/dock";
   import { folders, journalTitle } from "../../lib/research.svelte";
   import { shownName } from "../../lib/paths";
@@ -26,10 +26,10 @@
       { id: "ui.palette", icon: "command", title: "Commands", what: "Everything Kandinsky does, by name: type a few letters" },
       { id: "ui.quickOpen", icon: "file", title: "Open a file", what: "Any note, PDF or drawing, by a part of its name" },
       { id: "ui.search", icon: "search", title: "Search", what: "The words inside every note" },
-      { id: "ui.note.new", icon: "file-text", title: "New note", what: "From a template, filed where it belongs" },
+      { id: "ui.note.new", icon: "file-text", title: "Use a template", what: "Create a note from a saved template" },
       { id: "ui.capture", icon: "inbox", title: "Capture", what: "A thought, a task or a link into today's log, without leaving what you do" },
       { id: "ui.sidePanel", icon: "panel-left", title: "Side panel", what: devMode ? "Files, search, outline and git, beside the page" : "Toggle the workspace navigation sidebar" },
-      { id: "ui.libraries", icon: "library", title: "Libraries", what: "Papers, books, drawings, films: your collections" },
+      { id: "ui.libraries", icon: "library", title: "Library", what: "Browse your collections of books, drawings and papers" },
       { id: "ui.terminal.new", icon: "terminal", title: "Terminal", what: "A shell in the vault; AI agents run here too" },
       { id: "ui.settings", icon: "settings", title: "Settings", what: "Personalize themes, writing, calendar and extensions" },
     ];
@@ -47,11 +47,7 @@
     expanded = !expanded;
     if (expanded && !requested) { requested = true; void load(); }
   }
-  const recent = $derived.by(() => {
-    // The dock journals each open. Refresh the strip when returning to this page.
-    void tabs.active;
-    return recentFiles().filter(path => path !== doc && !path.startsWith(".")).slice(0, 3);
-  });
+  const recent = $derived(recentFiles().filter(path => path !== doc && !path.startsWith(".")).slice(0, 3));
 
   async function install(p: Available) {
     busy = p.id;
@@ -82,7 +78,8 @@
           </button>
         {/each}
       {:else}
-        {#each tour.filter(t => ["ui.note.new", "ui.quickOpen", "ui.capture"].includes(t.id)) as t}
+        <button class="quick first" onclick={() => void askNewNote()}><Icon name="plus" size={15}/><span>Write a note</span></button>
+        {#each tour.filter(t => ["ui.quickOpen", "ui.capture"].includes(t.id)) as t}
           <button class="quick" title={t.what} onclick={() => run(t.id)}><Icon name={t.icon} size={15}/><span>{t.title}</span></button>
         {/each}
       {/if}
@@ -134,6 +131,7 @@
   .caption, .guide { color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale,1)); }
   .quick, .guide { padding: 7px 8px; border-radius: var(--radius); }
   .quick { color: var(--text); font-size: calc(13px * var(--ui-scale,1)); }
+  .quick.first { background:var(--accent-soft); color:var(--accent-strong); font-weight:550; }
   .quick span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .quick :global(svg) { color: var(--accent-strong); }
   .guide:hover, .quick:hover { background: var(--bg-hover); color: var(--heading); }

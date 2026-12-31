@@ -1,6 +1,7 @@
-import { test, expect, type APIRequestContext } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { runCommand } from "./open";
 
+const openJournal = (page: Page) => page.locator("nav:visible").getByRole("button", {name:"Journal", exact:true}).click();
 const headers = { "x-kandinsky": "1" };
 const index = async (req: APIRequestContext): Promise<string[]> => (await req.get("/api/files", {headers})).json();
 const read = async (req: APIRequestContext, path: string): Promise<string> =>
@@ -24,6 +25,7 @@ test("a journal opens as a notebook and captures into the selected day without t
   const text = "# Phase shift\n\n## Observation\nRead the results\n\n## Next steps\n- [ ] Repeat measurement\n\n~~~\n- [ ] Example\n~~~\n";
   await put(request,old,text);
   await page.goto("/");
+  await openJournal(page);
   const book = page.getByTestId("daybook");
   const home = await read(request,"Home.page");
   await expect(book.getByLabel("Add a thought")).toBeVisible();
@@ -61,10 +63,15 @@ test("a journal opens as a notebook and captures into the selected day without t
   expect(await read(request,entry!)).toContain("## Observation\nChanged the initial condition.");
   await book.getByLabel("Next day with entries").click();
   await expect(thought).toHaveValue("Draft for the nineteenth");
-  await book.getByRole("button",{name:"Dashboard"}).click();
+  await book.getByRole("button", {name:"Research entry"}).click();
+  await expect(page.getByPlaceholder("All projects")).toHaveValue("Daybook sample");
+  await expect(page.getByLabel("Date", {exact:true})).toHaveValue("2026-03-19");
+  await page.getByRole("button", {name:"Notebooks", exact:true}).click();
+  await expect(thought).toHaveValue("Draft for the nineteenth");
+  await page.getByTestId("nav-home").click();
   await expect(page.getByTestId("capture").first()).toBeVisible();
   await page.reload();
-  await page.getByRole("button",{name:"Daybook",exact:true}).click();
+  await openJournal(page);
   await expect(book.getByText("Phase shift")).toBeVisible();
   expect(await read(request,"Home.page")).toBe(home);
   await book.getByText("Phase shift").click();
@@ -75,7 +82,7 @@ test("a new question is a linked Markdown note, and the calendar fits a narrow s
   await page.setViewportSize({width:360,height:740});
   await page.goto("/");
   await expect(page.getByRole("button",{name:"Page tools"})).toBeVisible();
-  await page.getByRole("button",{name:"Daybook",exact:true}).click();
+  await openJournal(page);
   const book = page.getByTestId("daybook");
   await expect(page.getByRole("button",{name:"Page tools"})).toHaveCount(0);
   await expect(book.getByRole("heading",{name:"Start your first notebook"})).toBeVisible();
@@ -98,6 +105,7 @@ test("a new question is a linked Markdown note, and the calendar fits a narrow s
   await book.getByLabel("Add a thought").press("Enter");
   await expect(book.getByText("A small difference")).toBeVisible();
   await page.reload();
+  await openJournal(page);
   await expect(book.getByText("A small difference")).toBeVisible();
   expect(await book.evaluate(el => el.scrollWidth <= el.clientWidth+1)).toBe(true);
   await book.getByRole("button",{name:/Source/}).click();
@@ -106,7 +114,7 @@ test("a new question is a linked Markdown note, and the calendar fits a narrow s
 
 test("a name is enough to start a notebook and cover changes follow the note", async ({page,request}) => {
   await page.goto("/");
-  await page.getByRole("button",{name:"Daybook",exact:true}).click();
+  await openJournal(page);
   const book = page.getByTestId("daybook");
   await book.getByRole("button",{name:"New notebook"}).click();
   const create = page.getByRole("dialog",{name:"New notebook"});
@@ -128,6 +136,11 @@ test("a name is enough to start a notebook and cover changes follow the note", a
   await expect(thought).toHaveValue("First line\nSecond line");
   await thought.press("Enter");
   await expect(book.getByRole("button",{name:"First line"})).toBeVisible();
+  await expect(book.locator(".moment p")).toHaveText("Second line");
+  await thought.fill("A walk around the lake. Take the footbridge and follow the path along the water.");
+  await thought.press("Enter");
+  const walk = book.locator(".moment").filter({has: page.getByRole("button", {name: "A walk around the lake.", exact: true})});
+  await expect(walk.locator("p")).toHaveText("Take the footbridge and follow the path along the water.");
 
   await book.getByRole("button",{name:"Edit notebook"}).click();
   const edit = page.getByRole("dialog",{name:"Edit notebook"});
@@ -143,6 +156,7 @@ test("a name is enough to start a notebook and cover changes follow the note", a
   expect(saved).toContain("# Daybook sample");
   expect(saved).toContain("## Question\nWhat did we learn?");
   await page.reload();
+  await openJournal(page);
   await expect(volume.locator("[data-pattern=mosaic][data-color=gold]")).toBeVisible();
 });
 
@@ -156,7 +170,10 @@ test("custom Home layouts stay in front, with the whole shelf reachable through 
     await page.reload();
     await expect(page.getByText("My layout").last()).toBeVisible();
     await expect(page.getByTestId("daybook")).toHaveCount(0);
-    await runCommand(page,"daybook","Open Daybook");
+    await runCommand(page,"daybook","Daybook");
+    await expect(page.getByTestId("daybook")).toBeVisible();
+    await page.getByTestId("nav-research").click();
+    await expect(page.getByTestId("daybook")).toHaveCount(1);
     const book = page.getByTestId("daybook");
     const cover = book.getByRole("button",{name:"Daybook B",exact:true}).locator("[data-pattern]");
     await expect(cover).toBeVisible();
@@ -177,6 +194,7 @@ test("custom Home layouts stay in front, with the whole shelf reachable through 
 test("thought drafts stay private across windows and resume only on request", async ({page,request,context}) => {
   await put(request,question,"# Daybook sample\n");
   await page.goto("/");
+  await openJournal(page);
   const book = page.getByTestId("daybook");
   const thought = book.getByLabel("Add a thought");
   const notice = book.getByRole("group",{name:"Unsaved draft"});
@@ -189,11 +207,13 @@ test("thought drafts stay private across windows and resume only on request", as
 
   const other = await context.newPage();
   await other.goto("/");
+  await openJournal(other);
   const second = other.getByTestId("daybook");
   await second.getByLabel("Add a thought").fill("Second window");
   await expect(second.getByText("Draft saved on this device")).toBeVisible();
   await other.close();
   await page.reload();
+  await openJournal(page);
   await expect(notice).toBeVisible();
   await expect(thought).toHaveValue("");
   await notice.getByRole("button",{name:"Discard",exact:true}).click();
@@ -206,6 +226,7 @@ test("thought drafts stay private across windows and resume only on request", as
   await book.getByLabel("Save thought").click();
   await expect(book.getByText("Review privately")).toBeVisible();
   await page.reload();
+  await openJournal(page);
   await expect(book.getByText("Review privately")).toBeVisible();
   await expect(notice).toHaveCount(0);
 });
@@ -214,6 +235,7 @@ test("blocked device storage keeps a thought editable without promising a copy",
   await put(request,question,"# Daybook sample\n");
   await page.addInitScript(() => Object.defineProperty(window,"indexedDB", {get() { throw new Error("blocked"); }}));
   await page.goto("/");
+  await openJournal(page);
   const book = page.getByTestId("daybook");
   await book.getByLabel("Add a thought").fill("Save by hand");
   await expect(book.getByText(/Draft recovery is unavailable/)).toBeVisible();

@@ -26,7 +26,7 @@
   import Icon from "../Icon.svelte";
   import PrivateDraftNotice from "../PrivateDraftNotice.svelte";
 
-  let { dashboard }: {dashboard?: () => void} = $props();
+  let { researchEntry }: { researchEntry?: (project: string, date: string) => void } = $props();
   let host = $state<HTMLDivElement>();
   let today = $state(day());
   let files = $state.raw<string[]>([]);
@@ -175,7 +175,10 @@
     if (!draft?.notes.trim() || !selected || busy) return;
     const notes=draft.notes.trim(), dateKey=key, project=selected.name, target=date;
     const original = {...draft};
-    const title=draft.title.trim() || notes.split(/\r?\n/)[0].slice(0,62) || "Observation";
+    // Keep an automatic title readable when the first line is a whole paragraph.
+    const first = notes.split(/\r?\n/, 1)[0].trim();
+    const title = draft.title.trim() || first.match(/^.{1,78}?[.!?](?=\s|$)/u)?.[0]
+      || first.match(/^.{1,62}(?=\s|$)/u)?.[0] || first.match(/^.{1,62}/u)?.[0] || "Observation";
     busy=true; error="";
     try {
       await writeEntry(project,{title,notes,next:original.next,date:target},files);
@@ -203,10 +206,11 @@
 
 <div class="daybook" bind:this={host} data-testid="daybook">
   <div class="top">
-    <h1>Daybook</h1>
+    <h1>{researchEntry ? "Journal" : "Daybook"}</h1>
     <div class="tools">
-      {#if dashboard}
-        <button class="quiet" aria-label="Dashboard" title="Dashboard" onclick={dashboard}><Icon name="grid" size={16}/><span>Dashboard</span></button>
+      {#if researchEntry && !pending}
+        <button class="quiet" aria-label="Research entry" title="Research entry and archive"
+          onclick={() => researchEntry?.(selected?.name ?? "", date)}><Icon name="edit" size={16}/><span>Research entry</span></button>
       {/if}
       {#if shelf.length}
         <button class="primary" aria-label="New notebook" onclick={() => dialog={}}>
@@ -335,13 +339,14 @@
             <button class="link" onclick={() => limit+=12}>Show earlier entries ({rows.length-limit})</button>
           {/if}
           {#each shown as item (item.path)}
+            {@const preview = item.summary.startsWith(item.title+" ") ? item.summary.slice(item.title.length+1) : item.summary}
             <div class="moment">
               <time>{item.time}</time>
               <div>
                 <button class="entry" title={item.path} onclick={() => openPath(item.path)}>
                   <span>{item.title || journalTitle(item.path)}</span><Icon name="external-link" size={13}/>
                 </button>
-                {#if item.summary && item.summary!==item.title}<p>{item.summary}</p>{/if}
+                {#if preview && preview!==item.title}<p>{preview}</p>{/if}
                 {#if item.evidence}<small>{item.evidence}</small>{/if}
               </div>
             </div>
@@ -374,7 +379,7 @@
     <div class="blank">
       <div class="books" aria-hidden="true">{#each coverSamples as cover}<span class="cover"><NotebookCover {cover}/></span>{/each}</div>
       <h2>Start your first notebook</h2>
-      <p>Collect your thoughts, sources and next steps for a project.</p>
+      <p>Keep thoughts and plans together, one day at a time.</p>
       <button class="primary" onclick={() => dialog={}}><Icon name="plus" size={16}/>New notebook</button>
     </div>
   {/if}

@@ -9,11 +9,10 @@
   import { fileIcon } from "../lib/panes";
   import { toast } from "../lib/state.svelte";
   import { errText } from "../lib/text";
+  import { originalTrashPath, restoreFromTrash, TRASH_DIR } from "../lib/trash";
   import type { TreeEntry } from "../lib/types";
 
   let { onclose }: { onclose: () => void } = $props();
-
-  const TRASH_DIR = ".kandinsky/trash";
 
   let roots = $state<TreeEntry[]>([]);
   let loading = $state(true);
@@ -25,7 +24,7 @@
   interface FlatTrashRow {
     entry: TreeEntry;
     depth: number;
-    relPath: string;
+    originalPath?: string;
   }
 
   async function loadTrash(): Promise<void> {
@@ -64,9 +63,9 @@
     const q = query.trim().toLowerCase();
     const walk = (list: TreeEntry[], depth: number) => {
       for (const e of list) {
-        const relPath = e.path.replace(/^\.kandinsky\/trash\/+/, "");
-        if (!q || e.name.toLowerCase().includes(q) || relPath.toLowerCase().includes(q)) {
-          out.push({ entry: e, depth, relPath });
+        const originalPath = originalTrashPath(e.path);
+        if (!q || e.name.toLowerCase().includes(q) || originalPath?.toLowerCase().includes(q)) {
+          out.push({ entry: e, depth, originalPath });
         }
         if (e.kind === "dir" && expanded.has(e.path)) {
           walk(subEntries.get(e.path) ?? [], depth + 1);
@@ -77,12 +76,7 @@
     return out;
   });
 
-  async function pickFreeTarget(entry: TreeEntry, relPath: string): Promise<string> {
-    let base = entry.name;
-    if (relPath.includes("/")) {
-      const parent = relPath.slice(0, relPath.lastIndexOf("/"));
-      if (await api.exists(parent).catch(() => false)) base = relPath;
-    }
+  async function pickFreeTarget(entry: TreeEntry, base: string): Promise<string> {
     if (!(await api.exists(base).catch(() => false))) return base;
     const slash = base.lastIndexOf("/");
     const dot = base.lastIndexOf(".");
@@ -96,12 +90,12 @@
     return `${stem}-${Date.now()}${ext}`;
   }
 
-  async function restore(entry: TreeEntry, relPath: string): Promise<void> {
+  async function restore(entry: TreeEntry, originalPath: string): Promise<void> {
     if (busyPath) return;
     busyPath = entry.path;
     try {
-      const target = await pickFreeTarget(entry, relPath);
-      await api.move(entry.path, target);
+      const target = await pickFreeTarget(entry, originalPath);
+      await restoreFromTrash(entry.path, target);
       toast("Restored", `${entry.name} → ${target}`, "success");
       await loadTrash();
     } catch (err) {
@@ -152,7 +146,7 @@
         <p class="empty-msg">No trashed items match “{query}”.</p>
       {:else}
         <ul class="trash-list">
-          {#each rows as { entry, depth, relPath } (entry.path)}
+          {#each rows as { entry, depth, originalPath } (entry.path)}
             <li class="trash-row" style:padding-left="{12 + depth * 16}px">
               {#if entry.kind === "dir"}
                 <button type="button" class="item-main dir-btn" onclick={() => void toggleDir(entry)} title={entry.path}>
@@ -176,9 +170,11 @@
                 {#if entry.kind !== "dir"}
                   <button type="button" class="act-btn" onclick={() => { openPath(entry.path); onclose(); }}>Open</button>
                 {/if}
-                <button type="button" class="act-btn restore" disabled={busyPath === entry.path} onclick={() => void restore(entry, relPath)}>
-                  {busyPath === entry.path ? "Restoring…" : "Restore"}
-                </button>
+                {#if originalPath}
+                  <button type="button" class="act-btn restore" disabled={busyPath === entry.path} onclick={() => void restore(entry, originalPath)}>
+                    {busyPath === entry.path ? "Restoring…" : "Restore"}
+                  </button>
+                {/if}
               </div>
             </li>
           {/each}

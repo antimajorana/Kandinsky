@@ -1,5 +1,7 @@
 # Docs index — Kandinsky
 
+[Try the Windows public beta](guides/BETA.md) · [Write your first note](guides/FIRST-RUN.md)
+
 **Start here:** [PHILOSOPHY.md](PHILOSOPHY.md) → [CONTRIBUTING.md](CONTRIBUTING.md) → [DEVELOPING.md](guides/DEVELOPING.md) → [EXTENDING.md](guides/EXTENDING.md).
 
 - [PHILOSOPHY.md](PHILOSOPHY.md) — **read first**: everything is a file, everything linkable by `[[wikilink]]`, companion notes (properties + a block) for what is not Markdown, citing is linking, generated files only by their feature, integrations as plugins

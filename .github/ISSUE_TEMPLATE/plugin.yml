@@ -17,4 +17,4 @@ body:
     id: version
     attributes:
       label: Kandinsky and plugin version
-      description: "`kandinsky --version`; the plugin's version is in Settings → Plugins"
+      description: Use Settings → About & feedback → Copy version. Find the plugin in Settings → Extensions.

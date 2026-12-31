@@ -235,6 +235,35 @@ test("the Marks list: a click picks its mark and points it out; a filter whose l
   await expect(list.getByRole("button", { name: /^All/ })).toHaveClass(/on/);
 });
 
+test("rapid bookmark toggles each use the result of the previous save", async ({ page }) => {
+  const pane = await openPdf(page);
+  const writes: string[] = [];
+  let releaseFirstWrite!: () => void;
+  const firstWrite = new Promise<void>((resolve) => { releaseFirstWrite = resolve; });
+  await page.route("**/api/pdf-marks?*", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST") {
+      const [change] = request.postDataJSON() as { op: string }[];
+      writes.push(change.op);
+      if (writes.length === 1) await firstWrite;
+    }
+    await route.continue();
+  });
+
+  await pane.locator(".viewer-container").focus();
+  try {
+    await page.keyboard.press("b");
+    await expect.poll(() => writes).toEqual(["put"]);
+    await page.keyboard.press("b");
+    await page.keyboard.press("b");
+  } finally {
+    releaseFirstWrite();
+  }
+  await expect.poll(() => writes).toEqual(["put", "remove", "put"]);
+  await pane.getByRole("button", { name: "Marks", exact: true }).click();
+  await expect(pane.getByRole("navigation", { name: "Marks" }).locator('.mark[data-kind="bookmark"]')).toHaveCount(1);
+});
+
 for (const theme of ["light", "dark"] as const) test(`the find bar and its matches in the ${theme} theme`, async ({ page }) => {
   await page.route("**/api/config", async (route) => {
     if (route.request().method() !== "GET") return route.continue();

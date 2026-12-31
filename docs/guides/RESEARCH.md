@@ -1,6 +1,6 @@
 # Research in Kandinsky
 
-Open **Journal** in the sidebar or search for it with F1. The project box filters journal entries and drafts. Type a project name to start one when saving. With an empty filter, new work goes under `General`. Use **More tools** for imports, vault health and portable workspaces.
+Open **Journal** in the sidebar or search for it with F1. Pick a notebook and a day to write a thought, or choose **Research entry** for a structured form and searchable archive. Use **More tools** for imports, vault health and portable workspaces.
 
 ## Set up the workspace
 
@@ -24,7 +24,7 @@ With **Search in workspace**, bookmark the current words to save them in Favorit
 
 ## Open a notebook
 
-Choose **Daybook** beside the title on Home, from **Journal**, or through F1. The original Today dashboard opens in Daybook when the vault has journal entries, notebook questions, or no other files. **Dashboard** switches back. Kandinsky remembers your choice on this device. A custom Home document stays in place. To embed the shelf on a page, add a `daybook` block.
+**Journal** opens the notebook shelf. The previous Daybook command opens the same place. **Home** opens your dashboard or custom home document. To embed the shelf on a page, add a `daybook` block.
 
 Choose **New notebook** and give it a name. The cover, research question, source and first step are optional. **Edit notebook** lets you change the artwork or add a question later. Each notebook has a regular note in `research/notebooks/<project>.md`. An existing collection of journal entries without a notebook note keeps a stable cover based on its name.
 
@@ -33,6 +33,8 @@ Open **Recurring prompts** to write a template for a daily, weekday, weekly or m
 Select a marked day to read its entries. The arrows beside the date skip to another day with entries. On a phone, the calendar button shows the month. **Today** returns to the current date. Type in **Add a thought** and press Enter to save to the selected date. Shift+Enter adds a line. The pencil opens the title and next steps fields. Checking a step updates its original note. Save drafts before leaving the view.
 
 ## Keep a journal
+
+Choose **Journal → Research entry**. The project and date start from the selected notebook and day. The project field filters journal entries and manuscript drafts. Type a project name to start one when saving. An empty field saves under `General`. Choose **Notebooks** to return to the shelf.
 
 On a narrow screen, switch between **New entry** and **Entries** without losing the text in the form. Save the entry before reloading or leaving the app. Write a title and notes. Under **Details**, set the date, entry type, research question, source and evidence status. A source may be a note path, a link or a citation. One line in **Next steps** becomes one Markdown checkbox. The evidence label records your assessment. Model review, numerical checks, human review and formal proof mean different things. Selecting a label performs no check.
 

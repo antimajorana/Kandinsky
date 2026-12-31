@@ -8,6 +8,16 @@ upstream Atlas releases and keep the names that release used.
 
 ## [Unreleased]
 
+## [0.11.0-beta.1] - 2026-12-31
+
+- **First steps** — Try a sample note on the new Welcome page, create a folder or open a copy of your notes. Server setup is under More options.
+- **Home and Journal** — Home opens your dashboard with a first-note action or recent files. Journal brings the notebook shelf and timeline together. Choose Research entry for structured observations, sources and evidence. Existing notes and custom pages stay in place.
+- **New notes and files** — Home, sidebar and Search use the same note templates and filing rules. For a specific location, right-click a folder in Files and choose New file here. The file explorer stays beside Files.
+- **Feedback** — Settings → About & feedback shows your version, release downloads and links to [report bugs](https://github.com/antimajorana/Kandinsky/issues/new?template=bug.yml) or [share feedback](https://github.com/antimajorana/Kandinsky/issues/new?template=feedback.yml). Copy version includes build details only.
+- **Safer saves** — A first save checks for files created in another window. Closing a tab during a code save preserves newer edits for recovery. A delayed research entry save leaves newer edits in the form. Undo restores the original item from vault Trash and leaves an occupied destination untouched.
+- **Search, Bases and Calendar** — Replace skips extracted PDF text, prevents duplicate submissions and refreshes after a partial failure. Delayed Base updates respect a later view switch. Agenda clears the previous period when a new date range loads or fails.
+- **Reading and extensions** — The web address follows redirects and reader clips use the current selection. Rapid PDF bookmark changes save in order. The bundled plugin list becomes available sooner if the online catalog stalls.
+
 ## [0.10.0] - 2026-12-31
 
 - **Windows web tabs** open websites directly in native WebView2 views. Tabs share a separate browsing profile. You may need to sign in again after upgrading. Close web tabs before clearing their site data in Files & Links. Tabs with detected form edits stay awake during automatic tab cleanup.

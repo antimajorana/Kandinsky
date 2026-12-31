@@ -8,7 +8,7 @@ import type {
   ServerState, ServerOptions, AgentsState, Me, PluginFetchRequest, PluginFetchResponse,
 } from "./types";
 
-import { emitPluginEvent, type PluginEvent } from "./plugin-events";
+import { emitPluginEvent } from "./plugin-events";
 
 import { basename } from "./paths";
 import type { VaultList } from "./gen/VaultList";
@@ -23,8 +23,6 @@ declare global {
   interface Window { __KANDINSKY_API__?: string }
 }
 
-/** After a request that worked, tell the plugins what happened; the result passes through. */
-const told = (e: PluginEvent) => <T>(r: T): T => { emitPluginEvent(e); return r; };
 
 /** Origin of the API. Empty = same origin (Vite proxy in dev, kandinsky-core serving dist in prod). */
 export const apiBase = (): string => (typeof window !== "undefined" && window.__KANDINSKY_API__) || "";
@@ -222,7 +220,7 @@ export const api = {
    *  `template.text` (core template_apply.rs). */
   putFile: (path: RelPath, text: string, base_mtime?: number, applyHere = false, keepalive = false, onlyNew = false) =>
     request<PutFileResult>("PUT", "/api/file", { body: { path, text, ...(base_mtime === undefined ? (onlyNew ? { only_new: true } : {}) : { base_mtime }), ...(applyHere ? { apply_here: true } : {}) }, keepalive })
-      .then(told({ type: "file:save", path })),
+      .then((r) => { if (r.written) emitPluginEvent({ type: "file:save", path }); return r; }),
   /** `template` merged into `text` (the note at `path` as an editor holds it): only what it lacks is added. */
   mergeTemplate: (path: RelPath, template: string, text: string, atCursor = false) =>
     request<import("./gen/TemplateMerged").TemplateMerged>("POST", "/api/note/merge-template", { body: { path, template, text, ...(atCursor ? { at_cursor: true } : {}) } }),

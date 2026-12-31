@@ -3,7 +3,6 @@
   import { onDestroy } from "svelte";
   import { canNavigate, navigate } from "../lib/dock";
   import { openPalette } from "../lib/palette.svelte";
-  import { phone } from "../lib/phone.svelte";
   import { activate, tabOrder, tabs } from "../lib/tabs.svelte";
   import { allApps } from "../lib/apps.svelte";
   import Icon from "./Icon.svelte";
@@ -11,7 +10,7 @@
   // an open app (Home, Library…) is not among the groups' tabs: named as its tile in the bar is
   const tab = $derived([...tabs.groups.flatMap((g) => g.tabs), ...tabs.apps].find((t) => t.active) ?? null);
   // Daybook and Bases own their actions. Only panes with a hidden header need a reveal button.
-  const tools = $derived(tab && tab.id !== phone.daybook && ["page", "editor"].includes(tab.kind));
+  const tools = $derived(tab && ["page", "editor"].includes(tab.kind));
   let toolsFor = $state("");
   $effect(() => { if (toolsFor !== tabs.active) toolsFor = ""; });
   const shown = $derived(tab && { title: allApps().find((a) => a.ids.includes(tab.id))?.title ?? tab.title });

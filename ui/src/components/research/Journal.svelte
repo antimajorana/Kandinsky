@@ -1,13 +1,22 @@
 <script module lang="ts">
   const draft = $state({title:"", question:"", notes:"", next:"", evidence:"Unreviewed", type:"Observation", source:"", date:""});
+  // The draft can be reopened while the previous write is still in flight.
+  let busy = $state(false);
 </script>
 <script lang="ts">
+  import { onMount } from "svelte";
   import Icon from "../Icon.svelte";
   import { writeEntry } from "../../lib/daybook";
   import { errText } from "../../lib/text";
   import { openPath } from "../../lib/dock";
   import { research,folders,day,slug,projectOf,nameOf,journalTitle } from "../../lib/research.svelte";
-  let {files,refresh}:{files:string[]; refresh:()=>Promise<void>}=$props();
+  let {files,refresh,start}:{files:string[]; refresh:()=>Promise<void>; start: {project:string; date:string}}=$props();
+  onMount(() => {
+    // A draft left in this editor keeps its destination when returning from another notebook.
+    if (draft.title || draft.question || draft.notes || draft.next || draft.source) return;
+    research.project = start.project;
+    draft.date = start.date;
+  });
   const id=$props.id();
   let browsing = $state(false);
   const dateOf = (path: string) => {
@@ -16,7 +25,7 @@
     const d = new Date(date + "T12:00:00");
     return Number.isNaN(+d) ? "" : d.toLocaleDateString(undefined, {month:"short",day:"numeric",year:"numeric"});
   };
-  let query=$state(""), error=$state(""), saved=$state(""), busy=$state(false);
+  let query=$state(""), error=$state(""), saved=$state(""), changedDuringSave=$state(false);
   const project=$derived(slug(research.project));
   const byProject = $derived(files.filter(p => p.startsWith(folders[0]) && p.endsWith(".md") && (!project || projectOf(p) === project))
     .sort((a,b) => nameOf(b).localeCompare(nameOf(a)))
@@ -27,10 +36,13 @@
   });
   async function save() {
     if (busy) return;
-    busy=true; error=""; saved="";
+    const snapshot = { ...draft };
+    const destination = project;
+    busy=true; error=""; saved=""; changedDuringSave=false;
     try {
-      saved = await writeEntry(project || "General", draft, files);
-      Object.assign(draft,{title:"",notes:"",question:"",next:"",source:"",evidence:"Unreviewed"});
+      saved = await writeEntry(destination || "General", snapshot, files);
+      changedDuringSave = destination !== project || (Object.keys(snapshot) as (keyof typeof draft)[]).some(k => snapshot[k] !== draft[k]);
+      if (!changedDuringSave) Object.assign(draft,{title:"",notes:"",question:"",next:"",source:"",evidence:"Unreviewed"});
       await refresh();
     } catch(e) { error=errText(e); }
     finally {busy=false;}
@@ -51,7 +63,7 @@
       <label class="field tasks"><span><Icon name="check" size={14}/>Next steps</span>
         <textarea rows="2" placeholder="One task per line" bind:value={draft.next}></textarea>
       </label>
-      <details><summary>Details · {draft.date||day()} · {draft.type}</summary>
+      <details open><summary>Details · {draft.date||day()} · {draft.type}</summary>
       <div class="stack">
       <div class="row">
         <label class="field grow">Date<input type="date" value={draft.date||day()} onchange={e=>draft.date=e.currentTarget.value}/></label>
@@ -69,7 +81,7 @@
         <button class="primary" disabled={busy}>{busy ? "Saving…" : "Save entry"}</button>
       </div>
       {#if error}<p role="alert">{error}</p>{/if}
-      {#if saved}<div role="status">Saved · <button type="button" class="link" onclick={()=>openPath(saved)}>Open entry</button></div>{/if}
+      {#if saved}<div role="status">{changedDuringSave ? "Earlier entry saved. Newer edits are still in the form." : "Saved"} · <button type="button" class="link" onclick={()=>openPath(saved)}>Open entry</button></div>{/if}
     </div>
   </form>
   <section class="stack archive">

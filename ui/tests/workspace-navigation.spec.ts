@@ -156,6 +156,7 @@ test("a narrow journal keeps an unfinished entry while browsing, with no overflo
   const bar = page.locator(".phone-bar");
   await bar.getByRole("button", { name: "Journal" }).click();
   const journal = page.locator('[data-tool="journal"]');
+  await journal.getByRole("button", { name: "Research entry" }).click();
   await journal.getByLabel("Entry title").fill("Reading notes");
   await journal.getByLabel("Notes", { exact: true }).fill("Check the units.");
   await journal.getByRole("button", { name: /^Entries/ }).click();
@@ -207,7 +208,7 @@ test("portable preferences are optional, reviewed and bounded by existing comman
     await expect(pane.getByRole("button", { name: "Apply selected preferences" })).toBeDisabled();
     expect((await config(page)).ui.apps_order).toEqual(before.ui.apps_order);
     await pane.getByRole("checkbox", { name: /Sidebar and phone/ }).check();
-    await pane.getByRole("checkbox", { name: /Open research journal/ }).check();
+    await pane.getByRole("checkbox", { name: /Open Journal/ }).check();
     await pane.getByRole("button", { name: "Apply selected preferences" }).click();
     await expect(pane.getByText("Applied 2 of 2 changes.")).toBeVisible();
     expect((await config(page)).plugins).toEqual(before.plugins);

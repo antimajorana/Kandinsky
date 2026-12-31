@@ -1,7 +1,34 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+import { WS } from "../playwright.config";
 
 // A note can be deleted from its tab: the tab's menu moves it to the Trash.
 const H = { "x-kandinsky": "1" };
+const VAULT_TRASH = /^\.kandinsky\/trash\/\d{8}-\d{6}(?:-\d+)?$/;
+const put = async (request: APIRequestContext, path: string, text: string) => {
+  expect((await request.put("/api/file", { headers: H, data: { path, text } })).ok()).toBe(true);
+};
+const read = async (request: APIRequestContext, path: string) => {
+  const res = await request.get("/api/file", { headers: H, params: { path } });
+  return res.ok() ? (await res.json()).text as string : null;
+};
+
+async function trashFromEditor(page: Page, path: string): Promise<string> {
+  await page.goto("/?open=" + encodeURIComponent(path));
+  await expect(page.locator(`.cm-editor[data-note="${path}"]`)).toBeVisible();
+  const moved = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/fs/trash" && url.searchParams.get("path") === path;
+  });
+  await page.getByTestId("editor-more-btn").click();
+  await page.getByRole("menuitem", { name: "Move to Trash", exact: true }).click();
+  const response = await moved;
+  expect(response.ok()).toBe(true);
+  const { to } = await response.json();
+  expect(to).toMatch(VAULT_TRASH);
+  return to;
+}
 // The tab is a row of the sidebar's Open section, which lists a lone tab only with vertical tabs.
 // The config is shared by every spec of the run: it is put back after the test, whatever its outcome.
 let savedConfig: unknown = null;
@@ -28,4 +55,70 @@ test("a note's tab moves it to the Trash, after a yes, and closes", async ({ pag
   await page.getByTestId("palette").getByText("Move notes/to-trash-from-tab.md to the Trash").click();
   await expect(tab).toHaveCount(0);
   await expect.poll(async () => (await request.get("/api/file?path=notes/to-trash-from-tab.md", { headers: H })).status()).toBe(404);
+});
+
+test("Undo restores a trashed note to its original path and refuses a replacement", async ({ page, request }) => {
+  const path = "notes/restore-from-toast.md";
+  const original = "# A note to restore\n";
+  const replacement = "# A new note at the old path\n";
+  const buckets: string[] = [];
+  try {
+    await put(request, path, original);
+    const trashed = await trashFromEditor(page, path);
+    buckets.push(trashed);
+    expect(await read(request, `${trashed}/${path}`)).toBe(original);
+    const undo = page.getByRole("status").filter({ hasText: "Moved to Trash" }).getByRole("button", { name: "Undo", exact: true });
+    await undo.click();
+    await expect.poll(() => read(request, path)).toBe(original);
+    await expect(page.locator(`.cm-editor[data-note="${path}"]`)).toBeVisible();
+    expect(await read(request, `${trashed}/${path}`)).toBeNull();
+
+    const trashedAgain = await trashFromEditor(page, path);
+    buckets.push(trashedAgain);
+    await put(request, path, replacement);
+    await undo.click();
+    await expect(page.getByRole("alert").filter({ hasText: "Could not restore" })).toContainText("The original is still in Trash.");
+    expect(await read(request, path)).toBe(replacement);
+    expect(await read(request, `${trashedAgain}/${path}`)).toBe(original);
+  } finally {
+    rmSync(join(WS, path), { recursive: true, force: true });
+    for (const bucket of buckets) rmSync(join(WS, bucket, path), { force: true });
+  }
+});
+
+test("Trash restores a nested folder beside an existing folder of the same name", async ({ page, request }) => {
+  const parent = "restore-trash-fixture";
+  const name = "restore-folder.v1";
+  const directory = `${parent}/${name}`;
+  const note = `${directory}/record.md`;
+  const original = "# Trashed folder contents\n";
+  const replacement = "# Replacement folder contents\n";
+  let bucket: string | undefined;
+  try {
+    await put(request, note, original);
+    const response = await request.post("/api/fs/trash", { headers: H, params: { path: directory } });
+    expect(response.ok()).toBe(true);
+    const trashed: { path: string; to: string } = await response.json();
+    expect(trashed).toEqual({ path: directory, to: expect.stringMatching(VAULT_TRASH) });
+    const { to } = trashed;
+    bucket = to;
+    expect(await read(request, `${bucket}/${note}`)).toBe(original);
+    await put(request, note, replacement);
+
+    await page.goto("/");
+    await page.getByTestId("sidebar").getByRole("button", { name: "Trash", exact: true }).click();
+    const modal = page.getByTestId("trash-modal");
+    const row = (path: string) => modal.locator(".trash-row").filter({ has: page.getByTitle(path, { exact: true }) });
+    await expect(row(to).getByRole("button", { name: "Restore", exact: true })).toHaveCount(0);
+    await modal.getByTitle(to, { exact: true }).click();
+    await modal.getByTitle(`${bucket}/${parent}`, { exact: true }).click();
+    await row(`${bucket}/${directory}`).getByRole("button", { name: "Restore", exact: true }).click();
+
+    await expect.poll(() => read(request, `${directory} (restored)/record.md`)).toBe(original);
+    expect(await read(request, note)).toBe(replacement);
+    expect(await read(request, `${bucket}/${note}`)).toBeNull();
+  } finally {
+    for (const path of [parent, name]) rmSync(join(WS, path), { recursive: true, force: true });
+    if (bucket) rmSync(join(WS, bucket, parent), { recursive: true, force: true });
+  }
 });

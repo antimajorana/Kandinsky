@@ -68,19 +68,14 @@ title: Welcome
 rows:
   - [greeting]
   - - view: vaults
-      title: Start with a vault
+      title: Where would you like to keep your notes?
+      sample: true
   - - view: text
-      title: What a vault is
+      title: Finding your way around
       text: |
-        Kandinsky works on **vaults**: plain folders of notes, papers, code and data. Each vault keeps its own
-        settings, plugins and pages in its `.kandinsky/` folder, so a work vault and a personal one stay apart.
-        An Obsidian vault opens as it is.
+        Choose **New note** to start writing. Press **Ctrl+P** to find a note or **F1** to find a command.
 
-        **New vault…** makes a folder (for example `~/Notes`); **Open a folder…** takes one you have. Kandinsky
-        remembers it and opens it the next time it starts. Later, **Ctrl+Alt+V** switches between vaults and
-        **F1** lists every command.
-
-        This Welcome vault is only a start page; what is written here stays in Kandinsky's own data folder.
+        Kandinsky remembers the last vault you opened. Press **Ctrl+Alt+V** to switch vaults.
 "#;
 
 /// The desktop's core for `root`: on this machine only, locked (local_lock.rs `Lock::desktop`). It serves every vault
@@ -436,8 +431,8 @@ fn folder_dialog(app: &tauri::AppHandle) {
         // the window of the moment: it is built again after its sleep (background.rs)
         let window = app.get_webview_window(MAIN_WINDOW)?;
         let title = match purpose {
-            PickPurpose::Open => "Open a folder as a vault",
-            PickPurpose::Create => "Where the new vault goes — make a new folder here, or choose an empty one",
+            PickPurpose::Open => "Choose a folder of notes to open as a vault",
+            PickPurpose::Create => "Create a folder or choose an empty one for your notes",
             PickPurpose::Guest => "Open a folder as a guest — read-only until Edit is switched on, never added to the vaults",
         };
         let mut d = window.dialog().file().set_title(title).set_parent(&window).set_can_create_directories(true);

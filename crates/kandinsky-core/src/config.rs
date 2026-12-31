@@ -172,6 +172,16 @@ impl PluginsConfig {
     pub fn is_on(&self, b: BuiltinPlugin) -> bool {
         !self.off.iter().any(|id| id == b.id()) && (b != BuiltinPlugin::Manuscripts || self.opt_in.iter().any(|id| id == b.id()))
     }
+
+    /// GitHub's latest endpoint excludes prereleases. Resolve at runtime so shared
+    /// vaults keep their configured source when opened again on a regular release.
+    pub fn catalog_url(&self) -> &str {
+        if cfg!(windows) && !env!("CARGO_PKG_VERSION_PRE").is_empty() && self.release_index == RELEASE_INDEX {
+            concat!("https://github.com/antimajorana/kandinsky/releases/download/v", env!("CARGO_PKG_VERSION"), "/plugins.json")
+        } else {
+            &self.release_index
+        }
+    }
 }
 
 /// Plugins: the vault's own (`.kandinsky/plugins/<id>/`) and the built-in ones (`library`).
@@ -1679,6 +1689,21 @@ fn edit_value(v: &toml::Value) -> toml_edit::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_windows_beta_uses_its_own_catalog_without_changing_shared_settings() {
+        let mut plugins = PluginsConfig::default();
+        if cfg!(windows) && !env!("CARGO_PKG_VERSION_PRE").is_empty() {
+            assert!(plugins.catalog_url().ends_with(&format!("/download/v{}/plugins.json", env!("CARGO_PKG_VERSION"))));
+        } else {
+            assert_eq!(plugins.catalog_url(), RELEASE_INDEX);
+        }
+        assert_eq!(plugins.release_index, RELEASE_INDEX);
+        plugins.release_index = "https://example.org/plugins.json".into();
+        assert_eq!(plugins.catalog_url(), plugins.release_index);
+        plugins.release_index.clear();
+        assert_eq!(plugins.catalog_url(), "");
+    }
 
     #[test]
     fn manuscripts_require_an_explicit_opt_in_in_existing_vaults() {

@@ -2,7 +2,7 @@ import { test, expect, type Page, type APIRequestContext } from "@playwright/tes
 import { openFile } from "./open";
 import { vaultLook } from "./look";
 
-// Settings as pages (docs/guides/SETTINGS.md): an overview of what Kandinsky can do, a page per area with
+// Settings as pages (docs/guides/SETTINGS.md): a page per area with
 // features to try and options, search across pages, modified/reset, look options applied live,
 // a page as a block in a .page file, and plugins switched off from Settings.
 const H = { "x-kandinsky": "1" };
@@ -18,14 +18,17 @@ async function openSettings(page: Page) {
 
 test.beforeEach(({ page }) => vaultLook(page)); // these change the vault's look and expect the page to follow
 for (const commit of ["deadbeef", "", "unknown"]) {
-  test(`Appearance links to source only for a known revision (${commit || "empty"})`, async ({ page }) => {
+  test(`About links to source only for a known revision (${commit || "empty"})`, async ({ page }) => {
     await page.route("**/api/version", async (route) => {
       const response = await route.fetch();
       await route.fulfill({ response, json: { ...await response.json(), version: "0.0.0-test", commit } });
     });
     await openSettings(page);
     await nav(page).getByRole("button", { name: /^Appearance/ }).click();
+    await expect(page.getByTestId("kandinsky-version")).toHaveCount(0);
+    await page.getByTestId("settings-nav-about").click();
     await expect(page.getByTestId("kandinsky-version")).toContainText("0.0.0-test");
+    await expect(page.getByText("Public beta", { exact: true })).toHaveCount(0);
     const source = page.getByTestId("kandinsky-credit").getByRole("link", { name: "Source code" });
     if (commit === "deadbeef") {
       await expect(source).toHaveAttribute("href", "https://github.com/antimajorana/Kandinsky/tree/deadbeef");
@@ -34,6 +37,43 @@ for (const commit of ["deadbeef", "", "unknown"]) {
     }
   });
 }
+
+test("About copies only build identifiers and opens beta feedback outside the desktop app", async ({ page }) => {
+  await page.addInitScript(() => Object.assign(window, { __kandinskyDesktop: true }));
+  await page.route("**/api/version", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: {
+      ...await response.json(), version: "0.11.0-beta.1", commit: "facefeed", ui: "fedcba098765", plugin_api: 12,
+      vault: "Personal notes", path: "notes/private.md",
+    } });
+  });
+  const opened: string[] = [];
+  await page.route("**/api/open-outside", async (route) => {
+    opened.push(route.request().postDataJSON().url);
+    await route.fulfill({ status: 204 });
+  });
+  await openSettings(page);
+  await page.getByPlaceholder("Search settings…").fill("report a bug");
+  await page.locator("main").getByRole("button", { name: /About & feedback/ }).click();
+  await expect(page.getByText("Public beta", { exact: true })).toBeVisible();
+  const copied: string[] = [];
+  await page.exposeFunction("recordCopy", (text: string) => { copied.push(text); });
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: Reflect.get(window, "recordCopy") } });
+  });
+  await page.getByRole("button", { name: "Copy version" }).click();
+  await expect(page.getByText("Version copied.", { exact: true })).toBeVisible();
+  expect(copied).toEqual(["Kandinsky 0.11.0-beta.1 · commit facefeed · interface fedcba098765 · plugin API 12"]);
+  const repo = "https://github.com/antimajorana/Kandinsky";
+  for (const [i, [name, path]] of [
+    ["View releases", "/releases"],
+    ["Report a bug", "/issues/new?template=bug.yml"],
+    ["Give feedback", "/issues/new?template=feedback.yml"],
+  ].entries()) {
+    await page.getByRole("link", { name: new RegExp(name) }).click();
+    await expect.poll(() => opened[i]).toBe(repo + path);
+  }
+});
 
 test("the 7 streamlined settings categories render cleanly with Advanced folded", async ({ page }) => {
   await openSettings(page);

@@ -57,13 +57,7 @@
       if (data.editing) editing = true;
       if (data.error) toast("Web tab", "That action was unavailable. The page is still open.", "info");
       if (typeof data.url === "string" && webAddress(data.url)) {
-        const changed = data.url !== shown;
-        if (changed) {
-          stopReading();
-          shown = data.url; remember(shown);
-          if (document.activeElement !== address) url = shown;
-          panel.updateParameters({ url: shown });
-        }
+        if (data.url !== shown) followLocation(data.url);
         if (typeof data.loading === "boolean") { if (data.loading) editing = false; else tab?.send({op:"status"}); }
         nav = {
           back: typeof data.back === "boolean" ? data.back : trail.length > 1,
@@ -94,8 +88,9 @@
     waiting = mode;
     if (reader) {
       const selection = getSelection();
-      const text = selection && readerBox?.contains(selection.anchorNode) ? selection.toString().trim() : "";
-      return received(text ? {...reader, selected:text.slice(0,300000), selectionTruncated:text.length > 300000} : reader);
+      const text = selection?.rangeCount && readerBox?.contains(selection.getRangeAt(0).commonAncestorContainer)
+        ? selection.toString().trim() : "";
+      return received({...reader, selected:text.slice(0,300000), selectionTruncated:text.length > 300000});
     }
     if (!framed || failed) return received(null);
     timeout = setTimeout(() => received(null), 3000);
@@ -122,6 +117,14 @@
   let pageBack = false;
   let stepping = false;
   const remember = (u: string) => { if (!stepping && trail.at(-1) !== u) trail = [...trail, u].slice(-50); stepping = false; };
+  function followLocation(next: string) {
+    stopReading();
+    if (url === shown) url = next; // Preserve a draft while the user is typing.
+    shown = next;
+    remember(next);
+    hover = "";
+    panel.updateParameters({ url: next });
+  }
   function go() {
     const u = webAddress(normal(url));
     if (!u) { toast("Enter an HTTP or HTTPS address", "", "error"); return; }
@@ -174,15 +177,7 @@
     if (d.action === "files" || d.action === "palette") return void allCommands().find((c) => c.id === (d.action === "files" ? "ui.quickOpen" : "ui.palette"))?.run();
     if ("editing" in d && d.editing) editing = true;
     if ("article" in d && "request" in d && d.request === request) return received(d.article);
-    if (d.url && d.url !== shown && webAddress(d.url)) {
-      stopReading();
-      shown = d.url;
-      remember(d.url);
-      hover = ""; // a new page: the old one's link is gone
-      // the address follows the page unless it is being typed in
-      if (document.activeElement !== address || !document.hasFocus()) url = d.url;
-      panel.updateParameters({ url: d.url });
-    }
+    if (d.url && d.url !== shown && webAddress(d.url)) followLocation(d.url);
     if (d.url) setTitle(d.title, d.url);
     // a frame cannot know its forward history: the button stays on
     pageBack = !!d.back;
@@ -236,7 +231,7 @@
       <button class="icon-btn" title="Forward (Alt+→)" disabled={!nav.forward} onclick={() => stepPage(1)}><Icon name="arrow-right" size={14} /></button>
     {/if}
     <button class="icon-btn" class:spin={nav.loading} title="Reload (F5)" onclick={reload}><Icon name="refresh" size={14} /></button>
-    <input bind:this={address} bind:value={url} onkeydown={(e) => { if (e.key === "Enter") go(); }} spellcheck="false" aria-label="Address" />
+    <input bind:this={address} bind:value={url} onblur={() => { url = shown; }} onkeydown={(e) => { if (e.key === "Enter") go(); }} spellcheck="false" aria-label="Address" />
     {#if framed && !reader && !failed}
       <button class="icon-btn" class:on={finding} title="Find in the page (Ctrl+F)" onclick={openFind}><Icon name="search" size={14} /></button>
     {/if}

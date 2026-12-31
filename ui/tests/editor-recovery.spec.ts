@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Locator, type Page, type Request } from "@playwright/test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { WS } from "../playwright.config";
@@ -9,6 +9,10 @@ const NOTE = "notes/save-recovery.md";
 const RECOVERY = ".kandinsky/cache/recovery/" + NOTE;
 const COPY = "notes/save-recovery (draft).md";
 const COPY_2 = "notes/save-recovery (draft 2).md";
+const NEW_NOTE = "notes/first-save-race.md";
+const NEW_RECOVERY = ".kandinsky/cache/recovery/" + NEW_NOTE;
+const CODE = "notes/slow-save.py";
+const CODE_RECOVERY = ".kandinsky/cache/recovery/" + CODE;
 const INITIAL = "# Save recovery\n\nOriginal paragraph.\n";
 const EXTERNAL = "# Save recovery\n\nThe latest disk version.\n";
 const DRAFT_WORDS = "Words typed in this editor";
@@ -41,7 +45,34 @@ async function editDraft(page: Page, content: Locator) {
 
 test.beforeEach(async ({ request }) => { await put(request, NOTE, INITIAL); });
 test.afterEach(() => {
-  for (const path of [NOTE, COPY, COPY_2, RECOVERY]) rmSync(join(WS, path), { force: true });
+  for (const path of [NOTE, COPY, COPY_2, RECOVERY, NEW_NOTE, NEW_RECOVERY, CODE, CODE_RECOVERY]) rmSync(join(WS, path), { force: true });
+});
+
+test("an editor's first save preserves a note created after the editor opened", async ({ page, request }) => {
+  let createdOutside = false;
+  await page.route("**/api/file", async (route) => {
+    if (route.request().method() === "PUT" && route.request().postDataJSON().path === NEW_NOTE && !createdOutside) {
+      createdOutside = true;
+      await put(request, NEW_NOTE, EXTERNAL);
+    }
+    await route.continue();
+  });
+  await page.goto("/?open=" + encodeURIComponent(NEW_NOTE));
+  await expect(page.getByText("New file — it is created on the first save.")).toBeVisible();
+  const content = page.locator(`.cm-editor[data-note="${NEW_NOTE}"] .cm-content:visible`);
+  await content.click();
+  await page.keyboard.press("i");
+  await page.keyboard.insertText(DRAFT_WORDS);
+  await page.keyboard.press("Escape");
+
+  const conflict = page.getByTestId("editor-conflict");
+  await expect(conflict).toBeVisible();
+  expect(await read(request, NEW_NOTE)).toBe(EXTERNAL);
+  await expect.poll(() => read(request, NEW_RECOVERY)).toBe(DRAFT_WORDS);
+  await conflict.getByRole("button", { name: "Load disk version" }).click();
+  await expect(content).toContainText("The latest disk version.");
+  await expect(conflict).toBeHidden();
+  await expect(page.getByText("New file — it is created on the first save.")).toBeHidden();
 });
 
 test("inspect an external edit and keep both versions without replacing an earlier copy", async ({ page, request }) => {
@@ -109,6 +140,44 @@ test("a recovered draft can be compared before restoring it", async ({ page, req
   await recovery.getByRole("button", { name: "Restore", exact: true }).click();
   await expect(content).toContainText("Recovered paragraph.");
   await expect.poll(() => read(request, NOTE)).toContain("Recovered paragraph.");
+});
+
+test("closing during a code save preserves edits typed after that save", async ({ page, request }) => {
+  await put(request, CODE, "a = 1\n");
+  let releaseSave = () => {};
+  const holdSave = new Promise<void>((resolve) => { releaseSave = resolve; });
+  await page.route("**/api/file", async (route) => {
+    if (route.request().method() === "PUT" && route.request().postDataJSON().path === CODE) await holdSave;
+    await route.continue();
+  });
+  const writes = (path: string) => (req: Request) =>
+    req.url().endsWith("/api/file") && req.method() === "PUT" && req.postDataJSON().path === path;
+
+  try {
+    await page.goto("/?open=" + encodeURIComponent(CODE));
+    const content = page.locator(".cm-content:visible").filter({ hasText: "a = 1" });
+    await content.getByText("a = 1", { exact: true }).click();
+    await page.keyboard.press("A");
+    await page.keyboard.insertText("  # saved");
+    const saving = page.waitForRequest(writes(CODE));
+    await page.keyboard.press("Control+s");
+    await saving;
+    await page.keyboard.insertText(" plus a newer draft");
+    await page.keyboard.press("Escape");
+    await runCommand(page, "close tab", "Close tab");
+    await expect(content).toBeHidden();
+    await expect.poll(() => read(request, CODE_RECOVERY)).toBe("a = 1  # saved plus a newer draft\n");
+
+    const recoveryFinished = page.waitForResponse((response) => writes(CODE_RECOVERY)(response.request()) && response.ok());
+    releaseSave();
+    await recoveryFinished;
+    expect(await read(request, CODE)).toBe("a = 1  # saved\n");
+    expect(await read(request, CODE_RECOVERY)).toBe("a = 1  # saved plus a newer draft\n");
+
+    await openFile(page, "slow-save.py");
+    await page.getByTestId("editor-recovered").getByRole("button", { name: "Restore", exact: true }).click();
+    await expect(content).toContainText("plus a newer draft");
+  } finally { releaseSave(); }
 });
 
 test("version restore rechecks the note after preview and requires a fresh comparison", async ({page,request}) => {

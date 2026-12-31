@@ -17,8 +17,7 @@
   import BlockOptions from "../components/BlockOptions.svelte";
   import { rowViewTypes } from "../lib/views";
   import { pick, type PickItem } from "../lib/palette.svelte";
-  import { app, toast } from "../lib/state.svelte";
-  import { load as readPref, save as savePref } from "../lib/prefs";
+  import { toast } from "../lib/state.svelte";
   import { isNotionShell } from "../lib/shell-mode.svelte";
   import { isFileStarred, toggleFileStar } from "../lib/bookmarks.svelte";
   import { copyPath } from "../lib/tabs.svelte";
@@ -32,10 +31,10 @@
   import NoteHero from "../components/NoteHero.svelte";
   import PageBlockPicker from "../components/PageBlockPicker.svelte";
   import PaneTopbar from "../components/PaneTopbar.svelte";
-  import { phone } from "../lib/phone.svelte";
   import { pluginMenu } from "../lib/plugin-menus";
   import Icon from "../components/Icon.svelte";
   import { openPageHistory } from "../lib/page-history.svelte";
+  import { trashUndo } from "../lib/trash";
 
   let { spec, panel }: PaneProps<"page"> = $props();
   // svelte-ignore state_referenced_locally -- a pane's spec is fixed for its lifetime
@@ -68,7 +67,7 @@
     page.rows = p.model.rows;
     text = src;
     error = "";
-    panel.setTitle(isHome && shelfOpen ? "Daybook" : p.model.title || shownName(path));
+    panel.setTitle(p.model.title || shownName(path));
   }
   let writes = 0; // our own writes started: a reload begun before one of them answers with the older file
   async function load(): Promise<void> {
@@ -395,10 +394,7 @@
   async function trashThisPage(): Promise<void> {
     try {
       const res = await api.trash(path);
-      const undoAct = res.to.startsWith(".kandinsky/")
-        ? [{ label: "Undo", run: () => void api.move(res.to, path).then(() => openPath(path)) }]
-        : undefined;
-      toast("Moved to Trash", `${shownPath(path)} → ${res.to}`, "info", 7000, undoAct);
+      toast("Moved to Trash", `${shownPath(path)} → ${res.to}`, "info", 7000, trashUndo(res, () => openPath(path)));
       await closePanel(panel);
     } catch (e) {
       toast(`Could not move ${shownPath(path)} to Trash`, errText(e), "error");
@@ -441,43 +437,9 @@
     else if ((e.ctrlKey || superOf(e)) && e.key.toLowerCase() === "z") { e.preventDefault(); e.stopPropagation(); void undoLast(); }
   }
 
-  // A local choice of view. Home.page remains a regular, editable dashboard on disk.
-  const isHome = $derived(path === "Home.page" && (settings.config?.home ?? "Home.page") === path);
-  const preference = () => "kandinsky.daybook.home:" + (app.workspace?.root || "");
-  let shelfOpen = $state(false);
-  $effect(() => {
-    if (!isHome || !shelfOpen || error) return;
-    phone.daybook = panel.id;
-    return () => { if (phone.daybook === panel.id) phone.daybook = ""; };
-  });
-  let picked = false;
-  function showShelf(value: boolean) {
-    picked = true;
-    shelfOpen = value;
-    panel.setTitle(value ? "Daybook" : pageTitle);
-    savePref(preference(), value);
-  }
-  async function initialView() {
-    await load();
-    if (!isHome || error || picked) return;
-    const saved = readPref<boolean | null>(preference(), null);
-    if (typeof saved === "boolean") { shelfOpen = saved; if (saved) panel.setTitle("Daybook"); return; }
-    // Only switch automatically on the original Today layout. Even custom block
-    // options or widths are enough to keep the author's dashboard in front.
-    const original = {title:"Today", rows:[["welcome"],["greeting"],["capture"],
-      {columns:[["focus","log"],["deadlines","tasks","activity",{view:"suggestions", title:"Drafted for you"}]]}]};
-    const initial = doc;
-    if (JSON.stringify(doc?.toJS()) !== JSON.stringify(original)) return;
-    const files = await listVault();
-    if (picked || initial !== doc) return;
-    shelfOpen = files.some(p => /^research\/(notebooks\/[^/]+|journal\/[^/]+\/\d{4}-\d\d-\d\d[^/]*)\.md$/.test(p))
-      || files.every(p => p === path || p.startsWith(".kandinsky/"));
-    if (shelfOpen) panel.setTitle("Daybook");
-  }
-
   onMount(() => {
     const tickInterval = setInterval(() => { nowTick = Date.now(); }, 30_000);
-    void initialView();
+    void load();
     const offReload = reloadOnChange(() => void load(), { wait: 150, wants: (p) => p === path });
     return () => {
       clearInterval(tickInterval);
@@ -511,13 +473,6 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="page-pane" bind:this={pageRootEl} onkeydown={onKey}>
-  {#if isHome && shelfOpen && !error}
-    <div class="page page-scroll scroll">
-      {#await import("../components/research/Daybook.svelte") then book}
-        <book.default dashboard={() => showShelf(false)}/>
-      {/await}
-    </div>
-  {:else}
   <PaneTopbar
     {path}
     title={pageTitle}
@@ -572,9 +527,6 @@
           {:else}
             <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
             <h1 class="page-title" dir="auto" title="Click to rename page title" onclick={startTitleEdit}>{pageTitle}</h1>
-            {#if isHome && !arranging}
-              <button class="daybook-link" onclick={() => showShelf(true)} aria-label="Daybook" title="Open Daybook"><Icon name="library" size={16}/><span>Daybook</span></button>
-            {/if}
           {/if}
         </div>
 
@@ -641,7 +593,6 @@
       {/if}
     </div>
   </div>
-  {/if}
 </div>
 {#if pickerDrop}
   <PageBlockPicker onpick={applyPickerYaml} onmore={morePickerBlocks} onclose={() => (pickerDrop = null)} />
@@ -664,9 +615,6 @@
   .page-pane :global(.page-scroll:has(.hero-actions:hover) .hero-width-btn) { opacity: 1; }
   .page-head { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; min-width: 0; }
   .page-head .page-emblem { margin-right: 0; }
-  .daybook-link {display:flex;align-items:center;gap:6px;padding:7px 9px;border-radius:var(--radius);font:500 13px var(--font-ui);color:var(--text-muted)}
-  .daybook-link:hover {background:var(--bg-hover);color:var(--text)}
-  @container (max-width: 500px) { .daybook-link span {display:none} }
   .page-title {
     font: 500 calc(38px * var(--ui-scale, 1))/1.18 var(--journal-serif); letter-spacing: -.03em;
     color: var(--heading, var(--text)); margin: 0; padding: 2px 4px; margin-left: -4px; border-radius: 5px;

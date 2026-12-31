@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The release tag, annotated with the version's notes from docs/CHANGELOG.md (publish/README.md, "A release"):
-//   node scripts/dev/release-tag.mjs <x.y.z> [--windows] [--force] [--print]
+//   node scripts/dev/release-tag.mjs <x.y.z[-beta.N]> [--windows] [--force] [--print]
 // The tag goes on the public commit and includes the changelog's section for that version.
 // --windows: publish the Windows installer independently of the all-platform draft.
 // --force: replace a local tag of that name (a tag already pushed then needs `git push --force github vX`).
@@ -10,6 +10,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { releaseNumber } from "./release-number.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const args = process.argv.slice(2);
@@ -21,7 +22,8 @@ const say = (line) => console.log(`[tag] ${line}`);
 const fail = (why) => { console.error(`[tag] ${why}`); process.exit(1); };
 const git = (...a) => execFileSync("git", a, { cwd: repo, encoding: "utf8" }).trim();
 
-if (!/^\d+\.\d+\.\d+$/.test(version ?? "")) fail("usage: release-tag.mjs <x.y.z> [--windows] [--force] [--print]");
+if (!releaseNumber.test(version ?? "")) fail("usage: release-tag.mjs <x.y.z[-beta.N]> [--windows] [--force] [--print]");
+if (version.includes("-beta.") && !windows && !print) fail("a public beta requires --windows");
 
 /** The changelog's section for `v`: the lines under `## [v]` up to the next `## ` heading, trimmed. */
 function notes(v) {

@@ -7,7 +7,7 @@
   import { errText } from "../lib/text";
   import { settings } from "../lib/settings.svelte";
   import { toast } from "../lib/state.svelte";
-  import { askFolder, askServer, forgetVault, openVault, openVaultWindow, setAlwaysOn, setMirror, vaultListing, type VaultEntry } from "../lib/vaults";
+  import { askFolder, askServer, folderNotice, forgetVault, openVault, openVaultWindow, setAlwaysOn, setMirror, vaultListing, type VaultEntry } from "../lib/vaults";
   import { forgetMirrorState, hostOf, reach, serverVaults, type MirrorState } from "../lib/mirror";
   import { api } from "../lib/api";
   import { hostMatches } from "../lib/service-signin";
@@ -221,29 +221,29 @@
       {/if}
     </ul>
 
+    {#if manage}
       <div class="sync-guide">
         <button type="button" class="sync-toggle" aria-expanded={syncGuideOpen} onclick={() => (syncGuideOpen = !syncGuideOpen)}>
-          <span>Sync across devices — Cloud folder guide</span>
+          <span>Using a synced folder</span>
           <span class="sync-chev" class:open={syncGuideOpen}><Icon name="chevron" size={12} /></span>
         </button>
         {#if syncGuideOpen}
           <p class="sync-copy">
-            Because a Kandinsky vault is just a folder of plain Markdown files, placing or opening a vault inside
-            <strong>iCloud Drive</strong>, <strong>OneDrive</strong>, <strong>Dropbox</strong>, <strong>Google Drive</strong>,
-            <strong>kDrive</strong>, or <strong>Syncthing</strong> syncs your notes automatically across computers with zero account setup.
+            If you use OneDrive, Dropbox or a similar service, keep the folder available offline.
+            Let it finish syncing before you edit on another device. Keep a separate backup.
           </p>
         {/if}
       </div>
 
-    {#if manage}
       <div class="foot">
-        <button class="btn" onclick={() => act(() => void askFolder(false))}><Icon name="folder-open" size={14} /> Open folder…</button>
         <button class="btn" onclick={() => act(() => void askFolder(true))}><Icon name="plus" size={14} /> New vault…</button>
+        <button class="btn" onclick={() => act(() => void askFolder(false))}><Icon name="folder-open" size={14} /> Open a folder…</button>
         {#if devMode}
           <button class="btn" onclick={() => act(askServer)}><Icon name="server" size={14} /> Connect to a server…</button>
         {/if}
         <span class="grow"></span>
         <span class="hint">↑↓ Enter · Esc</span>
+        <span class="hint notice">{folderNotice}</span>
       </div>
     {/if}
   </div>
@@ -290,6 +290,7 @@
   .foot { padding: 8px 10px; border-top: 1px solid var(--border); flex-wrap: wrap; }
   .grow { flex: 1; }
   .hint { font-size: calc(11.5px * var(--ui-scale, 1)); color: var(--text-faint, var(--text-muted)); }
+  .notice { flex-basis: 100%; color: var(--text-muted); line-height: 1.4; }
   .btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: calc(13px * var(--ui-scale, 1)); color: var(--text); background: transparent; border: 1px solid var(--border-strong); padding: 5px 12px; border-radius: var(--radius-sm); cursor: pointer; }
   .btn.primary { color: var(--accent-fg); background: var(--accent); border-color: transparent; }
   .btn:disabled { opacity: .5; cursor: default; }

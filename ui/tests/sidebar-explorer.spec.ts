@@ -13,6 +13,24 @@ async function start(page: Page) {
   await page.getByText("Finish the GW notes.").waitFor();
 }
 
+test("New note follows the current folder and preserves an existing note with the same title", async ({ page, request }) => {
+  const dir = "sidebar-near-note", original = `${dir}/Plans.md`, next = `${dir}/Plans 2.md`;
+  try {
+    await put(request, original);
+    await start(page);
+    await row(page, dir).click();
+    await row(page, original).click();
+    await expect(page.locator(`.live-cm[data-note="${original}"]`)).toBeVisible();
+    await action(page, "New note").click();
+    await expect(page.getByRole("dialog", { name: "New note" })).toContainText(`Saves in ${dir}/`);
+    await page.getByRole("textbox", { name: "New note", exact: true }).fill("Plans.md");
+    await page.keyboard.press("Enter");
+    await expect(page.locator(`.live-cm[data-note="${next}"]`)).toBeVisible();
+    const saved = await request.get("/api/file", { headers, params: { path: original } });
+    expect((await saved.json()).text).toBe("# Explorer fixture\n");
+  } finally { await request.post("/api/fs/trash", { headers, params: { path: dir } }); }
+});
+
 test("the tree reads custom note icons when their rows come into view", async ({page,request}) => {
   const dir = "icon-fixture";
   const notes = Array.from({length: 80}, (_,i) => `${dir}/row-${String(i).padStart(2,"0")}.md`);
@@ -94,7 +112,7 @@ test("the Files tree creates relative to the selected row and reveals a collapse
     await expect(folder).toBeFocused();
 
     await folder.press("Shift+F10");
-    await expect(page.getByRole("menuitem", { name: "New note…", exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "New file here…", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(folder).toBeFocused();
     await action(page, "New folder").press("Enter");

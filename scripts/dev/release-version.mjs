@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The app's version set everywhere it is written, in one step, before a release is tagged (docs/guides/DEVELOPING.md, "Releasing to the desktop"):
-//   node scripts/dev/release-version.mjs <x.y.z> [--date YYYY-MM-DD] [--check]
+//   node scripts/dev/release-version.mjs <x.y.z[-beta.N]> [--date YYYY-MM-DD] [--check]
 // --check: only say where the version stands, changing nothing (fails when the places disagree).
 // The places: the workspace's Cargo.toml and its crates in Cargo.lock, ui/package.json and its lock, tauri.conf.json,
 // the two Android manifests (versionName; versionCode one more, so a phone installs it over the last), the flatpak
@@ -8,6 +8,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { releaseNumber as SEMVER } from "./release-number.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const args = process.argv.slice(2);
@@ -15,13 +16,12 @@ const check = args.includes("--check");
 const dateAt = args.indexOf("--date");
 const date = dateAt >= 0 ? args[dateAt + 1] : new Date().toISOString().slice(0, 10);
 const next = args.find((a, i) => !a.startsWith("--") && (dateAt < 0 || i !== dateAt + 1));
-const SEMVER = /^\d+\.\d+\.\d+$/;
 
 const read = (rel) => readFileSync(join(repo, rel), "utf8");
 const say = (line) => console.log(`[version] ${line}`);
 const fail = (why) => { console.error(`[version] ${why}`); process.exit(1); };
 
-if (!check && !SEMVER.test(next ?? "")) fail("usage: release-version.mjs <x.y.z> [--date YYYY-MM-DD] | --check");
+if (!check && !SEMVER.test(next ?? "")) fail("usage: release-version.mjs <x.y.z[-beta.N]> [--date YYYY-MM-DD] | --check");
 if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail(`--date ${date}: not YYYY-MM-DD`);
 
 /** One place the version is written: how to read it from the file's text, and how to write a new one. */

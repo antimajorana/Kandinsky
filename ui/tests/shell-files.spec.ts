@@ -41,19 +41,21 @@ test.afterEach(async ({ request }) => {
 
 test("New note stays visible in the sidebar and opens an editable Markdown file", async ({ page, request }) => {
   const title = "Sidebar draft";
-  const path = `${title}.md`;
+  const path = `notes/${title}.md`;
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
   const sidebar = page.getByTestId("sidebar");
   try {
     await sidebar.getByRole("button", { name: "New note", exact: true }).click();
+    await expect(page.getByText("Saves in notes/", { exact: false })).toBeVisible();
     await page.getByRole("textbox", { name: "New note", exact: true }).fill(title);
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.locator(`.live-cm[data-note="${path}"] .cm-content`)).toHaveAttribute("contenteditable", "true");
     await expect(sidebar.locator(`.tree-scroll [data-path="${path}"]`)).toBeVisible();
     const saved = await request.get(`/api/file?path=${encodeURIComponent(path)}`, { headers: H });
     expect(saved.ok()).toBe(true);
-    expect((await saved.json()).text).toBe("");
+    expect((await saved.json()).text).toContain("date:");
+    expect((await request.get(`/api/file?path=${encodeURIComponent(title)}.md`, { headers: H })).ok()).toBe(false);
   } finally {
     await request.post(`/api/fs/trash?path=${encodeURIComponent(path)}`, { headers: H });
   }

@@ -46,10 +46,13 @@ export function placeDeadlines(m: PageModel): boolean {
   return true;
 }
 
-/** Whether a home document already shows the deadlines: a `.page` with the block, a note with the `view` block. */
-export function hasDeadlinesBox(path: string, text: string): boolean {
-  if (!path.endsWith(".page")) return MD_HAS.test(text);
-  try { return parsePage(text).model.rows.some((r) => r.columns.flat().some((b) => b.type === "deadlines")); } catch { return true; } // unreadable: never offered
+/** Only offer the migration on a readable Home without the box. Leave the Welcome tour undisturbed. */
+function canOfferDeadlines(path: string, text: string): boolean {
+  if (!path.endsWith(".page")) return !MD_HAS.test(text);
+  try {
+    return !parsePage(text).model.rows.some((r) => r.columns.flat().some((b) =>
+      b.type === "deadlines" || (b.type === "vaults" && b.options.sample === true)));
+  } catch { return false; }
 }
 const MD_HAS = /^type:\s*deadlines\s*$/m;
 
@@ -60,7 +63,7 @@ export async function offerOnHome(path: string): Promise<void> {
   const key = `${OFFERED}:${path}`;
   try { if (localStorage.getItem(key)) return; } catch { return; }
   const doc = await api.file(path).catch(() => null);
-  if (!doc || hasDeadlinesBox(path, doc.text)) return;
+  if (!doc || !canOfferDeadlines(path, doc.text)) return;
   try { localStorage.setItem(key, "1"); } catch { /* offered again next time */ }
   toast("What is due is on Home now", "Deadlines no longer have their own button: add their box to your home document.", "info", 12000,
     { label: "Add the box", run: () => void addDeadlinesToHome() });

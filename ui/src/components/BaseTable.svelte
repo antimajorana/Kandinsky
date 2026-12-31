@@ -46,6 +46,7 @@
   // svelte-ignore state_referenced_locally -- the initial view only seeds the choice
   let viewName = $state(initialView ?? "");
   let pendingView: string | undefined;
+  let viewChoice = 0;
   let host: HTMLElement;
   let width = $state(0);
   let tools = $state<BaseTools>();
@@ -73,6 +74,7 @@
   }
 
   function pickView(name: string) {
+    viewChoice++;
     if (!error && name === view?.name && pendingView === undefined) return;
     pendingView = name;
     void load();
@@ -95,9 +97,14 @@
   const fail = (what: string) => (e: unknown) => toast(what, errText(e), "error");
   async function editView(edit: ViewEdit, then?: () => void) {
     if (!view) return;
+    const choice = viewChoice;
     try {
       await api.baseView({ path, view: view.name, edit });
-      if (edit.op === "add" || edit.op === "board" || edit.op === "duplicate" || edit.op === "rename") pendingView = edit.name;
+      // The view switcher remains usable while the edit is saving.
+      if (choice === viewChoice) {
+        if (edit.op === "add" || edit.op === "board" || edit.op === "duplicate" || edit.op === "rename") pendingView = edit.name;
+        if (edit.op === "remove") pendingView = "";
+      }
       await load();
       then?.();
     }

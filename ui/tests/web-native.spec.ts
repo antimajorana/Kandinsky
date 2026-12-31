@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
 const address = "https://example.org/study";
+const redirected = "https://example.org/study/expanded";
 const script = readFileSync(new URL("../../crates/kandinsky-app/src/article.js", import.meta.url), "utf8");
 
 test("reader extracts only visible prose and the selected passage", async ({page}) => {
@@ -12,32 +13,77 @@ test("reader extracts only visible prose and the selected passage", async ({page
 });
 
 async function start(page:Page, broken = false) {
-  await page.addInitScript(({address, broken}) => {
+  await page.addInitScript(({address, broken, redirected}) => {
     const commands:string[] = [];
+    let child = "", location = address;
+    const emit = (id: string, data: unknown) => window.dispatchEvent(new CustomEvent("kandinsky-native-page", {detail:{id,data}}));
+    const changeLocation = (url: string) => {
+      location = url;
+      emit(child, {url, loading:false});
+    };
     Object.assign(window, {
-      commands, __kandinskyDesktop:true, __kandinskyNativeWeb:true,
+      commands, changeLocation, __kandinskyDesktop:true, __kandinskyNativeWeb:true,
       __TAURI_INTERNALS__: {
         invoke: async (name:string, {id, request}:{id:string; request:{op:string; request?:number}}) => {
           if (name !== "native_web") throw new Error("Unexpected bridge call");
           commands.push(request.op);
-          if (request.op === "mount") Object.assign(window,{child:id});
+          if (request.op === "mount") {
+            child = id;
+            Object.assign(window, {child});
+          }
           if (broken && request.op === "mount") throw new Error("Unavailable");
-          const emit = (data:unknown) => window.dispatchEvent(new CustomEvent("kandinsky-native-page", {detail:{id,data}}));
-          if (request.op === "article") emit({source:address, request:request.request, article:{
+          if (request.op === "navigate") changeLocation(redirected);
+          if (request.op === "article") emit(id, {source:location, request:request.request, article:{
             title:"Web tab fixture", blocks:[{heading:false,text:"One idea at a time."}], selected:"Quoted passage [[untrusted]]", truncated:false
           }});
-          if (request.op === "status") return {url:address,back:false,forward:false};
+          if (request.op === "status") return {url:location,back:false,forward:false};
           return null;
         }
       }
     });
-  }, {address, broken});
+  }, {address, broken, redirected});
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
   await page.evaluate(u => (window as unknown as {__kandinskyOpenWeb(u:string):void}).__kandinskyOpenWeb(u), address);
   await expect(page.getByLabel("Address", {exact:true})).toHaveValue(address);
 }
 const actions = (page:Page) => page.evaluate(() => (window as unknown as {commands:string[]}).commands);
+
+test("the address follows redirects and keeps unsubmitted text while typing", async ({page}) => {
+  await start(page);
+  await expect.poll(()=>actions(page)).toContain("place");
+  const field = page.getByLabel("Address", {exact:true});
+  await field.fill("https://example.org/another-page");
+  await field.press("Enter");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(redirected);
+
+  await field.fill("draft.example.org");
+  await page.evaluate(url => (window as unknown as {changeLocation(url:string):void}).changeLocation(url), address);
+  await expect(field).toHaveValue("draft.example.org");
+  await field.press("Tab");
+  await expect(field).toHaveValue(address);
+});
+
+test("reader clips use only the reader's current selection", async ({page}) => {
+  await start(page);
+  await expect.poll(()=>actions(page)).toContain("place");
+  await page.getByTitle("Reader mode", {exact:true}).click();
+  const paragraph = page.locator(".web-pane article p");
+  await expect(paragraph).toHaveText("One idea at a time.");
+
+  const clip = page.getByTitle("Save web clip");
+  const modal = page.getByRole("dialog", {name:"Save web clip"});
+  await clip.click();
+  await expect(modal.getByLabel("Include")).toHaveValue("article");
+  await expect(modal.getByRole("option", {name:"Selected text"})).toHaveCount(0);
+  await modal.getByRole("button", {name:"Cancel"}).click();
+
+  await paragraph.selectText();
+  await clip.click();
+  await expect(modal.getByLabel("Include")).toHaveValue("selection");
+  await expect(modal.locator("blockquote")).toHaveText("One idea at a time.");
+});
 
 test("native tabs have no site iframe, yield to modals, read and save a selection beside the page", async ({page}) => {
   await start(page);

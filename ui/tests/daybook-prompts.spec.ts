@@ -12,6 +12,7 @@ test("recurring prompts match days, fill drafts, and reject concurrent edits", a
     await put(prompts, "[]\n");
     await put(note, "# Example\n\n## Observation\nExample note\n");
     await page.goto("/");
+    await page.getByTestId("nav-research").click();
     const book = page.getByTestId("daybook");
     await book.getByRole("button", { name: "Daybook recurring", exact: true }).click();
     await book.getByRole("button", { name: "View latest entry" }).click();
@@ -36,6 +37,7 @@ test("recurring prompts match days, fill drafts, and reject concurrent edits", a
     await expect(draft).toHaveValue("");
     await expect(book.getByText("Weekly review", { exact: true }).first()).toBeVisible();
     await page.reload();
+    await page.getByTestId("nav-research").click();
     await expect(book.getByLabel("Prompts for this day").getByRole("button", { name: "Weekly review" })).toBeVisible();
     await book.getByRole("button", { name: "Recurring prompts" }).click();
     await book.getByRole("button", { name: "Edit Weekly review" }).click();

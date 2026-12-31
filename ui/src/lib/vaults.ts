@@ -10,6 +10,9 @@ import type { VaultList } from "./gen/VaultList";
 import type { Vault } from "./gen/Vault";
 import { openGuest } from "./guest.svelte";
 
+/** The folder picker can open existing notes in place. Disclose the local files before the user chooses. */
+export const folderNotice = "Kandinsky adds .kandinsky/ and Home.page if missing. Edits save directly in the folder.";
+
 /** This window, on a vault on a server: the desktop's own page with the server's API through the bridge
  *  (core remote_bridge.rs). */
 const throughBridge = (url: string) => { const u = new URL(url); return `/r/${u.host}${u.pathname.replace(/\/?$/, "/")}`; };
@@ -65,8 +68,8 @@ async function askFor(purpose: Purpose): Promise<void> {
 }
 
 const TYPED: Record<Purpose, { placeholder: string; tag: string; typed: (t: string) => string }> = {
-  open: { placeholder: "The folder to open as a vault (~/Notes)…", tag: "Open folder", typed: (t) => `Open ${t} as a vault` },
-  create: { placeholder: "Where the new vault goes — a folder that does not exist yet (~/Notes/Course)…", tag: "New vault", typed: (t) => `Create a new vault at ${t}` },
+  open: { placeholder: "Path to your notes folder…", tag: "Open folder", typed: (t) => `Open ${t} as a vault` },
+  create: { placeholder: "Where the new vault goes — a new or empty folder…", tag: "New vault", typed: (t) => `Create a new vault at ${t}` },
   guest: { placeholder: "The folder to open as a guest, read-only, in its own window (~/Projects/x/docs)…", tag: "Guest folder", typed: (t) => `Open ${t} as a guest` },
 };
 

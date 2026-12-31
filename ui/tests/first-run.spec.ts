@@ -30,14 +30,14 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => { core?.kill(); rmSync(BASE, { recursive: true, force: true }); });
 
-test("a first start opens Daybook with the Today dashboard, Settings and plugins available", async ({ page }) => {
+test("Home offers a first note, recents and Journal without requiring a notebook", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("response", (r) => { if (r.status() >= 500) errors.push(`HTTP ${r.status()} ${r.url()}`); });
   await page.goto(`http://127.0.0.1:${PORT}/`);
-  const shelf = page.getByTestId("daybook");
-  await expect(shelf.getByRole("button", { name: "New notebook" })).toBeVisible({ timeout: 20_000 });
-  await shelf.getByRole("button", { name: "Dashboard" }).click();
+  const first = page.getByRole("button", { name: "Write a note", exact: true });
+  await expect(first).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("daybook")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add today’s priorities…" })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Nothing captured yet today.")).toBeVisible();
   await page.waitForTimeout(1500);
@@ -49,6 +49,18 @@ test("a first start opens Daybook with the Today dashboard, Settings and plugins
   // a newcomer's keys type text: vim is off until asked for
   const config = await (await page.request.get(`http://127.0.0.1:${PORT}/api/config`, { headers: { "x-kandinsky": "1" } })).json();
   expect(config.config.vim).toBe(false);
+  await first.click();
+  await page.getByRole("textbox", { name: "New note", exact: true }).fill("First idea");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.locator('.live-cm[data-note="notes/First idea.md"] .cm-content')).toBeEditable();
+  await page.getByTestId("nav-home").click();
+  await expect(page.locator(".welcome").getByRole("button", {name:"First idea"})).toBeVisible();
+  await page.getByTestId("nav-research").click();
+  const shelf = page.getByTestId("daybook");
+  await expect(shelf.getByRole("heading", { name: "Journal", exact:true })).toBeVisible();
+  await expect(shelf.getByRole("button", { name: "New notebook" })).toBeVisible();
+  await page.getByTestId("nav-home").click();
+  await expect(page.locator(".welcome").getByRole("button", {name:"First idea"})).toBeVisible();
 
   await page.keyboard.press("Meta+,");
   const nav = page.getByRole("navigation", { name: "Settings pages" });
