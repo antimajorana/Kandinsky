@@ -108,13 +108,26 @@ test("settings search finds device controls, handles synonyms and offers a way b
 test("a long Recent tabs list can be filtered and opened from the keyboard", async ({ page }) => {
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
+  // The tab strip is ready before the editor has loaded. Finish loading the
+  // active note while the user is already on the Recent tabs button.
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/file?*", async route => {
+    if (new URL(route.request().url()).searchParams.get("path") === "props/panel.md") await held;
+    await route.continue();
+  });
   const files = ["notes/aids.md", "notes/tabstops.md", "notes/hubbard.md", "journal.md", "db/l1.md", "db/l2.md", "db/other.md", "notes/paste.md", "props/panel.md"];
   for (const path of files) {
     await page.evaluate(path => (window as any).__kandinsky.open(path), path);
     await expect(page.locator('.document-group .dv-tab .kandinsky-tab[title="' + path + '"]')).toBeVisible();
   }
   const recent = page.getByTestId("recent-tabs");
-  await recent.press("ArrowDown");
+  await recent.focus();
+  release();
+  await expect(page.locator('.live-cm[data-note="props/panel.md"] .cm-content')).toBeVisible();
+  await expect(recent).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(recent).toHaveAttribute("aria-expanded", "true");
   const search = page.getByRole("searchbox", { name: "Find a tab…" });
   await expect(search).toBeFocused();
   await search.fill("tabstops");
