@@ -6,7 +6,7 @@ import type { IconName } from "./panes";
 /** One row of the context menu: a command, an info line, or a separator. */
 export type MenuItem = { label: string; detail?: string; hint?: string; icon?: IconName; danger?: boolean; disabled?: boolean; run: () => void } | { info: string; detail?: string; icon?: IconName } | "sep";
 
-export type MenuAt = { x: number; y: number; items: MenuItem[] };
+export type MenuAt = { x: number; y: number; items: MenuItem[]; label?: string; trigger?: HTMLElement };
 
 /** At the pointer — a right-click. */
 export const atPointer = (e: MouseEvent, items: MenuItem[]): MenuAt => ({ x: e.clientX, y: e.clientY, items });
@@ -15,6 +15,19 @@ export const atPointer = (e: MouseEvent, items: MenuItem[]): MenuAt => ({ x: e.c
 export function below(e: MouseEvent, items: MenuItem[], gap = 2): MenuAt {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
   return { x: r.left, y: r.bottom + gap, items };
+}
+
+/** A menu button returns focus to itself when dismissed, including after a submenu. */
+export function buttonMenu(e: MouseEvent, label: string, items: MenuItem[]): MenuAt {
+  return { ...below(e, items), label, trigger: e.currentTarget as HTMLElement };
+}
+
+/** Enter and Space activate a button natively. Down opens it without moving the surrounding list. */
+export function menuButtonKey(e: KeyboardEvent): void {
+  if (e.key !== "ArrowDown" || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  e.stopPropagation();
+  (e.currentTarget as HTMLButtonElement).click();
 }
 
 /** Opens the menu at `at` from code outside a component (the editor's widgets); `onclose` after it is gone. */

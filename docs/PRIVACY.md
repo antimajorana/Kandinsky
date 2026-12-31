@@ -8,6 +8,9 @@ Appearance choices, personal reminders, writing goals and some drafts and recent
 
 ## What can leave your device
 
+- On Windows, **Check for updates** reads the latest public release from GitHub without sending note content or an account token. Weekly checks are off by default. Windows installers require a separate download and manual confirmation.
+- **Windows alerts when Kandinsky is closed** is off by default. Opting in registers up to 64 upcoming times with Windows and uses generic notification text. The schedule can outlive the app. Turn the option off before removing a profile or deleting a vault to cancel pending alerts.
+
 - Opening a server workspace sends requests, notes, imports and edits to that server. Use a server you trust. A shared or synced folder also follows the rules of the sharing service.
 - Picking an Obsidian folder excludes dot-prefixed files and folders, including plugin settings, before transfer. A ZIP goes to the workspace whole. Check archives for sensitive data before importing them, especially on a server.
 - Web tabs and external links contact the selected sites. Sites may use cookies. Manage the in-app browser in **Settings → Files & Links**.

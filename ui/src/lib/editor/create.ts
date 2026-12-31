@@ -36,6 +36,7 @@ import { defineEx, yankToClipboard, exHooks, modeLabel, stashVisual, restoreVisu
 import { defineWordMotions } from "./vim-words";
 import { tabKey, untouchedTaskList } from "./tab-keys";
 import { placeOf, keepPlace, topIn, type Place } from "./places";
+import { beforeReaderMove } from "../file-progress";
 import { placeHooks } from "../registry";
 import { noteExtensions, mdOptions } from "./note-extensions";
 import { codeExtensions, codeOptions, countProblems, openReplace } from "./code-extensions";
@@ -218,7 +219,15 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
     keepPlace(o.path, { ...p, line });
     return line;
   };
-  keep = () => { read(); clearTimeout(keepTimer); keepTimer = setTimeout(() => {
+  // The old pane may survive a rename until its file watcher closes it. It must
+  // neither recreate an old place on teardown nor overwrite the new pane's caret.
+  let moved = false;
+  const offMove = beforeReaderMove(o.path, () => {
+    moved = true;
+    clearTimeout(keepTimer);
+    if (last) savePlace(last);
+  });
+  keep = () => { if (moved) return; read(); clearTimeout(keepTimer); keepTimer = setTimeout(() => {
     if (destroyed || !last) return;
     const line = savePlace(last);
     for (const f of placeHooks) f(o.path, line); // the other devices hear the line (lib/where.svelte.ts)
@@ -324,8 +333,11 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
     setBlame: (b, open) => view.dispatch({ effects: blameSlot.reconfigure(b ? blameExtension(b, open) : []) }),
     problems: () => (md || !lastProblems ? null : countProblems(view.state)),
     destroy() {
-      read();
-      if (last) savePlace(last);
+      offMove();
+      if (!moved) {
+        read();
+        if (last) savePlace(last);
+      }
       clearTimeout(keepTimer);
       destroyed = true;
       offSettings();

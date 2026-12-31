@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api } from "../lib/api";
-  import { app } from "../lib/state.svelte";
+  import { goalKey } from "../lib/file-progress";
   import { drop, load, save } from "../lib/prefs";
   import { localDay } from "../lib/local-day";
   import { isNote, shownName } from "../lib/paths";
@@ -9,7 +9,7 @@
 
   let { path, words }: { path: string; words: number } = $props();
   let anchor = $state<HTMLButtonElement>();
-  const key = $derived("kandinsky.word-goal:" + JSON.stringify([app.workspace?.root, path]));
+  const key = $derived(goalKey(path));
   const valid = (value: unknown): value is number =>
     typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 1_000_000;
   let goal = $derived.by(() => {
@@ -64,7 +64,7 @@
       <label>Word goal for this note
         <input type="number" min="1" max="1000000" step="1" placeholder="500" required bind:value={target}/>
       </label>
-      <small>Saved on this device for the current file path.</small>
+      <small>Saved on this device. The goal follows moves and renames in Kandinsky.</small>
       {#if error}<span role="alert">{error}</span>{/if}
       <div class="buttons">
         {#if goal}<button class="btn" type="button" onclick={() => apply(null)}>Clear goal</button>{/if}

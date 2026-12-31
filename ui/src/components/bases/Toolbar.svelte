@@ -12,7 +12,7 @@
   import PropertiesPanel from "./PropertiesPanel.svelte";
   import FormulaEditorPopover from "./FormulaEditorPopover.svelte";
   import AutomationsPopover from "./AutomationsPopover.svelte";
-  import { below, type MenuAt } from "../../lib/menu";
+  import { buttonMenu, menuButtonKey, type MenuAt } from "../../lib/menu";
   import { countConditions, type FieldType } from "../../lib/base-filter";
   import type { BaseResult } from "../../lib/gen/BaseResult";
   import type { BaseView } from "../../lib/gen/BaseView";
@@ -71,6 +71,7 @@
   }
   function optionsMenu(e: MouseEvent) {
     const anchor = e.currentTarget as HTMLElement;
+    if (menu?.trigger === anchor) { menu = null; return; }
     const show = (which: Pop) => () => { pop = { which, anchor }; };
     pop = null;
     const items: MenuItem[] = [
@@ -83,11 +84,12 @@
       { label: "Automations", icon: "clock", hint: autoCount ? String(autoCount) : undefined, run: show("automations") },
     );
     if (actions.length) items.push("sep", ...actions);
-    menu = below(e, items);
+    menu = buttonMenu(e, "View options", items);
   }
 
   function viewMenu(e: MouseEvent) {
     const anchor = e.currentTarget as HTMLElement;
+    if (menu?.trigger === anchor) { menu = null; return; }
     const items: MenuItem[] = pinned ? [] : res.views.map((v) => ({ label: v.name, hint: String(v.count), icon: v === view ? "check" as const : iconOf(v.kind), run: () => onpick(v.name) }));
     if (!pinned) items.push("sep");
     for (const k of KINDS.filter((k) => k.kind !== "board")) {
@@ -102,19 +104,19 @@
     }
     if (view.kind === "cards") items.push("sep", { label: "Card picture…", icon: "image", detail: view.image ?? "none", run: () => pictureMenu(anchor) });
     items.push("sep", { label: "Delete view…", icon: "close", danger: true, disabled: res.views.length <= 1, run: () => (dialog = { title: `Delete the view “${view.name}”? Its notes stay.`, confirm: "Delete view", submit: () => onedit({ op: "remove" }) }) });
-    menu = below(e, items);
+    menu = buttonMenu(e, "Base views", items);
   }
   function pictureMenu(anchor: HTMLElement) {
     const keys = props.filter((p) => !/^(file|formula)\./.test(p.id));
     const r = anchor.getBoundingClientRect();
     const items: MenuItem[] = keys.map((p) => ({ label: p.label, icon: view.image && view.image.replace(/^note\./, "") === p.id.replace(/^note\./, "") ? "check" as const : undefined, run: () => onedit({ op: "image", property: p.id }) }));
     if (view.image) items.push("sep", { label: "No picture", icon: "close", run: () => onedit({ op: "image", property: null }) });
-    menu = { x: r.left, y: r.bottom + 2, items: items.length ? items : [{ label: "No property to take the picture from", disabled: true, run: () => {} }] };
+    menu = { x: r.left, y: r.bottom + 2, trigger: anchor, label: "Base views", items: items.length ? items : [{ label: "No property to take the picture from", disabled: true, run: () => {} }] };
   }
   function boardMenu(anchor: HTMLElement) {
     const keys = props.filter((p) => !/^(file|formula)\./.test(p.id));
     const r = anchor.getBoundingClientRect();
-    menu = { x: r.left, y: r.bottom + 2, items: keys.length
+    menu = { x: r.left, y: r.bottom + 2, trigger: anchor, label: "Base views", items: keys.length
       ? keys.map((p) => ({ label: `Board grouped by ${p.label}`, run: () => onedit({ op: "board", name: unique(`By ${p.label}`), group_by: p.id }) }))
       : [{ label: "No property to group by", disabled: true, run: () => {} }] };
   }
@@ -122,7 +124,7 @@
 
 <div class="toolbar" class:compact>
   <div class="view">
-  <button type="button" class="view-switch" onclick={viewMenu} aria-haspopup="menu" title={pinned ? "This view's menu" : "Switch, add or change views"}>
+  <button type="button" class="view-switch" onclick={viewMenu} onkeydown={menuButtonKey} aria-haspopup="menu" aria-expanded={menu?.label === "Base views"} title={pinned ? "This view's menu" : "Switch, add or change views"}>
     <Icon name={iconOf(view.kind)} size={13} /><span class="view-name">{view.name}</span>
     <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
   </button>
@@ -132,7 +134,7 @@
     <button type="button" class="tool" class:on={pop?.which === "filter" || filters > 0} aria-expanded={pop?.which === "filter"} aria-label="Filter" title="Filter" onclick={(e) => toggle("filter", e)}>
       <Icon name="sliders" size={14} />{#if !compact}<span class="label">Filter</span>{/if}{#if filters}<span class="badge">{filters}</span>{/if}
     </button>
-    <button type="button" class="tool options" aria-label="View options" title="View options" aria-haspopup="menu" onclick={optionsMenu}><Icon name="more" size={16} /></button>
+    <button type="button" class="tool options" aria-label="View options" title="View options" aria-haspopup="menu" aria-expanded={menu?.label === "View options"} onclick={optionsMenu} onkeydown={menuButtonKey}><Icon name="more" size={16} /></button>
     <button type="button" class="new" onclick={onnew} aria-label="New" aria-haspopup="dialog" title="Create a row in this view"><Icon name="plus" size={13} />{#if !compact}<span class="new-label">New</span>{/if}</button>
   </div>
 </div>
@@ -166,7 +168,7 @@
     </Popover>
   {/if}
 {/if}
-{#if menu}<ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />{/if}
+{#if menu}{#key menu}<ContextMenu {...menu} onclose={() => (menu = null)} />{/key}{/if}
 {#if dialog}
   <InputDialog title={dialog.title} value={dialog.value ?? ""} confirm={dialog.confirm ?? ""} onsubmit={(v) => { const d = dialog!; dialog = null; d.submit(v); }} oncancel={() => (dialog = null)} />
 {/if}

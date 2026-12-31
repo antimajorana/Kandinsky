@@ -210,6 +210,9 @@ jobs:
               printf 'This beta updates your existing installation. Back up your notes first or try a new folder. [Beta guide](https://github.com/%s/blob/%s/docs/guides/BETA.md) · [Regular release](https://github.com/%s/releases/latest)\n\n' "$GITHUB_REPOSITORY" "$RELEASE_TAG" "$GITHUB_REPOSITORY"
             fi
             printf '**[Download Kandinsky for Windows x64](https://github.com/%s/releases/download/%s/%s)** · [SHA-256](https://github.com/%s/releases/download/%s/SHA256SUMS.txt)\n\n' "$GITHUB_REPOSITORY" "$RELEASE_TAG" "$(basename "${installers[0]}")" "$GITHUB_REPOSITORY" "$RELEASE_TAG"
+            if [[ $version != *-beta.* ]]; then
+              printf '[Installation and upgrade guide](https://github.com/%s/blob/%s/docs/guides/WINDOWS.md) · [Known limitations](https://github.com/%s/blob/%s/docs/ROADMAP.md)\n\n' "$GITHUB_REPOSITORY" "$RELEASE_TAG" "$GITHUB_REPOSITORY" "$RELEASE_TAG"
+            fi
             if [[ $SIGNED == true ]]; then
               printf 'The installer has a verified Windows signature.\n\n'
             else

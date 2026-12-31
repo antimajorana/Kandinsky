@@ -11,6 +11,100 @@ const key = () => vaultScoped("kandinsky.reminders.v1:" + app.workspace?.root);
 export const reminders = $state<{ items: Reminder[]; error: string }>({ items: [], error: "" });
 const readError = "Unable to read reminders on this device. Existing data was left untouched.";
 
+type Desktop = {
+  __kandinskyNativeWeb?: boolean;
+  __TAURI_INTERNALS__?: { invoke(name: string, args: {scope: string; times: number[]}): Promise<number> };
+};
+const desktop = globalThis as Desktop;
+export const supportsSchedule = !!desktop.__kandinskyNativeWeb && !!desktop.__TAURI_INTERNALS__;
+export const windowsAlerts = $state({ enabled: false, pending: false, error: "", count: 0 });
+const storageError = "Couldn’t save Windows alert preferences. Check storage permissions and available space.";
+let unsaved: { scope: string; enabled: boolean } | undefined;
+let pendingDelivery = Promise.resolve();
+let requested: { id: string } | undefined;
+
+function resetAlerts(error = "") {
+  requested = undefined;
+  windowsAlerts.pending = false;
+  windowsAlerts.count = 0;
+  windowsAlerts.error = error;
+}
+
+function upcoming() {
+  const now = Date.now();
+  return [...new Set(reminders.items.filter(r => !r.notified && r.alert > now)
+    .map(r => r.alert))].sort((a,b) => a - b).slice(0, 64);
+}
+
+// Keep OS alerts anonymous. The same instant needs only one notification.
+// Schedule the next occurrence only, as recurrence advances when marked done.
+function syncAlerts(force = false) {
+  if (!supportsSchedule || !app.workspace) return;
+  const scope = key();
+  const preference = scope + ":windows";
+  let saved: string | null;
+  try { saved = localStorage.getItem(preference); }
+  catch { return resetAlerts(storageError); }
+  const enabled = saved === "on";
+  windowsAlerts.enabled = enabled;
+  if (unsaved?.scope === scope && unsaved.enabled !== enabled) return resetAlerts(storageError);
+  unsaved = undefined;
+  if (!enabled && saved !== "clear") return resetAlerts();
+  if (enabled && reminders.error === readError && !force) return resetAlerts(readError);
+  const id = JSON.stringify([scope, enabled, enabled ? upcoming() : []]);
+  if (!force && requested?.id === id) return;
+  const task = { id };
+  requested = task;
+  const current = () => requested === task && scope === key();
+  windowsAlerts.pending = true;
+  windowsAlerts.error = "";
+
+  // Another window may edit the list or turn alerts off while this request waits.
+  // Hold a separate lock across IPC so a cancellation always follows older work.
+  async function deliver() {
+    if (!current()) return;
+    if (localStorage.getItem(preference) !== saved) return syncAlerts();
+    if (enabled && !read()) return resetAlerts(readError);
+    const times = enabled ? upcoming() : [];
+    task.id = JSON.stringify([scope, enabled, times]);
+    const count = await desktop.__TAURI_INTERNALS__!.invoke("schedule_reminders", {scope, times});
+    if (!current()) return;
+    if (localStorage.getItem(preference) !== saved) return syncAlerts();
+    windowsAlerts.count = count;
+    if (!enabled) localStorage.removeItem(preference);
+  }
+  pendingDelivery = pendingDelivery.then(async () => {
+    if (!current()) return;
+    try {
+      if (navigator.locks) await navigator.locks.request(preference, deliver);
+      else await deliver();
+    } catch {
+      if (current()) windowsAlerts.error = "Windows couldn’t update alerts. Check notification permissions.";
+    } finally {
+      if (current()) windowsAlerts.pending = false;
+    }
+  });
+}
+
+export function setWindowsAlerts(enabled: boolean) {
+  if (!supportsSchedule || !app.workspace) return;
+  const scope = key();
+  try {
+    // Keep cancellation pending across a restart if Windows is unavailable.
+    localStorage.setItem(scope + ":windows", enabled ? "on" : "clear");
+  } catch {
+    unsaved = { scope, enabled };
+    return resetAlerts(storageError);
+  }
+  unsaved = undefined;
+  syncAlerts(true);
+}
+
+export function retryWindowsAlerts() {
+  if (unsaved?.scope === key()) setWindowsAlerts(unsaved.enabled);
+  else syncAlerts(true);
+}
+
 function read(): boolean {
   if (!app.workspace) { reminders.error = "Wait for the vault to finish loading."; return false; }
   try {
@@ -50,6 +144,7 @@ async function update(edit: (items: Reminder[]) => Reminder[] | null, original?:
     next.sort((a,b) => a.alert - b.alert);
     localStorage.setItem(scope, JSON.stringify(next));
     reminders.items = next;
+    syncAlerts();
     reminders.error = "";
     return true;
   }
@@ -95,8 +190,13 @@ export function startPersonalReminders(): () => void {
     if (!app.workspace) return;
     try {
       const current = localStorage.getItem(key());
-      if (current !== last && read()) last = current;
-    } catch { read(); return; }
+      if (current !== last || reminders.error === readError) {
+        // A pending opt-out must survive damaged reminder data.
+        if (!read()) { syncAlerts(); return; }
+        last = current;
+      }
+      syncAlerts();
+    } catch { read(); syncAlerts(); return; }
     if (document.hidden || !reminders.items.some(r => !r.notified && r.alert <= Date.now())) return;
     const due: Reminder[] = [];
     if (!await update(list => {

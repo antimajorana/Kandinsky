@@ -78,6 +78,44 @@ pub(super) fn toast_xml(n: &Notice) -> String {
 #[cfg(windows)]
 pub(super) use winrt::Toasts;
 
+// A scheduled toast has a 16-character id. The first 12 characters
+// distinguish vaults without putting a path into Windows notifications.
+#[cfg(any(windows, test))]
+fn schedule_plan(scope: &str, times: &[i64], now: i64) -> Result<(String, Vec<i64>), String> {
+    use sha2::{Digest, Sha256};
+    if scope.is_empty() || scope.len() > 4096 || times.len() > 64 {
+        return Err("Invalid reminder schedule".into());
+    }
+    let digest = format!("{:x}", Sha256::digest(scope.as_bytes()));
+    let mut ticks = Vec::new();
+    for &ms in times {
+        if ms <= now {
+            continue;
+        }
+        // WinRT DateTime counts 100 ns units from 1601 instead of Unix milliseconds.
+        let due = ms.checked_add(11_644_473_600_000).and_then(|v| v.checked_mul(10_000)).ok_or("Date outside Windows range")?;
+        ticks.push(due);
+    }
+    ticks.sort_unstable();
+    ticks.dedup();
+    Ok((format!("r{}", &digest[..11]), ticks))
+}
+
+#[cfg(test)]
+#[test]
+fn private_reminder_schedule_handles_clock_changes_duplicates_and_vaults() {
+    let (a, times) = schedule_plan("a", &[99, 100, 103, 101, 101], 100).unwrap();
+    assert_eq!(times, [116_444_736_001_010_000, 116_444_736_001_030_000]);
+    assert_eq!(a.len(), 12);
+    assert_eq!(a, schedule_plan("a", &[], 0).unwrap().0);
+    assert_ne!(a, schedule_plan("b", &[], 0).unwrap().0);
+    assert!(schedule_plan("a", &[1; 65], 0).is_err());
+    assert!(schedule_plan("a", &[i64::MAX], 0).is_err());
+}
+
+#[cfg(windows)]
+pub use winrt::schedule_reminders;
+
 #[cfg(windows)]
 mod winrt {
     use super::super::{Notice, Notifier, Stay};
@@ -100,6 +138,58 @@ mod winrt {
     /// One notifier per vault, one identity per app: a process-wide counter, or one vault's toast would replace
     /// another's with the same tag.
     static NEXT: AtomicU32 = AtomicU32::new(1);
+
+    fn scheduled_alert(id: &str, due: i64) -> windows::core::Result<windows::UI::Notifications::ScheduledToastNotification> {
+        use windows::Foundation::DateTime;
+        use windows::UI::Notifications::ScheduledToastNotification;
+        let xml = XmlDocument::new()?;
+        xml.LoadXml(&HSTRING::from(r#"<toast><visual><binding template="ToastGeneric"><text>Reminder due</text><text>Open Kandinsky to review your reminders.</text></binding></visual></toast>"#))?;
+        let toast = ScheduledToastNotification::CreateScheduledToastNotification(&xml, DateTime { UniversalTime: due })?;
+        toast.SetId(&HSTRING::from(id))?;
+        Ok(toast)
+    }
+
+    /// Replace this vault's pending alerts, leaving all other queues alone.
+    /// A due reminder is completed or snoozed in Kandinsky, even after restart.
+    pub fn schedule_reminders(scope: &str, times: &[i64]) -> Result<usize, String> {
+        use windows::UI::Notifications::NotificationSetting;
+
+        let (prefix, times) = super::schedule_plan(scope, times, chrono::Utc::now().timestamp_millis())?;
+        register()?;
+        let sync = || -> windows::core::Result<usize> {
+            let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(APP_ID))?;
+            let scheduled = notifier.GetScheduledToastNotifications()?;
+            let mut stale = Vec::new();
+            let mut wanted = times.iter().enumerate().map(|(i, &due)| (format!("{prefix}{i:04}"), due)).collect::<std::collections::BTreeMap<_, _>>();
+            for i in 0..scheduled.Size()? {
+                let item = scheduled.GetAt(i)?;
+                let id = item.Id()?.to_string();
+                if id.starts_with(&prefix) {
+                    if wanted.get(&id) == Some(&item.DeliveryTime()?.UniversalTime) {
+                        wanted.remove(&id);
+                    } else {
+                        stale.push(item);
+                    }
+                }
+            }
+            let additions = wanted.iter().map(|(id, due)| scheduled_alert(id, *due)).collect::<windows::core::Result<Vec<_>>>()?;
+            for item in stale {
+                notifier.RemoveFromSchedule(&item)?;
+            }
+            if times.is_empty() || notifier.Setting()? != NotificationSetting::Enabled {
+                return Ok(0);
+            }
+            for toast in additions {
+                notifier.AddToSchedule(&toast)?;
+            }
+            Ok(times.len())
+        };
+        let count = sync().map_err(|e| e.to_string())?;
+        if count != times.len() {
+            return Err("Windows notifications are disabled for Kandinsky.".into());
+        }
+        Ok(count)
+    }
 
     pub struct Toasts {
         notifier: ToastNotifier,
@@ -222,6 +312,23 @@ mod winrt {
         use super::super::GROUP_MAX;
         use super::*;
         use crate::api::NoticeAction;
+
+        #[test]
+        fn windows_accepts_a_private_scheduled_alert_without_enqueuing_it() {
+            let now = chrono::Utc::now().timestamp_millis();
+            let (prefix, times) = super::super::schedule_plan("test vault", &[now + 600_000], now).unwrap();
+            let id = format!("{prefix}0001");
+            let alert = match scheduled_alert(&id, times[0]) {
+                Ok(alert) => alert,
+                Err(e) if std::env::var_os("CI").is_none() => return eprintln!("no WinRT scheduled toasts available: {e}"),
+                Err(e) => panic!("{e}"),
+            };
+            assert_eq!(alert.Id().unwrap().to_string(), id);
+            assert_eq!(alert.DeliveryTime().unwrap().UniversalTime, times[0]);
+            let content = alert.Content().unwrap().GetXml().unwrap().to_string();
+            assert!(content.contains("Reminder due"));
+            assert!(!content.contains("test vault"));
+        }
 
         // Shows nothing: only builds the toast. CI's Windows has the real WinRT classes and must pass; Wine has none.
         #[test]

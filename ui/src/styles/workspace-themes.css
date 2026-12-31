@@ -1,0 +1,101 @@
+/* Desktop composition is independent of the vault's palette, accent, contrast
+   and tab placement. Keep the same controls and keyboard order in every style. */
+html[data-workspace-theme="notion"]:not(.phone),
+html[data-workspace-theme="obsidian"]:not(.phone) {
+  --journal-serif: var(--font-ui);
+}
+html:is([data-workspace-theme="notion"],[data-workspace-theme="obsidian"]):not(.phone) .markdown :is(h1,h2,.cm-header-1,.cm-header-2) {
+  font-family: var(--font-ui);
+  font-weight: 680;
+}
+html[data-workspace-theme="notion"]:not(.phone) {
+  --shadow-card: none;
+  --card-bg: transparent;
+  --card-border: var(--border);
+}
+html[data-workspace-theme="notion"] .notion-sidebar.wide .nav-apps {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 1px;
+  max-height: min(32vh, 310px);
+}
+html[data-workspace-theme="notion"] .notion-sidebar.wide .nav-row.app {
+  min-height: 31px; border-radius: 5px; font-weight: 500;
+}
+html[data-workspace-theme="notion"] .notion-sidebar.wide .nav-apps .nav-row.app.active {
+  background: var(--bg-hover); color: var(--heading); font-weight: 650;
+}
+html[data-workspace-theme="notion"] .notion-sidebar.wide .quick .new-note {
+  background: transparent; padding: 5px; width: 34px; flex: none; justify-content: center;
+}
+html[data-workspace-theme="notion"] .notion-sidebar.wide .quick .new-note:hover { background: var(--bg-hover); }
+html[data-workspace-theme="notion"] .notion-sidebar.wide .new-note-label { display:none; }
+html[data-workspace-theme="notion"] .notion-sidebar.wide .sec-label {
+  font-size: calc(12px * var(--ui-scale, 1)); text-transform: none; letter-spacing: 0;
+}
+html[data-workspace-theme="notion"] .document-group .dv-tab { border-right: 0; }
+html[data-workspace-theme="notion"] .dockview-theme-kandinsky .document-group.dv-active-group .dv-tab.dv-active-tab::before {
+  top: auto; bottom: 0; left: 10px; right: 10px; height: 2px; background: var(--heading);
+}
+html[data-workspace-theme="notion"] .document-group .dv-tab.dv-active-tab::after { display:none; }
+html[data-workspace-theme="notion"][data-auto-width]:not(.phone) .editor-pane:not(.full-width) .live-cm.cm-editor { --prose-width: 780px; }
+
+/* The rail uses the existing buttons, including user-selected shortcuts.
+   Give them their original space again when the sidebar is collapsed. */
+html[data-workspace-theme="obsidian"] .notion-sidebar.wide { padding-inline: 52px 7px; padding-top: 6px; }
+html[data-workspace-theme="obsidian"] .notion-sidebar.wide .nav-list {
+  position: absolute; inset: 0 auto 0 0; width: 44px; margin: 0;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 8px 0; gap: 8px; border: 0; border-right: 1px solid var(--border);
+  background: color-mix(in srgb,var(--bg-side) 93%, var(--text)); overflow-y:auto; scrollbar-width:thin;
+}
+html[data-workspace-theme="obsidian"] .notion-sidebar.wide .nav-list :is(.quick,.nav-apps) {
+  display:flex; flex-direction:column; padding:0; margin:0; gap:4px;
+  flex: none; max-height: none; overflow: visible;
+}
+html[data-workspace-theme="obsidian"] .notion-sidebar.wide .nav-list .quick {
+  padding-bottom: 8px; border-bottom: 1px solid var(--border-strong);
+}
+html[data-workspace-theme="obsidian"] .notion-sidebar.wide .nav-list .nav-row {
+  display:flex; justify-content:center; padding:0; align-items:center;
+  width: 32px; min-height: 32px; border: 0; border-radius: 7px; background: transparent;
+}
+html[data-workspace-theme="obsidian"] .notion-sidebar.wide .nav-list :is(.nav-left > span:not(.icon),.kbd,.new-note-label) { display:none; }
+html[data-workspace-theme="obsidian"] .notion-sidebar.wide .nav-list .nav-row svg { width: 17px; height: 17px; }
+html[data-workspace-theme="obsidian"] .notion-sidebar.wide .nav-list .nav-row:is(:hover,:focus-visible) { background: var(--bg-hover); }
+html[data-workspace-theme="obsidian"] .notion-sidebar.wide .nav-apps .nav-row.app.active { background: var(--accent-soft); }
+html[data-workspace-theme="obsidian"] .notion-sidebar.wide .nav-list .nav-row.active svg { color: var(--accent-strong); }
+html[data-workspace-theme="obsidian"] .notion-sidebar.wide .vault-head { padding-inline: 3px; }
+html[data-workspace-theme="obsidian"] .notion-sidebar.wide .vault-btn { font-size: 13px; font-weight: 600; }
+html[data-workspace-theme="obsidian"] .notion-sidebar.wide .brand-emblem { width: 16px; height: 16px; }
+html[data-workspace-theme="obsidian"] .document-group .dv-tab { border-right: 0; }
+html[data-workspace-theme="obsidian"] .document-group .dv-tab.dv-active-tab { border-radius: 9px 9px 0 0; box-shadow: inset 0 3px var(--bg-side); }
+html[data-workspace-theme="obsidian"] .document-group .dv-tab.dv-active-tab::before,
+html[data-workspace-theme="obsidian"] .document-group .dv-tab.dv-active-tab::after { display: none; }
+html[data-workspace-theme="obsidian"] .tree-rows .row.active { box-shadow: inset 2px 0 var(--accent); }
+html[data-workspace-theme="obsidian"][data-auto-width]:not(.phone) .editor-pane:not(.full-width) .live-cm.cm-editor { --prose-width: 860px; }
+
+/* Folio leaves a writing page between quiet margins. Code and source keep
+   their monospace font. A deliberate full-width choice takes precedence. */
+html[data-workspace-theme="folio"][data-auto-width]:not(.phone) .editor-pane:not(.full-width) .live-cm.cm-editor:not(.is-source-mode) {
+  --prose-width: 660px;
+}
+html[data-workspace-theme="folio"][data-auto-font]:not(.phone) .editor-pane .live-cm.cm-editor:not(.is-source-mode) {
+  --prose-font: "Source Serif 4", Georgia, serif;
+}
+html[data-workspace-theme="folio"][data-auto-spacing]:not(.phone) .editor-pane .live-cm.cm-editor:not(.is-source-mode) {
+  --prose-line-height: 1.8;
+}
+html[data-workspace-theme="folio"]:not(.phone) .editor-pane:not(.full-width) .live-cm.cm-editor:not(.is-source-mode) {
+  background: color-mix(in srgb, var(--bg-side) 52%, var(--bg));
+}
+html[data-workspace-theme="folio"]:not(.phone) .editor-pane:not(.full-width) .live-cm:not(.is-source-mode) .cm-content {
+  background: var(--bg); box-shadow: 0 0 0 1px var(--border), var(--shadow-card);
+}
+html[data-workspace-theme="folio"] .notion-sidebar.wide .nav-apps { grid-template-columns: minmax(0,1fr); }
+html[data-workspace-theme="folio"] .notion-sidebar.wide .nav-row.app { font: 500 15px var(--journal-serif); }
+html[data-workspace-theme="folio"] .notion-sidebar.wide .nav-row.app .nav-left .icon { display: none; }
+html[data-workspace-theme="folio"] .notion-sidebar.wide .nav-row.app.active { box-shadow: inset 2px 0 var(--accent); }
+html[data-workspace-theme="folio"] .document-group .dv-tab { border: none; }
+html[data-workspace-theme="folio"] .document-group .kandinsky-tab-title { font: 500 14px var(--journal-serif); }
+html[data-workspace-theme="folio"] .dockview-theme-kandinsky .document-group.dv-active-group .dv-tab.dv-active-tab::before { left: 14px; right: 14px; height: 2px; }
+html[data-workspace-theme="folio"] .document-group .dv-tab.dv-active-tab::after { display: none; }

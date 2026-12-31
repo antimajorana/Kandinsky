@@ -9,7 +9,10 @@ import { isBookkeeping, on } from "./bus";
 import { writable } from "svelte/store";
 
 let all = new Set<string>();
-let byName = new Map<string, string[]>();
+// Most names are unique. Allocate a bucket only for collisions, including
+// case-only differences, and collapse it again after a file moves away.
+type Names = Map<string, string | string[]>;
+let byName: Names = new Map();
 let loading: Promise<void> | null = null;
 let updating = 0;
 const listeners = new Set<() => void>();
@@ -22,12 +25,18 @@ function add(f: string, paths = all, names = byName): void {
   paths.add(f);
   const key = nameOf(f);
   const list = names.get(key);
-  if (list) list.push(f); else names.set(key, [f]);
+  if (list === undefined) names.set(key, f);
+  else if (typeof list === "string") names.set(key, [list, f]);
+  else list.push(f);
 }
 function remove(f: string): void {
   if (!all.delete(f)) return;
-  const list = byName.get(nameOf(f))?.filter((x) => x !== f);
-  if (list?.length) byName.set(nameOf(f), list); else byName.delete(nameOf(f));
+  const key = nameOf(f);
+  const list = byName.get(key);
+  if (!Array.isArray(list)) { byName.delete(key); return; }
+  const i = list.indexOf(f);
+  if (i !== -1) list.splice(i, 1);
+  if (list.length === 1) byName.set(key, list[0]);
 }
 
 /** Load (or reload) the file list; listeners re-render whatever resolved against the old one. */
@@ -36,7 +45,7 @@ async function fullIndex(): Promise<void> {
   try {
     const files = await api.files();
     if (!Array.isArray(files)) throw Error("The vault did not return a file list.");
-    const paths = new Set<string>(), names = new Map<string, string[]>();
+    const paths = new Set<string>(), names: Names = new Map();
     // Keep resolving against the previous snapshot until both lookups are complete.
     // Yield to painting and keystrokes between batches, even on a slow phone.
     let slice = performance.now();
@@ -150,13 +159,27 @@ export function resolveLink(target: string, fromDir: string, wiki = true): strin
   const fromAgent = isAgentFile(fromDir);
   for (const c of cands) {
     const n = basename(c).toLowerCase();
-    const suffix = `/${c.toLowerCase()}`;
+    const hits = byName.get(n);
+    if (!hits) continue;
+    const suffix = c.includes("/") ? `/${c.toLowerCase()}` : "";
     // a note's `[[name]]` never lands on one of the agent's files (they link among themselves)
-    const hits = (byName.get(n) ?? []).filter((p) => (!c.includes("/") || p.toLowerCase().endsWith(suffix)) && (fromAgent || !isAgentFile(p)));
-    if (!hits.length) continue;
-    // then by path, as the core does (links.rs `resolve_target`): the list's order changes as files come and go
-    hits.sort((a, b) => Number(dirOf(a) !== fromDir) - Number(dirOf(b) !== fromDir) || a.length - b.length || (a < b ? -1 : a > b ? 1 : 0));
-    return hits[0];
+    const eligible = (p: string) => (!suffix || p.toLowerCase().endsWith(suffix)) && (fromAgent || !isAgentFile(p));
+    if (typeof hits === "string") {
+      if (eligible(hits)) return hits;
+      continue;
+    }
+    // Same directory, shortest path, then lexical order as in links.rs.
+    // Scan once without allocating and sorting a filtered array on every link.
+    let best: string | undefined, local = false;
+    for (const p of hits) {
+      if (!eligible(p)) continue;
+      const here = dirOf(p) === fromDir;
+      if (!best || (here !== local ? here : p.length < best.length || (p.length === best.length && p < best))) {
+        best = p;
+        local = here;
+      }
+    }
+    if (best) return best;
   }
   return null;
 }

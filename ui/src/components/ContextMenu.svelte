@@ -8,10 +8,12 @@
   import Icon from "./Icon.svelte";
   import type { MenuItem } from "../lib/menu";
   let { x, y, items, label, filter, trigger, onclose }: { x: number; y: number; items: MenuItem[]; label?: string; filter?: string; trigger?: HTMLElement; onclose: () => void } = $props();
+  // Long lists share the same search control. Only launchers that ask for it take typing focus on open.
+  const prompt = $derived(filter ?? (label !== "Recent tabs" && items.filter(it => it !== "sep" && "label" in it).length >= 8 ? "Find a command" : undefined));
   let query = $state("");
   let input = $state<HTMLInputElement>();
   const words = $derived(query.trim().toLowerCase().split(/\s+/).filter(Boolean));
-  const shown = $derived(!filter || !words.length ? items : items.filter(it =>
+  const shown = $derived(!prompt || !words.length ? items : items.filter(it =>
     it !== "sep" && "label" in it && words.every(word => (it.label + " " + (it.detail ?? "")).toLowerCase().includes(word))));
   let menu = $state<HTMLDivElement>();
   let at = $state<{ left: number; top: number } | null>(null); // null until measured: no flash at the wrong place
@@ -42,8 +44,8 @@
     };
     place();
     const previousFocus = document.activeElement;
-    if (input) input.focus({ preventScroll: true });
-    else rows()[0]?.focus();
+    if (filter && input) input.focus({ preventScroll: true });
+    else (rows()[0] ?? input)?.focus({ preventScroll: true });
     const close = (e: Event) => {
       const target = e.target as Node;
       if (!menu?.contains(target) && !trigger?.contains(target)) onclose();
@@ -58,13 +60,23 @@
           if (restore.isConnected && document.activeElement === document.body) restore.focus({ preventScroll: true });
         });
       }
+      else if (input && e.target !== input && e.key === "/" && !e.ctrlKey && !superOf(e) && !e.altKey) {
+        input.focus();
+        input.select();
+      }
       else if (input && e.target === input) {
         if (e.key === "ArrowDown") rows()[0]?.focus();
         else if (e.key === "ArrowUp") rows().at(-1)?.focus();
-        else if (e.key === "Enter") rows()[0]?.click();
+        else if (e.key === "Enter") {
+          // A destructive result requires explicit selection, even if it is the only one.
+          const first = rows()[0];
+          if (first?.classList.contains("danger")) first.focus();
+          else first?.click();
+        }
         else return;
       }
-      else if (input && ((e.key === "ArrowUp" && document.activeElement === rows()[0]) ||
+      // Command menus retain their normal first/last wrapping until the user starts a search.
+      else if (input && (filter || query) && ((e.key === "ArrowUp" && document.activeElement === rows()[0]) ||
         (e.key === "ArrowDown" && document.activeElement === rows().at(-1)))) input.focus();
       else if (steps[e.key]) move(steps[e.key]);
       else if (e.key.length === 1 && !e.ctrlKey && !superOf(e) && !e.altKey && e.key !== " " && jump(e.key.toLowerCase())) { /* moved */ }
@@ -85,12 +97,13 @@
   });
 </script>
 
-<div class="menu" role="menu" aria-label={label} bind:this={menu} class:placed={at} class:filterable={!!filter} style:left="{at?.left ?? x}px" style:top="{at?.top ?? y}px">
-  {#if filter}
+<div class="menu" role="menu" aria-label={label ?? "Commands"} bind:this={menu} class:placed={at} class:filterable={!!prompt} class:launcher={!!filter} style:left="{at?.left ?? x}px" style:top="{at?.top ?? y}px">
+  {#if prompt}
     <label class="filter">
       <Icon name="search" size={15}/>
-      <input type="search" aria-label={filter} placeholder={filter} bind:this={input} bind:value={query} spellcheck="false"
+      <input type="search" aria-label={prompt} aria-keyshortcuts="/" placeholder={prompt} bind:this={input} bind:value={query} spellcheck="false"
         oninput={() => { if (menu) menu.scrollTop = 0; }} />
+      {#if !filter && !query}<kbd aria-hidden="true" class="keys-only">/</kbd>{/if}
     </label>
   {/if}
   {#each shown as it}
@@ -105,7 +118,7 @@
       </button>
     {/if}
   {:else}
-    {#if filter}<div class="info" role="status">{label === "Recent tabs" ? "No matching tabs" : "No matching tools"}</div>{/if}
+    {#if prompt}<div class="info" role="status">{label === "Recent tabs" ? "No matching tabs" : filter ? "No matching tools" : "No matching commands"}</div>{/if}
   {/each}
 </div>
 
@@ -113,11 +126,11 @@
   .menu { position: fixed; z-index: 110; min-width: min(200px, calc(100vw - 12px)); max-width: min(360px, calc(100vw - 12px)); max-height: calc(100vh - 12px); overflow-y: auto; overscroll-behavior: contain; padding: 4px; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); opacity: 0; }
   .menu.placed { opacity: 1; } /* opacity, not visibility: a hidden row cannot take the focus */
   .menu.filterable { width: min(295px, calc(100vw - 12px)); max-height: min(530px, 75vh); overscroll-behavior: contain; }
-  .filterable button { min-height: 34px; }
+  .launcher button { min-height: 34px; }
   .filterable button:hover { background: var(--bg-hover); }
-  .filter { position: sticky; top: -4px; background: var(--bg-elev); border-bottom: 1px solid var(--border); padding: 9px 10px; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; color: var(--text-muted); }
+  .filter { position: sticky; z-index: 1; top: -4px; background: var(--bg-elev); border-bottom: 1px solid var(--border); padding: 9px 10px; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; color: var(--text-muted); }
   .filter input { flex: 1; min-width: 0; border: 0; color: var(--text); background: transparent; padding: 3px 0; font: inherit; outline: none; }
-  .filter:focus-within { border-color: var(--accent); }
+  .filter:focus-within { border-color: var(--accent); box-shadow: inset 0 -1px var(--accent); color: var(--accent-strong); }
   .filterable button { scroll-margin-block-start: 50px; }
   button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 30px; padding: 5px 10px; border-radius: var(--radius-sm); text-align: left; color: var(--text); font-size: calc(13px * var(--ui-scale, 1)); }
   button:focus, button:focus-visible { background: var(--bg-active); box-shadow: inset 2px 0 var(--accent); outline: none; }

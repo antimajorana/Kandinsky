@@ -20,8 +20,7 @@ export interface HydrateOptions {
 }
 
 export function hydrateRendered(root: HTMLElement, notePath: string, opts: HydrateOptions = {}): () => void {
-  void hydrateImages(root);
-  const undo = [hydrateEmbeds(root, notePath, opts.compact), hydrateBlocks(root, notePath), enhanceCodeBlocks(root)];
+  const undo = [hydrateImages(root), hydrateEmbeds(root, notePath, opts.compact), hydrateBlocks(root, notePath), enhanceCodeBlocks(root)];
   if (opts.exprText !== undefined) hydrateExprs(root, notePath, opts.exprText);
   hydrateEquationRefs(root, notePath);
   markDoiLinks(root); // a cited paper not in the library yet looks it

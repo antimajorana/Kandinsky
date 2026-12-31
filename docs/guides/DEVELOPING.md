@@ -880,6 +880,16 @@ Each top header has a New button and a Recent tabs menu (`components/EditorTabAc
 
 ## Everyday features and performance checks
 
+The desktop workspace theme in `device-look.svelte.ts` sets `data-workspace-theme` on the document. All layouts reuse the same navigation buttons, tab groups and tree. Colour palettes remain independent. Check keyboard navigation, collapsed sidebars and split panes when adding a layout.
+
+The file progress listener in `file-progress.ts` handles successful application moves. It flushes pending readers and moves positions, goals and recent entries for the exact path and any descendants. Markdown counts use the plain prose extractor after resolving labels.
+
+On Windows the editor may send a schedule of upcoming times through the desktop-only `schedule_reminders` command. The vault scope is hashed for the notification identifier. The text of a personal reminder is never sent. The web tests use a mock bridge. Test delivery and cancellation separately on a Windows desktop with notification permission and a new vault. Check the weekly update option with a simulated offline connection and an older stable release.
+
+The Windows packaging workflow upgrades a clean installation of the pinned, checksum-verified public beta in a disposable runner. It checks the programs and a temporary vault before making the installer available for release. Check both the clean install and upgrade jobs when changing the package. Update the baseline deliberately when retiring an upgrade path.
+
+Run `cargo test -p kandinsky-core --lib importers::` for generated multi-file import fixtures. For local checks on actual exports, supply one or both of `KANDINSKY_TEST_OBSIDIAN_ZIP` and `KANDINSKY_TEST_NOTION_ZIP` and run `cargo test -p kandinsky-core --lib importers::export_tests::supplied_export_zips -- --ignored --nocapture`. Keep private exports out of CI and the checkout.
+
 Home uses the same saved-search picker and Inbox as the commands. Its Continue buttons reuse the recorded cursor line or PDF page. Personal starters are appended through normal note creation. Writing goals use the vault root and note path in local preferences. Personal reminders use the vault root and API scope in local storage. A separate snooze time preserves the calendar recurrence. The visible page checks for due items on return, storage changes and a short timer. A snoozed calendar or note alert creates a local reminder and leaves the source untouched.
 
 The folder import review checks for Obsidian markers before dropping private configuration files. The list shown for review is the list read and submitted on confirmation. The workspace handles ZIP extraction, so the review explains when a whole archive travels to a server. The migration test in `public-workflows.spec.ts` checks the outgoing file list as well as the destination.
@@ -889,11 +899,11 @@ The file-link index builds in batches. During a refresh, readers see the previou
 The regular Playwright suite includes keyboard, colour contrast and focused axe-core checks. CI also runs the startup and 50,000-entry simulated workspace scenarios on Chromium. After building the CLI and the production UI as described above, use a throwaway test workspace and run the measurements from the repository root.
 
 ```sh
-KANDINSKY_PERF=1 npm --prefix ui test -- tests/perf-start.spec.ts tests/perf-workspace.spec.ts
-KANDINSKY_PERF=1 KANDINSKY_SOAK_MINUTES=30 npm --prefix ui test -- tests/perf-workspace.spec.ts -g 'long session'
+KANDINSKY_PERF=1 npm --prefix ui test -- tests/perf-start.spec.ts tests/perf-media.spec.ts tests/perf-workspace.spec.ts
+KANDINSKY_PERF=1 KANDINSKY_SOAK_MINUTES=180 npm --prefix ui test -- tests/perf-workspace.spec.ts -g 'long session'
 ```
 
-The long session cycles through distinct editors with the large directory open, checks focus, mounted rows and uncaught exceptions, and samples the Chromium heap after collection. Use the same hardware for comparisons. The listing is synthetic and does not exercise disk throughput.
+The long session cycles through distinct editors with the large directory open, checks focus, mounted rows and uncaught exceptions, and samples the Chromium heap after collection. The manual endurance workflow runs on Windows or Linux for up to four hours and retains measurement logs. Use the same hardware for comparisons. The listing is synthetic and does not exercise disk throughput.
 
 ## Windows installer identity
 

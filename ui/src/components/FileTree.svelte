@@ -158,8 +158,7 @@
   // most whatever the vault, against 2 258 for the whole tree after a day
   const win = new RowWindow(100);
   $effect(() => win.follow(scroller));
-  // Large jumps replace every keyed row. Defer off-screen rows and new icon
-  // requests until scrolling settles, while preserving the focused file's identity.
+  // Defer off-screen rows and new icon requests until scrolling settles.
   const large = $derived(rows.length > 2000);
   // Keep cached icons while scrolling. Reading Markdown for every passing
   // row would issue thousands of file requests during a scrollbar drag.
@@ -172,6 +171,25 @@
   const margin = $derived(!large ? win.margin : stationaryAt === win.top ? Math.max(10, Math.ceil(win.height / win.rowH / 2)) : 3);
   const { first, last } = $derived(win.range(rows.length, margin));
   const rendered = $derived(rows.slice(first, last));
+  let focusPath = $state("");
+  // Reuse buttons and SVGs on large jumps. A file that stays in the window keeps
+  // its button, and the focused button must unmount, never become another file.
+  let nextSlot = 0;
+  let slots = new Map<string, number>();
+  const rowKeys = $derived.by(() => {
+    const keys = rendered.map(keyOf);
+    if (!large) { slots.clear(); return keys; }
+    const focused = document.activeElement?.getAttribute("data-key");
+    const remembered = untrack(() => focusPath); // a menu may return focus to its trigger
+    const needed = new Set(keys);
+    const free: number[] = [];
+    for (const [key, id] of slots) if (key !== focused && key !== remembered && !needed.has(key)) free.push(id);
+    const next = new Map<string, number>();
+    let spare = 0;
+    for (const key of keys) next.set(key, slots.get(key) ?? free[spare++] ?? nextSlot++);
+    slots = next;
+    return [...next.values()];
+  });
   const iconStart = $derived(Math.floor(win.top / win.rowH));
   const iconEnd = $derived(Math.ceil((win.top + win.height) / win.rowH));
   let listEl = $state<HTMLElement>();
@@ -196,7 +214,6 @@
   // --- the keyboard: ↑ ↓ move, → opens a folder (then goes in), ← closes it (then goes up), Home / End ---------------
   // The row with the focus is remembered by path: the window may drop its button when scrolled away, and the focus
   // comes back to it when it is drawn again (it had nowhere else to go).
-  let focusPath = $state("");
   const tabStop = $derived.by(() => {
     if (!explorer) return undefined;
     if (rendered.some((r) => r.kind !== "empty" && keyOf(r) === focusPath)) return focusPath;
@@ -282,7 +299,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the keys belong to the row buttons inside) -->
 <ul class="tree-rows" class:guided={explorer} role={explorer ? "tree" : undefined} aria-label={explorer ? "Vault files" : undefined}
   bind:this={listEl} onkeydown={onKey} onfocusin={focusIn} onfocusout={focusOut} style:padding-top="{first * win.rowH}px" style:padding-bottom="{(rows.length - last) * win.rowH}px">
-  {#each rendered as r, offset (keyOf(r))}
+  {#each rendered as r, offset (rowKeys[offset])}
     {#if r.kind === "empty"}
       <li class="empty" class:why={!!r.text} style:padding-left="{22 + r.depth * 14}px" title={r.text} aria-hidden={explorer || undefined}>{r.text ?? "empty"}</li>
     {:else if r.kind === "remote"}

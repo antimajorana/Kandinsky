@@ -2,13 +2,17 @@
 
 ## About & feedback
 
+On Windows, **Check for updates** reads the latest stable release from GitHub. **Check weekly** is optional and applies to this device. Kandinsky never runs a downloaded installer automatically.
+
 Open **Settings → About & feedback** to see your version, view available releases, report a bug or give feedback. **Copy version** includes the version and available build identifiers. It leaves out notes, paths and account information. GitHub reports are public.
 
 Use **Prepare a bug report** to describe a problem and preview optional diagnostics. The link opens a prefilled public issue form on GitHub. It sends the draft in a URL when you follow the link. You decide whether to post it.
 
 ## Everyday settings
 
-- **Appearance** has four colour presets and a compact navigation switch for this device. Choose **System** to follow the current operating system theme.
+- **Appearance → Workspace theme** sets the desktop layout. Choose Kandinsky for paired shortcuts, Notion for a stacked list, Obsidian for a tool rail, or Folio for a narrow reading page. The layout stays on this device. Colour presets, compact navigation and the editor's full-width option are independent.
+- **Focus on one pane** temporarily sets aside other splits while in Focus. Turn it off to keep working side by side during Focus. Search in Settings also finds controls inside collapsed sections.
+- **Calendar → Windows alerts when Kandinsky is closed** opts this vault into Windows notifications. It is also available in Reminders. Only times and generic notification text are sent to Windows. Quiet hours and disabled permissions can prevent delivery. A retry is offered after a scheduling failure.
 - **Files & Links** can put inactive web tabs to sleep on demand.
 - **Extensions → Installed → Check health** queries helper state and highlights known problems. Open an affected extension for its settings and compatibility details.
 - In **Notifications → Reminders**, the repeat, snooze and reschedule controls apply to personal reminders in this device's profile. Calendar and timed note notifications can also be snoozed locally. A snoozed alert leaves the original event untouched.

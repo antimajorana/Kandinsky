@@ -1,0 +1,161 @@
+import { expect, test, type Page } from "@playwright/test";
+import { openFile, runCommand } from "./open";
+
+async function start(page: Page) {
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+}
+
+test("Notifications links to one Inbox with a keyboard-accessible empty state", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await start(page);
+  await runCommand(page, "Notifications and alerts", "Notifications and alerts");
+  const modal = page.getByRole("dialog", { name: "Notifications", exact: true });
+  const sections = modal.getByRole("navigation", { name: "Notification sections" });
+  await expect(sections.getByRole("button", { name: /Captures|Inbox/ })).toHaveCount(0);
+  const messages = sections.getByRole("button", { name: /^Messages/ });
+  await messages.press("Space");
+  await expect(messages).toHaveAttribute("aria-pressed", "true");
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/captures", async route => {
+    await waiting;
+    await route.fulfill({ json: { items: [], total: 0, open: 0 } });
+  });
+  const inbox = page.getByTestId("captures");
+  try {
+    await modal.getByRole("button", { name: "Open Inbox" }).press("Enter");
+    await expect(modal).toBeHidden();
+    const status = inbox.getByText("Loading captures…");
+    await expect(status).toHaveAttribute("role", "status");
+    await expect.poll(() => status.evaluate(el => getComputedStyle(el, "::before").animationName)).toBe("none");
+  } finally { release(); }
+  await expect(inbox.getByText("No captures yet")).toBeVisible();
+  const tabs = inbox.getByRole("tab");
+  await expect(tabs.first()).toBeFocused();
+  await page.keyboard.press("End");
+  const links = inbox.getByRole("tab", { name: /Links/ });
+  await expect(links).toBeFocused();
+  await expect(links).toHaveAttribute("aria-selected", "true");
+  await expect(inbox.getByText("No saved links")).toBeVisible();
+  await expect(inbox.getByRole("button", { name: "Quick capture" })).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(tabs.first()).toBeFocused();
+});
+
+test("file and Base menus share keyboard search and restore the trigger", async ({ page }) => {
+  await start(page);
+  await page.getByTestId("sidebar").getByRole("button", { name: "Open file explorer" }).click();
+  const explorer = page.locator(".explorer:visible");
+  const folder = explorer.getByRole("button", { name: "Folder actions" });
+  await expect(explorer.locator(".x-row").first()).toBeVisible();
+  await folder.press("ArrowDown");
+  await expect(folder).toHaveAttribute("aria-expanded", "true");
+  const menu = page.getByRole("menu", { name: "Folder actions" });
+  await expect(menu.getByRole("menuitem", { name: "List", exact: true })).toBeFocused();
+  await page.keyboard.press("/");
+  const search = page.getByRole("searchbox", { name: "Find a command" });
+  await expect(search).toBeFocused();
+  await search.fill("missing command here");
+  await expect(menu.getByRole("status")).toHaveText("No matching commands");
+  await search.fill("hidden files");
+  await search.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: /hidden files/ })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(folder).toBeFocused();
+  await expect(folder).toHaveAttribute("aria-expanded", "false");
+
+  await openFile(page, "all.base");
+  const views = page.locator(".base-pane .view-switch");
+  await views.press("ArrowDown");
+  await expect(views).toHaveAttribute("aria-expanded", "true");
+  await search.fill("delete view");
+  await search.press("Enter");
+  await expect(page.getByRole("menuitem", { name: /Delete view/ })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(views).toBeFocused();
+  await views.press("ArrowDown");
+  await expect(search).toHaveValue("");
+  await search.fill("Early");
+  await search.press("Enter");
+  await expect(views).toHaveText("Early");
+});
+
+test("advanced editor settings load on demand and remain searchable when folded", async ({ page }) => {
+  await start(page);
+  await page.keyboard.press("Meta+,");
+  await page.getByTestId("settings-nav-writing").click();
+  const advanced = page.getByTestId("settings-advanced");
+  const option = page.locator('.row[data-path="editor.strict_line_breaks"]');
+  await expect(advanced).toBeVisible();
+  await expect(option).toHaveCount(0);
+  await advanced.locator("summary").press("Enter");
+  await expect(option).toBeVisible();
+  await advanced.locator("summary").press("Space");
+  await expect(option).toBeHidden();
+  await page.getByRole("textbox", { name: "Search settings" }).fill("strict_line_breaks");
+  await expect(option).toBeVisible();
+});
+
+test("single-pane Focus keeps both split documents and restores them on exit", async ({ page }) => {
+  await start(page);
+  await page.keyboard.press("Meta+,");
+  const search = page.getByRole("textbox", { name: "Search settings" });
+  await search.fill("focus one pane");
+  await page.locator(".hit .feat").filter({ hasText: "Focus on one pane" }).press("Enter");
+  const setting = page.getByRole("switch", { name: "Focus on one pane" });
+  await expect(setting).toBeFocused();
+  await setting.press("Space");
+  await expect(setting).toBeChecked();
+  await page.reload();
+  await page.getByText("Finish the GW notes.").waitFor();
+  await openFile(page, "aids.md");
+  const aids = page.locator('.live-cm[data-note="notes/aids.md"]');
+  await expect(aids).toBeVisible();
+  await openFile(page, "hubbard.md");
+  const other = page.locator('.live-cm[data-note="notes/hubbard.md"]');
+  await expect(other).toBeVisible();
+  await page.locator(".document-group").getByRole("tab", { name: "aids", exact: true }).click({ button: "right" });
+  const commands = page.getByRole("searchbox", { name: "Find a command" });
+  await commands.fill("split right");
+  await commands.press("Enter");
+  await expect(aids).toBeVisible();
+  await expect(other).toBeVisible();
+  await aids.locator(".cm-content").focus();
+  await page.keyboard.press("F11");
+  const exit = page.getByRole("button", { name: "Exit Focus", exact: true });
+  await expect(exit).toBeVisible();
+  await expect(aids).toBeVisible();
+  await expect(other).toBeHidden();
+  await exit.press("Enter");
+  await expect(exit).toBeHidden();
+  await expect(aids).toBeVisible();
+  await expect(other).toBeVisible();
+});
+
+test("Inbox ignores a second shortcut while a capture update is pending", async ({ page }) => {
+  await start(page);
+  const item = { kind: "line", path: "log/2025-03-04.md", line: 2, day: "2025-03-04", text: "Pick up books", state: "open", source: "- Pick up books", pictures: [] };
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  let writes = 0, saved = false;
+  await page.route("**/api/captures", route => route.fulfill({ json: { items: saved ? [] : [item], total: 1, open: saved ? 0 : 1 } }));
+  await page.route("**/api/captures/triage", async route => {
+    writes++;
+    await waiting;
+    saved = true;
+    await route.fulfill({ json: {} });
+  });
+  await runCommand(page, "Inbox for captures", "Inbox for captures");
+  const inbox = page.getByTestId("captures");
+  await expect(inbox.getByRole("tab", { name: /To review/ })).toHaveAttribute("aria-selected", "true");
+  const row = inbox.locator("li.row", { hasText: item.text });
+  try {
+    await row.press("t");
+    await expect(row).toHaveAttribute("aria-busy", "true");
+    await expect.poll(() => writes).toBe(1);
+    await row.press("d");
+  } finally { release(); }
+  await expect(row).toHaveCount(0);
+  expect(writes).toBe(1);
+});

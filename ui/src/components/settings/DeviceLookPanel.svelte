@@ -3,7 +3,8 @@
   // colour schemes, the contrast, the shapes, the accent and the text size below are this device's own
   // (device-look.svelte.ts), the same in every vault here, and the vaults' files are left alone.
   import { MediaQuery } from "svelte/reactivity";
-  import { deviceChose, deviceLook, navigation, setCompactNavigation, setDeviceColours, setOwnLook } from "../../lib/device-look.svelte";
+  import WorkspaceThemes from "./WorkspaceThemes.svelte";
+  import { deviceChose, deviceLook, navigation, setCompactNavigation, setSinglePaneFocus, setDeviceColours, setOwnLook } from "../../lib/device-look.svelte";
   import { inPhoneApp } from "../../lib/eink";
   import { oracleExplorer, setHidePlumbing } from "../../lib/oracle-explorer.svelte";
   import { phone } from "../../lib/phone.svelte";
@@ -35,6 +36,7 @@
 </script>
 
 <section class="settings-panel device-look">
+  {#if !phone.on}<WorkspaceThemes />{/if}
   <h3>Colour presets</h3>
   {#if settings.config?.ui.obsidian_theme}
     <p class="desc">Choose the default workspace palette above to use presets.</p>
@@ -62,6 +64,15 @@
       </div>
       <button id="compact-navigation" aria-label="Compact navigation" class="switch" class:on={navigation.compact} role="switch" aria-checked={navigation.compact}
         onclick={() => setCompactNavigation(!navigation.compact)}><span></span></button>
+    </div>
+    <div class="row">
+      <div class="what">
+        <label for="focus-single-pane">Focus on one pane</label>
+        <p class="desc" id="focus-single-pane-hint">Hide other split panes when you enter Focus. Exit to restore the layout.</p>
+      </div>
+      <button id="focus-single-pane" aria-label="Focus on one pane" aria-describedby="focus-single-pane-hint"
+        class="switch" class:on={navigation.singlePane} role="switch" aria-checked={navigation.singlePane}
+        onclick={() => setSinglePaneFocus(!navigation.singlePane)}><span></span></button>
     </div>
   {/if}
   <div class="row">

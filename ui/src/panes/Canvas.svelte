@@ -92,7 +92,7 @@
   });
 
   function hydrateMd(el: HTMLElement, _html: string) {
-    void hydrateImages(el);
+    let stop = hydrateImages(el);
     const onClick = (e: MouseEvent) => {
       const href = ((e.target as HTMLElement | null)?.closest?.("a.internal-link") as HTMLAnchorElement | null)?.dataset.href;
       if (!href) return;
@@ -101,7 +101,7 @@
       if (target) openPath(resolveOrBeside(target, dirOf(spec.path)), undefined, { beside: e.ctrlKey || superOf(e), anchor });
     };
     el.addEventListener("click", onClick);
-    return { update(_next: string) { void hydrateImages(el); }, destroy() { el.removeEventListener("click", onClick); } };
+    return { update(_next: string) { stop(); stop = hydrateImages(el); }, destroy() { stop(); el.removeEventListener("click", onClick); } };
   }
 
   function pushHistory(): void {

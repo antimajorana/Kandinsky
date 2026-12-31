@@ -39,6 +39,7 @@ export interface PageDef {
   blurb: string;
   fields: string[];
   advancedFields?: string[];
+  advancedLabel?: string;
   features: string[];
   panels?: Panel[];
   next?: NextRung[];
@@ -62,11 +63,12 @@ export const PAGES: PageDef[] = [
     blurb: keyText("Theme, accent palette, typography, and reading measure."),
     fields: [
       "ui.theme", "ui.tabs", "ui.palette", "ui.palette_dark", "ui.contrast", "ui.shape", "ui.accent",
-      "ui.font_size", "ui.ui_font", "ui.motion", "ui.notices", "ui.obsidian_theme",
+      "ui.font_size", "ui.ui_font", "ui.motion", "ui.notices",
       "editor.prose_font", "editor.prose_font_size", "editor.prose_line_height", "editor.prose_width",
-      "editor.code_font", "editor.code_font_size", "editor.inline_title",
+      "editor.inline_title",
     ],
-    advancedFields: ["ui.eink", "ui.eink_refresh", "ui.gpu_rendering", "ui.one_tab", "ui.new_tabs_first", "ui.share_place", "ui.restore_layout", "ui.tab_preview", "ui.tab_switcher", "ui.sleep_after_min", "ui.awake_tabs"],
+    advancedLabel: "Tabs, code fonts and display options",
+    advancedFields: ["editor.code_font", "editor.code_font_size", "ui.obsidian_theme", "ui.eink", "ui.eink_refresh", "ui.gpu_rendering", "ui.one_tab", "ui.new_tabs_first", "ui.share_place", "ui.restore_layout", "ui.tab_preview", "ui.tab_switcher", "ui.sleep_after_min", "ui.awake_tabs"],
     features: ["ui.customizeSidebar", "ui.theme", "ui.zoomIn", "ui.zoomOut", "ui.zoomReset", "ui.resetLayout"],
     panels: ["device", "preview", "snippets"],
     next: [{ label: "Custom CSS snippet", why: "Restyle any element in .kandinsky/snippets/.", run: "settings.newSnippet" }],
@@ -79,15 +81,19 @@ export const PAGES: PageDef[] = [
     blurb: "Markdown writing behavior, links, citations, properties, templates, math preview, and focus mode.",
     fields: [
       "vim", "editor.vim_keys", "editor.vim_clipboard", "editor.floating_toolbar", "editor.rich_paste", "editor.format_bar", "editor.math_preview", "editor.link_preview",
-      "editor.task_chips", "editor.task_suggest", "editor.task_short_forms",
-      "editor.properties", "editor.properties_spec", "editor.link_completion", "editor.citation_completion",
-      "editor.slash_menu", "editor.fold_headings", "editor.heading_renames", "editor.typewriter", "editor.live",
-      "editor.backlinks", "editor.attachment_folder", "editor.date_names", "editor.date_format", "editor.strict_line_breaks",
+      "editor.task_chips",
+      "editor.properties", "editor.link_completion",
+      "editor.slash_menu", "editor.fold_headings", "editor.typewriter",
+      "editor.backlinks", "editor.attachment_folder", "editor.date_names", "editor.date_format",
       "editor.autosave_code", "editor.code_bar", "editor.git_gutter", "editor.line_numbers",
       "editor.wrap_code", "editor.indent_guides", "editor.minimap", "editor.breadcrumbs",
       "notes.*",
     ],
-    advancedFields: ["player.*"],
+    advancedLabel: "Task suggestions, properties and Markdown options",
+    advancedFields: [
+      "editor.task_suggest", "editor.task_short_forms", "editor.properties_spec", "editor.citation_completion",
+      "editor.heading_renames", "editor.live", "editor.strict_line_breaks", "player.*",
+    ],
     features: ["ui.vim", "ui.new", "ui.note.new", "ui.outline", "ui.graph"],
     panels: ["templates"],
   },
@@ -101,6 +107,7 @@ export const PAGES: PageDef[] = [
       "calendar.*", "home", "focus", "log_dir", "log_folders", "log_template",
       "notifications.calendar_reminders",
     ],
+    advancedLabel: "Activity tracking",
     advancedFields: ["activity.*"],
     features: ["ui.calendar", "ui.today", "ui.capture", "ui.focusFile"],
     next: [{ label: "Edit Home layout", why: "Rearrange blocks and columns on your Home dashboard.", run: "settings.editHome" }],

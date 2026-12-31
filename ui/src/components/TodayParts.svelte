@@ -373,7 +373,7 @@
           <div class="card-head">
             <h2>{viewDay ? `Log — ${dayLabel(viewDay)}` : "Today's log"}</h2>
             <!-- always there (the way to triage and to every capture), counting what waits -->
-            <button class="triage-pill" class:idle={!untriaged} onclick={openCaptures} title="Every capture still to triage: make it a task, file it into a note, dismiss it" data-testid="untriaged"><Icon name="inbox" size={12} />{#if untriaged}{untriaged}<span class="pill-words"> to triage</span>{:else}Captures{/if}</button>
+            <button class="triage-pill" class:idle={!untriaged} onclick={openCaptures} title="Open Inbox to review captures" data-testid="untriaged"><Icon name="inbox" size={12} />{#if untriaged}{untriaged}<span class="pill-words"> to review</span>{:else}Inbox{/if}</button>
             <!-- one row of icons: open the day's note (made from the template when missing), then the days -->
             <span class="day-nav">
               {#if viewDay}<button class="link today-btn" onclick={() => showDay(null)}>Today</button>{/if}

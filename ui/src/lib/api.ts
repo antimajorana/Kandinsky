@@ -260,13 +260,13 @@ export const api = {
   cmd: (id: string, args: Record<string, unknown> = {}) =>
     request<CmdResult>("POST", `/api/cmd/${encodeURIComponent(id)}`, { body: { args } }),
   /** Raw bytes (PDF, images). Fetched with the header, so it works under the CSRF guard. */
-  thumb: async (path: RelPath, w: number): Promise<Blob> => {
-    const res = await fetch(url("/api/thumb", { path, w: String(Math.round(w)) }), { headers: { "x-kandinsky": "1" } });
+  thumb: async (path: RelPath, w: number, signal?: AbortSignal): Promise<Blob> => {
+    const res = await fetch(url("/api/thumb", { path, w: String(Math.round(w)) }), { headers: { "x-kandinsky": "1" }, signal });
     if (!res.ok) throw new ApiError(res.status, `GET /api/thumb: ${res.status}`);
     return res.blob();
   },
-  raw: async (path: RelPath): Promise<Blob> => {
-    const res = await fetch(url("/api/raw", { path }), { headers: { "x-kandinsky": "1" } });
+  raw: async (path: RelPath, signal?: AbortSignal): Promise<Blob> => {
+    const res = await fetch(url("/api/raw", { path }), { headers: { "x-kandinsky": "1" }, signal });
     if (!res.ok) throw new ApiError(res.status, `GET /api/raw: ${res.status}`);
     return res.blob();
   },

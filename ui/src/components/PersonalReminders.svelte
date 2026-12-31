@@ -1,5 +1,6 @@
 <script lang="ts">
   import { localMinute } from "../lib/local-day";
+  import WindowsAlerts from "./WindowsAlerts.svelte";
   import { finish, reminders, saveReminder, snooze, type Reminder, type Repeat } from "../lib/personal-reminders.svelte";
 
   let title = $state("");
@@ -52,6 +53,7 @@
       <button class="btn" disabled={saving} onclick={async () => { if (await finish(r, true) && editing?.id === r.id) edit(); }}>Remove</button>
     </div>
   {/each}
+  <WindowsAlerts />
 </section>
 <style>
   section { padding: 18px; font-size: 13px; }

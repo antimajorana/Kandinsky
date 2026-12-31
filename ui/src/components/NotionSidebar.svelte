@@ -152,7 +152,7 @@
     if (menu?.trigger === e.currentTarget) { menu = null; return; }
     const items: MenuItem[] = [
       { label: "Quick capture", icon: "edit", hint: captureKey && chordLabel(captureKey).join(" "), run: () => openQuickCapture() },
-      { label: "Open captures", icon: "inbox", run: () => openCaptures() },
+      { label: "Open Inbox", icon: "inbox", run: () => openCaptures() },
       { label: "Notifications", icon: "bell", run: () => openNotificationsModal() },
       { label: "Focus mode", icon: "maximize", hint: keysOf("ui.zen"), run: () => void toggleZenMode() },
       "sep",

@@ -165,10 +165,10 @@ html.kandinsky-zen:not(.phone) .page-pane > .page > .inner { padding-top: clamp(
   font-family: var(--font-ui); font-size: calc(12px * var(--ui-scale, 1)); font-weight: 500; color: var(--text-muted);
   background: color-mix(in srgb, var(--bg-elev) 78%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   border: 1px solid var(--border); box-shadow: var(--shadow-sm);
-  opacity: .24; transition: opacity 160ms ease, background 120ms ease, color 120ms ease, border-color 120ms ease;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 .kandinsky-zen-exit:hover, .kandinsky-zen-exit:focus-visible {
-  opacity: 1; color: var(--heading); background: var(--bg-elev); border-color: var(--border-strong);
+  color: var(--heading); background: var(--bg-elev); border-color: var(--border-strong);
 }
 .kandinsky-zen-exit kbd { margin: 0; height: 1.45em; line-height: 1.4em; font-size: calc(10px * var(--ui-scale, 1)); }
 .kandinsky-zen-exit .zen-exit-sep { opacity: .6; }

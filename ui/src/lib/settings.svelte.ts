@@ -97,6 +97,11 @@ function apply(c: WorkspaceConfig): void {
   root.style.setProperty("--code-font", font(c.editor.code_font, "var(--font-mono)"));
   root.style.setProperty("--code-size", px(c.editor.code_font_size));
   root.style.setProperty("--prose-font", proseFamily(c.editor.prose_font));
+  // Layouts may style the default page. Keep explicit editor choices across themes.
+  const defaults = settings.defaults?.editor;
+  root.toggleAttribute("data-auto-width", c.editor.prose_width === defaults?.prose_width);
+  root.toggleAttribute("data-auto-font", c.editor.prose_font === defaults?.prose_font);
+  root.toggleAttribute("data-auto-spacing", c.editor.prose_line_height === defaults?.prose_line_height);
   const defaultProse = settings.defaults?.editor.prose_font_size;
   const prosePx = defaultProse && c.editor.prose_font_size === defaultProse && c.editor.prose_font_size < 16 ? 16 : (c.editor.prose_font_size || 16);
   root.style.setProperty("--prose-size", px(prosePx));

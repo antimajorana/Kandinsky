@@ -8,6 +8,17 @@ upstream Atlas releases and keep the names that release used.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-31
+
+Kandinsky 1.0 brings the new workspace, Inbox, reading tools and import review from the public beta to the regular Windows release. Save your work, back up your vault and close Kandinsky before updating.
+
+- **Workspace themes** — Choose Kandinsky, Notion, Obsidian or Folio in Appearance. Switch between stacked navigation, an icon rail and a book-like reading layout while keeping your files, tabs and colour preferences.
+- **Less clutter** — Inbox gathers loose notes and captures. Notifications keeps alerts and reminders. File, tab and Base menus share keyboard controls, advanced settings stay searchable when folded, and Focus can temporarily hide other split panes.
+- **Writing and reading** — Move a note or folder inside Kandinsky and keep its word goal, cursor and PDF reading position. Bullet marks and hidden link destinations no longer inflate your word count.
+- **Imports** — Notion databases with the same title and different page IDs keep separate records. Review an export and its attachments before relying on the copy.
+- **Performance** — Long file lists reuse rows. Notes and Bases load nearby images first. Long PDFs release distant pages, and smaller devices can avoid loading the editor before it is needed.
+- **Windows** — Check for stable releases under About & feedback or opt into weekly checks. Optional Windows alerts can show a generic reminder after you close Kandinsky. Mark a recurring reminder done to schedule the next occurrence.
+
 ## [0.11.0-beta.3] - 2026-12-31
 
 - **Your workspace** — Choose Light, Dark, Warm paper or Monochrome under Appearance. Compact navigation, keyboard controls, clearer focus, and filtering in long recent-tab lists make a busy workspace easier to navigate.

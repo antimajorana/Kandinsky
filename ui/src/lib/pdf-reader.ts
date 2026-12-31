@@ -152,6 +152,9 @@ export async function openReader(container: HTMLElement, path: string, eng: PdfE
 
   // every page's box, empty until near the view
   const views: PageView[] = [];
+  // Only a handful of pages own bitmaps or text layers. Scrolling and find
+  // should visit those pages, not walk the whole book on each frame.
+  const resident = new Set<PageView>();
   for (let n = 1; n <= info.pages; n++) {
     const div = Object.assign(document.createElement("div"), { className: "page" });
     div.dataset.pageNumber = String(n);
@@ -306,15 +309,33 @@ export async function openReader(container: HTMLElement, path: string, eng: PdfE
     // the old scroll position on the last page, which was then taken (and remembered) as the one being read
     if (gone || !views.length || !container.clientHeight || !container.clientWidth) return;
     const top = container.scrollTop, bottom = top + container.clientHeight;
-    const first = pageIndexAt(top), last = pageIndexAt(Math.max(top, bottom - 1));
+    const first = pageIndexAt(top);
+    // pageIndexAt returns the left page of a spread. Both pages are visible.
+    const last = Math.min(views.length - 1, pageIndexAt(Math.max(top, bottom - 1)) + Number(spread));
     const now = views[pageIndexAt(top + container.clientHeight / 3)].n;
     if (now !== current) { current = now; emit("page", current); }
-    const near = new Set<number>();
-    for (let i = Math.max(0, first - AHEAD); i <= Math.min(views.length - 1, last + AHEAD); i++) near.add(i);
-    // the visible pages first, then the ones just past them
-    const order = [...near].sort((a, b) => Number(a < first || a > last) - Number(b < first || b > last));
-    for (const i of order) { void draw(views[i]); void buildText(views[i]); }
-    for (let i = 0; i < views.length; i++) if ((i < first - KEEP || i > last + KEEP) && (views[i].canvas || views[i].built || views[i].drawing)) letGo(views[i]);
+    // At high zoom a single page can consume 64 MiB. Keep large canvases
+    // only while visible, and retire stale draws before queuing more work.
+    const pixelsPerPoint = scale * PX * dpr();
+    const large = (v: PageView) => {
+      const [w, h] = size(v.n);
+      return w * h * pixelsPerPoint ** 2 > MAX_PIXELS / 4 ||
+        (v.canvas && v.canvas.width * v.canvas.height > MAX_PIXELS / 4);
+    };
+    for (const v of resident) {
+      const i = v.n - 1;
+      if (i >= first && i <= last) continue;
+      if (i < first - KEEP || i > last + KEEP || large(v)) {
+        letGo(v);
+        resident.delete(v);
+      }
+    }
+    const show = (v: PageView) => { resident.add(v); void draw(v); void buildText(v); };
+    for (let i = first; i <= last; i++) show(views[i]);
+    for (let d = 1; d <= AHEAD; d++) {
+      if (first >= d && !large(views[first - d])) show(views[first - d]);
+      if (last + d < views.length && !large(views[last + d])) show(views[last + d]);
+    }
     clearTimeout(detailTimer);
     detailTimer = window.setTimeout(() => { for (let i = first; i <= last; i++) void drawDetail(views[i]); }, 160);
   }
@@ -347,7 +368,7 @@ export async function openReader(container: HTMLElement, path: string, eng: PdfE
         const shown = { codes: layers.codes, boxes, generated: layers.generated };
         return { layers, shown, runs: runsOf(shown) };
       });
-      t.catch(() => texts.delete(n));
+      t.catch(() => { if (texts.get(n) === t) texts.delete(n); });
       keepCapped(texts, n, t, LAYERS_KEPT);
     }
     return t;
@@ -412,7 +433,7 @@ export async function openReader(container: HTMLElement, path: string, eng: PdfE
       v.findEl.replaceChildren(frag);
     });
   }
-  const repaintFind = () => { for (const v of views) if (v.built) paintFind(v); };
+  const repaintFind = () => { for (const v of resident) if (v.built) paintFind(v); };
   // `done`: every page searched — until then no match yet is not "no match"
   let findDone = true;
   const findCount = () => emit("find", { current: at + 1, total: matches.length, done: findDone });
@@ -485,7 +506,7 @@ export async function openReader(container: HTMLElement, path: string, eng: PdfE
     outline: info.outline,
     get page() { return current; },
     shown() {
-      for (const v of views) if (v.canvas) v.drawnKey = "";
+      for (const v of resident) if (v.canvas) v.drawnKey = "";
       update();
     },
     where() {
@@ -682,7 +703,9 @@ export async function openReader(container: HTMLElement, path: string, eng: PdfE
       searching?.abort();
       clearTimeout(redrawTimer); clearTimeout(detailTimer); cancelAnimationFrame(frame);
       container.removeEventListener("scroll", onScroll);
-      for (const v of views) letGo(v);
+      for (const v of resident) letGo(v);
+      resident.clear();
+      texts.clear();
       root.replaceChildren();
       handlers.clear();
     },

@@ -3,6 +3,7 @@
   // options, its custom panels, and the next rung up (docs/guides/SETTINGS.md). Drawn by the Settings pane
   // and, alone, as a `settings` block in a .page or a ```view (so options can live where you work).
   import Icon from "../Icon.svelte";
+  import WindowsAlerts from "../WindowsAlerts.svelte";
   import InputDialog from "../InputDialog.svelte";
   import ToolDrafts from "../ToolDrafts.svelte";
   import SettingField from "./SettingField.svelte";
@@ -34,7 +35,7 @@
   import { api } from "../../lib/api";
   import { onMount } from "svelte";
   import type { ObsidianThemeInfo } from "../../lib/types";
-  import type { Schema } from "../../lib/settings-schema";
+  import { isModified, type Schema } from "../../lib/settings-schema";
 
   let { page, fields, embedded = false }: {
     page: Placed; fields: Map<string, Schema>; embedded?: boolean;
@@ -60,9 +61,12 @@
   const advPanels = $derived((def?.panels ?? []).filter((p) => !PRIMARY_PANELS.has(p) && (devMode || !isDevSettingPanel(p))));
   const shownNext = $derived((def?.next ?? []).filter((n) => n.run !== "settings.newSnippet" || showSnippets));
   // The installed-theme picker replaces the raw theme ID when choices are available.
-  const shownFields = $derived(page.fields.filter((f) => (devMode || !isDevSettingField(f)) &&
+  const shownFields = $derived(page.fields.filter((f) => devMode || !isDevSettingField(f)));
+  const shownAdvFields = $derived(page.advancedFields.filter((f) => (devMode || !isDevSettingField(f)) &&
     (f !== "ui.obsidian_theme" || !obsidianThemes.length)));
-  const shownAdvFields = $derived(page.advancedFields.filter((f) => devMode || !isDevSettingField(f)));
+  const advancedChanges = $derived(shownAdvFields.filter(isModified).length);
+  // Mount expensive service panels only on demand. Keep their unsaved form state when folded.
+  let loadedAdvanced = $state("");
 
   function next(n: NextRung) {
     if (n.run === "settings.newSnippet") naming = "snippet";
@@ -127,6 +131,8 @@
     </section>
   {/if}
 
+  {#if page.page === "calendar"}<WindowsAlerts />{/if}
+
   {#if mainPanels.includes("preview")}
     <details class="preview-disclosure"><summary>Appearance preview</summary><PreviewPanel /></details>
   {/if}
@@ -149,8 +155,15 @@
   {/if}
 
   {#if shownAdvFields.length || advPanels.length}
-    <details class="adv-box" data-testid="settings-advanced">
-      <summary>{devMode ? "Advanced & Server settings" : "Additional workspace options"}</summary>
+    {#key page.page}
+    <details class="adv-box" data-testid="settings-advanced"
+      ontoggle={(e) => { if (e.currentTarget.open) loadedAdvanced = page.page; }}>
+      <summary>
+        <Icon name="chevron" size={14}/>
+        {def?.advancedLabel ?? (devMode && page.page === "plugins" ? "Advanced & Server settings" : "Additional workspace options")}
+        {#if advancedChanges}<span class="number">{advancedChanges} changed</span>{/if}
+      </summary>
+      {#if loadedAdvanced === page.page}
       <div class="adv-inner">
         {#each advPanels as panel (panel)}
           {#if panel === "apps"}
@@ -179,7 +192,9 @@
           </section>
         {/if}
       </div>
+      {/if}
     </details>
+    {/key}
   {/if}
 
   {#if shownNext.length && !embedded}
@@ -208,10 +223,10 @@
   .quick-actions, .preview-disclosure { border-block: 1px solid var(--border); }
   .preview-disclosure summary, .next summary { cursor: pointer; color: var(--text-muted); font-weight: 600; padding: 10px 0; }
   .preview-disclosure :global(.preview) { margin-bottom: 12px; }
-  .quick-actions summary { display: flex; gap: 8px; align-items: center; min-height: 40px; font-size: .94em; font-weight: 550; color: var(--text-muted); cursor: pointer; list-style: none; }
-  .quick-actions summary::-webkit-details-marker { display: none; }
-  .quick-actions summary:hover { color: var(--accent-strong); }
-  .quick-actions[open] summary :global(svg) { transform: rotate(90deg); }
+  :is(.quick-actions, .adv-box) summary { display: flex; gap: 8px; align-items: center; min-height: 40px; font-size: .94em; font-weight: 550; color: var(--text-muted); cursor: pointer; list-style: none; }
+  :is(.quick-actions, .adv-box) summary::-webkit-details-marker { display: none; }
+  :is(.quick-actions, .adv-box) summary:hover { color: var(--accent-strong); }
+  :is(.quick-actions, .adv-box)[open] summary :global(svg) { transform: rotate(90deg); }
   .number { color: var(--text-faint); font-weight: 400; font-variant-numeric: tabular-nums; }
   .features { padding-bottom: 8px; }
   .feature { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 10px; text-align: left; font-size: .94em; border-radius: var(--radius-sm); }
@@ -232,7 +247,7 @@
   .shell-panel { display: flex; flex-direction: column; gap: 10px; padding: 12px 18px 14px; }
   .obs-theme-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text); }
   .obs-theme-row select { padding: 4px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); font: inherit; }
-  .adv-box { border-block: 1px solid var(--border); padding: 4px 0; }
-  .adv-box summary { cursor: pointer; font-size: calc(12.5px * var(--ui-scale, 1)); font-weight: 600; color: var(--text-muted); padding: 4px 0; }
+  .adv-box { border-block: 1px solid var(--border); }
+  .adv-box .number { margin-left: auto; white-space: nowrap; }
   .adv-inner { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
 </style>

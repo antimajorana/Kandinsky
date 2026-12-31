@@ -200,7 +200,9 @@ function watchDirty(id: string, fn: (d: boolean) => void): () => void {
   if (!set) dirtyWatchers.set(id, (set = new Set()));
   set.add(fn);
   fn(!!app.dirty[id]);
-  return () => set!.delete(fn);
+  return () => {
+    if (set.delete(fn) && !set.size) dirtyWatchers.delete(id);
+  };
 }
 export function setDirty(id: string, dirty: boolean): void {
   if (!!app.dirty[id] === dirty) return;

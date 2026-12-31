@@ -1,8 +1,8 @@
-# Kandinsky public beta
+# Kandinsky 1.0
 
-[Windows download and setup](guides/BETA.md) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/antimajorana/Kandinsky/issues/new?template=bug.yml) · [Give feedback](https://github.com/antimajorana/Kandinsky/issues/new?template=feedback.yml)
+[Windows download and setup](guides/WINDOWS.md) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/antimajorana/Kandinsky/issues/new?template=bug.yml) · [Give feedback](https://github.com/antimajorana/Kandinsky/issues/new?template=feedback.yml)
 
-## In this beta
+## In this release
 
 - Get back to a note or PDF from Home. File loose notes and review captured links in Inbox.
 - Start a personal note from a template, set a writing goal or schedule a local reminder.
@@ -10,7 +10,7 @@
 - Review an Obsidian or Notion import before copying it into your vault.
 - Track background file indexing, check plugin health and review a bug report before sharing.
 
-## What needs testing before a stable release
+## Ongoing checks
 
 1. Confirm keyboard, high-contrast and screen reader behavior on different Windows installations.
 2. Compare startup, editing, long browsing sessions and large folders across devices. The automated large workspace uses simulated listings. It cannot predict every disk or network folder.
@@ -19,8 +19,8 @@
 
 ## Known limitations
 
-- The Windows beta shares an installation and profile with the regular app. Windows may warn about an unsigned installer. See the [release notes](https://github.com/antimajorana/Kandinsky/releases) for signature status.
-- Personal reminders require an open workspace to deliver alerts. They do not wake a closed application. They and writing goals stay in the local profile.
+- The Windows installer shares a profile with prior beta versions. Windows may warn about an unsigned installer. See the [release notes](https://github.com/antimajorana/Kandinsky/releases) for signature status.
+- Personal reminders and writing goals stay in the local profile. Windows can schedule anonymous reminders when the app is closed if you opt in. Other platforms require an open workspace. Editing a file name outside Kandinsky can leave preferences at its old path.
 - Some sites require an external browser. Install only trusted plugins. Health checks report known loading and helper problems and cannot certify a plugin's behavior.
 - Imports depend on the files included in an export. See [compatibility](guides/COMPATIBILITY.md) for unsupported Notion features and Obsidian plugins.
 - See [Security](SECURITY.md) before sharing any sensitive information. If a private reporting channel is unavailable, keep the details private.

@@ -130,7 +130,7 @@ for (const [p, title] of Object.entries(TODAY_PARTS)) registerBlock(svelteBlock(
 registerBlock(lazyBlock("settings", "Settings page", () => import("../components/settings/SettingsBlock.svelte"), (c) => ({ src: c.src })));
 registerBlock(lazyBlock("search", "Saved search", () => import("../components/views/SearchBlock.svelte"), (c) => ({ src: c.src, doc: c.doc })));
 registerBlock({ ...lazyBlock("review", "Review (notes waiting, one at a time)", () => import("../components/views/Review.svelte"), (c) => ({ src: c.src, doc: c.doc })), icon: "check", card: true });
-registerBlock({ ...lazyBlock("captures", "Captures (every capture, to triage)", () => import("../components/views/Captures.svelte"), (c) => ({ src: c.src })), icon: "inbox", card: true });
+registerBlock({ ...lazyBlock("captures", "Captures to review", () => import("../components/views/Captures.svelte"), (c) => ({ src: c.src })), icon: "inbox", card: true });
 registerBlock({ ...lazyBlock("sync-conflicts", "Sync conflicts (copies Syncthing left to settle)", () => import("../components/views/SyncConflicts.svelte"), () => ({})), icon: "refresh", card: true });
 // what must be done by a day (the core's `from: deadlines`, lib/deadlines.ts): a task list grouped Overdue · Today · This
 // week · Later; the block's own options (`horizon`, `scheduled`, `limit`) go with the query

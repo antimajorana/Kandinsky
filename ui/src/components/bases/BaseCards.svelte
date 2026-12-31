@@ -9,7 +9,8 @@
   import { classifyStatus, effectiveColumnFormat, type StatusTone } from "../../lib/base-format";
   import { context, setHover } from "../../lib/context.svelte";
   import { groupRows, NO_VALUE } from "../../lib/base-groups";
-  import { blobUrl, thumbUrl } from "../../lib/raw";
+  import { blobUrl, thumbUrl, pdfThumbUrl } from "../../lib/raw";
+  import { loadPicture } from "../../lib/visible-images";
   import type { BaseView } from "../../lib/gen/BaseView";
 
   let { view }: { view: BaseView } = $props();
@@ -35,8 +36,23 @@
     return effectiveColumnFormat(groupCol) === "status" || t !== "other" ? t : null;
   }
   // a vault picture through the API (its header-guarded routes give blob: URLs), downscaled where the core can
-  const src = (img: string): Promise<string> =>
-    /^https?:\/\//.test(img) ? Promise.resolve(img) : /\.svg$/i.test(img) ? blobUrl(img) : thumbUrl(img, 480).catch(() => blobUrl(img));
+  function src(img: string, signal: AbortSignal): Promise<string> {
+    if (/^https?:\/\//.test(img)) return Promise.resolve(img);
+    if (/\.svg$/i.test(img)) return blobUrl(img, signal);
+    if (/\.pdf$/i.test(img)) return pdfThumbUrl(img, 480, signal);
+    return thumbUrl(img, 480, signal).catch(() => blobUrl(img, signal));
+  }
+  function cover(node: HTMLImageElement, path: string) {
+    let stop = loadPicture(node, signal => src(path, signal));
+    return {
+      update(next: string) {
+        stop();
+        node.removeAttribute("src");
+        stop = loadPicture(node, signal => src(next, signal));
+      },
+      destroy() { stop(); },
+    };
+  }
 </script>
 
 <div class="scroll">
@@ -60,7 +76,7 @@
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
     <article class="card" class:lit={lit(r.path)} data-preview-path={r.path} onmouseenter={() => hoverIn(r.path)} onmouseleave={hoverOut} onclick={() => openPath(r.path)}>
       {#if view.image}
-        <div class="cover">{#if r.image}{#await src(r.image) then u}<img src={u} alt="" loading="lazy" />{/await}{/if}</div>
+        <div class="cover">{#if r.image}<img use:cover={r.image} alt="" />{/if}</div>
       {/if}
       <button type="button" class="title" onclick={(e) => { e.stopPropagation(); openPath(r.path); }}>{nameAt >= 0 && r.cells[nameAt].t === "link" ? r.cells[nameAt].text : shownName(r.path)}</button>
       {#each r.cells as c, i (i)}

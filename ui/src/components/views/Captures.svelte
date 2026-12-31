@@ -21,8 +21,7 @@
   import { renderInlineMarkdown } from "../../lib/markdown";
   import { pick } from "../../lib/palette.svelte";
   import { openQuickCapture } from "../../lib/quick-capture.svelte";
-  import { keysOf } from "../../lib/keymap.svelte";
-  import { chordLabel } from "../../lib/keys";
+  import EmptyState from "../EmptyState.svelte";
   import { dirOf, shownName, shownPath } from "../../lib/paths";
   import { followRenderedLink } from "../../lib/rendered-links";
   import { settings } from "../../lib/settings.svelte";
@@ -70,16 +69,27 @@
   let list = $state<HTMLElement>();
   const dayLabel = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "Undated");
   const STATE: Record<CaptureState, { label: string; icon: IconName | null }> = {
-    open: { label: "To triage", icon: null }, task: { label: "Task", icon: null }, done: { label: "Done", icon: "check" },
+    open: { label: "To review", icon: null }, task: { label: "Task", icon: null }, done: { label: "Done", icon: "check" },
     filed: { label: "Filed", icon: "arrow-right" }, dismissed: { label: "Dismissed", icon: "minus" },
   };
 
+  let request = 0;
   async function load() {
-    try { const l = await api.captures(); items = l.items; open = l.open; error = ""; }
-    catch (e) { error = errText(e); }
+    // A watcher refresh can finish after a later triage or retry.
+    const id = ++request;
+    try {
+      const l = await api.captures();
+      if (request !== id) return;
+      items = l.items;
+      open = l.open;
+      error = "";
+    } catch (e) {
+      if (request !== id) return;
+      error = errText(e);
+    }
     const first = !loaded;
     loaded = true;
-    if (first) void takeKeys();
+    if (first && !error) void takeKeys();
   }
   /** Opened: the first row has the keys at once — unless something is being typed elsewhere (a layout restored). */
   async function takeKeys() {
@@ -88,7 +98,7 @@
     await focusAt(at);
   }
   const tabs = $derived.by(() => {
-    const filters: [Show, string, number][] = [["open", "To triage", open], ["tasks", "Tasks", tasks], ["all", "All", items.length]];
+    const filters: [Show, string, number][] = [["open", "To review", open], ["tasks", "Tasks", tasks], ["all", "All", items.length]];
     if (inbox) filters.push(["links", "Links", items.filter(SHOWN.links).length]);
     return filters;
   });
@@ -109,18 +119,32 @@
   async function focusAt(i: number) {
     at = Math.max(0, Math.min(i, shown.length - 1));
     await tick();
-    // no row (an empty tab): the list itself keeps the keys, so h/l still reach the other tabs
-    (list?.querySelector<HTMLElement>(`[data-i="${at}"]`) ?? section)?.focus();
+    // On an empty tab, keep the keys on the selected filter so arrow navigation still works.
+    (list?.querySelector<HTMLElement>(`[data-i="${at}"]`) ?? section?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? section)?.focus();
   }
   function onkeydown(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input, textarea, [contenteditable], [data-loose-notes]")) return;
     const k = e.key;
+    if ((e.target as HTMLElement).matches('[role="tab"]')) {
+      const active = tabs.findIndex(([s]) => s === show);
+      const next = k === "Home" ? 0 : k === "End" ? tabs.length - 1 :
+        k === "ArrowRight" ? (active + 1) % tabs.length : k === "ArrowLeft" ? (active + tabs.length - 1) % tabs.length : -1;
+      if (next >= 0) {
+        e.preventDefault();
+        chosen = tabs[next][0];
+        at = 0;
+        section?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+        return;
+      }
+    }
     // the tabs work on an empty list too
     const tab = tabs.findIndex(([s]) => s === show), to = k === "h" || k === "ArrowLeft" ? tab - 1 : k === "l" || k === "ArrowRight" ? tab + 1 : "1234".indexOf(k);
     if (to >= 0 && to < tabs.length && (k === "h" || k === "l" || k.startsWith("Arrow") || "1234".includes(k))) { e.preventDefault(); void showTab(tabs[to][0]); return; }
     if ((e.target as HTMLElement).closest("button")) return;
     const c = shown[at];
     if (!c) return;
+    // A held shortcut must not apply to the next capture when the current one leaves the list.
+    if (e.repeat && ["t", "f", "c", "w", "d", "x", "u", "Delete"].includes(k)) { e.preventDefault(); return; }
     const can = { open: c.state === "open", live: c.state === "open" || c.state === "task" };
     if (k === "g" || k === "Home") void focusAt(0);
     else if (k === "G" || k === "End") void focusAt(shown.length - 1);
@@ -139,16 +163,24 @@
     e.preventDefault();
   }
 
+  async function refreshAfterAction(c: CaptureItem) {
+    // The old row stays interactive until its refreshed state arrives, even after the write succeeds.
+    try { await load(); }
+    finally {
+      busy.delete(key(c));
+      busy = new Set(busy);
+    }
+  }
+
   async function triage(c: CaptureItem, action: TriageAction, byKey = false) {
+    if (busy.has(key(c))) return;
     busy = new Set(busy).add(key(c));
     try {
       await api.triageCapture({ path: c.path, line: c.line, source: c.source, action });
       if (action.kind === "delete") toast("Capture deleted", "Kept in the vault's .kandinsky/trash/.");
     }
-    catch (e) { toast("Could not triage the capture", /409/.test(String(e)) ? "The line changed since it was listed — shown again as it is now." : errText(e), "error"); }
-    busy.delete(key(c));
-    busy = new Set(busy);
-    await load();
+    catch (e) { toast("Could not update this capture", /409/.test(String(e)) ? "The line changed since it was listed — shown again as it is now." : errText(e), "error"); }
+    await refreshAfterAction(c);
     if (byKey) await focusAt(at); // the next capture has moved into this place
   }
   /** The plugin that files things as their notes (`provides = ["catalog"]`), asked by role, never by id. */
@@ -186,7 +218,7 @@
   /** One of the catalog's tools on the capture's text, then the capture linked to the note it made; the note (with
    *  Open) or the catalog's reason shown. */
   async function byCatalog(c: CaptureItem, tool: "add" | "download", done: string, failed: string) {
-    if (!catalog) return;
+    if (!catalog || busy.has(key(c))) return;
     busy = new Set(busy).add(key(c));
     try {
       const r = (await api.pluginTool(catalog.id, tool, { text: c.text })) as { path?: string; file?: string; error?: string };
@@ -194,12 +226,11 @@
       await api.triageCapture({ path: c.path, line: c.line, source: c.source, action: { kind: "link", note: r.path } });
       toast(done, r.file ? `${shownName(r.path)} · ${shownPath(r.file)}` : shownName(r.path), "success", 4500, { label: "Open", run: () => openPath(r.path!) });
     } catch (e) { toast(failed, /409/.test(String(e)) ? "The line changed since it was listed — shown again as it is now." : errText(e), "error"); }
-    busy.delete(key(c));
-    busy = new Set(busy);
-    await load();
+    await refreshAfterAction(c);
   }
   /** "File into…": an existing note, or a new one named as typed (in the notes folder). */
   function fileInto(c: CaptureItem) {
+    if (busy.has(key(c))) return;
     const dir = (settings.config?.notes.dir ?? "notes").replace(/\/+$/, "");
     pick({
       placeholder: `File “${c.text.slice(0, 60)}” into…`, tag: "Note", icon: "file-text",
@@ -223,18 +254,26 @@
   {#if inbox}<LooseNotes/>{/if}
   <header>
     <span class="label">Captures</span>
-    {#if inbox}<button class="link" onclick={() => openQuickCapture()}>+ Capture</button>{/if}
+    {#if inbox && shown.length}<button class="link" onclick={() => openQuickCapture()}>+ Capture</button>{/if}
     <div class="tabs kandinsky-seg" role="tablist" aria-label="Which captures">
       {#each tabs as [s, label, n] (s)}
-        <button role="tab" class:on={show === s} aria-selected={show === s} onclick={() => void showTab(s)}>{label}<span class="n">{n}</span></button>
+        <button role="tab" tabindex={show === s ? 0 : -1} class:on={show === s} aria-selected={show === s} onclick={() => void showTab(s)}>{label}<span class="n">{n}</span></button>
       {/each}
     </div>
   </header>
-  {#if error}<p class="view-error">{error}</p>
-  {:else if loaded && !shown.length}
-    <p class="empty">{show === "open" ? "Nothing to triage: every capture has found its place." : show === "tasks" ? "No open tasks among the captures." : show === "links" ? "Capture a web address or a note link to see it here." : "Nothing captured yet."}
-      <!-- the next step, not a dead end: capturing is what fills this list -->
-      <button class="link" onclick={() => openQuickCapture()}>Capture something</button>{#if keysOf("ui.capture")}<kbd class="keys-only">{chordLabel(keysOf("ui.capture")!).join(" ")}</kbd>{/if}</p>
+  {#if error}
+    <div class="kandinsky-notice error" role="alert">
+      <strong>Couldn’t load captures</strong>
+      {error}
+      <button type="button" class="kandinsky-btn" onclick={() => { error = ""; loaded = false; void load(); }}>Try again</button>
+    </div>
+  {:else if !loaded}
+    <p class="kandinsky-loading" role="status">Loading captures…</p>
+  {:else if !shown.length}
+    <EmptyState compact icon="inbox"
+      title={show === "tasks" ? "No open tasks" : show === "links" ? "No saved links" : show === "open" && items.length ? "All caught up" : "No captures yet"}
+      reason={show === "links" ? "Capture a web address or a note link to see it here." : show === "tasks" ? "Turn a capture into a task to track it here." : "Save an idea, link or task now and organize it later."}
+      actionLabel="Quick capture" onAction={() => openQuickCapture()} />
   {:else}
     <p class="keys" aria-hidden="true"><kbd>j</kbd><kbd>k</kbd> move · <kbd>h</kbd><kbd>l</kbd> tabs · <kbd>t</kbd> task · <kbd>f</kbd> file · {#if catalog}<kbd>c</kbd> catalogue · <kbd>w</kbd> download a file link · {/if}<kbd>d</kbd> dismiss · <kbd>x</kbd> done · <kbd>u</kbd> reopen · <kbd>Del</kbd> delete · <kbd>Enter</kbd> open</p>
     <div class="list" bind:this={list}>
@@ -244,7 +283,7 @@
         {#each g.rows as c (key(c))}
           {@const i = indexOf.get(key(c)) ?? 0}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex (the row is the list's keys' target: j/k, t, f, d) -->
-          <li class="row st-{c.state}" class:busy={busy.has(key(c))} data-state={c.state} data-i={i} tabindex={i === Math.min(at, shown.length - 1) ? 0 : -1}
+          <li class="row st-{c.state}" class:busy={busy.has(key(c))} aria-busy={busy.has(key(c))} data-state={c.state} data-i={i} tabindex={i === Math.min(at, shown.length - 1) ? 0 : -1}
             onfocus={(e) => { if (e.target === e.currentTarget) at = i; }}>
             <span class="time">{c.time ?? ""}</span>
             <span class="mark" title={STATE[c.state].label}>
@@ -276,7 +315,7 @@
                 <button class="act" onclick={() => fileInto(c)} title="Add it to a note, and link it from here"><Icon name="arrow-right" size={13} />File…</button>
                 <button class="act" onclick={() => triage(c, { kind: "dismiss" })} title="Seen; nothing to do ([-])"><Icon name="close" size={13} />Dismiss</button>
               {:else}
-                <button class="act" onclick={() => triage(c, { kind: "reopen" })} title="Back to the captures to triage"><Icon name="undo" size={13} />Reopen</button>
+                <button class="act" onclick={() => triage(c, { kind: "reopen" })} title="Return this capture to the review list"><Icon name="undo" size={13} />Reopen</button>
               {/if}
               <button class="act del" onclick={() => triage(c, { kind: "delete" })} title="Delete it: out of the log, kept in .kandinsky/trash/ (Delete)" aria-label="Delete: {c.text}"><Icon name="trash" size={13} /></button>
             </span>
@@ -319,8 +358,6 @@
   .row:hover .acts, .row:focus-within .acts { opacity: 1; }
   .act { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 8px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: calc(12px * var(--ui-scale, 1)); }
   .act:hover { background: var(--bg-hover); border-color: var(--border-strong); }
-  .empty { margin: 6px 0; color: var(--text-muted); }
-  .empty .link { margin: 0 6px 0 8px; }
   .captures:focus { outline: none; } /* holding the keys for an empty tab: the chosen tab says where they are */
   .row:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 1px; border-radius: var(--radius-sm); }
   /* always laid out, shown while the list has the keys: appearing must not move the rows under a click */

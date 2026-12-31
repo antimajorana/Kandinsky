@@ -1,9 +1,7 @@
-// Reactive Notifications & Vault Inbox store: plugin notification sources (`notifications/*.md`),
-// sync conflict & unsaved rescue notices, and recent captures.
+// Notifications hold messages and alerts. Inbox loads captures only when a user opens it.
 import { api } from "./api";
 import { on, touches } from "./bus";
 import { openPath } from "./dock";
-import type { CaptureItem } from "./gen/CaptureItem";
 import { shownName } from "./paths";
 import { reminders } from "./personal-reminders.svelte";
 import { frontmatterOf } from "./property-model";
@@ -72,9 +70,6 @@ class NotificationsInboxStore {
   pluginUnread = $state<number | null>(null);
   sources = $state<NotificationSource[]>([]);
   fileNotices = $state<SyncNotice[]>([]);
-  captures = $state<CaptureItem[]>([]);
-  openCapturesCount = $state(0);
-
   readonly unreadMessages = $derived.by(() => {
     if (this.sources.length > 0) return this.sources.reduce((sum, s) => sum + s.unread, 0);
     return this.pluginUnread ?? 0;
@@ -100,12 +95,11 @@ export async function refreshInbox(): Promise<void> {
   notificationsInbox.loading = true;
   const folder = notificationsInbox.folder.replace(/^\/+|\/+$/g, "") || "notifications";
   try {
-    const [hasFolder, allFiles, rescueFiles, recoveryFiles, capList] = await Promise.all([
+    const [hasFolder, allFiles, rescueFiles, recoveryFiles] = await Promise.all([
       api.exists(folder).catch(() => false),
       listVault().catch(() => [] as string[]),
       walkDirFiles(".kandinsky/rescue", 3),
       walkDirFiles(".kandinsky/cache/recovery", 3),
-      api.captures().catch(() => ({ items: [] as CaptureItem[], open: 0, total: 0 })),
     ]);
     const treeEntries = hasFolder ? await api.tree(folder, false).catch(() => []) : [];
     const mdEntries = treeEntries.filter((e) => e.kind === "file" && /\.md$/i.test(e.name));
@@ -147,8 +141,6 @@ export async function refreshInbox(): Promise<void> {
       }),
     ];
     notificationsInbox.fileNotices = [...conflicts, ...rescues];
-    notificationsInbox.captures = capList.items.slice(0, 12);
-    notificationsInbox.openCapturesCount = capList.open;
     notificationsInbox.ready = true;
   } finally {
     if (seq === refreshSeq) notificationsInbox.loading = false;
@@ -173,8 +165,8 @@ export function openNotificationSource(path: string): void {
 export async function requestNotificationsSync(): Promise<void> {
   notificationsInbox.syncing = true;
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("kandinsky:notifications-sync-request"));
-  await refreshInbox();
-  notificationsInbox.syncing = false;
+  try { await refreshInbox(); }
+  finally { notificationsInbox.syncing = false; }
 }
 
 export function openNotificationsModal(): void { notificationsInbox.modalOpen = true; void refreshInbox(); }
@@ -195,7 +187,7 @@ if (typeof window !== "undefined") {
   onFilesAddedOrRemoved(() => scheduleRefresh(500), 500);
   on("fs", (e) => {
     const f = `${notificationsInbox.folder}/`;
-    if (touches(e.paths, (p) => p.startsWith(f) || p.startsWith("inbox/") || p.includes("sync-conflict") || p.startsWith(".kandinsky/rescue"))) scheduleRefresh(450);
+    if (touches(e.paths, (p) => p.startsWith(f) || p.startsWith(".kandinsky/cache/recovery/") || p.includes("sync-conflict") || p.startsWith(".kandinsky/rescue"))) scheduleRefresh(450);
   });
   setTimeout(() => void refreshInbox(), 120);
 }

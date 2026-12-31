@@ -2,6 +2,7 @@
   import { releaseCanvases } from "../lib/release-canvases";
   import { loadRaw, save, saveRaw } from "../lib/prefs";
   import { pdfPosKey, pdfPosition } from "../lib/pdf-position";
+  import { beforeReaderMove } from "../lib/file-progress";
   import { notedPlace, readingNote, writePlace } from "../lib/pdf-reading";
   import { superOf } from "../lib/keys";
   let lastUsed: HTMLElement | null = null; // the PDF pane the pointer was last in (see onWin below)
@@ -172,6 +173,7 @@
 
   // per-viewer conveniences (which page, which zoom, dark pages): browser storage, never required
   const posKey = () => pdfPosKey(spec.path);
+  let moved = false;
   let posTimer = 0;
   const positionOf = (reader: Reader) => ({ ...reader.where(), scale: String(reader.zoom), t: Date.now() });
   let latestPosition: ReturnType<typeof positionOf> | null = null;
@@ -185,7 +187,7 @@
     if (panel.isActive) tellWhere({ path: spec.path, page: position.page });
   }
   function rememberPosition() {
-    if (!r || !container?.clientWidth) return; // hidden: nothing being read to remember
+    if (moved || !r || !container?.clientWidth) return; // hidden: nothing being read to remember
     latestPosition = positionOf(r);
     clearTimeout(posTimer);
     posTimer = window.setTimeout(() => {
@@ -563,6 +565,11 @@
   }
 
   onMount(() => {
+    const offMove = beforeReaderMove(spec.path, () => {
+      moved = true;
+      clearTimeout(posTimer);
+      if (posTimer) writePosition();
+    });
     void openViewer();
     const offActive = panel.onDidActiveChange((e) => { if (e.isActive && r) requestAnimationFrame(takeFreeKeys); });
     const onSelChange = () => { clearTimeout(selTimer); selTimer = window.setTimeout(() => void syncSelection(), 60); };
@@ -586,6 +593,7 @@
     });
     ro.observe(container);
     return () => {
+      offMove();
       disposed = true;
       document.removeEventListener("selectionchange", onSelChange);
       marks?.stop(); offPan(); offActive.dispose(); pdfPages.delete(panel.id); ro.disconnect(); clearTimeout(posTimer); clearTimeout(exportTimer); clearTimeout(selTimer);
