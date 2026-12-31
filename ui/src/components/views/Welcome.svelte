@@ -4,7 +4,11 @@
   import { askNewNote } from "../../lib/notes-system";
   import { openPath } from "../../lib/dock";
   import { folders, journalTitle } from "../../lib/research.svelte";
-  import { shownName } from "../../lib/paths";
+  import { basename, dirOf, shownName } from "../../lib/paths";
+  import { lastLine } from "../../lib/editor/places";
+  import { pdfPosition } from "../../lib/pdf-position";
+  import { exists } from "../../lib/vault-files";
+  import { openCaptures } from "../../lib/quick-capture.svelte";
   import { fileIcon } from "../../lib/panes";
   import Icon from "../Icon.svelte";
   import type { IconName } from "../../lib/panes";
@@ -48,6 +52,20 @@
     if (expanded && !requested) { requested = true; void load(); }
   }
   const recent = $derived(recentFiles().filter(path => path !== doc && !path.startsWith(".")).slice(0, 3));
+  function detail(path: string) {
+    const folder = dirOf(path);
+    const page = /\.pdf$/i.test(path) && pdfPosition(path)?.page;
+    const line = !page && lastLine(path);
+    return [folder && basename(folder), page ? `Page ${page}` : line ? `Line ${line}` : ""].filter(Boolean).join(" · ");
+  }
+  async function resume(path: string) {
+    if (!(await exists(path))) {
+      toast("Could not open recent file", `Check the connection or use Search to find ${shownName(path)}.`, "error");
+      return;
+    }
+    // Let the viewer restore the exact caret and scroll position, including PDF zoom.
+    openPath(path);
+  }
 
   async function install(p: Available) {
     busy = p.id;
@@ -71,10 +89,13 @@
   <div class="strip">
     <div class="resume">
       {#if recent.length}
-        <span class="caption">Recent</span>
+        <span class="caption">Continue</span>
         {#each recent as path (path)}
-          <button class="quick" title={path} onclick={() => openPath(path)}>
-            <Icon name={fileIcon(path)} size={15}/><span>{path.startsWith(folders[0]) ? journalTitle(path) : shownName(path)}</span>
+          {@const context = detail(path)}
+          <button class="quick" title={path} onclick={() => void resume(path)}>
+            <Icon name={fileIcon(path)} size={15}/><span>{path.startsWith(folders[0]) ? journalTitle(path) : shownName(path)}
+              {#if context}<small>{context}</small>{/if}
+            </span>
           </button>
         {/each}
       {:else}
@@ -84,6 +105,8 @@
         {/each}
       {/if}
     </div>
+    <button class="guide" title="Inbox" aria-label="Inbox" onclick={openCaptures}><Icon name="inbox" size={15}/><span>Inbox</span></button>
+    <button class="guide" title="Saved searches" aria-label="Saved searches" onclick={() => run("ui.search.saved")}><Icon name="bookmark" size={15}/><span>Saved searches</span></button>
     <h2><button class="guide" aria-expanded={expanded} onclick={toggle}>
       Getting started <Icon name={expanded ? "chevron-down" : "chevron"} size={14}/>
     </button></h2>
@@ -132,15 +155,22 @@
   .quick, .guide { padding: 7px 8px; border-radius: var(--radius); }
   .quick { color: var(--text); font-size: calc(13px * var(--ui-scale,1)); }
   .quick.first { background:var(--accent-soft); color:var(--accent-strong); font-weight:550; }
-  .quick span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .quick span, .quick small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .quick span { text-align: left; }
+  .quick small { display: block; font-size: .86em; color: var(--text-muted); margin-top: 2px; }
   .quick :global(svg) { color: var(--accent-strong); }
   .guide:hover, .quick:hover { background: var(--bg-hover); color: var(--heading); }
-  @container (max-width: 620px) {
+  @container (max-width: 850px) {
+    .guide span { display: none; }
+  }
+  @container (max-width: 670px) {
     .quick:nth-of-type(n+3), .caption { display: none; }
     .resume { gap: 0; }
     .quick, .guide { min-height: 38px; padding: 5px 4px; gap: 4px; }
   }
-  @container (max-width: 435px) { .quick:nth-of-type(n+2) { display: none; } }
+  @container (max-width: 480px) { .quick:nth-of-type(n+2) { display: none; } .strip { gap: 4px; } }
+  @container (max-width: 365px) { .strip { flex-wrap: wrap; } .resume { flex: 1 1 100%; } .guide span { display: inline; } }
+  @container (max-width: 315px) { .guide span { display: none; } }
   h3 { margin: 6px 0 0; font-size: .78em; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-faint); }
   .tour { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
   .stop { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "icon name key" "what what what"; align-items: center; gap: 4px 8px;

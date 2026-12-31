@@ -5,6 +5,7 @@ import { on, touches } from "./bus";
 import { openPath } from "./dock";
 import type { CaptureItem } from "./gen/CaptureItem";
 import { shownName } from "./paths";
+import { reminders } from "./personal-reminders.svelte";
 import { frontmatterOf } from "./property-model";
 import { app, toast } from "./state.svelte";
 import { errText } from "./text";
@@ -63,6 +64,7 @@ async function walkDirFiles(rootDir: string, maxDepth = 3): Promise<TreeEntry[]>
 
 class NotificationsInboxStore {
   modalOpen = $state(false);
+  showReminders = $state(false);
   loading = $state(false);
   syncing = $state(false);
   ready = $state(false);
@@ -86,7 +88,8 @@ class NotificationsInboxStore {
     return [...offline, ...this.fileNotices];
   });
 
-  readonly totalBadgeCount = $derived(this.unreadMessages + this.syncNotices.length);
+  readonly dueReminders = $derived(reminders.items.filter(r => r.notified).length);
+  readonly totalBadgeCount = $derived(this.unreadMessages + this.syncNotices.length + this.dueReminders);
 }
 
 export const notificationsInbox = new NotificationsInboxStore();
@@ -175,7 +178,8 @@ export async function requestNotificationsSync(): Promise<void> {
 }
 
 export function openNotificationsModal(): void { notificationsInbox.modalOpen = true; void refreshInbox(); }
-export function closeNotificationsModal(): void { notificationsInbox.modalOpen = false; }
+export function openReminders(): void { notificationsInbox.showReminders = true; openNotificationsModal(); }
+export function closeNotificationsModal(): void { notificationsInbox.modalOpen = false; notificationsInbox.showReminders = false; }
 
 let debounceT: ReturnType<typeof setTimeout> | undefined;
 const scheduleRefresh = (ms = 400) => { clearTimeout(debounceT); debounceT = setTimeout(() => void refreshInbox(), ms); };

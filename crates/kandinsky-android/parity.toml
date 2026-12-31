@@ -32,6 +32,7 @@
 "ui.library" = { page = true, note = "planned native with the libraries (§4)" }
 "ui.capture" = { native = "CaptureActivity", note = "the phone's capture: the + long press, the Quick Settings tile, the share target; the page's popup runs too" }
 "ui.capture-bar" = "page"
+"ui.reminders" = "page"
 "ui.captures" = "page"
 "ui.close" = { native = "KandinskyActivity", note = "the ⋮ menu's Close this file and the open files' sheet" }
 "ui.fullscreen" = { native = "KandinskyActivity", note = "the ⋮ menu's Fullscreen" }
@@ -74,6 +75,7 @@
 "ui.vault.mirror" = "page"
 "ui.bookmark.add" = "page"
 "ui.bookmarks" = "page"
+"ui.search.saved" = "page"
 "ui.bookmarks.edit" = "page"
 "ui.workspace.save" = "page"
 "ui.workspace.switch" = "page"

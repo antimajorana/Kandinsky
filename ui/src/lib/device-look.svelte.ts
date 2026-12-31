@@ -15,6 +15,19 @@ interface Kept { own: boolean; ui: Partial<Ui> }
 const kept = load<Kept>(KEY, { own: false, ui: {} });
 export const deviceLook = $state<Kept>({ own: kept.own === true, ui: kept.ui && typeof kept.ui === "object" ? kept.ui : {} });
 
+// Desktop spacing is a property of the screen. A compact sidebar must never shrink a phone's touch targets.
+const DENSITY = "kandinsky.compact-navigation";
+export const navigation = $state({ compact: load<boolean>(DENSITY, false) === true });
+function drawDensity(): void {
+  if (typeof document !== "undefined") document.documentElement.classList.toggle("compact-navigation", navigation.compact);
+}
+drawDensity();
+export function setCompactNavigation(on: boolean): void {
+  navigation.compact = on;
+  drawDensity();
+  save(DENSITY, on);
+}
+
 let changed: () => void = () => {};
 /** settings.svelte.ts: called after every change here, to draw the look again. */
 export function onDeviceLook(f: () => void): void { changed = f; }
@@ -43,6 +56,11 @@ export function setOwnLook(on: boolean): void {
 }
 export function setDeviceLook(path: string, value: unknown): void {
   (deviceLook.ui as Record<string, unknown>)[path.slice(3)] = value;
+  keep();
+}
+/** Apply related colours together so the window is repainted only once. */
+export function setDeviceColours(colours: Pick<Ui, "theme" | "palette" | "palette_dark" | "accent">): void {
+  Object.assign(deviceLook.ui, colours);
   keep();
 }
 /** Back to the vault's value. */

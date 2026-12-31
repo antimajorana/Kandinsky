@@ -213,10 +213,14 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
     last = { head: view.state.selection.main.head, top: last?.top ?? view.viewport.from };
     view.requestMeasure({ key: readKey, read: (v) => { if (v.dom.isConnected && last) last = { ...last, top: topIn(v) }; } });
   };
+  const savePlace = (p: Place) => {
+    const line = view.state.doc.lineAt(Math.min(p.head, view.state.doc.length)).number;
+    keepPlace(o.path, { ...p, line });
+    return line;
+  };
   keep = () => { read(); clearTimeout(keepTimer); keepTimer = setTimeout(() => {
     if (destroyed || !last) return;
-    keepPlace(o.path, last);
-    const line = view.state.doc.lineAt(Math.min(last.head, view.state.doc.length)).number;
+    const line = savePlace(last);
     for (const f of placeHooks) f(o.path, line); // the other devices hear the line (lib/where.svelte.ts)
   }, 500); };
   if (left) {
@@ -321,7 +325,7 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
     problems: () => (md || !lastProblems ? null : countProblems(view.state)),
     destroy() {
       read();
-      if (last) keepPlace(o.path, last);
+      if (last) savePlace(last);
       clearTimeout(keepTimer);
       destroyed = true;
       offSettings();

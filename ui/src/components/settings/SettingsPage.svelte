@@ -59,7 +59,9 @@
   );
   const advPanels = $derived((def?.panels ?? []).filter((p) => !PRIMARY_PANELS.has(p) && (devMode || !isDevSettingPanel(p))));
   const shownNext = $derived((def?.next ?? []).filter((n) => n.run !== "settings.newSnippet" || showSnippets));
-  const shownFields = $derived(page.fields.filter((f) => devMode || !isDevSettingField(f)));
+  // The installed-theme picker replaces the raw theme ID when choices are available.
+  const shownFields = $derived(page.fields.filter((f) => (devMode || !isDevSettingField(f)) &&
+    (f !== "ui.obsidian_theme" || !obsidianThemes.length)));
   const shownAdvFields = $derived(page.advancedFields.filter((f) => devMode || !isDevSettingField(f)));
 
   function next(n: NextRung) {
@@ -99,7 +101,7 @@
 
   {#each mainPanels.filter(p => p !== "preview") as panel (panel)}
     {#if panel === "about"}<BuildInfo />
-    {:else if panel === "device"}<DeviceLookPanel />
+    {:else if panel === "device"}<DeviceLookPanel hasThemeField={shownFields.includes("ui.theme")} />
     {:else if panel === "snippets"}<SnippetsPanel onnew={() => (naming = "snippet")} />
     {:else if panel === "templates"}<TemplatesPanel />
     {:else if panel === "keys"}<KeysPanel />
@@ -114,7 +116,7 @@
 
   {#if shownFields.length}
     <section class="fields" aria-label="{page.title} options">
-      {#if mainPanels.some(p => p !== "preview")}<h3>Options</h3>{/if}
+      {#if mainPanels.some(p => p !== "preview")}<h3>{page.page === "appearance" ? "Interface" : "Options"}</h3>{/if}
       {#each shownFields as path (path)}
         {#if path === "editor.prose_font"}
           <div class="style-link"><h3>Reading</h3><button class="btn" onclick={showReadingStyle}>Preview reading style…</button></div>

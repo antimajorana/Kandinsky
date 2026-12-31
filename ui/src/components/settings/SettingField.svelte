@@ -22,6 +22,7 @@
   import { errText } from "../../lib/text";
   import { stringKind } from "../../lib/settings-pages";
   import PaletteSwatches from "./PaletteSwatches.svelte";
+  import { radioKeys } from "../../lib/focus-return";
 
   let { path, schema: s }: { path: string; schema: Schema } = $props();
 
@@ -156,9 +157,10 @@
     {:else if s.type === "boolean"}
       <button id={path} class="switch" class:on={v === true} role="switch" aria-checked={v === true} aria-label={label} onclick={() => setValue(path, !v)}><span></span></button>
     {:else if opts && opts.length <= 4}
-      <div class="seg" role="radiogroup" id={path} aria-label={label}>
-        {#each opts as o (o.value)}
-          <button role="radio" aria-checked={v === o.value} class:on={v === o.value} title={o.note ? plain(o.note) : undefined} onclick={() => setValue(path, o.value)}>{choiceLabel(s, o.value)}</button>
+      {@const selected = Math.max(0, opts.findIndex(o => v === o.value))}
+      <div class="seg" role="radiogroup" id={path} aria-label={label} tabindex="-1" onkeydown={radioKeys}>
+        {#each opts as o, i (o.value)}
+          <button role="radio" aria-checked={v === o.value} tabindex={i === selected ? 0 : -1} class:on={v === o.value} title={o.note ? plain(o.note) : undefined} onclick={() => setValue(path, o.value)}>{choiceLabel(s, o.value)}</button>
         {/each}
       </div>
     {:else if opts}
@@ -327,6 +329,7 @@
   .seg button { padding: 4px 12px; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text-muted); border-right: 1px solid var(--border); }
   .seg button:last-child { border-right: 0; }
   .seg button:hover { background: var(--bg-hover); color: var(--text); }
+  .seg button:focus-visible { outline-offset: -2px; }
   .seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
   /* a phone: the words get the width; a control that does not fit beside them (a choice, a list, a text) goes under
      them, a switch stays at the right — by size, not by kind */

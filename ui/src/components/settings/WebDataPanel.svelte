@@ -6,6 +6,12 @@
 
   import { browserNames, rememberBrowser, rememberedBrowsers } from "../../lib/external-browser";
   import { toast } from "../../lib/state.svelte";
+  import { sweep } from "../../lib/hibernate";
+
+  function sleepInactive() {
+    const count = sweep(0, true);
+    toast(count ? `${count} web ${count === 1 ? "tab" : "tabs"} sleeping` : "No inactive web tabs to put to sleep");
+  }
 
   let rules = $state(desktopApp ? rememberedBrowsers() : []);
   function clearChoice(host: string) {
@@ -44,6 +50,9 @@
 
 {#if framesAnything || nativeWeb}
   <section class="settings-panel web-data">
+    <h3>Web tab memory</h3>
+    <p class="desc">Free memory now. Sleeping sites reload when you return. Visible tabs and detected edits stay open. Save any web forms first.</p>
+    <button class="btn btn-ghost" onclick={sleepInactive}>Sleep inactive web tabs</button>
     <h3>Sign-ins and site data</h3>
     <p class="desc">Web tabs keep cookies and other site data on this device. {nativeWeb ? "Close all web tabs before clearing. Separate browsing windows and external browsers have their own data." : "Clearing also signs you out of browsing windows."}</p>
     <button class="btn btn-ghost" disabled={busy} onclick={() => void forget()}><Icon name="trash" size={13} /> Forget sign-ins and site data…</button>

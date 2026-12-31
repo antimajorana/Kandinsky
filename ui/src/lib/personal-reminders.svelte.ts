@@ -1,0 +1,136 @@
+// Device-only reminders. A snooze moves the next alert, never the recurring schedule.
+import { vaultScoped } from "./api";
+import { app, toast } from "./state.svelte";
+import { untrack } from "svelte";
+import { localMinute } from "./local-day";
+
+export type Repeat = "once" | "daily" | "weekly";
+export type Reminder = { id: string; title: string; due: number; alert: number; repeat: Repeat; notified: boolean };
+// The desktop can reuse one origin for different folders across launches.
+const key = () => vaultScoped("kandinsky.reminders.v1:" + app.workspace?.root);
+export const reminders = $state<{ items: Reminder[]; error: string }>({ items: [], error: "" });
+const readError = "Unable to read reminders on this device. Existing data was left untouched.";
+
+function read(): boolean {
+  if (!app.workspace) { reminders.error = "Wait for the vault to finish loading."; return false; }
+  try {
+    const raw = JSON.parse(localStorage.getItem(key()) ?? "[]");
+    if (!Array.isArray(raw) || !raw.every(r => r && typeof r.id === "string" && typeof r.title === "string"
+      && Number.isFinite(new Date(r.due).getTime()) && typeof r.due === "number"
+      && Number.isFinite(r.alert) && ["once", "daily", "weekly"].includes(r.repeat) && typeof r.notified === "boolean")) throw Error();
+    reminders.items = raw;
+    if (reminders.error === readError) reminders.error = "";
+    return true;
+  } catch {
+    reminders.error = readError;
+    return false;
+  }
+}
+
+// Serialize writers where Web Locks are available. Always compare the original fields
+// against fresh storage so an older form or toast cannot replace a newer schedule.
+async function update(edit: (items: Reminder[]) => Reminder[] | null, original?: Reminder): Promise<boolean> {
+  const scope = key();
+  function commit(): boolean {
+    if (scope !== key() || !read()) return false;
+    if (original) {
+      const current = reminders.items.find(r => r.id === original.id);
+      if (!current) {
+        reminders.error = "This reminder was removed in another window.";
+        return false;
+      }
+      if (current.title !== original.title || current.repeat !== original.repeat
+        || current.due !== original.due || current.alert !== original.alert) {
+        reminders.error = "This reminder changed. Review the latest details and choose Reschedule again.";
+        return false;
+      }
+    }
+    const next = edit(reminders.items);
+    if (!next) return false;
+    next.sort((a,b) => a.alert - b.alert);
+    localStorage.setItem(scope, JSON.stringify(next));
+    reminders.items = next;
+    reminders.error = "";
+    return true;
+  }
+  try {
+    return navigator.locks ? await navigator.locks.request(scope, commit) : commit();
+  } catch {
+    reminders.error = "Unable to save reminders. Check the available space and local storage permissions.";
+    return false;
+  }
+}
+
+export async function saveReminder(title: string, value: string, repeat: Repeat, original?: Reminder): Promise<boolean> {
+  const d = new Date(value);
+  if (!title.trim() || !(d.getTime() > Date.now()) || localMinute(d) !== value) {
+    reminders.error = "Enter a title and a valid future time.";
+    return false;
+  }
+  const id = original?.id ?? crypto.getRandomValues(new Uint32Array(4)).join("-");
+  const task = { id, title: title.trim(), due: +d, alert: +d, repeat, notified: false };
+  return update(list => [...list.filter(r => r.id !== id), task], original);
+}
+
+export function snooze(original: Reminder) {
+  return update(list => list.map(r => r.id === original.id && r.notified
+    ? { ...r, alert: Date.now() + 600000, notified: false } : r), original);
+}
+
+export function finish(original: Reminder, remove = false) {
+  return update(list => list.flatMap(r => {
+    if (r.id !== original.id || (!remove && !r.notified)) return [r];
+    if (remove || r.repeat === "once") return [];
+    const next = new Date(r.due);
+    const step = r.repeat === "weekly" ? 7 : 1;
+    // Advance by calendar days so a change of clocks keeps the local hour.
+    do { next.setDate(next.getDate() + step); } while (+next <= Date.now());
+    return [{ ...r, due: +next, alert: +next, notified: false }];
+  }), original);
+}
+
+export function startPersonalReminders(): () => void {
+  let last: string | null | undefined;
+  async function tick() {
+    if (!app.workspace) return;
+    try {
+      const current = localStorage.getItem(key());
+      if (current !== last && read()) last = current;
+    } catch { read(); return; }
+    if (document.hidden || !reminders.items.some(r => !r.notified && r.alert <= Date.now())) return;
+    const due: Reminder[] = [];
+    if (!await update(list => {
+      // Another tab may have delivered the alert while this one waited for the lock.
+      if (document.hidden) return null;
+      const next = list.map(r => {
+        if (r.notified || r.alert > Date.now()) return r;
+        const delivered = { ...r, notified: true };
+        due.push(delivered);
+        return delivered;
+      });
+      return due.length ? next : null;
+    })) return;
+    for (const r of due) {
+      toast(r.title, "Reminder", "info", 30000, [
+        { label: "Snooze 10 min", run: async () => { if (!await snooze(r)) toast("Could not snooze", reminders.error, "error"); } },
+        { label: "Done", run: async () => { if (!await finish(r)) toast("Could not save", reminders.error, "error"); } },
+      ]);
+    }
+  }
+  const stop = $effect.root(() => {
+    $effect(() => {
+      if (app.workspace?.root) untrack(() => { last = undefined; tick(); });
+    });
+  });
+  const timer = setInterval(tick, 15000);
+  document.addEventListener("visibilitychange", tick);
+  window.addEventListener("focus", tick);
+  window.addEventListener("storage", tick);
+  return () => {
+    stop();
+    clearInterval(timer);
+    document.removeEventListener("visibilitychange", tick);
+    window.removeEventListener("focus", tick);
+    window.removeEventListener("storage", tick);
+  };
+}

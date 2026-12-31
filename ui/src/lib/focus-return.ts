@@ -18,14 +18,35 @@ export function holdFocus(): () => void {
 
 export const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
+/** Custom radio groups share one Tab stop. Arrows select a choice, Home and End go to either end. */
+export function radioKeys(e: KeyboardEvent) {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing || !(e.target instanceof HTMLButtonElement)) return;
+  const buttons = Array.from((e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('button[role="radio"]:enabled'));
+  const i = buttons.indexOf(e.target), n = buttons.length;
+  if (i < 0) return;
+  const index = {
+    ArrowLeft: (i + n - 1) % n, ArrowUp: (i + n - 1) % n,
+    ArrowRight: (i + 1) % n, ArrowDown: (i + 1) % n, Home: 0, End: n - 1,
+  }[e.key];
+  if (index === undefined) return;
+  e.preventDefault();
+  e.stopPropagation();
+  buttons[index].focus();
+  buttons[index].click();
+}
+
 /** Tab and Shift+Tab kept inside `root` (a modal): from its last control to its first and back, never out into the page
  *  behind it. Call from the root's keydown; true when it moved the focus. */
 export function trapTab(e: KeyboardEvent, root: HTMLElement): boolean {
   if (e.key !== "Tab" || e.defaultPrevented) return false;
-  const all = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
+  // A deliberately skipped radio, hidden control or inert panel cannot be a tab boundary.
+  // Fixed-position controls have no offsetParent even when they are visible.
+  const all = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) =>
+    !el.matches(':disabled, [tabindex="-1"]') && !el.closest("[inert]") &&
+    el.getClientRects().length && getComputedStyle(el).visibility === "visible");
   if (!all.length) { e.preventDefault(); root.focus(); return true; }
   const first = all[0], last = all[all.length - 1], at = document.activeElement;
-  const out = e.shiftKey ? at === first || at === root || !root.contains(at) : at === last || !root.contains(at);
+  const out = e.shiftKey ? at === first || at === root || !root.contains(at) : at === last || at === root || !root.contains(at);
   if (!out) return false;
   e.preventDefault();
   (e.shiftKey ? last : first).focus();

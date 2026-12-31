@@ -3,7 +3,7 @@
   // Settings (docs/guides/SETTINGS.md): a sidebar of areas, one page each — features to try, options, panels,
   // the next rung. Options are generated from the config schema (Rust doc comments → descriptions) and
   // placed by lib/settings-pages.ts, so a new config field shows up with no UI work. Search spans all pages.
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { settings, loadSuggestions } from "../lib/settings.svelte";
   import { load, save } from "../lib/prefs";
   import { leaves, sectionDescription, isModified, fieldTitle, fieldHere } from "../lib/settings-schema";
@@ -14,6 +14,7 @@
   import { phone } from "../lib/phone.svelte";
   import { actions } from "../lib/actions";
   import Icon from "../components/Icon.svelte";
+  import EmptyState from "../components/EmptyState.svelte";
   import SettingsPage from "../components/settings/SettingsPage.svelte";
   import PluginPage from "../components/settings/PluginPage.svelte";
   import AccountsPage from "../components/settings/AccountsPage.svelte";
@@ -83,29 +84,62 @@
   const fieldVisible = (path: string) => devMode || !isDevSettingField(path);
   // search: words must all appear in the label, path, description, section or page title
   const words = $derived(filter.toLowerCase().split(/\s+/).filter(Boolean));
+  // Friendly names for schema fields whose implementation names are hard to guess.
+  const aliases: Record<string, string> = {
+    "ui.theme": "auto automatic light dark mode system follow the system",
+    "ui.motion": "reduce reduced motion animations effects",
+    "ui.contrast": "high contrast accessibility",
+    "ui.tabs": "horizontal vertical top sidebar",
+    "ui.accent": "accent color colour",
+    "ui.palette": "day color colour scheme",
+    "ui.palette_dark": "night color colour scheme",
+    "ui.font_size": "zoom interface text size",
+    "ui.restore_layout": "reopen previous tabs session startup",
+    "editor.prose_font_size": "note font text size",
+    "editor.prose_line_height": "note line spacing",
+  };
+  const deviceOptions = $derived([
+    ...(!phone.on ? [{ title: "Compact navigation", terms: "density compact sidebar tabs smaller navigation", target: "#compact-navigation" }] : []),
+    { title: "Colour presets", terms: "colour color presets warm paper monochrome light dark", target: ".presets button" },
+    { title: "Use one look across vaults", terms: "device look across vaults", target: "#device-look-own" },
+  ]);
+  async function goToAppearance(target: string) {
+    go("appearance");
+    await tick();
+    const option = body?.querySelector<HTMLElement>(target) ?? body?.querySelector<HTMLElement>("#device-look-own");
+    option?.focus();
+    option?.scrollIntoView({ block: "nearest" });
+  }
+  function clearSearch() {
+    filter = "";
+    search?.focus();
+  }
   const hits = $derived.by(() => {
     if (!words.length) return [];
+    const seen = new Set<string>();
     return pages.flatMap((p) => {
       const feats = (pageDef(p.page)?.features ?? [])
         .filter((id) => devMode || !isDevSettingFeature(id))
         .flatMap((id) => { const a = actions.find((x) => x.id === id); return a ? [a] : []; })
-        .filter((a) => words.every((w) => a.title.toLowerCase().includes(w)));
+        .filter((a) => words.every((w) => a.title.toLowerCase().includes(w)))
+        .filter((a) => !seen.has(a.id) && seen.add(a.id));
+      const links = p.page === "appearance" ? deviceOptions.filter(d => words.every(w => d.terms.includes(w))) : [];
       const allPageFields = [...p.fields, ...p.advancedFields].filter(fieldVisible);
       const opts = allPageFields.filter((path) => {
         const s = fields.get(path);
-        const hay = `${fieldTitle(path)} ${path} ${s?.description ?? ""} ${sectionDescription(path.split(".")[0])} ${p.title}`.toLowerCase();
+        const hay = `${fieldTitle(path)} ${path} ${aliases[path] ?? ""} ${s?.description ?? ""} ${sectionDescription(path.split(".")[0])} ${p.title}`.toLowerCase();
         return words.every((w) => hay.includes(w));
       });
       // Informational pages such as About have no searchable options.
       const summary = !allPageFields.length && !feats.length && words.every((w) => (p.title + " " + p.blurb).toLowerCase().includes(w));
-      return opts.length || feats.length || summary ? [{ page: p, opts, feats, summary }] : [];
+      return opts.length || feats.length || links.length || summary ? [{ page: p, opts, feats, links, summary }] : [];
     });
   });
   // the search box by keyboard: Esc empties it (VS Code), ↓ or Enter goes to the first option found
   function searchKeys(e: KeyboardEvent) {
     if (e.key === "Escape" && filter) { e.preventDefault(); e.stopPropagation(); filter = ""; }
     else if ((e.key === "ArrowDown" || e.key === "Enter") && words.length) {
-      const first = body?.querySelector<HTMLElement>(".hit :is(input, select, textarea, button):not(.hit-h):not([disabled]), .hit .summary");
+      const first = body?.querySelector<HTMLElement>(".hit :is(input, select, textarea, button):not(.hit-h):not([disabled]):not([tabindex='-1']), .hit .summary, .empty-btn");
       if (first) { e.preventDefault(); first.focus(); }
     }
   }
@@ -131,7 +165,7 @@
       <Icon name="search" size={15}/>
       <input class="filter" placeholder="Search settings…" bind:this={search} bind:value={filter} onkeydown={searchKeys} spellcheck="false" aria-label="Search settings"/>
       {#if filter}
-        <button type="button" class="icon-btn" aria-label="Clear settings search" onclick={() => { filter = ""; search?.focus(); }}><Icon name="close" size={15}/></button>
+        <button type="button" class="icon-btn" aria-label="Clear settings search" onclick={clearSearch}><Icon name="close" size={15}/></button>
       {/if}
     </div>
     {#if devMode}
@@ -173,16 +207,19 @@
       <p class="muted">Loading…</p>
     {:else if words.length}
       {@const n = hits.reduce((n, h) => n + h.opts.length, 0)}
-      {@const actions = hits.reduce((n, h) => n + h.feats.length + Number(h.summary), 0)}
+      {@const actions = hits.reduce((n, h) => n + h.feats.length + h.links.length + Number(h.summary), 0)}
       {#if hits.length}<p class="match-count" role="status">{#if actions}{n + actions} {n + actions === 1 ? "result" : "results"} for “{filter}”{:else}{n} {n === 1 ? "option matches" : "options match"} “{filter}”{/if}</p>{/if}
       {#each hits as h (h.page.page)}
         <section class="hit">
           <button class="hit-h" class:summary={h.summary} onclick={() => go(h.page.page)}><Icon name={h.page.icon} size={14} /> {h.page.title} →</button>
           {#if h.summary}<div class="muted">{h.page.blurb}</div>{/if}
+          {#each h.links as link (link.target)}<button class="feat" onclick={() => goToAppearance(link.target)}>{link.title} <span>Show</span></button>{/each}
           {#each h.feats as a (a.id)}<button class="feat" onclick={() => void a.run()}>{a.title} <span>Try</span></button>{/each}
           {#each h.opts as path (path)}{@const s = fields.get(path)}{#if s}<SettingField {path} schema={s} />{/if}{/each}
         </section>
-      {:else}<p class="muted">No option matches “{filter}”. Try other words — descriptions are searched too.</p>{/each}
+      {:else}
+        <EmptyState compact icon="search" title="No matching settings" reason="Try a shorter name or search for what you want to change." actionLabel="Show all settings" onAction={clearSearch} />
+      {/each}
     {:else if accounts}
       {#if !devMode}
         <button type="button" class="back-ext" onclick={() => go("plugins")}><Icon name="arrow-left" size={14} /> Back to Extensions</button>

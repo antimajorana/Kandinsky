@@ -28,6 +28,7 @@
   // Notion-style × Kandinsky Notifications & Inbox modal: plugin notification sources, sync/rescue alerts, live action notices, and recent captures.
   import { onMount } from "svelte";
   import Dialog from "./Dialog.svelte";
+  import PersonalReminders from "./PersonalReminders.svelte";
   import Icon from "./Icon.svelte";
   import { api } from "../lib/api";
   import { openPath } from "../lib/dock";
@@ -47,13 +48,14 @@
 
   let { onclose }: { onclose: () => void } = $props();
 
-  type FilterTab = "all" | "messages" | "sync" | "captures";
-  let tab = $state<FilterTab>("all");
+  type FilterTab = "all" | "messages" | "sync" | "captures" | "reminders";
+  let tab = $state<FilterTab>(notificationsInbox.showReminders ? "reminders" : "all");
 
   const sources = $derived(notificationsInbox.sources);
   const notices = $derived(notificationsInbox.syncNotices);
   const captures = $derived(notificationsInbox.captures);
   const unreadTotal = $derived(notificationsInbox.unreadMessages);
+  const dueCount = $derived(notificationsInbox.dueReminders);
   const liveCount = $derived(liveNotices.length);
   const totalBadge = $derived(notificationsInbox.totalBadgeCount + liveCount);
 
@@ -124,9 +126,22 @@
           <span class="tab-count">{notificationsInbox.openCapturesCount}</span>
         {/if}
       </button>
+      <button type="button" class="tab-btn" class:active={tab === "reminders"} aria-pressed={tab === "reminders"} onclick={() => (tab = "reminders")}>
+        <span>Reminders</span>
+        {#if dueCount > 0}<span class="tab-count unread">{dueCount} due</span>{/if}
+      </button>
     </nav>
 
     <div class="notif-body">
+      {#if tab === "reminders"}<PersonalReminders />{/if}
+      {#if tab === "all" && dueCount > 0}
+        <section class="sec" aria-label="Due reminders">
+          <div class="sec-head">
+            <span class="sec-title">{dueCount} {dueCount === 1 ? "reminder" : "reminders"} due</span>
+            <button type="button" class="link-btn" onclick={() => (tab = "reminders")}>Review reminders</button>
+          </div>
+        </section>
+      {/if}
       {#if tab === "all" || tab === "messages"}
         <section class="sec" aria-label="Messages">
           <div class="sec-head">

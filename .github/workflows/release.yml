@@ -110,15 +110,63 @@ jobs:
             artifacts/plugins/*.tar.gz
             artifacts/plugins/plugins.json
 
-  publish-windows:
+  # Optional managed code signing for Windows. No signing key is exported to a build or pull request.
+  sign-windows:
     needs: [target, packages]
     if: >-
+      github.event_name == 'push' && needs.target.outputs.windows == 'true' &&
+      vars.WINDOWS_SIGNING_PROFILE != ''
+    runs-on: windows-latest
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: kandinsky-Windows
+          path: installer
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.WINDOWS_SIGNING_CLIENT }}
+          tenant-id: ${{ vars.WINDOWS_SIGNING_TENANT }}
+          subscription-id: ${{ vars.WINDOWS_SIGNING_SUBSCRIPTION }}
+      - uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.WINDOWS_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.WINDOWS_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.WINDOWS_SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\installer
+          files-folder-filter: exe
+          files-folder-recurse: true
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Require a valid timestamped signature
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem installer -Recurse -Filter *.exe)
+          if ($files.Count -ne 1) { throw "Expected one Windows installer" }
+          $signature = Get-AuthenticodeSignature -FilePath $files[0].FullName
+          if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) { throw "Signature verification failed" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kandinsky-signed-Windows
+          path: installer/**/*.exe
+          if-no-files-found: error
+
+  publish-windows:
+    needs: [target, packages, sign-windows]
+    if: >-
       !cancelled() && needs.target.result == 'success' && needs.target.outputs.windows == 'true' &&
+      (needs.sign-windows.result == 'success' || (needs.sign-windows.result == 'skipped' && (vars.WINDOWS_SIGNING_PROFILE == '' || github.event_name == 'workflow_dispatch'))) &&
       (needs.packages.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.packages.result == 'skipped'))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
       actions: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -128,7 +176,7 @@ jobs:
           node-version: 24
       - uses: actions/download-artifact@v8
         with:
-          name: kandinsky-Windows
+          name: ${{ vars.WINDOWS_SIGNING_PROFILE != '' && 'kandinsky-signed-Windows' || 'kandinsky-Windows' }}
           path: windows-installer
           github-token: ${{ github.token }}
           run-id: ${{ inputs.windows_run || github.run_id }}
@@ -142,6 +190,7 @@ jobs:
         shell: bash
         env:
           RELEASE_TAG: ${{ needs.target.outputs.tag }}
+          SIGNED: ${{ vars.WINDOWS_SIGNING_PROFILE != '' }}
         run: |
           set -euo pipefail
           shopt -s nullglob globstar
@@ -161,9 +210,19 @@ jobs:
               printf 'This beta updates your existing installation. Back up your notes first or try a new folder. [Beta guide](https://github.com/%s/blob/%s/docs/guides/BETA.md) · [Regular release](https://github.com/%s/releases/latest)\n\n' "$GITHUB_REPOSITORY" "$RELEASE_TAG" "$GITHUB_REPOSITORY"
             fi
             printf '**[Download Kandinsky for Windows x64](https://github.com/%s/releases/download/%s/%s)** · [SHA-256](https://github.com/%s/releases/download/%s/SHA256SUMS.txt)\n\n' "$GITHUB_REPOSITORY" "$RELEASE_TAG" "$(basename "${installers[0]}")" "$GITHUB_REPOSITORY" "$RELEASE_TAG"
-            printf 'The installer is unsigned. Windows may show a security warning.\n\n'
+            if [[ $SIGNED == true ]]; then
+              printf 'The installer has a verified Windows signature.\n\n'
+            else
+              printf 'The installer is unsigned. Windows may show a security warning.\n\n'
+            fi
             node scripts/dev/release-tag.mjs "$version" --print | tail -n +3
           } > release-notes.md
+      - name: Sign the installer provenance for the release tag
+        if: github.event_name == 'push'
+        uses: actions/attest@v4
+        with:
+          subject-path: windows-installer/**/*.exe
+          create-storage-record: false
       - name: Publish the Windows release
         uses: softprops/action-gh-release@v3
         with:

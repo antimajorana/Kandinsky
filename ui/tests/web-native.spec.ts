@@ -116,6 +116,17 @@ test("a failed native mount leaves retry and external browser actions", async ({
   await expect.poll(async ()=>(await actions(page)).filter(op=>op==="mount").length).toBe(2);
 });
 
+test("manual sleep from settings releases background web tabs", async ({page}) => {
+  await start(page);
+  await expect.poll(() => actions(page)).toContain("place");
+  await page.keyboard.press("Meta+,");
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: /^Files & Links/ }).click();
+  await page.getByRole("button", { name: "Sleep inactive web tabs" }).click();
+  await expect.poll(() => actions(page)).toContain("close");
+  await page.evaluate(u => (window as unknown as {__kandinskyOpenWeb(u: string): void}).__kandinskyOpenWeb(u), address);
+  await expect.poll(async () => (await actions(page)).filter(op => op === "mount").length).toBe(2);
+});
+
 test("sleep releases a background web tab, while a form in progress stays open", async ({page}) => {
   await start(page);
   await expect.poll(()=>actions(page)).toContain("place");

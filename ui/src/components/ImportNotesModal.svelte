@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   // Notion-style × Bauhaus Import Notes modal: Notion (.zip / folder), NoteCraft (_node.toml), OneNote (.one / HTML / MD).
   import Dialog from "./Dialog.svelte";
   import { download } from "../lib/research.svelte";
@@ -44,6 +45,34 @@
   let errorMsg = $state("");
   let report = $state<ImportReport | null>(null);
   let wasOpen = false;
+  type Selection = { kind: "file" | "folder"; files: File[] } | { kind: "local"; path: string };
+  let pending = $state.raw<Selection | null>(null);
+  const relativePath = (file: File) => (file.webkitRelativePath || file.name).replace(/\\/g, "/");
+  // Detect the vault before removing its private settings. Never read or
+  // upload the contents of workspace configuration folders in a folder pick.
+  const bundle = $derived.by(() => {
+    const files = pending?.kind === "folder" ? pending.files : [];
+    const obsidian = format === "obsidian" || (format === "auto" &&
+      files.some(f => /(^|\/)\.obsidian\/|\.(base|canvas|excalidraw)$/i.test(relativePath(f))));
+    const excluded = obsidian ? /(^|\/)\./ : /(^|\/)\.(obsidian|git|kandinsky|trash)(\/|$)/i;
+    const included = files.filter(f => !excluded.test(relativePath(f)));
+    return { included, skipped: files.length - included.length, source: obsidian ? "obsidian" as const : format };
+  });
+  let review = $state<HTMLDivElement>();
+  async function prepare(selection: Selection) {
+    if (busy) return;
+    pending = selection;
+    report = null;
+    errorMsg = "";
+    await tick();
+    review?.focus();
+  }
+  function confirmImport() {
+    if (busy || !pending) return;
+    if (pending.kind === "local") void runLocalPathImport();
+    else if (pending.kind === "file") void runArchiveImport(pending.files[0]);
+    else void runBundleImport(bundle.included, bundle.source);
+  }
 
   function webkitDir(node: HTMLInputElement): void {
     node.setAttribute("webkitdirectory", "");
@@ -60,6 +89,7 @@
   }
 
   function finishImport(res: ImportReport): void {
+    pending = null;
     report = res;
     const summary = `${res.notes_created} note${res.notes_created === 1 ? "" : "s"}, ${res.bases_created} database${res.bases_created === 1 ? "" : "s"}`;
     toast("Import complete", `${res.detected_format} → ${res.target_dir || "vault root"} (${summary})`, "success");
@@ -86,7 +116,7 @@
     }
   }
 
-  async function runBundleImport(fileList: File[]): Promise<void> {
+  async function runBundleImport(fileList: File[], source: ImportFormat): Promise<void> {
     if (busy || fileList.length === 0) return;
     busy = true;
     busyLabel = `Reading ${fileList.length} file${fileList.length === 1 ? "" : "s"}…`;
@@ -95,13 +125,12 @@
     try {
       const files: ImportBundleFile[] = [];
       for (const f of fileList) {
-        const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
         const buf = new Uint8Array(await f.arrayBuffer());
-        files.push({ rel_path: rel.replace(/\\/g, "/"), data_base64: bytesToBase64(buf) });
+        files.push({ rel_path: relativePath(f), data_base64: bytesToBase64(buf) });
       }
       busyLabel = `Importing ${files.length} file${files.length === 1 ? "" : "s"} into vault…`;
       const res = await api.importBundle({
-        format,
+        format: source,
         target_dir: targetDir.trim(),
         files,
       });
@@ -140,14 +169,14 @@
     const input = e.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
     input.value = "";
-    if (file) void runArchiveImport(file);
+    if (file) void prepare({ kind: "file", files: [file] });
   }
 
   function onFolderPicked(e: Event): void {
     const input = e.currentTarget as HTMLInputElement;
     const picked = input.files ? Array.from(input.files) : [];
     input.value = "";
-    if (picked.length > 0) void runBundleImport(picked);
+    if (picked.length > 0) void prepare({ kind: "folder", files: picked });
   }
 
   function onDrop(e: DragEvent): void {
@@ -155,12 +184,12 @@
     dragOver = false;
     if (busy) return;
     const dropped = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : [];
-    if (dropped.length === 1) void runArchiveImport(dropped[0]);
-    else if (dropped.length > 1) void runBundleImport(dropped);
+    if (dropped.length) void prepare({ kind: dropped.length === 1 ? "file" : "folder", files: dropped });
   }
 
   function handleClose(): void {
     if (busy) return;
+    pending = null;
     closeImportModal();
     onclose?.();
   }
@@ -170,6 +199,7 @@
   $effect(() => {
     if (importNotesModal.open && !wasOpen) {
       wasOpen = true;
+      pending = null;
       format = "auto";
       targetDir = importNotesModal.targetDir || "Imported";
       localPath = "";
@@ -197,15 +227,16 @@
       <div class="imp-body">
         <!-- Source format cards -->
         <div class="field-group">
-          <span class="field-label">Source format</span>
-          <div class="fmt-grid" role="radiogroup" aria-label="Import source format">
+          <span class="field-label">1. Choose a source</span>
+          <div class="fmt-grid" role="group" aria-label="Import source format">
             {#each visibleFormatCards as card (card.id)}
               <button
                 type="button"
                 class="fmt-card"
                 class:active={format === card.id}
+                aria-pressed={format === card.id}
                 disabled={busy}
-                onclick={() => (format = card.id)}
+                onclick={() => { format = card.id; report = null; }}
               >
                 <div class="fmt-card-top">
                   <Icon name={card.icon} size={14} />
@@ -217,9 +248,14 @@
           </div>
         </div>
 
+        {#if format === "obsidian"}
+          <p class="guide">Choose the vault folder or a ZIP of it. Include your attachments so links can be resolved. Kandinsky skips community plugin installation. To keep editing the original files, use Open a folder instead.</p>
+        {:else if format === "notion"}
+          <p class="guide">In Notion, choose Export → Markdown &amp; CSV. Include subpages and files. Pick the downloaded ZIP or its extracted folder. Pages become notes and CSV databases become Bases.</p>
+        {/if}
         <!-- Target vault folder -->
         <div class="field-group">
-          <label class="field-label" for="kandinsky-import-target">Target vault folder</label>
+          <label class="field-label" for="kandinsky-import-target">2. Target vault folder</label>
           <div class="target-row">
             <Icon name="folder" size={14} />
             <input
@@ -290,19 +326,45 @@
                 placeholder="C:\path\to\Notion-Export or section.one…"
                 bind:value={localPath}
                 disabled={busy}
-                onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); void runLocalPathImport(); } }}
+                oninput={() => { if (pending?.kind === "local") pending = null; }}
+                onkeydown={(e) => { if (e.key === "Enter" && localPath.trim()) { e.preventDefault(); void prepare({ kind: "local", path: localPath.trim() }); } }}
               />
               <button
                 type="button"
                 class="imp-submit-btn"
                 data-testid="import-local-submit"
                 disabled={busy || !localPath.trim()}
-                onclick={() => void runLocalPathImport()}
-              >Import path</button>
+                onclick={() => void prepare({ kind: "local", path: localPath.trim() })}
+              >Review path</button>
             </div>
           </div>
         {/if}
 
+        {#if pending && !busy}
+          <div class="review" tabindex="-1" bind:this={review} role="group" aria-label="Review import">
+            <strong>3. Review import</strong>
+            <p>{pending.kind === "local" ? pending.path : pending.kind === "file" ? pending.files[0].name : bundle.included.length + (bundle.included.length === 1 ? " file" : " files")}
+              → <b>{targetDir.trim() || "Vault root"}</b> · {visibleFormatCards.find(c => c.id === bundle.source)?.title}</p>
+            {#if pending.kind === "folder"}
+              {#if bundle.skipped}<p>Excluded {bundle.skipped} hidden {bundle.skipped === 1 ? "file" : "files"} before import.</p>{/if}
+              {#if bundle.included.length}
+                <details><summary>Preview file names</summary>
+                  {#each bundle.included.slice(0, 10) as f}<div>{relativePath(f)}</div>{/each}
+                  {#if bundle.included.length > 10}and {bundle.included.length - 10} more{/if}
+                </details>
+              {:else}
+                <p>No files to import. Choose a folder with notes.</p>
+              {/if}
+            {/if}
+            {#if pending.kind === "local"}
+              <p>This path is on the computer hosting the vault.</p>
+            {:else}
+              <p>In a server workspace, the server receives {pending.kind === "file" ? "the entire file, including any hidden settings inside a ZIP" : "all included files"}. Remove private data first.</p>
+            {/if}
+            <button type="button" class="imp-submit-btn" disabled={pending.kind === "folder" && !bundle.included.length} onclick={confirmImport}>Start import</button>
+            <button type="button" class="btn" onclick={() => { pending = null; errorMsg = ""; }}>Cancel selection</button>
+          </div>
+        {/if}
         {#if errorMsg}
           <div class="err-banner" role="alert">
             <Icon name="warning" size={14} />
@@ -347,6 +409,7 @@
               </div>
             </div>
 
+            <p class="guide">Check a note, a link and an attachment before retiring your original workspace. Keep your export until everything you need is here.</p>
             <button type="button" class="btn" onclick={()=>download("import-report.json",JSON.stringify(report,null,2))}>Download import report</button>
             {#if report.warnings.length > 0}
               <ul class="warn-list">
@@ -363,6 +426,11 @@
 {/if}
 
 <style>
+  .guide, .review { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); overflow-wrap: anywhere; }
+  .review { padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-alt); }
+  .review strong, .review b { color: var(--heading); }
+  .review p { margin: 6px 0; }
+  .review details { margin: 8px 0; }
   .imp-modal {
     width: min(640px, 95vw); max-height: 88vh;
     display: flex; flex-direction: column;

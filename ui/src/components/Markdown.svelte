@@ -5,7 +5,6 @@
   import { renderMarkdown, stripFrontmatter } from "../lib/markdown";
   import { onHighlightLanguage } from "../lib/highlight";
   import { onRendererArrived } from "../lib/lazy-render";
-  import { loadMath } from "../lib/math";
   import { markLogEntries } from "../lib/log-entries";
   import { followRenderedLink } from "../lib/rendered-links";
   import { onVaultChange, vaultReady } from "../lib/vault";
@@ -21,7 +20,7 @@
   let vaultTick = $state(0);
   // hydrate only once the file index is in: before it, embeds resolve to a guess beside the note (a 404)
   let listed = $state(false);
-  $effect(() => { void loadMath().catch(() => {}); void vaultReady().then(() => (listed = true)); return onVaultChange(() => vaultTick++); });
+  $effect(() => { void vaultReady().then(() => (listed = true)); return onVaultChange(() => vaultTick++); });
   $effect(() => onHighlightLanguage(() => vaultTick++)); // a fence's language arrived: drawn highlighted
   $effect(() => onRendererArrived(() => vaultTick++)); // KaTeX arrived: redraw pending formulas
   const html = $derived((void vaultTick, renderMarkdown(stripFrontmatter(text), { dir })));

@@ -3,6 +3,8 @@ import { api } from "./api";
 import { editors } from "./registry";
 import { settings } from "./settings.svelte";
 import { toast } from "./state.svelte";
+import { reminders, saveReminder, startPersonalReminders } from "./personal-reminders.svelte";
+import { localMinute } from "./local-day";
 
 const WINDOW_MINUTES = 10;
 
@@ -23,13 +25,16 @@ const TIMED_MENTION_RE = /(?:^|[\s(\[;])@(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})(?=$
 const TASK_DONE_RE = /^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[[^ ]\]/;
 
 function notifyReminder(title: string, detail: string): void {
-  toast(title, detail);
+  toast(title, detail, "info", 15000, { label: "Snooze 10 min", run: async () => {
+    if (!await saveReminder(title, localMinute(new Date(Date.now() + 600000)), "once")) toast("Could not snooze", reminders.error, "error");
+  } });
   if (typeof Notification !== "undefined" && Notification.permission === "granted") {
     try { new Notification(title, { body: detail }); } catch { /* ignore notification errors */ }
   }
 }
 
 export function startCalendarReminders(): () => void {
+  const stopPersonal = startPersonalReminders();
   const notified = new Set<string>();
   let lastDay = todayLocal();
 
@@ -109,5 +114,5 @@ export function startCalendarReminders(): () => void {
 
   void tick();
   const timer = setInterval(() => { void tick(); }, 60_000);
-  return () => clearInterval(timer);
+  return () => { clearInterval(timer); stopPersonal(); };
 }

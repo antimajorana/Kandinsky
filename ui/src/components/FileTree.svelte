@@ -14,6 +14,7 @@
   import type { MenuItem } from "../lib/menu";
   import { LETTER } from "../lib/gitstatus.svelte";
   import { settings } from "../lib/settings.svelte";
+  import { navigation } from "../lib/device-look.svelte";
   import { shownEntries, treeView } from "../lib/tree-view.svelte";
   import { isAgentPlumbing, oracleExplorer, toggleHidePlumbing } from "../lib/oracle-explorer.svelte";
   import { getNoteIcon, resolveFolderTint } from "../lib/folder-colors.svelte";
@@ -44,7 +45,16 @@
   }
   // an open folder is fetched once it is reachable — its parent drawn open (a folder named only by a remembered or
   // revealed path that is gone was asked for and 404'd; the old tree asked only for what it drew)
-  $effect(() => { for (const d of wanted) if (!untrack(() => kids.has(d) || loading.has(d))) void fetchDir(d); });
+  $effect(() => {
+    const { want, expanded } = walked;
+    untrack(() => {
+      // Discard a collapsed branch immediately, including any late responses.
+      // Browsing several large folders shouldn't keep all their contents alive.
+      for (const d of kids.keys()) if (!expanded.has(d)) kids.delete(d);
+      for (const d of loading.keys()) if (!expanded.has(d)) loading.delete(d);
+      for (const d of want) if (!kids.has(d) && !loading.has(d)) void fetchDir(d);
+    });
+  });
   // files appeared or went: every folder fetched so far again (the open ones; a closed one is dropped, fetched on opening)
   let seen = untrack(() => version);
   $effect(() => {
@@ -52,12 +62,7 @@
     seen = version;
     // the open folders still drawn (the roots were just re-read: a folder gone is not asked for); the rest forgotten
     untrack(() => {
-      const drawn = new Set<string>();
-      for (const row of rows) if (row.kind === "entry" && row.open) drawn.add(row.e.path);
-      for (const d of new Set([...kids.keys(), ...loading.keys()])) {
-        if (drawn.has(d)) void fetchDir(d);
-        else { kids.delete(d); loading.delete(d); }
-      }
+      for (const d of walked.expanded) if (kids.has(d) || loading.has(d)) void fetchDir(d);
     });
   });
 
@@ -77,11 +82,13 @@
   const walked = $derived.by(() => {
     const out: Row[] = [];
     const want: string[] = [];
+    const expanded = new Set<string>();
     const walk = (entries: TreeEntry[], depth: number) => {
       for (const e of entries) {
         const open = e.kind === "dir" && openDirs.has(e.path);
         out.push({ kind: "entry", e, depth, open });
         if (!open) continue;
+        expanded.add(e.path);
         const c = kids.get(e.path);
         if (!c) { want.push(e.path); continue; }
         const shown = filterEntries(c, e.note);
@@ -92,7 +99,7 @@
     walk(filterEntries(roots), 0);
     const remote: RemoteWant = [];
     for (const src of servers()) walkServer(src, out, remote);
-    return { rows: out, want, remote };
+    return { rows: out, want, remote, expanded };
   });
   /** Folders of servers drawn open and not listed yet. */
   type RemoteWant = [FileSource, string, string][];
@@ -144,7 +151,6 @@
     setRemoteOpen(r.key, !r.open);
   }
   const rows = $derived(walked.rows);
-  const wanted = $derived(walked.want);
 
   // --- the window: rows of one height, those in view (and a screen around) drawn ---
   // rows drawn beyond the screen on each side: scrolling stays drawn, and a folder of a usual size opened at the top is
@@ -152,22 +158,24 @@
   // most whatever the vault, against 2 258 for the whole tree after a day
   const win = new RowWindow(100);
   $effect(() => win.follow(scroller));
-  // Large jumps in a long tree replace every mounted row. Keep roughly half
-  // a screen of additional rows on each side in that case.
-  const { first, last } = $derived(win.range(rows.length, rows.length > 2000 ? Math.max(10, Math.ceil(win.height / win.rowH / 2)) : win.margin));
-  const rendered = $derived(rows.slice(first, last));
+  // Large jumps replace every keyed row. Defer off-screen rows and new icon
+  // requests until scrolling settles, while preserving the focused file's identity.
+  const large = $derived(rows.length > 2000);
   // Keep cached icons while scrolling. Reading Markdown for every passing
   // row would issue thousands of file requests during a scrollbar drag.
   let stationaryAt = $state<number>();
   $effect(() => {
     const top = win.top;
-    const timer = setTimeout(() => { stationaryAt = top; }, 180);
+    const timer = setTimeout(() => { stationaryAt = top; }, large ? 700 : 180);
     return () => clearTimeout(timer);
   });
+  const margin = $derived(!large ? win.margin : stationaryAt === win.top ? Math.max(10, Math.ceil(win.height / win.rowH / 2)) : 3);
+  const { first, last } = $derived(win.range(rows.length, margin));
+  const rendered = $derived(rows.slice(first, last));
   const iconStart = $derived(Math.floor(win.top / win.rowH));
   const iconEnd = $derived(Math.ceil((win.top + win.height) / win.rowH));
   let listEl = $state<HTMLElement>();
-  $effect(() => { void rows.length; win.measure(listEl?.querySelector<HTMLElement>(".row")); });
+  $effect(() => { void rows.length; void navigation.compact; win.measure(listEl?.querySelector<HTMLElement>(".row")); });
 
   // follow the active file: once its row exists, scroll it to the middle — only while the tree is shown; a tree shown
   // later (its height comes) and the same file asked for again (revealed.n) scroll to it then
@@ -212,8 +220,10 @@
   function onKey(e: KeyboardEvent) {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const key = (e.target as HTMLElement).closest<HTMLElement>(".row")?.dataset.key;
-    const i = rows.findIndex((r) => r.kind !== "empty" && keyOf(r) === key);
-    if (i < 0) return;
+    // The target is a mounted button. Search its window, not the entire vault.
+    const offset = rendered.findIndex((r) => r.kind !== "empty" && keyOf(r) === key);
+    if (offset < 0) return;
+    const i = first + offset;
     const r = rows[i] as Exclude<Row, { kind: "empty" }>, step = (d: number) => { let k = i + d; while (rows[k]?.kind === "empty") k += d; return k; };
     const folder = r.kind === "entry" ? r.e.kind === "dir" : r.folder;
     const fold = (open: boolean) => (r.kind === "entry" ? setOpen(r.e.path, open) : setRemoteOpen(r.key, open));
@@ -307,6 +317,7 @@
         <button class="row git-{change ?? 'clean'}" class:active={isActive} class:is-dir={entry.kind === "dir"} class:ignored={entry.ignored} class:target={explorer && focusPath === entry.path}
           style:padding-left="{8 + r.depth * 14}px" style:--guide-width="{r.depth * 14}px"
           onclick={(e) => toggle(e, entry, r.open)} title={entry.path} data-path={entry.path} data-key={entry.path} draggable="true"
+          data-preview-path={entry.kind === "file" ? entry.path : undefined} aria-keyshortcuts={entry.kind === "file" ? "Alt+P" : undefined}
           role={explorer ? "treeitem" : undefined} aria-level={explorer ? r.depth + 1 : undefined} aria-expanded={entry.kind === "dir" ? r.open : undefined}
           aria-current={isActive ? "true" : undefined} aria-selected={explorer ? focusPath === entry.path : undefined} tabindex={explorer ? (tabStop === entry.path ? 0 : -1) : undefined}>
           {#if entry.kind === "dir"}
@@ -327,7 +338,7 @@
             {#if entry.kind === "dir"}<span class="gdot" title="Contains {change} files"></span>
             {:else}<span class="glet" title={change}>{LETTER[change]}</span>{/if}
           {/if}
-          {#if loading.has(entry.path)}<span class="spin"></span>{/if}
+          {#if entry.kind === "dir" && loading.has(entry.path)}<span class="spin"></span>{/if}
         </button>
       </li>
     {/if}
@@ -353,13 +364,13 @@
   .row:hover { background: var(--bg-hover); color: var(--text); }
   .row.target { background: var(--bg-hover); }
   .row.active { background: var(--bg-active); color: var(--heading); font-weight: 500; }
-  .row:focus-visible { outline: none; background: var(--bg-active); color: var(--heading); }
+  .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--bg-active); color: var(--heading); }
   .guided .row { position: relative; }
   .guided .row::before {
     position: absolute; inset: 0 auto 0 8px; width: var(--guide-width); content: ""; pointer-events: none;
     background: linear-gradient(to right, transparent 6px, var(--border) 6px 7px, transparent 7px) 0 0 / 14px 100% repeat-x;
   }
-  .guided .row:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+  :global(html.compact-navigation:not(.phone)) :is(.row, .empty) { height: max(24px, calc(18px * var(--ui-scale, 1))); line-height: 1.25; }
   .chev { width: 14px; display: inline-flex; justify-content: center; color: var(--text-faint); transition: transform .12s ease; }
   .chev.open { transform: rotate(90deg); }
   /* fixed widths: a long name must not shrink the chevron slot (rows lost their alignment) */
@@ -371,7 +382,8 @@
   .ico.dir.note { color: var(--text-faint); opacity: 1; }
   .bauhaus-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; margin-right: 1px; }
   .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-  .is-dir .name { color: var(--text); }
+  .is-dir .name { color: var(--text); font-weight: 500; }
+  .row.active .name { font-weight: 600; }
   .name.tinted-dir { font-weight: 500; }
   /* the same height as a row: the window counts rows of one height */
   .empty { font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-faint); height: 27px; line-height: 27px; font-style: italic; }

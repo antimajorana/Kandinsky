@@ -50,7 +50,15 @@ test("a journal opens as a notebook and captures into the selected day without t
 
   const thought = book.getByLabel("Add a thought");
   await thought.fill("Draft for the nineteenth");
-  await book.locator('[data-date="2026-03-18"]').click();
+  const dateButton = (date: string) => book.locator('[data-date="' + date + '"]');
+  await dateButton("2026-03-19").press("PageUp");
+  await expect(dateButton("2026-02-19")).toBeFocused();
+  await page.keyboard.press("PageDown");
+  await expect(dateButton("2026-03-19")).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(dateButton("2026-03-18")).toBeFocused();
+  await expect(thought).toHaveValue("Draft for the nineteenth");
+  await page.keyboard.press("Enter");
   await expect(thought).toHaveValue("");
   await thought.fill("Changed the initial condition.");
   await book.getByLabel("Entry details").click();

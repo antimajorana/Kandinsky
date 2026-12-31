@@ -17,9 +17,13 @@
   function toggleMenu(e: MouseEvent): void {
     if (menu) return closeMenu();
     const trigger = e.currentTarget as HTMLButtonElement;
+    const items = recent();
+    // Closed history persists between sessions. Only a crowded strip needs the extra keyboard stop.
+    const split = items.indexOf("sep");
+    const long = items.slice(0, split < 0 ? items.length : split).filter(item => item !== "sep" && "label" in item).length > 8;
     menu = mount(ContextMenu, {
       target: document.body,
-      props: { ...below(e, recent()), label: "Recent tabs", trigger, onclose: closeMenu },
+      props: { ...below(e, items), label: "Recent tabs", filter: long ? "Find a tab…" : undefined, trigger, onclose: closeMenu },
     });
   }
 

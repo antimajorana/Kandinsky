@@ -6,6 +6,41 @@ import { openFile } from "./open";
 const H = { "x-kandinsky": "1" };
 const trash = (r: APIRequestContext, path: string) => r.post(`/api/fs/trash?path=${encodeURIComponent(path)}`, { headers: H });
 
+test("an editor accepts input while file indexing is stalled and keeps it through retry", async ({ page, request }) => {
+  const path = "notes/slow-index.md";
+  await request.put("/api/file", { headers: H, data: { path, text: "# Early editing\n\nOriginal paragraph.\n\nSee [[hubbard]].\n" } });
+  let release!: () => void;
+  const stalled = new Promise<void>(resolve => { release = resolve; });
+  let fail = true;
+  await page.route("**/api/files", async route => {
+    if (!fail) return route.continue();
+    await stalled;
+    await route.fulfill({ status: 503, json: { error: "Try again" } });
+  });
+  try {
+    await page.goto("/?open=" + encodeURIComponent(path));
+    const indicator = page.getByTestId("index-progress");
+    await expect(indicator).toContainText("Indexing file links");
+    const editor = page.locator(`.cm-editor[data-note="${path}"] .cm-content:visible`);
+    await editor.getByText("Original paragraph.", { exact: true }).click();
+    await page.keyboard.press("i");
+    await page.keyboard.insertText("Early input");
+    await page.keyboard.press("Escape");
+    await expect(editor).toContainText("Early input");
+    release();
+    await expect(indicator.getByRole("button", { name: "Retry" })).toBeVisible();
+    fail = false;
+    await indicator.getByRole("button", { name: "Retry" }).click();
+    await expect(indicator).toHaveCount(0);
+    await expect(editor.locator(".cm-hmd-internal-link", {hasText:"hubbard"})).not.toHaveClass(/is-unresolved/);
+    await expect(editor).toContainText("Early input");
+    await expect.poll(async () => (await (await request.get("/api/file", { headers: H, params: {path} })).json()).text).toContain("Early input");
+  } finally {
+    release();
+    await trash(request, path);
+  }
+});
+
 test("a new file, a new folder and a removal reach the links without listing the whole vault again", async ({ page, request }) => {
   // a page showing the note rendered (NoteBlock → Markdown, which resolves links against the list)
   await request.put("/api/file", { headers: H, data: { path: "notes/delta-host.md", text: "# Delta host\n\nSee [[delta-new]] and [[delta-inner]].\n" } });

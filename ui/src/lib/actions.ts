@@ -295,7 +295,7 @@ export const actions: Action[] = [
   // the bar as a capture box, wherever one is: the same completions (task fields, [[notes, #tags, @days)
   { id: "ui.capture-bar", title: "Capture in the bar", run: () => openPalette("capture") },
   // every capture by day, to triage (components/views/Captures.svelte): the `captures` block alone in a tab
-  { id: "ui.captures", title: "Captures: triage what was captured", icon: "inbox", run: () => openCaptures() },
+  { id: "ui.captures", title: "Captures: triage what was captured in Inbox", icon: "inbox", run: () => openCaptures() },
   // what must be done by a day — dated tasks, notes with due:, deadline calendars (lib/deadlines.ts): its page, and its box on Home
   { id: "ui.deadlines", title: "Deadlines: what is due, overdue first", icon: "flag", label: "Deadlines", run: () => void import("./deadlines").then((m) => m.openDeadlines()) },
   { id: "ui.home.addDeadlines", title: "Home: add the deadlines box", icon: "flag", run: () => void import("./deadlines").then((m) => m.addDeadlinesToHome()) },
@@ -354,7 +354,7 @@ export const actions: Action[] = [
     if (!p) { toast("Version history", "Open a note or page first to view its history."); return; }
     void import("./page-history.svelte").then((m) => m.openPageHistory(p));
   } },
-  { id: "ui.import", title: "Import Notes… (Notion export, NoteCraft notebook, OneNote)", icon: "move-in", label: "Import", run: () => void import("./import-modal.svelte").then((m) => m.openImportModal()) },
+  { id: "ui.import", title: "Import Notes… (Notion export, Obsidian vault, NoteCraft notebook, OneNote)", icon: "move-in", label: "Import", run: () => void import("./import-modal.svelte").then((m) => m.openImportModal()) },
   { id: "ui.properties.audit", title: "Properties: audit frontmatter schema & broken links…", icon: "check", label: "Audit properties", run: () => { open({ kind: "block", src: "type: properties-audit\n", doc: "", title: "Properties audit" }); } },
   { id: "ui.papers.zotero", title: "References: import from Zotero…", icon: "library", run: () => void import("./paper-modals.svelte").then((m) => m.openZoteroImportModal()) },
   { id: "ui.papers.add", title: "References: add, search INSPIRE / Crossref / arXiv, or paste BibTeX…", icon: "plus", run: () => void import("./paper-modals.svelte").then((m) => m.openPaperWorkflowModal("add")) },
@@ -368,6 +368,7 @@ export const actions: Action[] = [
   { id: "ui.daybook", title: "Open Daybook and notebook shelf", icon: "edit", label: "Journal", run: openDaybook },
   { id: "ui.research.vault", title: "Vault health and link repair", icon: "search", run: () => { open({kind: "research", tool: "vault"}); } },
   { id: "ui.recovery", title: "Recovery Center…", icon: "clock", run: () => void import("./recovery-center").then(m => m.showRecovery()) },
+  { id: "ui.reminders", title: "Reminders: add, snooze or reschedule", icon: "bell", run: () => void import("./notifications-inbox.svelte").then(m => m.openReminders()) },
   { id: "ui.research.workspaces", title: "Portable workspaces", icon: "grid", run: () => { open({kind: "research", tool: "workspaces"}); } },
   { id: "ui.research.manuscripts", title: "Manuscripts and draft revisions", icon: "file-text", label: "Manuscripts", plugin: "manuscripts", run: () => { open({kind: "research", tool: "manuscripts"}); } },
   { id: "ui.research.citations", title: "Explore citations and arXiv versions", icon: "graph", plugin: "manuscripts", run: () => { open({kind: "research", tool: "citations"}); } },

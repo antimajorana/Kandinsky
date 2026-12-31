@@ -6,24 +6,23 @@ import { dirOf, basename, resolveRel, resolveInVault } from "./paths";
 import { isAgentFile } from "./agent-files";
 import { api } from "./api";
 import { isBookkeeping, on } from "./bus";
+import { writable } from "svelte/store";
 
 let all = new Set<string>();
 let byName = new Map<string, string[]>();
 let loading: Promise<void> | null = null;
+let updating = 0;
 const listeners = new Set<() => void>();
 
 const nameOf = (f: string) => basename(f).toLowerCase();
+export const indexProgress = writable<{ done: number; total: number } | "failed" | null>(null);
 
-function index(files: string[]): void {
-  all = new Set();
-  byName = new Map();
-  for (const f of files) add(f);
-}
-function add(f: string): void {
-  if (all.has(f)) return;
-  all.add(f);
-  const list = byName.get(nameOf(f));
-  if (list) list.push(f); else byName.set(nameOf(f), [f]);
+function add(f: string, paths = all, names = byName): void {
+  if (paths.has(f)) return;
+  paths.add(f);
+  const key = nameOf(f);
+  const list = names.get(key);
+  if (list) list.push(f); else names.set(key, [f]);
 }
 function remove(f: string): void {
   if (!all.delete(f)) return;
@@ -32,10 +31,41 @@ function remove(f: string): void {
 }
 
 /** Load (or reload) the file list; listeners re-render whatever resolved against the old one. */
-export function refreshVault(): Promise<void> {
-  loading = api.files().then(index, () => {}).then(() => listeners.forEach((fn) => fn()));
+async function fullIndex(): Promise<void> {
+  indexProgress.set({ done: 0, total: 0 });
+  try {
+    const files = await api.files();
+    if (!Array.isArray(files)) throw Error("The vault did not return a file list.");
+    const paths = new Set<string>(), names = new Map<string, string[]>();
+    // Keep resolving against the previous snapshot until both lookups are complete.
+    // Yield to painting and keystrokes between batches, even on a slow phone.
+    let slice = performance.now();
+    for (let i = 0; i < files.length; i++) {
+      add(files[i], paths, names);
+      if ((i + 1) % 512 === 0 && performance.now() - slice > 8) {
+        indexProgress.set({ done: i + 1, total: files.length });
+        await new Promise<void>((resume) => setTimeout(resume, 0));
+        slice = performance.now();
+      }
+    }
+    all = paths;
+    byName = names;
+    indexProgress.set(null);
+  } catch {
+    indexProgress.set("failed");
+  }
+  listeners.forEach((fn) => fn());
+}
+
+// Keep deltas behind in-flight listings. A slow directory answer must never be
+// applied on top of a newer snapshot after a rename, deletion or manual refresh.
+function enqueue(work: () => Promise<void>): Promise<void> {
+  updating++;
+  const task = loading ? loading.then(work, work) : work();
+  loading = task.finally(() => { updating--; });
   return loading;
 }
+export const refreshVault = (): Promise<void> => enqueue(fullIndex);
 export const vaultReady = (): Promise<void> => loading ?? refreshVault();
 /** Every file of the vault, from the live index (no request once it is loaded): for pickers and one-off scans. */
 export const listVault = (): Promise<string[]> => vaultReady().then(() => [...all]);
@@ -67,33 +97,35 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 on("gone", (e) => { for (const p of e.paths) pending.gone.add(p); later(); });
 on("fs", (e) => {
   if (!e.paths.length) pending.all = true;
-  // a known file only rewritten (every autosave) needs nothing; anything else (new, a folder, moved away) is asked
-  for (const p of e.paths) if (!all.has(p) && !isBookkeeping(p)) pending.fresh.add(p);
+  // An ordinary autosave needs no request. During a listing or after a
+  // removal, the same path may have been recreated before the index caught up.
+  for (const p of e.paths) if ((!all.has(p) || updating || pending.gone.size) && !isBookkeeping(p)) pending.fresh.add(p);
   if (pending.all || pending.fresh.size) later();
 });
 function later(): void { clearTimeout(timer); timer = setTimeout(() => void apply(), 300); }
-async function apply(): Promise<void> {
+function apply(): void {
   const { gone, fresh, all: everything } = pending;
   pending = { gone: new Set(), fresh: new Set(), all: false };
   if (!loading) return; // never listed: the first listing will be current
-  await loading;
   if (everything || fresh.size > MOST_ASKED) return void refreshVault();
-  dropUnder(gone);
-  try {
-    const asked = [...fresh];
-    const lists = await Promise.all(asked.map((under) => api.files({ under })));
-    // what is at or under an asked path is its answer: a folder moved away answers nothing, even without a `gone`
-    dropUnder(new Set(asked));
-    lists.forEach((l) => { for (const f of l) add(f); });
-  } catch { return void refreshVault(); }
-  listeners.forEach((fn) => fn());
+  void enqueue(async () => {
+    try {
+      const lists = await Promise.all([...fresh].map((under) => api.files({ under })));
+      if (!lists.every(Array.isArray)) return fullIndex();
+      // What is at or under an asked path is its answer, even without a gone event.
+      for (const p of fresh) gone.add(p);
+      dropUnder(gone);
+      lists.forEach((l) => { for (const f of l) add(f); });
+    } catch { return fullIndex(); }
+    listeners.forEach((fn) => fn());
+  });
 }
 
 /** Every known file at or under one of `paths`, removed in one pass over the list (a big delete is not paths × files). */
 function dropUnder(paths: ReadonlySet<string>): void {
   if (!paths.size) return;
   const under = (f: string) => { for (let p = f; ; p = p.slice(0, p.lastIndexOf("/"))) { if (paths.has(p)) return true; if (!p.includes("/")) return false; } };
-  for (const f of [...all]) if (under(f)) remove(f);
+  for (const f of all) if (under(f)) remove(f);
 }
 
 /**

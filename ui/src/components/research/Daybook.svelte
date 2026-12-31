@@ -419,10 +419,10 @@
   .shelf .volume {display:flex;flex-direction:column;justify-content:start;align-items:stretch;gap:0;padding:0 0 10px;border-radius:4px;position:relative}
   .shelf .volume:enabled:hover {background:transparent;color:var(--journal-green)}
   .shelf .volume[aria-pressed="true"]::after {content:"";position:absolute;inset:auto 0 0;height:3px;border-radius:4px;background:var(--journal-green)}
-  .cover {display:block;transition:transform .18s var(--ease)}
+  .cover {display:block;transition:transform .12s var(--ease);border-radius:var(--radius);box-shadow:var(--shadow-sm)}
   .volume .cover {height:clamp(70px,10cqw,112px)}
   @media (hover:hover) and (prefers-reduced-motion:no-preference) {
-    .volume:hover .cover {transform:translateY(-3px)}
+    :global(html:not([data-motion="instant"])) .volume:hover .cover {transform:translateY(-2px)}
   }
   .spine {display:flex;align-items:center;justify-content:space-between;gap:5px;padding:12px 2px 0;font:500 clamp(17px,2.2cqw,22px)/1.2 var(--journal-serif);letter-spacing:-.025em}
   .spine span {display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -440,7 +440,7 @@
   .day-head button.mobile-date {display:none}
   .byline {color:var(--text-muted);font-size:13px;margin:5px 0 15px;gap:7px;flex-wrap:wrap}
   .byline span:first-child {color:var(--journal-green);font-weight:550}
-  .byline button {font-size:12px;color:var(--journal-green);padding:0 5px}
+  .byline button {font-size:calc(12px * var(--ui-scale, 1));color:var(--journal-green);padding:0 5px;min-height:24px;min-width:24px}
   .question {display:grid;gap:5px;border-top:1px solid var(--border);padding-top:14px;justify-items:start}
   .question p,.question button:not(.source) {font:500 clamp(19px,2.3cqw,24px)/1.25 var(--journal-serif);letter-spacing:-.02em;color:var(--journal-ink)}
   .daybook :is(.question button,.entry,.link) {padding:0;justify-content:flex-start;border-radius:2px;max-width:100%}
@@ -458,14 +458,14 @@
   .moment.steps::after {background:var(--k-sun)}
   .moment time {color:var(--text-muted);font:500 12px/21px var(--font-ui);font-variant-numeric:tabular-nums}
   .moment > div {grid-column:2;min-width:0}
-  .moment .entry,.moment h3 {font:600 14px/1.5 var(--font-ui);letter-spacing:-.012em}
-  .moment p {font-size:14px;line-height:1.55;margin-top:3px;color:var(--text-muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
+  .moment .entry,.moment h3 {font:600 calc(15px * var(--ui-scale, 1))/1.5 var(--font-ui);letter-spacing:-.012em;min-height:24px}
+  .moment p {font-size:calc(14px * var(--ui-scale, 1));line-height:1.6;margin-top:3px;color:var(--text-muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
   .moment small {font-size:12px;color:var(--journal-green)}
   .steps label {display:flex;gap:8px;align-items:first baseline;margin:5px 0;cursor:pointer}
   .steps input {margin:0;accent-color:var(--journal-green);cursor:pointer}
   .steps input:checked + span {color:var(--text-muted);text-decoration:line-through}
   .capture {display:grid;gap:10px;margin:12px 0 20px;border:1px solid var(--border-strong);border-radius:12px;padding:9px;background:var(--bg);color:var(--text-muted)}
-  .capture:focus-within {border-color:var(--journal-green)}
+  .capture:focus-within {border-color:var(--journal-green);box-shadow:0 0 0 3px var(--accent-soft)}
   .capture textarea,.capture input {
     min-width:0;width:100%;background:transparent;color:var(--text);
     font:400 14px/1.5 var(--font-ui);border:0;outline:none;padding:4px 6px;resize:vertical;box-sizing:border-box;

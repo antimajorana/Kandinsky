@@ -72,6 +72,15 @@ jobs:
           else npx --prefix ui playwright install --with-deps chromium; fi
       - name: Gate
         run: node scripts/dev/ci-annotate.mjs bash scripts/dev/gate.sh scan tidy rust clippy py ui build e2e
+      # Use the gate's binary on an otherwise idle runner. These measurements
+      # use synthetic data and a new test vault separate from every shard.
+      - name: Startup and 50,000-file workspace performance
+        timeout-minutes: 8
+        env:
+          KANDINSKY_PERF: "1"
+          KANDINSKY_PW_WS: ${{ runner.temp }}/perf-vault
+          KANDINSKY_SERVER_CMD: ${{ github.workspace }}/target/debug/kandinsky
+        run: npm --prefix ui test -- --output="$RUNNER_TEMP/perf-output" --reporter=list tests/perf-start.spec.ts tests/perf-workspace.spec.ts
       - name: Gate logs
         if: failure()
         uses: actions/upload-artifact@v7

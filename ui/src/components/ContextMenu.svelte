@@ -31,11 +31,17 @@
   }
   $effect(() => {
     if (!menu) return;
-    const w = menu.offsetWidth, h = menu.offsetHeight;
-    at = {
-      left: Math.max(EDGE, x + w + EDGE > innerWidth ? x - w : x),
-      top: Math.max(EDGE, y + h + EDGE > innerHeight ? Math.min(y - h, innerHeight - h - EDGE) : y),
+    const place = () => {
+      if (!menu) return;
+      const w = menu.offsetWidth, h = menu.offsetHeight;
+      const limitX = innerWidth - w - EDGE, limitY = innerHeight - h - EDGE;
+      at = {
+        left: Math.max(EDGE, Math.min(limitX, x > limitX ? x - w : x)),
+        top: Math.max(EDGE, Math.min(limitY, y > limitY ? y - h : y)),
+      };
     };
+    place();
+    const previousFocus = document.activeElement;
     if (input) input.focus({ preventScroll: true });
     else rows()[0]?.focus();
     const close = (e: Event) => {
@@ -46,9 +52,11 @@
       const steps: Record<string, (i: number, n: number) => number> = { ArrowDown: (i, n) => (i + 1) % n, ArrowUp: (i, n) => (i - 1 + n) % n, Home: () => 0, End: (_, n) => n - 1 };
       if (e.isComposing) return;
       if (e.key === "Escape" || e.key === "Tab") {
-        const restore = trigger;
+        const restore = trigger ?? (previousFocus instanceof HTMLElement ? previousFocus : null);
         onclose();
-        if (restore) queueMicrotask(() => restore.focus({ preventScroll: true }));
+        if (restore) queueMicrotask(() => {
+          if (restore.isConnected && document.activeElement === document.body) restore.focus({ preventScroll: true });
+        });
       }
       else if (input && e.target === input) {
         if (e.key === "ArrowDown") rows()[0]?.focus();
@@ -67,7 +75,13 @@
     window.addEventListener("mousedown", close, true);
     window.addEventListener("keydown", key, true);
     window.addEventListener("blur", onclose);
-    return () => { window.removeEventListener("mousedown", close, true); window.removeEventListener("keydown", key, true); window.removeEventListener("blur", onclose); };
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("mousedown", close, true);
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("blur", onclose);
+      window.removeEventListener("resize", place);
+    };
   });
 </script>
 
@@ -85,18 +99,18 @@
       <!-- a line that explains (what a chip means, a state), not a choice: readable, wrapping, never focused -->
       <div class="info">{#if icons}<span class="ic">{#if it.icon}<Icon name={it.icon} size={14} />{/if}</span>{/if}<span><b>{it.info}</b>{#if it.detail}<small>{it.detail}</small>{/if}</span></div>
     {:else}
-      <button role="menuitem" class:danger={it.danger} disabled={it.disabled} data-label={it.label} onmouseenter={(e) => { if (!input || input !== document.activeElement) e.currentTarget.focus(); }} onclick={() => { onclose(); it.run(); }}>
+      <button type="button" role="menuitem" class:danger={it.danger} disabled={it.disabled} data-label={it.label} onmouseenter={(e) => { if (!input || input !== document.activeElement) e.currentTarget.focus({ preventScroll: true }); }} onclick={() => { onclose(); it.run(); }}>
         {#if icons}<span class="ic">{#if it.icon}<Icon name={it.icon} size={14} />{/if}</span>{/if}
         <span class="label">{it.label}{#if it.detail}<small>{it.detail}</small>{/if}</span>{#if it.hint}<kbd>{it.hint}</kbd>{/if}
       </button>
     {/if}
   {:else}
-    {#if filter}<div class="info" role="status">No matching tools</div>{/if}
+    {#if filter}<div class="info" role="status">{label === "Recent tabs" ? "No matching tabs" : "No matching tools"}</div>{/if}
   {/each}
 </div>
 
 <style>
-  .menu { position: fixed; z-index: 90; min-width: 200px; max-width: min(360px, calc(100vw - 12px)); max-height: calc(100vh - 12px); overflow-y: auto; padding: 4px; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); opacity: 0; }
+  .menu { position: fixed; z-index: 110; min-width: min(200px, calc(100vw - 12px)); max-width: min(360px, calc(100vw - 12px)); max-height: calc(100vh - 12px); overflow-y: auto; overscroll-behavior: contain; padding: 4px; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); opacity: 0; }
   .menu.placed { opacity: 1; } /* opacity, not visibility: a hidden row cannot take the focus */
   .menu.filterable { width: min(295px, calc(100vw - 12px)); max-height: min(530px, 75vh); overscroll-behavior: contain; }
   .filterable button { min-height: 34px; }
@@ -105,12 +119,13 @@
   .filter input { flex: 1; min-width: 0; border: 0; color: var(--text); background: transparent; padding: 3px 0; font: inherit; outline: none; }
   .filter:focus-within { border-color: var(--accent); }
   .filterable button { scroll-margin-block-start: 50px; }
-  button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 5px 10px; border-radius: 5px; text-align: left; color: var(--text); font-size: calc(13px * var(--ui-scale, 1)); }
+  button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 30px; padding: 5px 10px; border-radius: var(--radius-sm); text-align: left; color: var(--text); font-size: calc(13px * var(--ui-scale, 1)); }
   button:focus, button:focus-visible { background: var(--bg-active); box-shadow: inset 2px 0 var(--accent); outline: none; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   button:disabled { color: var(--text-faint); }
   .ic { width: 14px; height: 14px; flex: none; display: grid; place-items: center; color: var(--text-muted); }
-  .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--text-faint); font-size: .86em; }
+  .label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: .9em; }
   .danger, .danger .ic { color: var(--red); }
   kbd { color: var(--text-faint); font-family: var(--font-mono); font-size: .85em; margin-left: 12px; }
   .info { display: flex; align-items: flex-start; gap: 9px; padding: 5px 10px; color: var(--text); font-size: calc(13px * var(--ui-scale, 1)); }

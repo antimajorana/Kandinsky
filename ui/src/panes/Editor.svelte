@@ -835,6 +835,12 @@
   $effect(() => { heroProps.noteProps = noteProps ?? null; });
   let heroInst: ReturnType<typeof NoteHero> | null = null;
 
+  // Loading and tab activation can both finish between focusing a tab
+  // control and pressing a key. Leave the user's navigation in progress.
+  function navigating(element: Element | null): boolean {
+    return !!element?.closest('[role="menu"], [role="dialog"], .kandinsky-group-actions');
+  }
+
   onMount(() => {
     let heroSlot: HTMLDivElement | null = null;
     const pinPreview = (event: Event) => {
@@ -852,18 +858,16 @@
       let text = "";
       askMirror();
       try {
-        // links, embeds, and KaTeX resolve before the first render so inline math never paints unhydrated
-        const [f] = await Promise.all([
-          api.file(path),
-          vaultReady(),
-          ...(isMarkdown(path) ? [loadMath().catch(() => null)] : []),
-        ]);
+        // A slow vault listing need not block typing. createEditor refreshes
+        // link decorations on index publication; follows still await vaultReady.
+        void vaultReady();
+        const f = await api.file(path);
+        if (isMarkdown(path) && /\$|\\[([]/.test(f.text)) await loadMath().catch(() => null);
         text = fromDisk(f.text);
         mtime = f.mtime;
       } catch (err) {
         if (err instanceof ApiError && err.status === 404) {
           isNew = true;
-          if (isMarkdown(path)) await loadMath().catch(() => null);
         } else { status = "error"; loadError = errText(err); return; }
       }
       if (disposed) return;
@@ -983,9 +987,7 @@
         const asked = openIntent.path === path && Date.now() - openIntent.t < 5000;
         // the app on a phone or a Boox: a note opens to be read; the keyboard comes with a tap in the text (it covered
         // half the screen at every open)
-        // asked for, it still leaves a menu or a dialog the user opened while its code loaded
-        const elsewhere = a instanceof HTMLElement && !!a.closest('[role="menu"], [role="dialog"]');
-        if (!inPhoneApp() && ((asked && !elsewhere) || !a || a === document.body || host.contains(a))) ed.view.focus();
+        if (!inPhoneApp() && ((asked && !navigating(a)) || !a || a === document.body || host.contains(a))) ed.view.focus();
         app.vimMode = ed.vimMode();
         noteEditorActive(panel.id);
       }
@@ -1018,7 +1020,13 @@
     // linked, unlinked or linked elsewhere in the vault switcher: the chip follows
     window.addEventListener("kandinsky-mirror-unlinked", askMirror);
     const offActive = panel.onDidActiveChange((e) => {
-      if (e.isActive && ed) { app.vimMode = ed.vimMode(); app.problems = ed.problems(); if (!inPhoneApp()) requestAnimationFrame(() => ed?.view.focus()); }
+      if (e.isActive && ed) {
+        app.vimMode = ed.vimMode();
+        app.problems = ed.problems();
+        if (!inPhoneApp()) requestAnimationFrame(() => {
+          if (!disposed && panel.isActive && !navigating(document.activeElement)) ed?.view.focus();
+        });
+      }
     });
 
     return () => {

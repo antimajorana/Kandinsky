@@ -58,7 +58,7 @@
 <div class="cards">
   {#each g.rows as r (r.path)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-    <article class="card" class:lit={lit(r.path)} onmouseenter={() => hoverIn(r.path)} onmouseleave={hoverOut} onclick={() => openPath(r.path)}>
+    <article class="card" class:lit={lit(r.path)} data-preview-path={r.path} onmouseenter={() => hoverIn(r.path)} onmouseleave={hoverOut} onclick={() => openPath(r.path)}>
       {#if view.image}
         <div class="cover">{#if r.image}{#await src(r.image) then u}<img src={u} alt="" loading="lazy" />{/await}{/if}</div>
       {/if}

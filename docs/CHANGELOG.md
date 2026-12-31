@@ -8,6 +8,15 @@ upstream Atlas releases and keep the names that release used.
 
 ## [Unreleased]
 
+## [0.11.0-beta.3] - 2026-12-31
+
+- **Your workspace** — Choose Light, Dark, Warm paper or Monochrome under Appearance. Compact navigation, keyboard controls, clearer focus, and filtering in long recent-tab lists make a busy workspace easier to navigate.
+- **Home and Inbox** — Continue from a saved position, return to a saved search or file loose notes alongside your captures and links. Start a note with meeting, travel, expenses, project or reading sections. Open Writing progress beside the word count for an optional goal.
+- **Reminders** — Open Reminders from F1 or Notifications. Create a one-off, daily or weekly reminder, snooze it for ten minutes or reschedule it. Alerts stay on the device and appear when the workspace is open.
+- **Quick previews** — Hold Ctrl or Command while hovering over a file or Base record. Press Alt+P with keyboard focus to preview it in place.
+- **Large vaults** — Start editing while file links are indexed. Long listings render fewer off-screen rows. Image caches are bounded and idle web tabs can sleep.
+- **Getting started** — Review an import from Notion or Obsidian before copying files. The Obsidian folder picker leaves hidden settings on your device. Check extension health in Settings. Prepare a bug report and choose whether to include a small diagnostic summary before opening GitHub.
+
 ## [0.11.0-beta.1] - 2026-12-31
 
 - **First steps** — Try a sample note on the new Welcome page, create a folder or open a copy of your notes. Server setup is under More options.

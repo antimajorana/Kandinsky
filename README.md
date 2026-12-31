@@ -6,9 +6,11 @@ Kandinsky is a workspace for Markdown notes, tasks, PDFs, and tables. Your **vau
 
 ## Try the Windows public beta
 
-**[Download the Windows x64 beta](https://github.com/antimajorana/Kandinsky/releases/download/v0.11.0-beta.1/Kandinsky_0.11.0-beta.1_x64-setup.exe)** · [Beta guide and checksums](docs/guides/BETA.md) · [Give feedback](https://github.com/antimajorana/Kandinsky/issues/new?template=feedback.yml)
+**[Download the Windows x64 beta](https://github.com/antimajorana/Kandinsky/releases/download/v0.11.0-beta.3/Kandinsky_0.11.0-beta.3_x64-setup.exe)** · [Beta guide and checksums](docs/guides/BETA.md) · [Give feedback](https://github.com/antimajorana/Kandinsky/issues/new?template=feedback.yml)
 
-The installer is unsigned and updates an existing installation. Keep a backup and start with a new folder or a copy of your notes. No account is needed to write, search and link local notes.
+[Roadmap and known issues](docs/ROADMAP.md) · [Privacy](docs/PRIVACY.md) · [Security](docs/SECURITY.md)
+
+The installer updates an existing installation. Check the release notes for Windows signature status. Keep a backup and start with a new folder or a copy of your notes. No account is needed to write, search and link local notes.
 
 On a fresh install, choose **Try a sample note** on the Welcome page. Choose **New vault…** when you're ready to keep notes in your own folder.
 

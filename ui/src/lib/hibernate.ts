@@ -33,6 +33,7 @@ interface Entry { s: Sleeper; seen: number; asleep: boolean }
 
 const entries = new Map<string, Entry>();
 let timer: ReturnType<typeof setInterval> | undefined;
+const resumed = () => { if (!document.hidden) sweep(); };
 
 export interface SleeperHandle {
   /** Shown (or just used): the clock starts again. */
@@ -45,14 +46,21 @@ export interface SleeperHandle {
 export function register(s: Sleeper): SleeperHandle {
   const e: Entry = { s, seen: Date.now(), asleep: false };
   entries.set(s.id, e);
-  timer ??= setInterval(() => sweep(), SWEEP_MS);
+  if (timer === undefined) {
+    timer = setInterval(() => sweep(), SWEEP_MS);
+    document.addEventListener("visibilitychange", resumed);
+  }
   return {
     seen: () => { e.seen = Date.now(); },
     woke: () => { e.asleep = false; e.seen = Date.now(); },
     dispose: () => {
       // a restored layout reuses panel ids: an old panel disposed late must not drop its successor
       if (entries.get(s.id) === e) entries.delete(s.id);
-      if (!entries.size) { clearInterval(timer); timer = undefined; }
+      if (!entries.size) {
+        clearInterval(timer);
+        timer = undefined;
+        document.removeEventListener("visibilitychange", resumed);
+      }
     },
   };
 }
@@ -66,12 +74,13 @@ const ownProcess = (k: PaneKind) => k === "web";
 const ageLimit = (k: PaneKind, afterMs: number) => (k === "editor" ? 3 * afterMs : afterMs);
 
 /** Puts to sleep what the policy says; `olderThanMs` overrides the age limits (0: every candidate past the awake tabs — the
- *  measuring scripts). Returns how many went to sleep. Not while the window itself is hidden: nothing is gained. */
-export function sweep(olderThanMs?: number): number {
+ *  measuring scripts). While minimized, release only background web processes, never the active site or an editor. */
+export function sweep(olderThanMs?: number, webOnly = false): number {
   const p = policy();
-  if (olderThanMs === undefined && (document.hidden || p.never)) return 0;
+  if (olderThanMs === undefined && p.never) return 0;
+  const sitesOnly = webOnly || (olderThanMs === undefined && document.hidden);
   const now = Date.now();
-  const awake = [...entries.values()].filter((e) => !e.asleep && !neverSleeps(e.s.kind) && !e.s.visible());
+  const awake = [...entries.values()].filter((e) => !e.asleep && !neverSleeps(e.s.kind) && (!sitesOnly || ownProcess(e.s.kind)) && !e.s.visible());
   awake.sort((a, b) => b.seen - a.seen);
   const tabs = awake.filter((e) => !ownProcess(e.s.kind));
   let n = 0;

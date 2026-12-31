@@ -20,7 +20,7 @@ function selection(): string {
 }
 
 /** The captures still to triage, in a tab: the one way every button and command opens them. */
-export const openCaptures = (): void => void open({ kind: "block", src: "type: captures\n", doc: "", title: "Captures", icon: "inbox" });
+export const openCaptures = (): void => void open({ kind: "block", src: "type: captures\ninbox: true\n", doc: "", title: "Inbox", icon: "inbox" });
 /** Every open task of the vault, in a tab beside the captures (the `task-list` view: dates, priorities, done in place). */
 export const openTasks = (): void => void open({ kind: "block", src: "type: task-list\nfrom: tasks\n", doc: "", title: "Tasks", icon: "check" });
 
