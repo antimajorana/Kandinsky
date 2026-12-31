@@ -28,7 +28,7 @@ serde_json.workspace = true
 serde.workspace = true
 reqwest = { workspace = true, features = ["blocking", "rustls-tls"] }
 # the tray icon's pixels (main.rs `tray_pixels`), as kandinsky-capture reads its own
-png = "0.17"
+png = "0.18"
 
 [dev-dependencies]
 tempfile = "3"
@@ -50,26 +50,26 @@ tauri = { version = "2", features = ["tray-icon"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 # a security key in the sign-in windows (webauthn.rs: CTAP2 over hidraw — WebKitGTK has no WebAuthn)
 ciborium = "0.2"
-sha2 = "0.10"
-base64 = "0.22"
+sha2 = "0.11"
+base64 = "0.23"
 # the tray icon: a StatusNotifierItem over D-Bus, pure Rust (tray_sni.rs). On async-io, not its default tokio:
 # that feature turns on zbus's tokio backend for the whole build, and the core's blocking zbus calls (notify.rs) then
 # panic on an async thread ("Cannot start a runtime from within a runtime")
 ksni = { version = "0.3", default-features = false, features = ["async-io"] }
 # KDE's tablet mode followed over D-Bus (tablet.rs); the core's own zbus, blocking calls on a thread
-zbus = "5"
+zbus = "6"
 # filter lists → WebKit content-blocker rules, for the browsing windows' ad blocking (web_filters.rs; moved out of the
 # core, which the phone and the server build without needing it: REFACTOR-core-to-plugins.md #9)
-adblock = { version = "0.13", features = ["content-blocking"] }
+adblock = { version = "0.14", features = ["content-blocking"] }
 # the platform webview's settings (window.open without a fresh click; main.rs)
 webkit2gtk = "2.0"
 # the touchpad pinch caught before WebKit zooms the page with it (main.rs `pinch_to_wheel`)
 gtk = "0.18"
 # WebKit's content filter store (browser.rs: ad blocking), which the Rust bindings do not cover
 webkit2gtk-sys = { version = "2.0", features = ["v2_24"] }
-gio-sys = "0.18"
-glib-sys = "0.18"
-gobject-sys = "0.18"
+gio-sys = "0.22"
+glib-sys = "0.22"
+gobject-sys = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 # A child browser without Tauri's app scripts or access to the editor profile.
@@ -77,4 +77,4 @@ wry = { version = "0.57", default-features = false, features = ["os-webview"] }
 # Tauri must manage the editor as a child too so its resize and focus handlers outlive the tabs.
 tauri = { version = "2", features = ["unstable"] }
 webview2-com = "0.39"
-windows-core = "0.62"
+windows-core = "0.101"
