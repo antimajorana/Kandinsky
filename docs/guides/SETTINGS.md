@@ -1,5 +1,9 @@
 # Settings — pages, features, and the next rung
 
+## About & feedback
+
+Open **Settings → About & feedback** to see your version, view available releases, report a bug or give feedback. **Copy version** includes the version and available build identifiers. It leaves out notes, paths and account information. GitHub reports are public.
+
 ## Sidebar shortcuts
 
 Open **Customize sidebar** beside **More tools**, from F1 or in **Settings → Appearance → Quick actions**. The same list is in **Settings → Extensions → Additional workspace options**. Use the arrows to move visible tools. Turning a tool off moves it to **More tools** and keeps its command available. The first two visible shortcuts appear on the mobile web bar. **Restore default shortcuts** resets these choices. Keyboard bindings are under **Keyboard**. See [Moving a workspace](RESEARCH.md#move-a-workspace) for optional export and review.

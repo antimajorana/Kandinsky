@@ -3,7 +3,12 @@
 Kandinsky runs a local server for its window, can serve a vault to the network (`kandinsky serve --listen`), runs plugins with their own permissions, and keeps secrets outside the vault. A weakness in any of these matters.
 
 ## Reporting a vulnerability
-Please **do not open a public issue**. Report it privately through GitHub's "Report a vulnerability" (Security → Advisories) on the repository, with:
+**Keep vulnerability details private.** On the repository, check **Security → Advisories** for **Report a vulnerability**.
+If that button is unavailable, you can use the [feedback form](https://github.com/antimajorana/Kandinsky/issues/new?template=feedback.yml)
+to ask the maintainer to enable private reporting. That request is public. Include only the request for a private channel.
+Keep all details, files and contact information out of public issues.
+
+Once you have a private channel, include
 - what an attacker can do, and from where (the same machine, the network, a plugin, a vault file);
 - the steps or a proof of concept;
 - the version (`kandinsky --version`) or the commit.

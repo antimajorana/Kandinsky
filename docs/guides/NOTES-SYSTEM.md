@@ -62,6 +62,11 @@ A template written for Obsidian's Templater works for its simple tags: `<% tp.fi
 
 ### Where a new note goes
 
+**New note** on Home and in the sidebar uses the same rules as creating a note in Search.
+The dialog shows the default folder. A template can choose a different folder.
+To put a file in a specific folder, right-click the folder in Files and choose **New file here…**.
+Leave off the extension for a Markdown note.
+
 New Markdown files must be created in the right folders. The rule was once "beside the open file, else the root", which put a note made from the home page at the vault's root.
 
 The rule now, decided in one place (`notes::new_note_at` in the core), first that applies:
