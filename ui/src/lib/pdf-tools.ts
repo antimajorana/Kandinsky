@@ -143,7 +143,13 @@ export function attachTools(container: HTMLElement, reader: Reader, store: Marks
   const onUp = () => { if (TEXT_MARKS.includes(tool)) void markSelection(tool as TextMark); };
 
   async function toggleBookmark(n: number): Promise<boolean> {
-    await chain;
+    // A toggle queued behind the same write may have added another before this one resumes.
+    let pending = chain;
+    await pending;
+    while (pending !== chain) {
+      pending = chain;
+      await pending;
+    }
     const had = store.marks().find((m) => m.page === n && m.kind === "bookmark");
     if (had) return !(await remove(had.id));
     return save([newMark(n, "#e03131", { kind: "bookmark", title: `Page ${n}` })]);

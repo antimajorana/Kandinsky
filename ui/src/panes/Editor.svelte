@@ -7,6 +7,7 @@
   import { showReadingStyle } from "../lib/reading-style";
   import { shownName, shownPath } from "../lib/paths";
   import { keepRecovery as rescueCopy, recoveryPath } from "../lib/recovery";
+  import { trashUndo } from "../lib/trash";
   import { openLintPanel } from "@codemirror/lint";
   import { workspaceSymbols } from "../lib/editor/lsp";
   import { settings, setPropertiesView } from "../lib/settings.svelte";
@@ -239,6 +240,7 @@
   let localFullWidth = $state<boolean | null>(null);
   let rescued = false; // text that could not be saved was put in the recovery copy (rescue)
   let recovered = $state<string | null>(null); // a recovery copy that differs from the file, offered back
+  let textAtClose: string | undefined;
   let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
   let recoveryWrites = Promise.resolve();
   function writeRecovery(text: string): Promise<void> {
@@ -251,7 +253,7 @@
     clearTimeout(recoveryTimer);
     const write = () => {
       if (recovered !== null) return;
-      const text = current();
+      const text = textAtClose ?? current();
       void writeRecovery(text === saved ? "" : text).catch(() => {});
     };
     if (now) write(); else recoveryTimer = setTimeout(write, 600);
@@ -294,7 +296,13 @@
     let again = false;
     inflight = (async () => {
       try {
-        const res = await api.putFile(path, toDisk(text), force || isNew ? undefined : mtime, true);
+        const creating = !force && isNew;
+        const res = await api.putFile(path, toDisk(text), force || creating ? undefined : mtime, true, false, creating);
+        if (!res.written) {
+          flagConflict();
+          if (closing !== undefined) rescue(text);
+          return;
+        }
         mtime = res.mtime;
         saved = text;
         if (!autosave() || (rescued && current() !== text)) keepRecovery(true);
@@ -412,6 +420,7 @@
       if (!ed || disposed || current() !== expected) return;
       mtime = f.mtime;
       saved = fromDisk(f.text);
+      isNew = false;
       conflict = false;
       saveFailure = "";
       ed.setDoc(saved);
@@ -639,10 +648,7 @@
       saved = current();
       isNew = false;
       setDirty(panel.id, false);
-      const undoAct = res.to.startsWith(".kandinsky/")
-        ? [{ label: "Undo", run: () => void api.move(res.to, path).then(() => openPath(path)) }]
-        : undefined;
-      toast("Moved to Trash", `${shownPath(path)} → ${res.to}`, "info", 7000, undoAct);
+      toast("Moved to Trash", `${shownPath(path)} → ${res.to}`, "info", 7000, trashUndo(res, () => openPath(path)));
       await closePanel(panel);
     } catch (err) {
       trashed = false;
@@ -999,6 +1005,7 @@
         const draft = current();
         if (draft !== saved && text !== draft && text !== saved) { flagConflict(); return; }
         mtime = f.mtime;
+        isNew = false;
         if (text === saved && draft !== saved) return; // the file was touched, but its text is the same
         saved = fromDisk(f.text);
         conflict = false;
@@ -1021,7 +1028,9 @@
       window.removeEventListener("kandinsky-toggle-source", onToggleSource);
       offFs();
       offActive.dispose();
-      const pending = current() !== saved ? current() : null; // read now: the editor goes below
+      // Remember the buffer for recovery writes that finish after the editor is destroyed.
+      textAtClose = current();
+      const pending = textAtClose !== saved ? textAtClose : null;
       // read now too: the room goes below, and out of it this pane would count as the writer
       if (!trashed && pending !== null && autosave() && (live?.writes() ?? true)) void save(false, pending);
       if (!trashed && pending !== null && !autosave()) {
@@ -1137,7 +1146,7 @@
   {#if livePeers.length}<div class="live-chip" title="These devices have this note open: their edits and cursors show here as they type. {writerName ? `${writerName} saves the file; your edits reach it as you type.` : 'This device saves the file.'}">Live · {[...new Set(livePeers)].join(", ")} · {writerName ? `${writerName} writes` : "you write"}</div>
   {:else if mirror && mirror.state !== "online"}<button class="live-chip mirror-chip down" onclick={mirrorMenu}
     title="{mirror.host} {mirror.state === 'signin' ? 'wants a sign-in' : 'is unreachable'}: this note is saved on this device only, and merged with the server's copy later. Click for more">{mirror.state === "signin" ? `Sign in to ${mirror.host}` : `${mirror.host} offline · saved here`}</button>{/if}
-  {#if isNew && status === "ready"}
+  {#if isNew && status === "ready" && !conflict}
     <div class="new-file-hint">New file — it is created on the first save.</div>
   {/if}
   {#if !isMarkdown(path) && status === "ready" && (settings.config?.editor.code_bar ?? true)}<CodeBar view={() => ed?.view ?? null} {path} {problems} />{/if}

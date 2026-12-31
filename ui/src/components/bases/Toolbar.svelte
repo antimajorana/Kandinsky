@@ -91,17 +91,17 @@
     const items: MenuItem[] = pinned ? [] : res.views.map((v) => ({ label: v.name, hint: String(v.count), icon: v === view ? "check" as const : iconOf(v.kind), run: () => onpick(v.name) }));
     if (!pinned) items.push("sep");
     for (const k of KINDS.filter((k) => k.kind !== "board")) {
-      items.push({ label: `New ${k.label.toLowerCase()} view`, icon: "plus", run: () => { const n = unique(k.label); onedit({ op: "add", name: n, kind: k.kind }, () => onpick(n)); } });
+      items.push({ label: `New ${k.label.toLowerCase()} view`, icon: "plus", run: () => onedit({ op: "add", name: unique(k.label), kind: k.kind }) });
     }
     items.push({ label: "New board view…", icon: "plus", detail: "grouped by a property", run: () => boardMenu(anchor) },
       "sep",
-      { label: "Rename view…", icon: "edit", run: () => (dialog = { title: "Name of the view", value: view.name, submit: (n) => onedit({ op: "rename", name: n }, () => onpick(n)) }) },
-      { label: "Duplicate view", icon: "copy", run: () => { const n = unique(`${view.name} copy`); onedit({ op: "duplicate", name: n }, () => onpick(n)); } });
+      { label: "Rename view…", icon: "edit", run: () => (dialog = { title: "Name of the view", value: view.name, submit: (n) => onedit({ op: "rename", name: n }) }) },
+      { label: "Duplicate view", icon: "copy", run: () => onedit({ op: "duplicate", name: unique(`${view.name} copy`) }) });
     for (const k of KINDS) {
       if (k.kind !== view.kind && (k.kind !== "board" || view.group_by)) items.push({ label: `Show as ${k.label.toLowerCase()}`, icon: k.icon, run: () => onedit({ op: "kind", kind: k.kind }) });
     }
     if (view.kind === "cards") items.push("sep", { label: "Card picture…", icon: "image", detail: view.image ?? "none", run: () => pictureMenu(anchor) });
-    items.push("sep", { label: "Delete view…", icon: "close", danger: true, disabled: res.views.length <= 1, run: () => (dialog = { title: `Delete the view “${view.name}”? Its notes stay.`, confirm: "Delete view", submit: () => onedit({ op: "remove" }, () => onpick(res.views[0]?.name ?? "")) }) });
+    items.push("sep", { label: "Delete view…", icon: "close", danger: true, disabled: res.views.length <= 1, run: () => (dialog = { title: `Delete the view “${view.name}”? Its notes stay.`, confirm: "Delete view", submit: () => onedit({ op: "remove" }) }) });
     menu = below(e, items);
   }
   function pictureMenu(anchor: HTMLElement) {
@@ -115,7 +115,7 @@
     const keys = props.filter((p) => !/^(file|formula)\./.test(p.id));
     const r = anchor.getBoundingClientRect();
     menu = { x: r.left, y: r.bottom + 2, items: keys.length
-      ? keys.map((p) => ({ label: `Board grouped by ${p.label}`, run: () => { const n = unique(`By ${p.label}`); onedit({ op: "board", name: n, group_by: p.id }, () => onpick(n)); } }))
+      ? keys.map((p) => ({ label: `Board grouped by ${p.label}`, run: () => onedit({ op: "board", name: unique(`By ${p.label}`), group_by: p.id }) }))
       : [{ label: "No property to group by", disabled: true, run: () => {} }] };
   }
 </script>

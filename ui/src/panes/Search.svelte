@@ -191,7 +191,7 @@
     const js = withText.replace(/\$\{(\d+)\}/g, "$$$1").replace(/\$\{(\w+)\}/g, "$$<$1>");
     return m.replace(new RegExp(re.source, re.flags.replace("g", "")), js);
   }
-  function mark(text: string): string {
+  function mark(text: string, previewChange: boolean): string {
     const re = matcher;
     const hits = re ? [...text.matchAll(re)].filter((x) => x[0]) : [];
     if (!re || !hits.length) return esc(text.trim());
@@ -199,7 +199,7 @@
     let out = start > 0 ? "…" : "", last = start;
     for (const x of hits) {
       out += esc(text.slice(last, x.index!)).replace(last === start ? /^\s+/ : /$^/, "");
-      out += replacing ? `<mark class="old">${esc(x[0])}</mark><span class="new">${esc(preview(x[0], re))}</span>` : `<mark>${esc(x[0])}</mark>`;
+      out += previewChange ? `<mark class="old">${esc(x[0])}</mark><span class="new">${esc(preview(x[0], re))}</span>` : `<mark>${esc(x[0])}</mark>`;
       last = x.index! + x[0].length;
     }
     return out + esc(text.slice(last));
@@ -210,10 +210,13 @@
   let withText = $state("");
   let excluded = $state<Set<string>>(new Set());
   let confirming = $state(false);
+  let applying = $state(false);
   let replaceInput = $state<HTMLInputElement>();
-  const included = $derived([...allGroups.keys()].filter((p) => !excluded.has(p)));
+  // PDF hits point to pages in extracted text.
+  const replaceable = (path: string) => !/\.pdf$/i.test(path);
+  const included = $derived([...allGroups.keys()].filter((p) => replaceable(p) && !excluded.has(p)));
   const includedHits = $derived(included.reduce((n, p) => n + countOf(p), 0));
-  const canReplace = $derived(!busy && !error && includedHits > 0);
+  const canReplace = $derived(!busy && !applying && !error && includedHits > 0);
   const capped = $derived(allGroups.size >= 500); // search.rs MAX_FILES: there may be more files than listed
   function toggleReplace(on = !replacing) {
     replacing = on;
@@ -228,6 +231,7 @@
   async function replaceAll() {
     confirming = false;
     if (!canReplace) return;
+    applying = true;
     const request = { q: q.trim(), with: withText, ...opts, only: [...included] };
     try {
       const selected = new Set(request.only);
@@ -237,9 +241,12 @@
       const r = await api.replace(request);
       toast("Replaced", `${r.replacements} match${r.replacements === 1 ? "" : "es"} in ${r.files.length} file${r.files.length === 1 ? "" : "s"}`, "success");
       excluded = new Set();
-      rerun++;
     } catch (e) {
       toast("Replace failed", errText(e), "error");
+    } finally {
+      // Some files may already have changed when a later write fails.
+      rerun++;
+      applying = false;
     }
   }
 
@@ -249,7 +256,7 @@
     const out = excluded.has(path);
     partMenu(e, [
       { label: "Copy the line", icon: "copy", run: () => void copy(text.trim()) },
-      ...(replacing ? [{ label: out ? "Include in the replace" : "Leave out of the replace", icon: (out ? "plus" : "close") as "plus" | "close", run: () => exclude(path) }] : []),
+      ...(replacing && replaceable(path) ? [{ label: out ? "Include in the replace" : "Leave out of the replace", icon: (out ? "plus" : "close") as "plus" | "close", run: () => exclude(path) }] : []),
     ], path, undefined, line);
   }
   function go(r: Row) {
@@ -306,7 +313,7 @@
     <div class="replace-box">
       <input bind:this={replaceInput} bind:value={withText} placeholder="Replace" spellcheck="false" aria-label="Replace with"
         onkeydown={(e) => { if (e.key === "Enter" && canReplace) { e.preventDefault(); confirming = true; } }} />
-      <button class="btn" disabled={!canReplace} onclick={() => (confirming = true)} title="Replace every match in the ticked files">Replace all</button>
+      <button class="btn" disabled={!canReplace} onclick={() => (confirming = true)} title="Replace every match in the ticked files">{applying ? "Replacing…" : "Replace all"}</button>
     </div>
     {#if opts.regex}<p class="faint small hint">Use <code>$1</code>, <code>${"{"}name{"}"}</code> for groups.</p>{/if}
   {/if}
@@ -325,15 +332,16 @@
       {#if res.lines.length}
         <div class="group-label">In the text <span class="n">{allGroups.size}{capped ? "+" : ""} file{allGroups.size === 1 ? "" : "s"}</span></div>
         {#each [...grouped] as [path, hits] (path)}
-          <div class="hit-file" class:out={replacing && excluded.has(path)}>
+          {@const canEdit = replacing && replaceable(path)}
+          <div class="hit-file" class:out={canEdit && excluded.has(path)} title={replacing && !canEdit ? "PDF text is read-only" : undefined}>
             <Icon name={fileIcon(path)} size={13} /> <span class="p">{shownPath(path)}</span>
             {#if countOf(path) > hits.length}<button class="count" onclick={() => go({ path, line: hits[0]?.line })} title="Open it at the first match">{countOf(path)} matches</button>{/if}
-            {#if replacing}<button class="icon-btn keep" onclick={() => exclude(path)} title={excluded.has(path) ? "Include in the replace" : "Leave this file out of the replace"}
+            {#if canEdit}<button class="icon-btn keep" onclick={() => exclude(path)} title={excluded.has(path) ? "Include in the replace" : "Leave this file out of the replace"}
               aria-label="{excluded.has(path) ? 'Include' : 'Exclude'} {path}"><Icon name={excluded.has(path) ? "plus" : "close"} size={12} /></button>{/if}
           </div>
           {#each hits as h (h.idx)}
             <button class="hit line-hit" class:sel={sel === h.idx} data-idx={h.idx} data-path={path} data-line={h.line} onclick={() => go({ path, line: h.line })} oncontextmenu={(e) => hitMenu(e, path, h.line, h.text)} onmousemove={() => (sel = h.idx)}>
-              <span class="ln">{h.line}</span><span class="txt">{@html mark(h.text)}</span>
+              <span class="ln">{h.line}</span><span class="txt">{@html mark(h.text, canEdit)}</span>
             </button>
           {/each}
         {/each}

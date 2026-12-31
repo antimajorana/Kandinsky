@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import type { CalendarRangeResponse } from "../src/lib/gen/CalendarRangeResponse";
 
 const H = { "x-kandinsky": "1" };
 
@@ -51,4 +52,52 @@ test("native Calendar navigates views, keeps future Daily Notes lazy, and promot
   const editDlg = page.getByRole("dialog", { name: "Edit event" });
   await editDlg.getByRole("button", { name: "Open as event page" }).click();
   await expect(page.locator(".cm-content").last()).toBeVisible();
+});
+
+test("Agenda hides the previous period's events while the new period loads or fails", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2027-01-15T12:00:00"));
+  let releaseFailure!: () => void;
+  const pending = new Promise<void>((resolve) => { releaseFailure = resolve; });
+  await page.route(/\/api\/calendar\?/, async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const from = query.get("from")!;
+    const to = query.get("to")!;
+    if (from === "2027-01-29") {
+      await pending;
+      return route.fulfill({ status: 503, body: "Calendar fixture unavailable" });
+    }
+    const title = from === "2027-01-15" ? "First period event" : from === "2027-02-12" ? "Recovered period event" : "";
+    const result: CalendarRangeResponse = {
+      from, to, days: [],
+      events: title ? [{
+        id: from, occurrence_id: from, title, date: from, end_date: from, all_day: true,
+        color: "blue", location: "", repeat: "none", links: [], source: "daily_frontmatter",
+        completed: false, editable: true,
+      }] : [],
+    };
+    await route.fulfill({ json: result });
+  });
+
+  await page.goto("/");
+  await page.getByTestId("nav-calendar").click();
+  const pane = page.getByTestId("calendar-pane");
+  await pane.getByTestId("cal-mode-agenda").click();
+  const oldEvent = pane.getByText("First period event");
+  await expect(oldEvent).toBeVisible();
+
+  const next = pane.getByRole("button", { name: "Next period" });
+  try {
+    await next.click();
+    await expect(pane.getByText("Loading calendar…")).toBeVisible();
+    await expect(oldEvent).toHaveCount(0);
+  } finally {
+    releaseFailure();
+  }
+  await expect(pane.getByText(/Calendar fixture unavailable/)).toBeVisible();
+  await expect(oldEvent).toHaveCount(0);
+  await expect(pane.getByText(/No scheduled events or tasks/)).toHaveCount(0);
+
+  await next.click();
+  await expect(pane.getByText("Recovered period event")).toBeVisible();
+  await expect(pane.getByText(/Calendar fixture unavailable/)).toHaveCount(0);
 });
