@@ -1,7 +1,8 @@
 <script lang="ts">
   import BaseTable from "../components/BaseTable.svelte";
   import Icon from "../components/Icon.svelte";
-  import { below, popMenu } from "../lib/menu";
+  import ContextMenu from "../components/ContextMenu.svelte";
+  import { buttonMenu, menuButtonKey, type MenuAt } from "../lib/menu";
   import { dirOf, shownName } from "../lib/paths";
   import { copyPath } from "../lib/tabs.svelte";
   import { isFileStarred, toggleFileStar } from "../lib/bookmarks.svelte";
@@ -10,14 +11,16 @@
   import { setZenMode } from "../lib/zen.svelte";
   import { api } from "../lib/api";
   import { errText } from "../lib/text";
+  import { printWithPictures } from "../lib/visible-images";
   import { toast } from "../lib/state.svelte";
 
-  let { spec }: PaneProps<"base"> = $props();
+  let { spec, panel }: PaneProps<"base"> = $props();
   const path = $derived(spec.path);
   const title = $derived(shownName(path));
   const folder = $derived(dirOf(path));
   const starred = $derived(isFileStarred(path));
   let inspecting = $state(false);
+  let menu = $state<MenuAt | null>(null);
 
   async function copyWikilink(): Promise<void> {
     try {
@@ -43,18 +46,19 @@
   }
 
   function fileMenu(e: MouseEvent): void {
-    popMenu(below(e, [
+    if (menu) { menu = null; return; }
+    menu = buttonMenu(e, "Base file actions", [
       { label: starred ? "Remove from Favorites" : "Add to Favorites", icon: "bookmark", run: () => toggleFileStar(path, title) },
       { label: "Copy [[wikilink]]", icon: "link", run: () => void copyWikilink() },
-      { label: "Copy file path", icon: "copy", run: () => void copyPath(path) },
-      { label: "Export / Print…", icon: "external-link", run: () => window.print() },
+      { label: "Copy path", icon: "copy", run: () => void copyPath(path) },
+      { label: "Export / Print…", icon: "external-link", run: () => printWithPictures(panel, toast) },
       "sep",
       { label: "Edit source", icon: "file-code", run: () => open({ kind: "editor", path }) },
       { label: "Reveal in Explorer", icon: "folder-open", run: reveal },
-      { label: "Enter Zen mode", icon: "maximize", run: () => void setZenMode(true) },
+      { label: "Focus mode", icon: "maximize", run: () => void setZenMode(true) },
       "sep",
       { label: "Move to Trash…", icon: "trash", danger: true, run: () => void trash() },
-    ]));
+    ]);
   }
 </script>
 
@@ -67,11 +71,13 @@
       {/if}
       <h1 class="phone-duplicate" dir="auto" title={title}>{title}</h1>
     </div>
-    <button class="file-actions" title="Base file actions" aria-label="Base file actions" aria-haspopup="menu" onclick={fileMenu}><Icon name="more" size={17} /></button>
+    <button class="file-actions" title="Base file actions" aria-label="Base file actions" aria-haspopup="menu" aria-expanded={!!menu} onclick={fileMenu} onkeydown={menuButtonKey}><Icon name="more" size={17} /></button>
   </header>
   {/if}
   <BaseTable {path} view={spec.view} bind:inspecting />
 </div>
+
+{#if menu}<ContextMenu {...menu} onclose={() => (menu = null)} />{/if}
 
 <style>
   .base-pane { height: 100%; display: flex; flex-direction: column; background: var(--bg); container-type: inline-size; }

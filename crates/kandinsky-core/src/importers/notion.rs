@@ -113,7 +113,12 @@ impl Targets {
         }
         let leaf = path.rsplit('/').next().unwrap_or(&path);
         *self.names.entry(leaf.to_lowercase()).or_default() += 1;
-        if let Some(id) = id { self.ids.insert(id, path.clone()); }
+        // Prefer the Base when an exported database also includes a page with the same ID.
+        if let Some(id) = id {
+            if ext == "base" || !self.ids.get(&id).is_some_and(|p| p.ends_with(".base")) {
+                self.ids.insert(id, path.clone());
+            }
+        }
         self.paths.insert(src.to_owned(), path);
     }
 
@@ -628,13 +633,23 @@ fn build_base_yaml(folder: &str, cols: &[(String, String, ColFormat)]) -> Result
     serde_yaml::to_string(&Yaml::Mapping(root)).map_err(|e| crate::Error::Other(e.into()))
 }
 
+// The folder next to a Notion CSV carries the database's original name and ID.
+// Its rows and any nested pages follow the Base if that name needs a suffix.
+fn row_parent(source: &Path, folders: &BTreeMap<PathBuf, String>) -> Option<String> {
+    let parent = source.parent()?;
+    parent.ancestors().find_map(|dir| {
+        let destination = folders.get(dir)?;
+        Some(join_rel(destination, &clean_rel_dir(dir, parent)))
+    })
+}
+
 pub(crate) fn import_dir(
     ws: &Workspace,
     source_root: &Path,
     target_dir: &str,
     report: &mut ImportReport,
 ) -> Result<()> {
-    let mut csv_map: BTreeMap<String, (PathBuf, String, String, bool)> = BTreeMap::new();
+    let mut csv_map: BTreeMap<PathBuf, (PathBuf, String, String, bool)> = BTreeMap::new();
     let mut md_entries: Vec<(String, String, String, PathBuf)> = Vec::new();
     let mut html_entries: Vec<(String, String, PathBuf)> = Vec::new();
 
@@ -654,7 +669,9 @@ pub(crate) fn import_dir(
             "csv" => {
                 let (clean_s, is_all) = strip_notion_stem(raw_stem, true);
                 let db_name = sanitize_component(&clean_s, "Database");
-                let key = join_rel(&parent_dir, &db_name).to_ascii_lowercase();
+                // Only a filtered view and its own _all.csv are interchangeable.
+                // Two unrelated databases can have the same title after ID stripping.
+                let key = p.with_file_name(if is_all { raw_stem.trim_end_matches("_all") } else { raw_stem });
                 let replace = csv_map.get(&key).is_none_or(|existing| is_all && !existing.3);
                 if replace {
                     csv_map.insert(key, (p, parent_dir, db_name, is_all));
@@ -676,14 +693,31 @@ pub(crate) fn import_dir(
     }
 
     let mut targets = Targets::default();
-    for (_,dir,stem,src) in &md_entries {
+    let mut row_folders = BTreeMap::new();
+    // Path order reserves a parent database before any database in its row folder.
+    for (folder, (src, dir, name, _)) in &mut csv_map {
+        if let Some(parent) = row_parent(src, &row_folders) {
+            *dir = parent;
+        }
+        targets.reserve(src, &join_rel(target_dir, dir), name, "base");
+        let dest = &targets.paths[src.as_path()];
+        if let Some(stem) = dest.rsplit('/').next().and_then(|leaf| leaf.strip_suffix(".base")) {
+            *name = stem.to_owned();
+        }
+        row_folders.insert(folder.clone(), join_rel(dir, name));
+    }
+    for (lookup, dir, stem, src) in &mut md_entries {
+        if let Some(parent) = row_parent(src, &row_folders) {
+            *dir = parent;
+            *lookup = join_rel(dir, &format!("{stem}.md")).to_ascii_lowercase();
+        }
         targets.reserve(src, &join_rel(target_dir,dir),stem,"md");
     }
-    for (dir,stem,src) in &html_entries {
+    for (dir, stem, src) in &mut html_entries {
+        if let Some(parent) = row_parent(src, &row_folders) {
+            *dir = parent;
+        }
         targets.reserve(src, &join_rel(target_dir,dir),stem,"md");
-    }
-    for (src,dir,name,_) in csv_map.values() {
-        targets.reserve(src, &join_rel(target_dir,dir),name,"base");
     }
     for existing in walkdir::WalkDir::new(ws.root()).into_iter()
         .filter_entry(|e| !e.file_name().to_string_lossy().starts_with('.') || e.depth() == 0).flatten() {

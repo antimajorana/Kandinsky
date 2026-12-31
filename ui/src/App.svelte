@@ -3,6 +3,7 @@
   import { initCssSnippets } from "./lib/css-snippets.svelte";
   import { initObsidianTheme } from "./lib/obsidian-theme.svelte";
   import { startCalendarReminders } from "./lib/reminders.svelte";
+  import { load } from "./lib/prefs";
   import { allCommands, bindings, loadKeymap } from "./lib/keymap.svelte";
   import { loadPlugins, watchPlugins } from "./lib/plugins.svelte";
   import { PANE_KINDS } from "./lib/panes";
@@ -47,7 +48,6 @@
   import { attachNativeShell, nativeShell } from "./lib/native-shell.svelte";
   import { attachPlayer } from "./lib/player.svelte";
   import PhoneBar from "./components/PhoneBar.svelte";
-  import KeyboardBar from "./components/KeyboardBar.svelte";
   import PhoneTop from "./components/PhoneTop.svelte";
   import { autosaveLayout, initWorkspaces, restoreLayout } from "./lib/workspaces";
   import { loadShellPrefs } from "./lib/shell-prefs";
@@ -72,7 +72,8 @@
   import { pageHistoryModal } from "./lib/page-history.svelte";
   import { importNotesModal } from "./lib/import-modal.svelte";
   import { paperWorkflowModal, zoteroModal } from "./lib/paper-modals.svelte";
-  import { recordLiveNotice, withdrawLiveNotice } from "./components/NotificationsModal.svelte";
+  import NotificationsModal, { recordLiveNotice, withdrawLiveNotice } from "./components/NotificationsModal.svelte";
+  import { notificationsInbox, closeNotificationsModal } from "./lib/notifications-inbox.svelte";
 
   let dockEl: HTMLDivElement;
   let settingsReady: Promise<unknown> = Promise.resolve();
@@ -212,6 +213,14 @@
     initCssSnippets();
     const stopObsidianTheme = initObsidianTheme();
     const stopReminders = startCalendarReminders();
+    const checkUpdates = () => {
+      if ((window as unknown as {__kandinskyNativeWeb?:boolean}).__kandinskyNativeWeb &&
+          load("kandinsky.updates.weekly", false)) {
+        void import("./lib/windows-updates").then(m => m.weeklyUpdate()).catch(() => {});
+      }
+    };
+    const firstCheck = setTimeout(checkUpdates, 30000);
+    const nextChecks = setInterval(checkUpdates, 86_400_000);
     // Warm the editor alone once Home has painted. Other panes hold early
     // keystrokes while loading; math and code renderers load on demand.
     let activeWindow = true;
@@ -220,7 +229,12 @@
       if ("requestIdleCallback" in window) requestIdleCallback(warm, { timeout: 3000 });
       else warm();
     };
-    void started.catch(() => {}).then(() => setTimeout(idle, 750));
+    // Keep an idle Home lightweight on constrained devices. Explicit note
+    // launches already request the editor above and never wait for idle time.
+    const device = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
+    if (!asked && !device.connection?.saveData && (device.deviceMemory ?? Infinity) > 2) {
+      void started.catch(() => {}).then(() => setTimeout(idle, 750));
+    }
     void loadPlugins();
     // introspection for automation and the UX audit: what exists, by the app's own account
     (window as unknown as { __kandinsky: unknown }).__kandinsky = {
@@ -285,6 +299,8 @@
       activeWindow = false;
       stopObsidianTheme();
       stopReminders();
+      clearTimeout(firstCheck);
+      clearInterval(nextChecks);
       events.close();
       offs.forEach((f) => f());
       window.removeEventListener("keydown", onKey, true);
@@ -308,10 +324,12 @@
     </div>
   </div>
   <StatusBar />
-  {#if phone.on}<KeyboardBar />{/if}
+  <!-- The keyboard toolbar imports the note editor. Leave it out of desktop startup. -->
+  {#if phone.on}{#await import("./components/KeyboardBar.svelte") then bar}<bar.default />{/await}{/if}
   {#if phone.on && !nativeShell.on && !keyboardBar.on}<PhoneBar />{/if}
 </div>
 <IndexProgress />
+{#if notificationsInbox.modalOpen}<NotificationsModal onclose={closeNotificationsModal} />{/if}
 {#if navigation.customizing}{#await import("./components/sidebar/ShortcutDialog.svelte") then dialog}<dialog.default/>{/await}{/if}
 <Palette />
 <QuickCapture />

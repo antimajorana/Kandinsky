@@ -31,6 +31,19 @@ export function placeOf(path: string): Place | null {
   return p && Number.isFinite(p.head) && Number.isFinite(p.top) ? p : null;
 }
 
+export function movePlaces(follow: (path: string) => string): void {
+  const places = all();
+  let moved = false;
+  for (const path of Object.keys(places)) {
+    const next = follow(path);
+    if (next === path) continue;
+    places[next] = places[path];
+    delete places[path];
+    moved = true;
+  }
+  if (moved) { save(KEY, places); changed?.(); }
+}
+
 /** `path`'s place now; the least recently left files are forgotten past MAX. */
 export function keepPlace(path: string, p: Place): void {
   const places = all();

@@ -138,6 +138,18 @@ body.kandinsky-resizing iframe, body.kandinsky-resizing .xterm { pointer-events:
   scroll-behavior: auto !important;
 }
 
+/* The text stays visible while waiting, including on screens that suppress animation. */
+.kandinsky-loading {
+  display: flex; align-items: center; justify-content: center; gap: .65em; min-height: 76px;
+  margin: 0; padding: 14px; color: var(--text-muted); font: 500 calc(13px * var(--ui-scale, 1))/1.5 var(--font-ui);
+}
+.kandinsky-loading::before {
+  content: ""; width: .65em; height: .65em; border-radius: 50%; background: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kandinsky-loading::before { animation: pulse 1.4s ease-in-out infinite; }
+}
+
 /* Shared by plugins (docs/guides/PLUGIN-API.md, "Looks"): a message in place of content — empty, loading or an error —
    and a button, so every plugin's states look like Kandinsky's own. An error is a calm box with a red edge and the way
    out beside it, never a paragraph of red text. */

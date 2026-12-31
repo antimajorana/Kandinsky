@@ -1,0 +1,88 @@
+name: Workspace endurance
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Session length in whole minutes (1–240)"
+        type: number
+        required: true
+        default: 180
+      platform:
+        description: "Run Chromium against the local CLI on these hosts"
+        type: choice
+        required: true
+        default: Linux
+        options: [Linux, Windows, Both]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: Endurance (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.platform == 'Both' && '["ubuntu-24.04","windows-latest"]' || inputs.platform == 'Windows' && '["windows-latest"]' || '["ubuntu-24.04"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    env:
+      KANDINSKY_SOAK_MINUTES: ${{ inputs.minutes }}
+    steps:
+      - name: Check session length
+        shell: bash
+        run: |
+          if [[ ! "$KANDINSKY_SOAK_MINUTES" =~ ^[1-9][0-9]{0,2}$ ]] || (( KANDINSKY_SOAK_MINUTES > 240 )); then
+            echo "::error::Choose a whole number of minutes from 1 through 240."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/system-libs
+        if: runner.os == 'Linux'
+        timeout-minutes: 15
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Build the embedded UI and the CLI
+        shell: bash
+        run: |
+          npm --prefix ui ci --no-audit --no-fund
+          npm --prefix ui run build
+          cargo build --locked -p kandinsky
+      - name: Install Chromium
+        working-directory: ui
+        run: npx playwright install --with-deps chromium
+      - name: Measure startup, media, the 50,000-file tree and sustained use
+        shell: bash
+        working-directory: ui
+        timeout-minutes: 265
+        env:
+          KANDINSKY_PERF: "1"
+          KANDINSKY_PW_WS: ${{ runner.temp }}/perf-vault
+          KANDINSKY_SERVER_CMD: ${{ runner.os == 'Windows' && 'target\debug\kandinsky.exe' || './target/debug/kandinsky' }}
+        run: |
+          set -o pipefail
+          npm test -- --output=../target/endurance --reporter=list --retries=0 \
+            tests/perf-start.spec.ts tests/perf-media.spec.ts tests/perf-workspace.spec.ts \
+            2>&1 | tee ../target/endurance.log
+      - name: Retain measurements and failure diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: endurance-${{ matrix.os }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            target/endurance.log
+            target/endurance/**/*.jsonl
+            target/endurance/**/test-failed-*.png
+            target/endurance/**/error-context.md

@@ -1,5 +1,7 @@
 # Kandinsky for Windows · Public beta 3
 
+This guide covers a previous beta. For the current installation and upgrade instructions, see [Kandinsky for Windows](WINDOWS.md).
+
 [Download for Windows x64](https://github.com/antimajorana/Kandinsky/releases/download/v0.11.0-beta.3/Kandinsky_0.11.0-beta.3_x64-setup.exe) · [Release notes](https://github.com/antimajorana/Kandinsky/releases/tag/v0.11.0-beta.3) · [SHA-256 checksum](https://github.com/antimajorana/Kandinsky/releases/download/v0.11.0-beta.3/SHA256SUMS.txt)
 
 Anyone can try this beta. You can keep a folder of Markdown notes on your computer without signing up or connecting to a server. We especially welcome feedback about where you got stuck on your first day.

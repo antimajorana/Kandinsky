@@ -28,12 +28,14 @@
   const noteOf = (el: Element | null) => el?.closest<HTMLElement>(".cm-editor.live-cm") ?? null;
 
   onMount(() => {
-    const focusIn = (e: FocusEvent) => {
-      const ed = noteOf(e.target as Element);
+    const track = (target: Element | null) => {
+      const ed = noteOf(target);
       if (!ed) return;
       view = EditorView.findFromDOM(ed);
       focused = !!view;
     };
+    const focusIn = (e: FocusEvent) => track(e.target as Element);
+    track(document.activeElement); // the editor may already have focus when the toolbar loads
     // a tap elsewhere hides it; the bar's own buttons never take the focus (pointerdown is stopped)
     const focusOut = () => setTimeout(() => { if (!noteOf(document.activeElement)) focused = false; }, 0);
     document.addEventListener("focusin", focusIn);

@@ -143,7 +143,8 @@ jobs:
           Write-Host "Verified installed $actual"
       - uses: actions/upload-artifact@v7
         with:
-          name: kandinsky-${{ runner.os }}
+          # Only the installer which passes the upgrade check receives the release artifact name.
+          name: ${{ runner.os == 'Windows' && 'kandinsky-Windows-candidate' || 'kandinsky-macOS' }}
           path: |
             target/release/bundle/dmg/*.dmg
             target/release/bundle/nsis/*.exe
@@ -166,6 +167,31 @@ jobs:
         with:
           name: kandinsky-Windows-unpackaged
           path: ${{ runner.temp }}/loose
+          if-no-files-found: error
+
+  # A separate runner has no NSIS registry entries left by the clean-install smoke test.
+  # Publication, including a resumed Windows release, reads only kandinsky-Windows.
+  windows-upgrade:
+    needs: desktop
+    runs-on: windows-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: kandinsky-Windows-candidate
+          path: ${{ runner.temp }}/candidate
+      - name: Upgrade the published beta and reopen its vault
+        shell: pwsh
+        run: ./scripts/dev/windows-upgrade.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kandinsky-Windows
+          path: ${{ runner.temp }}/candidate/**/*.exe
           if-no-files-found: error
 
   flatpak:

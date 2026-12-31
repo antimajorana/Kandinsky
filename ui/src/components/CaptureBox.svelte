@@ -158,7 +158,7 @@
         {#each vaults as v (v.path)}<option value={v.path}>{v.name}</option>{/each}
       </select>
     {/if}
-    {#if ontriage && untriaged}<button class="inbox" onclick={ontriage} title="The captures still to triage">{untriaged} to triage</button>{/if}
+    {#if ontriage && untriaged}<button class="inbox" onclick={ontriage} title="Open Inbox">{untriaged} to review</button>{/if}
   </div>
   <!-- the list hangs from this wrapper (textarea-complete.ts places it by the box's parent), not from the whole box -->
   <div class="field"><textarea bind:this={box} bind:value={text} {onkeydown} oninput={autosize} onpaste={attach} ondrop={attach} use:complete={{ vault: () => other }} rows={lines} style:min-height="calc({lines * 1.5}em + 14px)"

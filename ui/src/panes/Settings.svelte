@@ -6,7 +6,7 @@
   import { onMount, tick } from "svelte";
   import { settings, loadSuggestions } from "../lib/settings.svelte";
   import { load, save } from "../lib/prefs";
-  import { leaves, sectionDescription, isModified, fieldTitle, fieldHere } from "../lib/settings-schema";
+  import { leaves, sectionDescription, isModified, fieldHere } from "../lib/settings-schema";
   import { placeFields, GROUPS, hostOf, pageDef, canonicalPage, isDevSettingField, isDevSettingFeature } from "../lib/settings-pages";
   import { nativeShell } from "../lib/native-shell.svelte";
   import { apiBase } from "../lib/api";
@@ -99,7 +99,11 @@
     "editor.prose_line_height": "note line spacing",
   };
   const deviceOptions = $derived([
-    ...(!phone.on ? [{ title: "Compact navigation", terms: "density compact sidebar tabs smaller navigation", target: "#compact-navigation" }] : []),
+    ...(!phone.on ? [
+      { title: "Workspace theme", terms: "workspace theme style layout appearance notion obsidian folio kandinsky icons rail design", target: ".workspace-themes input:checked" },
+      { title: "Compact navigation", terms: "density compact sidebar tabs smaller navigation", target: "#compact-navigation" },
+      { title: "Focus on one pane", terms: "focus on one pane split distraction free zen mode reading writing f11", target: "#focus-single-pane" },
+    ] : []),
     { title: "Colour presets", terms: "colour color presets warm paper monochrome light dark", target: ".presets button" },
     { title: "Use one look across vaults", terms: "device look across vaults", target: "#device-look-own" },
   ]);
@@ -127,7 +131,7 @@
       const allPageFields = [...p.fields, ...p.advancedFields].filter(fieldVisible);
       const opts = allPageFields.filter((path) => {
         const s = fields.get(path);
-        const hay = `${fieldTitle(path)} ${path} ${aliases[path] ?? ""} ${s?.description ?? ""} ${sectionDescription(path.split(".")[0])} ${p.title}`.toLowerCase();
+        const hay = `${s?.title ?? ""} ${path} ${aliases[path] ?? ""} ${s?.description ?? ""} ${sectionDescription(path.split(".")[0])} ${p.title}`.toLowerCase();
         return words.every((w) => hay.includes(w));
       });
       // Informational pages such as About have no searchable options.
@@ -204,7 +208,7 @@
   <main bind:this={body}>
     {#if phone.on && !words.length}<button class="all" onclick={() => (reading = false)}><span class="flip"><Icon name="chevron" size={16} /></span> All settings</button>{/if}
     {#if !settings.config || !settings.schema}
-      <p class="muted">Loading…</p>
+      <p class="kandinsky-loading" role="status">Loading settings…</p>
     {:else if words.length}
       {@const n = hits.reduce((n, h) => n + h.opts.length, 0)}
       {@const actions = hits.reduce((n, h) => n + h.feats.length + h.links.length + Number(h.summary), 0)}

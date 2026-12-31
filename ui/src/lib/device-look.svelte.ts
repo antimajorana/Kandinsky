@@ -17,7 +17,35 @@ export const deviceLook = $state<Kept>({ own: kept.own === true, ui: kept.ui && 
 
 // Desktop spacing is a property of the screen. A compact sidebar must never shrink a phone's touch targets.
 const DENSITY = "kandinsky.compact-navigation";
-export const navigation = $state({ compact: load<boolean>(DENSITY, false) === true });
+const FOCUS = "kandinsky.focus-single-pane";
+const WORKSPACE = "kandinsky.workspace-theme";
+export const workspaceThemes = [
+  {id: "kandinsky", name: "Kandinsky", hint: "Balanced shortcuts with a book-style title."},
+  {id: "notion", name: "Notion", hint: "Stacked navigation and a spacious, sans-serif page."},
+  {id: "obsidian", name: "Obsidian", hint: "An icon rail leaves more height for the file tree."},
+  {id: "folio", name: "Folio", hint: "A narrow reading column with serif text and quiet tabs."},
+] as const;
+export type WorkspaceTheme = (typeof workspaceThemes)[number]["id"];
+const savedTheme = load<string>(WORKSPACE, "");
+export const navigation = $state({
+  theme: workspaceThemes.find(t => t.id === savedTheme)?.id ?? "kandinsky",
+  compact: load<boolean>(DENSITY, false) === true,
+  singlePane: load<boolean>(FOCUS, false) === true,
+});
+function drawTheme() {
+  if (typeof document !== "undefined") document.documentElement.dataset.workspaceTheme = navigation.theme;
+}
+drawTheme();
+export function setWorkspaceTheme(id: WorkspaceTheme) {
+  navigation.theme = id;
+  save(WORKSPACE, id);
+  drawTheme();
+  window.dispatchEvent(new Event("kandinsky-layout"));
+}
+export function setSinglePaneFocus(on: boolean): void {
+  navigation.singlePane = on;
+  save(FOCUS, on);
+}
 function drawDensity(): void {
   if (typeof document !== "undefined") document.documentElement.classList.toggle("compact-navigation", navigation.compact);
 }

@@ -25,22 +25,19 @@
 </script>
 
 <script lang="ts">
-  // Notion-style × Kandinsky Notifications & Inbox modal: plugin notification sources, sync/rescue alerts, live action notices, and recent captures.
-  import { onMount } from "svelte";
+  import EmptyState from "./EmptyState.svelte";
   import Dialog from "./Dialog.svelte";
   import PersonalReminders from "./PersonalReminders.svelte";
   import Icon from "./Icon.svelte";
   import { api } from "../lib/api";
   import { openPath } from "../lib/dock";
   import type { NoticeAction } from "../lib/gen/NoticeAction";
-  import { shownName } from "../lib/paths";
-  import { openCaptures, openQuickCapture } from "../lib/quick-capture.svelte";
+  import { openCaptures } from "../lib/quick-capture.svelte";
   import { openSettingsAt } from "../lib/settings-nav.svelte";
   import { toast } from "../lib/state.svelte";
   import { errText } from "../lib/text";
   import {
     notificationsInbox,
-    refreshInbox,
     requestNotificationsSync,
     markSourceRead,
     openNotificationSource,
@@ -48,12 +45,11 @@
 
   let { onclose }: { onclose: () => void } = $props();
 
-  type FilterTab = "all" | "messages" | "sync" | "captures" | "reminders";
+  type FilterTab = "all" | "messages" | "sync" | "reminders";
   let tab = $state<FilterTab>(notificationsInbox.showReminders ? "reminders" : "all");
 
   const sources = $derived(notificationsInbox.sources);
   const notices = $derived(notificationsInbox.syncNotices);
-  const captures = $derived(notificationsInbox.captures);
   const unreadTotal = $derived(notificationsInbox.unreadMessages);
   const dueCount = $derived(notificationsInbox.dueReminders);
   const liveCount = $derived(liveNotices.length);
@@ -67,44 +63,36 @@
       toast(`“${a.label}” failed`, errText(err), "error");
     }
   }
-
-  onMount(() => {
-    void refreshInbox();
-  });
 </script>
 
-<Dialog label="Notifications & Inbox" {onclose} testid="notifications-modal">
+<Dialog label="Notifications" {onclose} testid="notifications-modal">
   <div class="notif-modal">
     <header class="notif-head">
       <div class="notif-title">
         <span class="bell-orb"><Icon name="bell" size={15} /></span>
-        <span>Notifications &amp; Inbox</span>
-        {#if totalBadge > 0}<span class="badge-pill">{totalBadge}</span>{/if}
+        <span>Notifications</span>
       </div>
       <div class="head-actions">
         <button type="button" class="ghost-btn" disabled={notificationsInbox.syncing}
-          onclick={() => void requestNotificationsSync()} title="Sync notification sources & refresh vault inbox">
+          onclick={() => void requestNotificationsSync()} title="Refresh messages and alerts">
           <span class="btn-ico" class:spinning={notificationsInbox.syncing}><Icon name="refresh" size={12} /></span>
           <span>{notificationsInbox.syncing ? "Checking…" : "Check now"}</span>
         </button>
         <button type="button" class="ghost-btn" onclick={() => { openCaptures(); onclose(); }}>
-          Open Captures
+          <Icon name="inbox" size={13}/> Open Inbox
         </button>
-        <button type="button" class="accent-btn" onclick={() => { onclose(); openQuickCapture(); }}>
-          + Quick capture
-        </button>
-        <button type="button" class="icon-btn" aria-label="Close Notifications & Inbox" onclick={onclose}>
+        <button type="button" class="icon-btn" aria-label="Close Notifications" onclick={onclose}>
           <Icon name="close" size={15} />
         </button>
       </div>
     </header>
 
     <nav class="filter-bar" aria-label="Notification sections">
-      <button type="button" class="tab-btn" class:active={tab === "all"} onclick={() => (tab = "all")}>
+      <button type="button" class="tab-btn" class:active={tab === "all"} aria-pressed={tab === "all"} onclick={() => (tab = "all")}>
         <span>All</span>
         {#if totalBadge > 0}<span class="tab-count">{totalBadge}</span>{/if}
       </button>
-      <button type="button" class="tab-btn" class:active={tab === "messages"} onclick={() => (tab = "messages")}>
+      <button type="button" class="tab-btn" class:active={tab === "messages"} aria-pressed={tab === "messages"} onclick={() => (tab = "messages")}>
         <span>Messages</span>
         {#if unreadTotal > 0}
           <span class="tab-count unread">{unreadTotal}</span>
@@ -112,18 +100,12 @@
           <span class="tab-count">{sources.length}</span>
         {/if}
       </button>
-      <button type="button" class="tab-btn" class:active={tab === "sync"} onclick={() => (tab = "sync")}>
+      <button type="button" class="tab-btn" class:active={tab === "sync"} aria-pressed={tab === "sync"} onclick={() => (tab = "sync")}>
         <span>Sync &amp; Alerts</span>
         {#if notices.length + liveCount > 0}
           <span class="tab-count warn">{notices.length + liveCount}</span>
         {:else}
           <span class="sync-dot" aria-hidden="true"></span>
-        {/if}
-      </button>
-      <button type="button" class="tab-btn" class:active={tab === "captures"} onclick={() => (tab = "captures")}>
-        <span>Captures</span>
-        {#if notificationsInbox.openCapturesCount > 0}
-          <span class="tab-count">{notificationsInbox.openCapturesCount}</span>
         {/if}
       </button>
       <button type="button" class="tab-btn" class:active={tab === "reminders"} aria-pressed={tab === "reminders"} onclick={() => (tab = "reminders")}>
@@ -133,7 +115,13 @@
     </nav>
 
     <div class="notif-body">
-      {#if tab === "reminders"}<PersonalReminders />{/if}
+      {#if tab === "reminders"}
+        <PersonalReminders />
+      {:else if notificationsInbox.loading && !notificationsInbox.ready}
+        <p class="kandinsky-loading" role="status">Checking notifications…</p>
+      {:else if tab === "all" && !sources.length && !totalBadge}
+        <EmptyState compact icon="bell" title="No notifications" reason="New messages, reminders and file alerts will appear here." />
+      {:else}
       {#if tab === "all" && dueCount > 0}
         <section class="sec" aria-label="Due reminders">
           <div class="sec-head">
@@ -142,7 +130,7 @@
           </div>
         </section>
       {/if}
-      {#if tab === "all" || tab === "messages"}
+      {#if tab === "messages" || (tab === "all" && (sources.length || unreadTotal))}
         <section class="sec" aria-label="Messages">
           <div class="sec-head">
             <span class="sec-title">Messages</span>
@@ -158,7 +146,7 @@
                 </p>
               </div>
               <button type="button" class="act-btn" onclick={() => { openSettingsAt("plugins"); onclose(); }}>
-                Plugins
+                Extensions
               </button>
             </div>
           {:else}
@@ -200,16 +188,16 @@
         </section>
       {/if}
 
-      {#if tab === "all" || tab === "sync"}
-        <section class="sec" aria-label="Sync and Vault Notices">
+      {#if tab === "sync" || (tab === "all" && (notices.length || liveCount))}
+        <section class="sec" aria-label="Sync and alerts">
           <div class="sec-head">
-            <span class="sec-title">Sync &amp; Vault Notices</span>
+            <span class="sec-title">Sync &amp; Alerts</span>
           </div>
           {#if notices.length === 0 && liveNotices.length === 0}
             <div class="sync-ok" data-testid="sync-ok">
               <span class="ok-badge"><Icon name="check" size={14} /></span>
-              <span class="ok-text">All vault files in sync</span>
-              <span class="ok-sub">0 conflict copies · 0 unsaved rescue drafts</span>
+              <span class="ok-text">No sync alerts</span>
+              <span class="ok-sub">No conflicts or recovery copies found</span>
             </div>
           {:else}
             <ul class="card-list">
@@ -253,31 +241,6 @@
           {/if}
         </section>
       {/if}
-
-      {#if tab === "all" || tab === "captures"}
-        <section class="sec" aria-label="Recent Captures">
-          <div class="sec-head">
-            <span class="sec-title">Recent Captures</span>
-            <button type="button" class="link-btn" onclick={() => { openCaptures(); onclose(); }}>
-              View all captures →
-            </button>
-          </div>
-          {#if captures.length === 0}
-            <p class="empty-line">No recent captures yet — use <strong>+ Quick capture</strong> to jot notes or tasks into your inbox.</p>
-          {:else}
-            <ul class="cap-list">
-              {#each captures.slice(0, tab === "captures" ? 12 : 6) as c, idx (`${c.path}:${c.line}:${idx}`)}
-                <li>
-                  <button type="button" class="cap-row" onclick={() => { openPath(c.path, c.line || undefined); onclose(); }} title="{c.path}{c.line ? `:${c.line}` : ''}">
-                    <span class="cap-ico"><Icon name={c.kind === "note" ? "file-text" : /^\s*[-*+]\s+\[.\]/.test(c.source) ? "list-todo" : "inbox"} size={14} /></span>
-                    <span class="cap-text">{c.text || shownName(c.path)}</span>
-                    <span class="cap-meta">{c.day}{c.time ? ` ${c.time}` : ""} · {shownName(c.path)}</span>
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-        </section>
       {/if}
     </div>
   </div>
@@ -288,21 +251,18 @@
   .notif-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
   .notif-title { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: calc(14.5px * var(--ui-scale, 1)); color: var(--heading); }
   .bell-orb { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
-  .badge-pill { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); font-variant-numeric: tabular-nums; }
   .head-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .ghost-btn, .accent-btn { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border); color: var(--text-muted); }
+  .ghost-btn { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border); color: var(--text-muted); }
   .ghost-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
   .ghost-btn:disabled { opacity: 0.55; cursor: default; }
-  .accent-btn { border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong)); background: var(--accent-soft); color: var(--accent); }
-  .accent-btn:hover { background: var(--accent-sel); color: var(--heading); }
   .btn-ico { display: inline-flex; }
   .btn-ico.spinning { animation: spin 0.8s linear infinite; }
   .icon-btn { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--text-faint); }
   .icon-btn:hover { background: var(--bg-hover); color: var(--text); }
   .filter-bar { display: flex; align-items: center; gap: 4px; padding: 7px 14px; border-bottom: 1px solid var(--border); background: var(--bg-alt); overflow-x: auto; }
-  .tab-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--text-muted); white-space: nowrap; }
+  .tab-btn { border: 1px solid transparent; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--text-muted); white-space: nowrap; }
   .tab-btn:hover { background: var(--bg-hover); color: var(--text); }
-  .tab-btn.active { background: var(--bg-elev); color: var(--heading); box-shadow: var(--shadow-sm); border: 1px solid var(--border); }
+  .tab-btn.active { background: var(--bg-elev); color: var(--heading); box-shadow: var(--shadow-sm); border-color: var(--border); }
   .tab-count { font-size: 10.5px; font-weight: 600; padding: 0 6px; border-radius: 999px; background: var(--bg-hover); color: var(--text-muted); font-variant-numeric: tabular-nums; }
   .tab-count.unread { background: var(--accent-soft); color: var(--accent); }
   .tab-count.warn { background: var(--orange-soft, rgba(226, 131, 39, 0.14)); color: var(--orange); }
@@ -320,7 +280,7 @@
   .empty-title { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--heading); }
   .empty-sub { margin: 0; font-size: 12px; color: var(--text-muted); line-height: 1.45; }
   .empty-sub code { font-family: var(--font-mono); font-size: 11px; padding: 1px 4px; border-radius: 4px; background: var(--code-bg); color: var(--inline-code); }
-  .card-list, .cap-list, .snippet-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .card-list, .snippet-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .source-card { padding: 10px 12px; border-radius: var(--radius-lg); border: 1px solid var(--border); background: var(--card-bg, var(--bg-alt)); display: flex; flex-direction: column; gap: 6px; }
   .source-card.is-unread { border-color: color-mix(in srgb, var(--accent) 42%, var(--border-strong)); }
   .source-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -346,17 +306,10 @@
   .notice-row.offline .warn-ico { color: var(--red); }
   .notice-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
   .notice-title { font-size: 13px; font-weight: 600; color: var(--heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .notice-detail { font-size: 11.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .notice-detail { font-size: .92em; color: var(--text-muted); overflow-wrap: anywhere; }
   .row-actions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
   .act-btn { padding: 3px 9px; border-radius: 5px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); font-size: 12px; font-weight: 500; white-space: nowrap; }
   .act-btn:hover { background: var(--bg-hover); }
   .act-btn.primary { border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong)); background: var(--accent-soft); color: var(--accent); }
   .act-btn.warn-btn { border-color: color-mix(in srgb, var(--orange) 45%, var(--border-strong)); color: var(--orange); }
-  .empty-line { margin: 0; padding: 10px 4px; font-size: 12.5px; color: var(--text-muted); }
-  .cap-list { gap: 2px; }
-  .cap-row { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 9px; border-radius: 6px; text-align: left; color: var(--text); }
-  .cap-row:hover { background: var(--bg-hover); }
-  .cap-ico { color: var(--text-faint); display: inline-flex; flex: none; }
-  .cap-text { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cap-meta { flex: none; font-size: 11px; color: var(--text-faint); font-family: var(--font-mono); }
 </style>

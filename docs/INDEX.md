@@ -1,6 +1,6 @@
 # Docs index — Kandinsky
 
-[Try the Windows public beta](guides/BETA.md) · [Write your first note](guides/FIRST-RUN.md)
+[Install or update Kandinsky for Windows](guides/WINDOWS.md) · [Write your first note](guides/FIRST-RUN.md)
 
 [Roadmap and known issues](ROADMAP.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
 

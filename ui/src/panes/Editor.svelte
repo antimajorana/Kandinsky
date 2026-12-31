@@ -3,6 +3,7 @@
   // are saved only by Ctrl+S (`[editor] autosave_code`, off); their unsaved text is kept meanwhile in a
   // recovery copy (.kandinsky/cache/recovery/<path>), offered back when the file is opened again.
   import { errText } from "../lib/text";
+  import { printWithPictures } from "../lib/visible-images";
   import { inPhoneApp } from "../lib/eink";
   import { showReadingStyle } from "../lib/reading-style";
   import { shownName, shownPath } from "../lib/paths";
@@ -823,7 +824,7 @@
       ...(isMarkdown(path) ? [{ label: "Copy [[wikilink]]", icon: "link" as const, run: () => void copyText(`[[${shownName(path)}]]`, "Wikilink copied") }] : []),
       { label: "Copy file path", icon: "file-text", run: () => void copyPath(path) },
       ...(isMarkdown(path) ? [{ label: exportingPdf ? "Exporting PDF…" : "Export to PDF", icon: "download" as const, disabled: exportingPdf, run: () => void exportNotePdf() }] : []),
-      { label: "Print…", icon: "external-link", run: () => window.print() },
+      { label: "Print…", icon: "external-link", run: () => printWithPictures(panel, toast) },
     ];
   }
 

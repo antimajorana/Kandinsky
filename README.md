@@ -2,17 +2,15 @@
 
 Kandinsky is a workspace for Markdown notes, tasks, PDFs, and tables. Your **vault** is the folder that holds those files.
 
-[Regular Windows release](https://github.com/antimajorana/Kandinsky/releases/latest) · [First-run guide](docs/guides/FIRST-RUN.md)
-
-## Try the Windows public beta
-
-**[Download the Windows x64 beta](https://github.com/antimajorana/Kandinsky/releases/download/v0.11.0-beta.3/Kandinsky_0.11.0-beta.3_x64-setup.exe)** · [Beta guide and checksums](docs/guides/BETA.md) · [Give feedback](https://github.com/antimajorana/Kandinsky/issues/new?template=feedback.yml)
+**[Download Kandinsky 1.0 for Windows x64](https://github.com/antimajorana/Kandinsky/releases/download/v1.0.0/Kandinsky_1.0.0_x64-setup.exe)** · [Installation and upgrades](docs/guides/WINDOWS.md) · [First-run guide](docs/guides/FIRST-RUN.md) · [Give feedback](https://github.com/antimajorana/Kandinsky/issues/new?template=feedback.yml)
 
 [Roadmap and known issues](docs/ROADMAP.md) · [Privacy](docs/PRIVACY.md) · [Security](docs/SECURITY.md)
 
 The installer updates an existing installation. Check the release notes for Windows signature status. Keep a backup and start with a new folder or a copy of your notes. No account is needed to write, search and link local notes.
 
 On a fresh install, choose **Try a sample note** on the Welcome page. Choose **New vault…** when you're ready to keep notes in your own folder.
+
+Choose **Settings → Appearance → Workspace theme** for Kandinsky, Notion, Obsidian or Folio. These built-in layouts change the navigation and writing surface independently of light and dark colours. You can switch without reorganizing your notes.
 
 ## The missing socks casebook
 

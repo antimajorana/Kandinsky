@@ -13,7 +13,7 @@
   import { pick } from "../lib/palette.svelte";
   import { createNote } from "../lib/notes-system";
   import { inputDialog } from "../lib/confirm";
-  import { atPointer, below, type MenuAt } from "../lib/menu";
+  import { atPointer, buttonMenu, menuButtonKey, type MenuAt } from "../lib/menu";
   import type { PaneProps } from "../lib/dock";
   import { getDock, open, openPath } from "../lib/dock";
   import { resolveSpec } from "../lib/openers";
@@ -372,6 +372,7 @@
 
   // ---- menus ----------------------------------------------------------------------------------------
   function newMenu(ev: MouseEvent): void {
+    if (menu?.trigger === ev.currentTarget) { menu = null; return; }
     const items: MenuItem[] = [];
     if (isVault) items.push({ label: "New note here", icon: "file-text", run: newNoteHere });
     if (src?.mkdir) items.push({ label: "New folder", icon: "folder-plus", run: () => (editing = { kind: "new" }) });
@@ -380,7 +381,7 @@
       items.push({ label: "Upload from this computer…", icon: "upload", run: () => fileInput?.click() });
       if (!isVault) items.push({ label: "Upload a file of this vault…", icon: "files", run: () => run(act.uploadVaultFile) });
     }
-    menu = below(ev, items);
+    menu = buttonMenu(ev, "New or upload", items);
   }
 
   const sortOptions = [["name", "Name"], ["size", "Size"], ["modified", "Modified"]] as const;
@@ -389,6 +390,7 @@
   }
 
   function moreMenu(ev: MouseEvent): void {
+    if (menu?.trigger === ev.currentTarget) { menu = null; return; }
     if (folderBusy) return;
     const items: MenuItem[] = [
       { label: "List", icon: view === "list" ? "check" : "rows", run: () => setView("list") },
@@ -414,16 +416,21 @@
       { label: "Split: another explorer beside", icon: "columns", run: split },
       { label: "Refresh", hint: "F5", icon: "refresh", run: () => void b.reload() },
     );
-    const at = below(ev, items);
+    const at = buttonMenu(ev, "Folder actions", items);
     menu = at;
   }
   function rowMenu(ev: MouseEvent, e: Entry | null, anchored = false): void {
     ev.preventDefault();
+    if (anchored && menu?.trigger === ev.currentTarget) { menu = null; return; }
     const s = src;
     if (!s) return;
     if (e) b.selName = e.name;
     const path = e ? joinPath(loc.path, e.name) : loc.path;
     const items: MenuItem[] = [];
+    const offer = () => {
+      const label = e ? "Actions for " + e.name : "Folder actions";
+      menu = anchored ? buttonMenu(ev, label, items) : { ...atPointer(ev, items), label };
+    };
     // several picked and the click on one of them: what can be done to all of them
     if (e && pickedEntries.length > 1 && picked.includes(e.name)) {
       const many = pickedEntries;
@@ -431,7 +438,7 @@
       if (s.rename && isVault) items.push({ label: `Move ${many.length} items to…`, icon: "folder-open", run: () => moveTo(many) });
       if (s.remove) items.push({ label: isVault ? `Move ${many.length} items to Trash…` : `Delete ${many.length} items…`, icon: "close", danger: true, run: () => run(act.askDeleteMany, many) });
       items.push({ label: "Clear the picks", icon: "close", hint: "Esc", run: () => { picked = []; } });
-      menu = anchored ? below(ev, items) : atPointer(ev, items);
+      offer();
       return;
     }
     if (e) items.push({ label: "Open", icon: e.kind === "dir" ? "folder-open" : "file", hint: "Enter", run: () => void enter(e) });
@@ -450,7 +457,7 @@
       if (s.remove) items.push("sep", { label: isVault ? "Move to Trash…" : "Delete…", icon: "close", hint: "Del", danger: true, run: () => run(act.askDelete, e) });
       if (isVault) items.push(...pluginMenu("file", { path, dir: e.kind === "dir" }));
     }
-    menu = anchored ? below(ev, items) : atPointer(ev, items);
+    offer();
   }
 
   /** "Move to…": a folder of the vault chosen in the palette (the folders the vault has, this one's first), the entry
@@ -524,6 +531,15 @@
   const ahead = new TypeAhead();
   function onKey(e: KeyboardEvent): void {
     if (b.mode !== "ready" || editing || typing) return;
+    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+      const trigger = listEl?.querySelector<HTMLButtonElement>(".x-row.sel .entry-actions");
+      if (trigger) {
+        e.preventDefault();
+        e.stopPropagation();
+        trigger.click();
+        return;
+      }
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") { e.preventDefault(); e.stopPropagation(); void showFilter(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") { e.preventDefault(); e.stopPropagation(); picked = shown.map((x) => x.name); return; }
     if (e.key === "Escape" && picked.length) { e.preventDefault(); e.stopPropagation(); picked = []; return; }
@@ -643,9 +659,9 @@
       {/if}
       <button class="icon-btn" class:active={filtering} aria-expanded={filtering} title="Filter files (Ctrl+F)" aria-label="Filter files" onclick={() => filtering ? closeFilter() : void showFilter()}><Icon name="search" size={16} /></button>
       {#if isVault || src?.mkdir || src?.upload}
-        <button class="new" title="New or upload" aria-label="New or upload" aria-haspopup="menu" onclick={newMenu}><Icon name="plus" size={15} /><span>New</span></button>
+        <button class="new" title="New or upload" aria-label="New or upload" aria-haspopup="menu" aria-expanded={menu?.label === "New or upload"} onclick={newMenu} onkeydown={menuButtonKey}><Icon name="plus" size={15} /><span>New</span></button>
       {/if}
-      <button class="icon-btn more-btn" title="Folder actions" aria-label="Folder actions" aria-haspopup="menu" disabled={folderBusy} onclick={moreMenu}><Icon name="more" size={16} /></button>
+      <button class="icon-btn more-btn" title="Folder actions" aria-label="Folder actions" aria-haspopup="menu" disabled={folderBusy} aria-expanded={menu?.label === "Folder actions"} onclick={moreMenu} onkeydown={menuButtonKey}><Icon name="more" size={16} /></button>
     </header>
     {#if filtering}
       <div class="filter-box">
@@ -686,13 +702,13 @@
     <div class="list" class:thumbs={view === "thumbs"} bind:this={listEl} tabindex="0" role="listbox" aria-label="Files in {loc.path || placeTitle}" class:drop-here={dropDir === loc.path}
       onkeydown={onKey} oncontextmenu={(e) => rowMenu(e, null)} ondragover={dragOver} ondragleave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) dropDir = null; }} ondrop={drop}>
       {#if b.mode === "loading"}
-        <div class="note">Opening {loc.path || placeTitle}…</div>
+        <div class="kandinsky-loading" role="status">Opening {loc.path || placeTitle}…</div>
       {:else if b.mode === "nosource"}
         <div class="note"><strong>Waiting for “{loc.source}”</strong><div>Its plugin is not loaded (yet). Is it switched on in Settings → Plugins?</div></div>
       {:else if b.mode === "waiting"}
         <div class="note"><strong>Waiting for the login to {placeTitle}</strong><div>{b.note} The list opens by itself once you are connected.</div><button class="btn" onclick={() => void b.go(loc, { record: false })}>Try again</button></div>
       {:else if b.mode === "error"}
-        <div class="note error"><strong>Could not open {loc.path || placeTitle}</strong><div>{b.note}</div>
+        <div class="note error" role="alert"><strong>Could not open {loc.path || placeTitle}</strong><div>{b.note}</div>
           <button class="btn" onclick={() => void b.go(loc, { record: false })}>Try again</button>
           {#if !b.atTop}<button class="btn" onclick={() => b.up()}>The folder above</button>{/if}
         </div>
@@ -737,9 +753,9 @@
             <span class="num">{e.kind === "dir" ? "" : bytes(e.size)}</span>
             <span class="when" title={e.modified ? dateTip(e.modified * 1000) : undefined}>{e.modified ? showDate(e.modified * 1000) : ""}</span>
             {#if !renaming}
-              <button class="entry-actions" title="File actions" aria-label="Actions for {e.name}" aria-haspopup="menu"
+              <button class="entry-actions" title="File actions" aria-label="Actions for {e.name}" aria-haspopup="menu" aria-expanded={menu?.label === "Actions for " + e.name}
                 onclick={(ev) => { ev.stopPropagation(); rowMenu(ev, e, true); }}
-                ondblclick={(ev) => ev.stopPropagation()} onkeydown={(ev) => ev.stopPropagation()}>
+                ondblclick={(ev) => ev.stopPropagation()} onkeydown={(ev) => { ev.stopPropagation(); menuButtonKey(ev); }}>
                 <Icon name="more" size={15} />
               </button>
             {/if}
@@ -747,7 +763,10 @@
         {/each}
         </div>
         {#if !shown.length && editing?.kind !== "new"}
-          <div class="note">{filter.trim() ? `Nothing here matches “${filter.trim()}”${isVault && !deep ? ": “Below” looks in the folders under this one too" : ""}.` : b.entries.length ? "Use Folder actions to show hidden files." : "This folder is empty. Drop files here, or make a folder."}</div>
+          <div class="note" role="status">{filter.trim() ? `Nothing here matches “${filter.trim()}”${isVault && !deep ? ": “Below” looks in the folders under this one too" : ""}.` : b.entries.length ? "Use Folder actions to show hidden files." : "This folder is empty. Drop files here, or make a folder."}
+            {#if filter.trim()}<div><button class="btn" onclick={closeFilter}>Clear filter</button></div>
+            {:else if isVault && !b.entries.length}<div><button class="btn" onclick={newNoteHere}>New note here</button></div>{/if}
+          </div>
         {/if}
       {/if}
     </div>
@@ -800,7 +819,7 @@
     <Places groups={places.groups} {loc} onpick={(to) => { placesAnchor = null; go(to); }} />
   </Popover>
 {/if}
-{#if menu}<ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />{/if}
+{#if menu}{#key menu}<ContextMenu {...menu} onclose={() => (menu = null)} />{/key}{/if}
 
 <style>
   .explorer { position: relative; display: flex; height: 100%; min-height: 0; container: files / size; font-size: calc(13px * var(--ui-scale, 1)); color: var(--text); background: var(--bg); }

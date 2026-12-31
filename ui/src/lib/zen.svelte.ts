@@ -1,6 +1,10 @@
 // Global distraction-free Zen mode: hides shell chrome, tab headers, topbars, format bars, and status bar across
 // every pane (Editor, Page, Canvas, Excalidraw), coordinating cleanly with `fullscreen` and mounting a subtle
-// hover-reveal `Exit Zen · F11` pill in the top-right corner.
+// `Exit Focus · F11` pill in the top-right corner.
+import { getDock } from "./dock-instance";
+import { editors } from "./registry";
+import { keysOf } from "./keymap.svelte";
+import { navigation } from "./device-look.svelte";
 import { fullscreen, toggleFullscreen } from "./fullscreen.svelte";
 import { iconSvg } from "./icons";
 import { nativeShell } from "./native-shell.svelte";
@@ -36,6 +40,8 @@ export async function setZenMode(on: boolean): Promise<void> {
     syncExitPill();
     return;
   }
+  const previous = typeof document === "undefined" ? null : document.activeElement;
+  const fromButton = previous === exitBtn || previous?.matches(".kandinsky-pane-topbar .focus");
   transitioning = true;
   try {
     zenMode.on = on;
@@ -45,7 +51,7 @@ export async function setZenMode(on: boolean): Promise<void> {
     syncExitPill();
     if (on && !fullscreen.on) {
       zenMadeFull = true;
-      await toggleFullscreen();
+      await toggleFullscreen(navigation.singlePane && !nativeShell.on);
     } else if (!on && zenMadeFull) {
       zenMadeFull = false;
       if (fullscreen.on || nativeShell.on) {
@@ -54,6 +60,11 @@ export async function setZenMode(on: boolean): Promise<void> {
     }
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("kandinsky-layout"));
+      // The button just disappeared. Return the keys to this editor without moving its caret.
+      if (fromButton && !nativeShell.on && (document.activeElement === previous || document.activeElement === document.body)) {
+        const panel = getDock()?.activePanel;
+        if (panel) editors.get(panel.id)?.focus();
+      }
     }
   } finally {
     transitioning = false;
@@ -74,10 +85,12 @@ export function installZenListeners(): () => void {
   btn.type = "button";
   btn.className = "kandinsky-zen-exit";
   btn.dataset.testid = "zen-exit-btn";
-  btn.title = "Exit Zen Mode (F11)";
-  btn.setAttribute("aria-label", "Exit Zen Mode");
+  btn.setAttribute("aria-label", "Exit Focus");
   btn.hidden = !zenMode.on;
-  btn.innerHTML = `${iconSvg("close", 13)}<span>Exit Zen</span><span class="zen-exit-sep keys-only" aria-hidden="true">·</span><kbd class="keys-only">F11</kbd>`;
+  btn.innerHTML = `${iconSvg("close", 13)}<span>Exit Focus</span>`;
+  const hint = document.createElement("kbd");
+  hint.className = "keys-only";
+  btn.appendChild(hint);
   btn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -113,6 +126,13 @@ export function installZenListeners(): () => void {
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 
   const stopEffect = $effect.root(() => {
+    $effect(() => {
+      if (!zenMode.on) return;
+      const keys = keysOf("ui.zen");
+      btn.title = keys ? "Exit Focus (" + keys + ")" : "Exit Focus";
+      hint.textContent = keys ?? "";
+      hint.hidden = !keys;
+    });
     let sawFull = fullscreen.on;
     $effect(() => {
       const isFull = fullscreen.on;

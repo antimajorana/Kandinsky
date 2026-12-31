@@ -357,11 +357,14 @@ pub fn import_local_path(ws: &Workspace, req: &ImportPathRequest) -> Result<Impo
 }
 
 #[cfg(test)]
+mod export_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
 
-    fn make_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    pub(super) fn make_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut buf = Vec::new();
         let mut z = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
         let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);

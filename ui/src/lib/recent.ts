@@ -24,6 +24,14 @@ export function rememberFile(path: string): void {
   changed?.();
 }
 
+export function moveRecent(follow: (path: string) => string): void {
+  const next = list.map(follow);
+  if (next.some((path, i) => path !== list[i])) {
+    list = [...new Set(next)];
+    changed?.();
+  }
+}
+
 export const recentCommands = (): string[] => commands;
 
 /** A command just run (the palette journals it too: `api.usage`). */

@@ -291,7 +291,8 @@
         if (query.startsWith("%")) return openTabItems(query.slice(1).trim());
         if (query.startsWith("@")) return atItems(query.slice(1).trim());
         if (query.startsWith("~")) return backlinkItems(query.slice(1).trim());
-        const cq = query.startsWith(">") ? query.slice(1).trim() : query;
+        // Old command searches still find the same Inbox, without a second command in the list.
+        const cq = (query.startsWith(">") ? query.slice(1).trim() : query).replace(/^captures:\s*triage$/i, "Inbox for captures");
         // the palette's own command is no use from inside it; with nothing typed, the ones run lately lead
         const ran = cq ? [] : recentCommands();
         const suggested = ["ui.note.new", "ui.research", "ui.capture", "ui.customizeSidebar"];

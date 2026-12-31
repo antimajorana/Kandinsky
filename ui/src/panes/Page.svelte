@@ -1,6 +1,7 @@
 <script lang="ts">
   import { parse as parseYaml } from "yaml";
   import { errText } from "../lib/text";
+  import { printWithPictures } from "../lib/visible-images";
   import { listVault } from "../lib/vault";
   import { reloadOnChange } from "../lib/reload-on-change";
   import { below, popMenu, type MenuAt } from "../lib/menu";
@@ -418,7 +419,7 @@
         { label: "Copy [[wikilink]]", icon: "link", run: () => void copyText(`[[${shownName(path)}]]`, "Wikilink copied") },
         { label: "Copy file path", icon: "file-text", run: () => void copyPath(path) },
         { label: "Copy page source", icon: "copy", run: () => void copyText(text, "Page source copied") },
-        { label: "Export / Print…", icon: "external-link", run: () => window.print() },
+        { label: "Export / Print…", icon: "external-link", run: () => printWithPictures(panel, toast) },
         "sep",
         { label: "Version history & restore…", icon: "clock", run: showPageHistory },
         ...(devMode ? [

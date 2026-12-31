@@ -2,7 +2,7 @@
 
 A **vault** is a folder on your computer. Each note is a Markdown file that you can open in another text editor. You can write, search and link notes offline without an account.
 
-Trying the Windows public beta? Read the [beta guide](BETA.md) before updating an existing installation. Keep a separate backup of important notes.
+Read the [Windows guide](WINDOWS.md) before updating an existing installation. Keep a separate backup of important notes.
 
 ## Try Kandinsky
 

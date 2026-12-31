@@ -629,6 +629,9 @@ pub const APP_ID: &str = "dev.kandinsky.app";
 /// Windows toasts through WinRT, their XML, buttons and withdrawal (notify/toast.rs; the WinRT half on Windows only).
 mod toast;
 
+#[cfg(windows)]
+pub use toast::schedule_reminders;
+
 /// The notices handed to a notifier, remembering each one's handle by its id (a later one replaces it) and its
 /// subject (a withdrawal by either takes it away).
 pub struct Delivery {

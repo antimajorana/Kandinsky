@@ -31,7 +31,7 @@
   import PhoneFiles from "../components/PhoneFiles.svelte";
 
   let { panel: _panel }: PaneProps<"files"> = $props();
-  let roots = $state<TreeEntry[]>([]);
+  let roots = $state.raw<TreeEntry[]>([]);
   let error = $state("");
   let version = $state(0);
 

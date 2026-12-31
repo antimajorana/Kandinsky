@@ -29,6 +29,7 @@ import "./styles/editor.css";
 import "./styles/syntax.css";
 import "./styles/touch.css";
 import "./styles/shape-paper.css";
+import "./styles/workspace-themes.css";
 import { attachPenBridge } from "./lib/pen-bridge";
 import { guardResizing } from "./lib/resize-guard";
 import "./lib/editor-insert-bus";

@@ -16,6 +16,7 @@
   import { activeEditorId, open, openPath } from "../lib/dock";
   import { isNotionShell } from "../lib/shell-mode.svelte";
   import { frontmatterOf } from "../lib/property-model";
+  import { markdownWordCount } from "../lib/editor/word-count";
   import { elsewhere, openElsewhere, placeDetail } from "../lib/where.svelte";
   import { clockOf, nowPlaying, shellPlayer } from "../lib/player.svelte";
   import { plugins, pluginSpec } from "../lib/plugin-registry.svelte";
@@ -66,10 +67,7 @@
     const verifyClean =
       ["human-reviewed", "formal-proof", "numerically-checked", "lint-passed", "human review", "numerical check", "formal proof"].includes(vLow);
     const body = fm ? text.slice(fm.end) : text;
-    const content = body
-      .replace(/```[\s\S]*?```/g, " ")
-      .replace(/[#*_`~>\[\]()|!$]+/g, " ").trim();
-    const words = content ? content.split(/\s+/).length : 0;
+    const words = markdownWordCount(body);
     return { path: edHandle.path, words, hasVerification, verifyClean, rawVerify };
   });
   let showReadingTime = $state(true);

@@ -25,7 +25,8 @@ pub fn allow(application: &tauri::App, url: &Url) -> tauri::Result<()> {
         .webview("main")
         .webview("guest-*")
         .remote(format!("{}/*", url.origin().ascii_serialization()))
-        .permission("allow-native-web");
+        .permission("allow-native-web")
+        .permission("allow-schedule-reminders");
     application.add_capability(cap)
 }
 

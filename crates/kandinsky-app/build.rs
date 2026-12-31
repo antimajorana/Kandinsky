@@ -2,7 +2,7 @@ fn main() {
     frames_library();
     // The sign-in and native web commands are granted separately, per window and origin
     // at run time (main.rs `webauthn_capability`)
-    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&["webauthn_get", "native_web"])))
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&["webauthn_get", "native_web", "schedule_reminders"])))
         .expect("tauri-build")
 }
 

@@ -663,7 +663,7 @@ fn main() -> anyhow::Result<()> {
 
     let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
     #[cfg(windows)]
-    let builder = builder.invoke_handler(tauri::generate_handler![webauthn_get, web_tabs::native_web]);
+    let builder = builder.invoke_handler(tauri::generate_handler![webauthn_get, web_tabs::native_web, schedule_reminders]);
     #[cfg(not(windows))]
     let builder = builder.invoke_handler(tauri::generate_handler![webauthn_get]);
     #[cfg(target_os = "macos")]
@@ -778,6 +778,14 @@ fn main() -> anyhow::Result<()> {
 
 const MAIN_WINDOW: &str = "main";
 static SHELL: std::sync::OnceLock<std::sync::Arc<background::Shell>> = std::sync::OnceLock::new();
+
+// Only the desktop editor's origin has this capability. Nothing entered by
+// the user is placed on the Windows lock screen or handed to a website.
+#[cfg(windows)]
+#[tauri::command]
+fn schedule_reminders(scope: String, times: Vec<i64>) -> Result<usize, String> {
+    kandinsky_core::notify::schedule_reminders(&scope, &times)
+}
 
 fn same_folder(a: &std::path::Path, b: &std::path::Path) -> bool {
     a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y)

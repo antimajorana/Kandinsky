@@ -1,11 +1,34 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api } from "../../lib/api";
-  import { desktopApp } from "../../lib/web-links";
+  import { desktopApp, nativeWeb } from "../../lib/web-links";
+  import { automatic, checkUpdate, releaseUrl, weeklyEnabled } from "../../lib/windows-updates";
   import { plugins, inPhoneApp } from "../../lib/plugin-registry.svelte";
   import Icon from "../Icon.svelte";
 
   const repo = "https://github.com/antimajorana/Kandinsky";
+  let weekly = $state(weeklyEnabled());
+  let preferenceError = $state(false);
+  function changeWeekly(box: HTMLInputElement) {
+    try {
+      if (box.checked) localStorage.setItem(automatic, "true");
+      else localStorage.removeItem(automatic);
+      weekly = box.checked;
+      preferenceError = false;
+    } catch {
+      box.checked = weekly;
+      preferenceError = true;
+    }
+  }
+  let update = $state<"idle" | "checking" | "failed" | "current" | "new">("idle");
+  let tag = $state("");
+  async function check() {
+    update = "checking";
+    try {
+      tag = await checkUpdate() ?? "";
+      update = tag ? "new" : "current";
+    } catch { update = "failed"; }
+  }
   const links = [
     { title: "View releases", hint: "Find installers, updates and release notes.", path: "/releases", icon: "download" },
     { title: "Report a bug", hint: "Describe what happened and how to repeat it.", path: "/issues/new?template=bug.yml", icon: "flag" },
@@ -17,6 +40,11 @@
   let copied = $state<"yes" | "failed" | null>(null);
   onMount(() => {
     void api.version().then((v) => { version = v; }, () => {}).finally(() => { loading = false; });
+    const refresh = (e: StorageEvent) => {
+      if (e.key === automatic || e.key === null) weekly = weeklyEnabled();
+    };
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
   });
   // A connected server can include extra fields. Copy only recognizable build identifiers.
   const release = $derived(version && /^\d+\.\d+\.\d+(?:[-+][0-9a-z.-]+)*$/i.test(version.version) ? version.version : "");
@@ -79,6 +107,20 @@
   {#if release.includes("-beta.")}
     <p class="advice">Try the beta with a copy of your notes. Keep a separate backup of important files.</p>
   {/if}
+  {#if desktopApp && nativeWeb}
+    <section class="updates" aria-label="Windows updates">
+      <button class="btn" type="button" disabled={update === "checking"} onclick={check}>Check for updates</button>
+      <label><input type="checkbox" checked={weekly} onchange={e => changeWeekly(e.currentTarget)} /> Check weekly</label>
+      {#if preferenceError}<p role="alert">Couldn’t save your preference. Weekly checks are still {weekly ? "on" : "off"}.</p>{/if}
+      <p>Checks stable releases on GitHub. You decide when to download and install.</p>
+      <div role="status">
+        {#if update === "checking"}Checking…
+        {:else if update === "current"}No newer stable release found.
+        {:else if update === "failed"}Couldn’t verify the latest Windows release. Try again or view releases below.
+        {:else if update === "new"}<a href={releaseUrl(tag)} data-outside="" target="_blank" rel="noreferrer">View Kandinsky {tag} for Windows</a>{/if}
+      </div>
+    </section>
+  {/if}
   <div class="links">
     {#each links as item}
       <a class="resource" href={repo + item.path} data-outside={desktopApp ? "" : undefined} target="_blank" rel="noreferrer">
@@ -118,6 +160,9 @@
 </section>
 
 <style>
+  .updates { padding: 12px 0; border-top: 1px solid var(--border); }
+  .updates label { margin-left: 12px; }
+  .updates a { color: var(--link); text-decoration: underline; }
   .about { color: var(--text-muted); line-height: 1.5; font-size: calc(13px * var(--ui-scale, 1)); overflow-wrap: anywhere; }
   .build, .identity { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
   .build { justify-content: space-between; }
