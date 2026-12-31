@@ -75,8 +75,25 @@
   const relatedObsidian = $derived(obsidianList.filter((o) => OBSIDIAN_BRIDGE[o.id]?.kind === "related"));
   const shownRelated = $derived(relatedObsidian.filter(o => matches(o.name,o.id,OBSIDIAN_BRIDGE[o.id]?.summary)));
 
-  const shownBuiltins = $derived(BUILTINS.filter((b) => matches(b.title, b.id, b.description, b.parts)));
-  const shownInstalled = $derived(plugins.list.filter((p) => matches(p.title, p.id, p.description)));
+  let issuesOnly = $state(false);
+  let checking = $state(false);
+  let helpers = $state<Record<string, "running" | "stopped" | "crashed" | "unknown">>({});
+  const attention = (p: typeof plugins.list[number]) => !!(p.error || plugins.errors[p.id] ||
+    (!isOff(p.id) && (pluginBlocked(p) || helpers[p.id] === "crashed" || helpers[p.id] === "unknown")) || pluginLog[p.id]?.length);
+  const issueCount = $derived(plugins.list.filter(attention).length);
+  const shownBuiltins = $derived(issuesOnly ? [] : BUILTINS.filter((b) => matches(b.title, b.id, b.description, b.parts)));
+  const shownInstalled = $derived(plugins.list.filter((p) => (!issuesOnly || attention(p)) && matches(p.title, p.id, p.description)));
+
+  async function checkHelpers() {
+    checking = true;
+    try {
+      const entries = await Promise.all(plugins.list.filter(p => p.has_helper && pluginOn(p) && !isOff(p.id)).map(async p => {
+        const state = await api.pluginHelperState(p.id).then(result => result.state, () => "unknown" as const);
+        return [p.id, state] as const;
+      }));
+      helpers = Object.fromEntries(entries);
+    } finally { checking = false; }
+  }
   const shownObsidian = $derived(adapterCandidates.filter((o) => {
     const br = OBSIDIAN_BRIDGE[o.id];
     return matches(o.name, o.id, o.description, br?.summary, br?.kind === "plugin" ? br.targetId : "");
@@ -197,6 +214,7 @@
   {#if tab === "installed"}
     <div class="group-head">
       <h3>Installed &amp; Core Plugins</h3>
+      <button class="btn small" disabled={checking || !plugins.loaded} onclick={checkHelpers}>{checking ? "Checking…" : "Check health"}</button>
       {#if devMode}
         <span class="group-acts">
           <button class="btn small" onclick={installPlugin} title="Install from a folder, git repository, or archive"><Icon name="arrow-down" size={13} /> Install from path…</button>
@@ -205,6 +223,14 @@
         </span>
       {/if}
     </div>
+    {#if issueCount || issuesOnly || Object.keys(helpers).length}
+      <div class="health" role="status">
+        <button class="pill" class:active={issuesOnly} aria-pressed={issuesOnly} onclick={() => issuesOnly = !issuesOnly}>
+          {issuesOnly ? "Show all" : "Needs attention (" + issueCount + ")"}
+        </button>
+        {#if !issueCount}No detected issues. {/if}Idle helpers start when needed.
+      </div>
+    {/if}
     <ul>
       {#each shownBuiltins as b (b.id)}
         <li class:off={isOff(b.id)}>
@@ -227,6 +253,11 @@
             <button class="name" aria-label="The page of {p.title}" title="Its settings, problems and actions" onclick={() => void openPluginSettings(p.id)}><b>{p.title}</b></button>
             {#if devMode}<code>{p.id}</code>{/if}
             {#if p.version}<code>v{p.version}</code>{/if}
+            {#if helpers[p.id] && pluginOn(p) && !isOff(p.id)}
+              <span class="d" class:err={helpers[p.id] === "crashed" || helpers[p.id] === "unknown"}>
+                Helper · {helpers[p.id] === "stopped" ? "idle" : helpers[p.id] === "unknown" ? "status unavailable" : helpers[p.id]}
+              </span>
+            {/if}
             {#if p.description}<span class="d">{p.description}</span>{/if}
             {#if mayOf(p.permissions, p.has_helper)}<span class="d may" data-plugin-may={p.id}>May {mayOf(p.permissions, p.has_helper)}.</span>{/if}
             {#if p.error ?? plugins.errors[p.id]}<span class="err">{p.error ?? plugins.errors[p.id]}</span>
@@ -439,6 +470,7 @@
 {/if}
 
 <style>
+  .health { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:12px; color:var(--text-muted); margin: 8px 0; }
   .hub-bar { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 12px; }
   .search-box:focus-within { border-color: var(--accent); }
   .search-box { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card-bg); color: var(--text-muted); }

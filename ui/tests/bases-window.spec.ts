@@ -5,6 +5,33 @@ import { openFile } from "./open";
 // last row is there once scrolled to.
 const H = { "x-kandinsky": "1" };
 
+test("deep sub-items are counted and collapsed without mounting the entire chain", async ({ page }) => {
+  const count = 5000;
+  const path = (i: number) => `db/item-${i}.md`;
+  const link = (i: number) => ({ t: "link", text: `item-${i}`, path: path(i) });
+  await page.route(/\/api\/base\?/, async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const view = data.views[0]; // the fixture's file.name and date columns
+    view.sub_items_by = view.columns[1].id;
+    view.count = count;
+    view.rows = Array.from({ length: count }, (_, i) => ({
+      path: path(i), cells: [link(i), i ? link(i-1) : { t: "null" }], values: [null, null], edit: [null, null],
+      is_list: [false, false], group: null, image: null,
+    }));
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/?open=db%2Fall.base");
+  const rows = page.locator(".base-pane tbody tr:not(.pad)");
+  await expect(rows.first().locator(".tree-rollup")).toHaveText("0/4999");
+  expect(await rows.count()).toBeLessThan(100);
+  const toggle = rows.first().getByRole("button", { name: "Toggle sub-items" });
+  await toggle.click();
+  await expect(rows).toHaveCount(1);
+  await toggle.click();
+  await expect(rows.nth(1).locator(".tree-rollup")).toHaveText("0/4998");
+});
+
 test("a base's table draws only the rows in view, and scrolling reaches the last", async ({ page, request }) => {
   const N = 400;
   const names = Array.from({ length: N }, (_, i) => `n${String(i).padStart(3, "0")}`);

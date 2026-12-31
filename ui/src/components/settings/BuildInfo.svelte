@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { api } from "../../lib/api";
   import { desktopApp } from "../../lib/web-links";
+  import { plugins, inPhoneApp } from "../../lib/plugin-registry.svelte";
   import Icon from "../Icon.svelte";
 
   const repo = "https://github.com/antimajorana/Kandinsky";
@@ -25,6 +26,28 @@
     version?.ui && /^[0-9a-f]{12}$/i.test(version.ui) && "interface " + version.ui,
     version && Number.isSafeInteger(version.plugin_api) && "plugin API " + version.plugin_api,
   ].filter(Boolean).join(" · "));
+  let issue = $state("");
+  let steps = $state("");
+  let diagnostics = $state(false);
+  const platform = desktopApp ? "Desktop app" : inPhoneApp ? "Android app" : "Browser (kandinsky serve)";
+  const diagnosticText = $derived([
+    release && "Kandinsky " + release, details, platform,
+    plugins.loaded && ("Installed plugins: " + plugins.list.length + " · Load errors: " +
+      plugins.list.filter(p => p.error || plugins.errors[p.id]).length),
+    "Connection: " + (navigator.onLine ? "online" : "offline"),
+  ].filter(Boolean).join("\n"));
+  // Only an explicit click leaves the app. No log text, plugin names, paths, or note data are collected.
+  const reportLink = $derived.by(() => {
+    const url = new URL(repo + "/issues/new");
+    url.searchParams.set("template", "bug.yml");
+    url.searchParams.set("what", issue.trim());
+    url.searchParams.set("steps", steps.trim());
+    if (diagnostics) {
+      url.searchParams.set("version", release);
+      url.searchParams.set("logs", diagnosticText);
+    }
+    return url.href;
+  });
 
   async function copyVersion() {
     try {
@@ -66,6 +89,27 @@
     {/each}
   </div>
   <p>GitHub issues are public. Leave out personal notes, file paths and security details.</p>
+  <details class="draft">
+    <summary>Prepare a bug report</summary>
+    <p>Describe the problem using sample data. Your draft stays here until you choose to open it on GitHub.</p>
+    <label>What happened and what did you expect?
+      <textarea rows="3" maxlength="600" bind:value={issue}></textarea>
+    </label>
+    <label>Steps to reproduce<textarea rows="3" maxlength="600" bind:value={steps}></textarea></label>
+    <label><input type="checkbox" bind:checked={diagnostics} /> Include these diagnostics</label>
+    {#if diagnostics}<pre>{diagnosticText}</pre>{/if}
+    <p>Opening a draft sends the text to GitHub in a URL that may appear in browser history. Review it there before posting.</p>
+    {#if reportLink.length > 2000}
+      <p role="alert">Shorten the report to fit a browser link.</p>
+    {:else if steps.trim() && issue.trim()}
+      <a class="btn" href={reportLink} data-outside={desktopApp ? "" : undefined} target="_blank" rel="noreferrer">Review draft on GitHub</a>
+    {/if}
+  </details>
+  <p class="policies">
+    <a href="{repo}/blob/main/docs/ROADMAP.md" data-outside={desktopApp ? "" : undefined} target="_blank" rel="noreferrer">Roadmap and known issues</a> ·
+    <a href="{repo}/blob/main/docs/PRIVACY.md" data-outside={desktopApp ? "" : undefined} target="_blank" rel="noreferrer">Privacy</a> ·
+    <a href="{repo}/blob/main/docs/SECURITY.md" data-outside={desktopApp ? "" : undefined} target="_blank" rel="noreferrer">Security reports</a>
+  </p>
   <p data-testid="kandinsky-credit" class="credit">
     Kandinsky is based on <a href="https://github.com/Alneb/atlas" data-outside={desktopApp ? "" : undefined} target="_blank" rel="noreferrer">Atlas by Alneb</a>,
     AGPL-3.0-or-later · modified 2026-11-15
@@ -91,4 +135,9 @@
   .resource:hover, .resource:focus-visible { background: var(--bg-hover); }
   .resource:hover b, .credit a { color: var(--accent-strong); }
   .credit { margin-top: 22px; }
+  .draft, .policies { margin-top: 14px; }
+  .draft summary { font-weight: 550; color: var(--heading); cursor: pointer; }
+  .draft label, .draft p, .draft a { display: block; margin-top: 10px; }
+  .draft textarea, .draft pre { display:block; margin-top:4px; padding: 8px; width:100%; box-sizing:border-box; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); background: var(--bg-alt); border: 1px solid var(--border); border-radius: var(--radius); }
+  .policies a { color:var(--accent-strong); }
 </style>

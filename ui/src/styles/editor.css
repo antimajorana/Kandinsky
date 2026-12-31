@@ -89,8 +89,9 @@ html.phone .live-cm .cm-note-hero-slot:has(.note-cover) ~ .cm-content { padding-
 .live-cm .markdown .cm-header { margin: 0; }
 .live-cm .cm-header-1 { padding-top: .35em; padding-bottom: .1em; }
 .live-cm .cm-header-1.cm-page-title-h1 { padding-top: 0; padding-bottom: .16em; }
-.live-cm .cm-header-2 { padding-top: .55em; padding-bottom: .08em; }
-.live-cm .cm-header-3, .live-cm .cm-header-4 { padding-top: .4em; }
+.live-cm .cm-header-2 { padding-top: .66em; padding-bottom: .14em; }
+.live-cm .cm-header-3, .live-cm .cm-header-4 { padding-top: .5em; padding-bottom: .06em; }
+.live-cm:not(.is-source-mode) .cm-header { font-kerning: normal; }
 .live-cm .cm-header .cm-formatting, .live-cm .cm-formatting { color: var(--text-faint); }
 
 /* the selection over the line backgrounds and rendered boxes (a code block, a callout): drawn under them it showed in pieces,

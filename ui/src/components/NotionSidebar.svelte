@@ -818,7 +818,7 @@
   .fav-item:hover .fav-options, .fav-item:focus-within .fav-options { opacity: 1; }
   .fav-options:hover, .fav-options:focus-visible { background: var(--bg-hover); }
   .fav-list { max-height: 136px; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 1px; }
-  .pane-close { flex: none; width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; color: var(--text-faint); opacity: 0; transition: opacity .1s, background .1s, color .1s; }
+  .pane-close { flex: none; width: 24px; height: 24px; border-radius: var(--radius-sm); display: grid; place-items: center; color: var(--text-muted); opacity: 0; transition: opacity .1s, background .1s, color .1s; }
   .pane-close:focus-visible { opacity: 1; }
   .pane-close:hover { background: var(--bg-active); color: var(--text); }
   .fav-glyph { width: 14px; text-align: center; font-size: 13px; line-height: 1; flex: none; }
@@ -835,7 +835,13 @@
   .files-toggle:hover { background: var(--bg-hover); }
   .file-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; flex: none; }
   .file-actions .sec-btn:disabled { background: transparent; opacity: .42; color: var(--text-muted); }
-  .files-toggle:focus-visible, .file-actions .sec-btn:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+  .notion-sidebar button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  :global(html.compact-navigation:not(.phone)) .wide :is(.nav-apps, .quick) .nav-row { min-height: 28px; padding-block: 3px; }
+  :global(html.compact-navigation:not(.phone)) .wide .nav-list { padding-bottom: 6px; margin-bottom: 6px; }
+  :global(html.compact-navigation:not(.phone)) .wide .quick { margin-bottom: 5px; }
+  :global(html.compact-navigation:not(.phone)) .wide .fav-row { padding-block: 2px; min-height: 26px; }
+  .wide .app:not(.active) .nav-left :global(svg) { color: var(--text-muted); }
+  .wide .app:is(:hover, :focus-visible) .nav-left :global(svg) { color: currentColor; }
   @container sidebar (max-width: 219px) {
     .tree-head { flex-wrap: wrap; row-gap: 2px; }
     .file-actions { margin-inline-start: auto; }

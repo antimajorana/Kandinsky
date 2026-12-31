@@ -852,18 +852,16 @@
       let text = "";
       askMirror();
       try {
-        // links, embeds, and KaTeX resolve before the first render so inline math never paints unhydrated
-        const [f] = await Promise.all([
-          api.file(path),
-          vaultReady(),
-          ...(isMarkdown(path) ? [loadMath().catch(() => null)] : []),
-        ]);
+        // A slow vault listing need not block typing. createEditor refreshes
+        // link decorations on index publication; follows still await vaultReady.
+        void vaultReady();
+        const f = await api.file(path);
+        if (isMarkdown(path) && /\$|\\[([]/.test(f.text)) await loadMath().catch(() => null);
         text = fromDisk(f.text);
         mtime = f.mtime;
       } catch (err) {
         if (err instanceof ApiError && err.status === 404) {
           isNew = true;
-          if (isMarkdown(path)) await loadMath().catch(() => null);
         } else { status = "error"; loadError = errText(err); return; }
       }
       if (disposed) return;

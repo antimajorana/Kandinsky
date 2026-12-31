@@ -28,6 +28,7 @@
   // Notion-style × Kandinsky Notifications & Inbox modal: plugin notification sources, sync/rescue alerts, live action notices, and recent captures.
   import { onMount } from "svelte";
   import Dialog from "./Dialog.svelte";
+  import PersonalReminders from "./PersonalReminders.svelte";
   import Icon from "./Icon.svelte";
   import { api } from "../lib/api";
   import { openPath } from "../lib/dock";
@@ -47,8 +48,8 @@
 
   let { onclose }: { onclose: () => void } = $props();
 
-  type FilterTab = "all" | "messages" | "sync" | "captures";
-  let tab = $state<FilterTab>("all");
+  type FilterTab = "all" | "messages" | "sync" | "captures" | "reminders";
+  let tab = $state<FilterTab>(notificationsInbox.showReminders ? "reminders" : "all");
 
   const sources = $derived(notificationsInbox.sources);
   const notices = $derived(notificationsInbox.syncNotices);
@@ -124,9 +125,11 @@
           <span class="tab-count">{notificationsInbox.openCapturesCount}</span>
         {/if}
       </button>
+      <button type="button" class="tab-btn" class:active={tab === "reminders"} aria-pressed={tab === "reminders"} onclick={() => (tab = "reminders")}>Reminders</button>
     </nav>
 
     <div class="notif-body">
+      {#if tab === "reminders"}<PersonalReminders />{/if}
       {#if tab === "all" || tab === "messages"}
         <section class="sec" aria-label="Messages">
           <div class="sec-head">

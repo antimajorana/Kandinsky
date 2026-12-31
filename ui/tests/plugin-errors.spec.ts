@@ -27,6 +27,10 @@ test("a broken manifest, a plugin for a newer Kandinsky and a throwing main.js a
   await expect(row("typo")).toContainText("titel");
   await expect(row("Future")).toContainText("needs Kandinsky 99.0");
   await expect(row("Throws")).toContainText("broken on purpose");
+  await page.getByRole("button", {name: "Check health", exact:true}).click();
+  await page.getByRole("button", {name: /Needs attention \(/}).click();
+  await expect(row("Future")).toBeVisible();
+  await expect(row("Throws")).toBeVisible();
   // the switch of a plugin that cannot load is not offered
   await expect(page.getByRole("switch", { name: "Plugin typo" })).toBeDisabled();
 });

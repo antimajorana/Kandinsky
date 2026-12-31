@@ -22,6 +22,7 @@
     return back;
   });
   function onkeydown(e: KeyboardEvent) {
+    if (e.isComposing) return;
     if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); onclose(); }
     else if (frame) trapTab(e, frame);
   }
@@ -37,10 +38,13 @@
 </div>
 
 <style>
-  .scrim { position: fixed; inset: 0; z-index: 100; background: var(--scrim); display: grid; place-items: start center; padding: 12vh 16px 16px; overflow: auto; }
-  .scrim.center { place-items: center; padding-top: 16px; }
+  .scrim { position: fixed; inset: 0; z-index: 100; background: var(--scrim); display: grid; grid-template-columns: minmax(0, 1fr); place-items: start center; padding: clamp(16px, 12vh, 128px) 16px 16px; overflow: auto; overscroll-behavior: contain; }
+  .scrim.center { align-items: safe center; padding-top: 16px; }
   /* as wide as the scrim, so a content sized in % (min(1100px, 100%)) has something to measure; only the content
      takes the pointer, the rest of the row is still the scrim */
   .frame { width: 100%; display: flex; justify-content: center; outline: none; pointer-events: none; }
   .frame > :global(*) { pointer-events: auto; }
+  .frame > :global(.dialog) { max-width: 100%; border-radius: var(--radius-lg); }
+  .frame > :global(.dialog .btn) { min-height: 32px; }
+  @media (max-width: 480px), (max-height: 480px) { .scrim, .scrim.center { padding: 10px; } }
 </style>

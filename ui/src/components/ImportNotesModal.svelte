@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   // Notion-style × Bauhaus Import Notes modal: Notion (.zip / folder), NoteCraft (_node.toml), OneNote (.one / HTML / MD).
   import Dialog from "./Dialog.svelte";
   import { download } from "../lib/research.svelte";
@@ -44,6 +45,23 @@
   let errorMsg = $state("");
   let report = $state<ImportReport | null>(null);
   let wasOpen = false;
+  type Selection = { kind: "file" | "folder"; files: File[] } | { kind: "local"; path: string };
+  let pending = $state<Selection | null>(null);
+  let review = $state<HTMLDivElement>();
+  async function prepare(selection: Selection) {
+    if (busy) return;
+    pending = selection;
+    report = null;
+    errorMsg = "";
+    await tick();
+    review?.focus();
+  }
+  function confirmImport() {
+    if (busy || !pending) return;
+    if (pending.kind === "local") void runLocalPathImport();
+    else if (pending.kind === "file") void runArchiveImport(pending.files[0]);
+    else void runBundleImport(pending.files);
+  }
 
   function webkitDir(node: HTMLInputElement): void {
     node.setAttribute("webkitdirectory", "");
@@ -60,6 +78,7 @@
   }
 
   function finishImport(res: ImportReport): void {
+    pending = null;
     report = res;
     const summary = `${res.notes_created} note${res.notes_created === 1 ? "" : "s"}, ${res.bases_created} database${res.bases_created === 1 ? "" : "s"}`;
     toast("Import complete", `${res.detected_format} → ${res.target_dir || "vault root"} (${summary})`, "success");
@@ -140,14 +159,14 @@
     const input = e.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
     input.value = "";
-    if (file) void runArchiveImport(file);
+    if (file) void prepare({ kind: "file", files: [file] });
   }
 
   function onFolderPicked(e: Event): void {
     const input = e.currentTarget as HTMLInputElement;
     const picked = input.files ? Array.from(input.files) : [];
     input.value = "";
-    if (picked.length > 0) void runBundleImport(picked);
+    if (picked.length > 0) void prepare({ kind: "folder", files: picked });
   }
 
   function onDrop(e: DragEvent): void {
@@ -155,12 +174,12 @@
     dragOver = false;
     if (busy) return;
     const dropped = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : [];
-    if (dropped.length === 1) void runArchiveImport(dropped[0]);
-    else if (dropped.length > 1) void runBundleImport(dropped);
+    if (dropped.length) void prepare({ kind: dropped.length === 1 ? "file" : "folder", files: dropped });
   }
 
   function handleClose(): void {
     if (busy) return;
+    pending = null;
     closeImportModal();
     onclose?.();
   }
@@ -170,6 +189,7 @@
   $effect(() => {
     if (importNotesModal.open && !wasOpen) {
       wasOpen = true;
+      pending = null;
       format = "auto";
       targetDir = importNotesModal.targetDir || "Imported";
       localPath = "";
@@ -197,15 +217,16 @@
       <div class="imp-body">
         <!-- Source format cards -->
         <div class="field-group">
-          <span class="field-label">Source format</span>
-          <div class="fmt-grid" role="radiogroup" aria-label="Import source format">
+          <span class="field-label">1. Choose a source</span>
+          <div class="fmt-grid" role="group" aria-label="Import source format">
             {#each visibleFormatCards as card (card.id)}
               <button
                 type="button"
                 class="fmt-card"
                 class:active={format === card.id}
+                aria-pressed={format === card.id}
                 disabled={busy}
-                onclick={() => (format = card.id)}
+                onclick={() => { format = card.id; report = null; }}
               >
                 <div class="fmt-card-top">
                   <Icon name={card.icon} size={14} />
@@ -217,9 +238,14 @@
           </div>
         </div>
 
+        {#if format === "obsidian"}
+          <p class="guide">Choose the vault folder or a ZIP of it. Include your attachments so links can be resolved. Community plugins do not transfer. To keep editing the original files, use Open a folder instead.</p>
+        {:else if format === "notion"}
+          <p class="guide">In Notion, choose Export → Markdown &amp; CSV. Include subpages and files. Pick the downloaded ZIP or its extracted folder. Pages become notes and CSV databases become Bases.</p>
+        {/if}
         <!-- Target vault folder -->
         <div class="field-group">
-          <label class="field-label" for="kandinsky-import-target">Target vault folder</label>
+          <label class="field-label" for="kandinsky-import-target">2. Target vault folder</label>
           <div class="target-row">
             <Icon name="folder" size={14} />
             <input
@@ -290,19 +316,36 @@
                 placeholder="C:\path\to\Notion-Export or section.one…"
                 bind:value={localPath}
                 disabled={busy}
-                onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); void runLocalPathImport(); } }}
+                oninput={() => { if (pending?.kind === "local") pending = null; }}
+                onkeydown={(e) => { if (e.key === "Enter" && localPath.trim()) { e.preventDefault(); void prepare({ kind: "local", path: localPath.trim() }); } }}
               />
               <button
                 type="button"
                 class="imp-submit-btn"
                 data-testid="import-local-submit"
                 disabled={busy || !localPath.trim()}
-                onclick={() => void runLocalPathImport()}
-              >Import path</button>
+                onclick={() => void prepare({ kind: "local", path: localPath.trim() })}
+              >Review path</button>
             </div>
           </div>
         {/if}
 
+        {#if pending && !busy}
+          <div class="review" tabindex="-1" bind:this={review} role="group" aria-label="Review import">
+            <strong>3. Review import</strong>
+            <p>{pending.kind === "local" ? pending.path : pending.kind === "file" ? pending.files[0].name : pending.files.length + " files"}
+              → <b>{targetDir.trim() || "Vault root"}</b> · {visibleFormatCards.find(c => c.id === format)?.title}</p>
+            {#if pending.kind === "folder"}
+              <details><summary>Preview file names</summary>
+                {#each pending.files.slice(0, 10) as f}<div>{f.webkitRelativePath || f.name}</div>{/each}
+                {#if pending.files.length > 10}and {pending.files.length - 10} more{/if}
+              </details>
+            {/if}
+            <p>This copies content into the current vault. Review any warnings afterwards.</p>
+            <button type="button" class="imp-submit-btn" onclick={confirmImport}>Start import</button>
+            <button type="button" class="btn" onclick={() => { pending = null; errorMsg = ""; }}>Cancel selection</button>
+          </div>
+        {/if}
         {#if errorMsg}
           <div class="err-banner" role="alert">
             <Icon name="warning" size={14} />
@@ -347,6 +390,7 @@
               </div>
             </div>
 
+            <p class="guide">Check a note, a link and an attachment before retiring your original workspace. Keep your export until everything you need is here.</p>
             <button type="button" class="btn" onclick={()=>download("import-report.json",JSON.stringify(report,null,2))}>Download import report</button>
             {#if report.warnings.length > 0}
               <ul class="warn-list">
@@ -363,6 +407,11 @@
 {/if}
 
 <style>
+  .guide, .review { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); overflow-wrap: anywhere; }
+  .review { padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-alt); }
+  .review strong, .review b { color: var(--heading); }
+  .review p { margin: 6px 0; }
+  .review details { margin: 8px 0; }
   .imp-modal {
     width: min(640px, 95vw); max-height: 88vh;
     display: flex; flex-direction: column;

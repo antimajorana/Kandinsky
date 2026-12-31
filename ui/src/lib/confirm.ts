@@ -4,14 +4,14 @@
 import { mount, unmount } from "svelte";
 import InputDialog from "../components/InputDialog.svelte";
 
-type Asked = { title: string; value?: string; hint?: string; ok?: string; confirm?: string; danger?: boolean };
+type Asked = { title: string; value?: string; hint?: string; ok?: string; confirm?: string; danger?: boolean; options?: { label: string; choices: string[] } };
 
-function ask<T>(props: Asked, yes: (v: string) => T, no: T): Promise<T> {
+function ask<T>(props: Asked, yes: (v: string, choice: string) => T, no: T): Promise<T> {
   return new Promise((done) => {
     const host = document.body.appendChild(document.createElement("div"));
     let app: ReturnType<typeof mount> | null = null;
     const end = (r: T) => { if (app) void unmount(app); app = null; host.remove(); done(r); };
-    app = mount(InputDialog, { target: host, props: { ...props, onsubmit: (v: string) => end(yes(v)), oncancel: () => end(no) } });
+    app = mount(InputDialog, { target: host, props: { ...props, onsubmit: (v: string, choice: string) => end(yes(v, choice)), oncancel: () => end(no) } });
   });
 }
 
@@ -23,4 +23,8 @@ export function confirmDialog(title: string, hint: string, confirm: string, dang
 /** The line typed (trimmed, never empty), or null when cancelled. `ok`: the button's verb. */
 export function inputDialog(title: string, value = "", hint = "", ok = "OK"): Promise<string | null> {
   return ask<string | null>({ title, value, hint, ok }, (v) => v, null);
+}
+
+export function inputWithChoice(title: string, hint: string, ok: string, options: NonNullable<Asked["options"]>) {
+  return ask<{ value: string; choice: string } | null>({ title, hint, ok, options }, (value, choice) => ({ value, choice }), null);
 }

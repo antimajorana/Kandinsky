@@ -3,6 +3,7 @@
   // `.pal-sample[data-theme][data-palette]` beside the window's): the day's (`ui.palette`) in light, the night's
   // (`ui.palette_dark`) in dark, with "as by day" first for the night.
   import { settings } from "../../lib/settings.svelte";
+  import { radioKeys } from "../../lib/focus-return";
   import { leaves, options, choiceLabel, resolve, valueOf, setValue } from "../../lib/settings-schema";
 
   const CURATED = ["plain", "kandinsky", "graphite", "ink", "sage", "midnight"];
@@ -32,9 +33,9 @@
 </script>
 
 <div class="swatch-wrap">
-  <div class="swatches" role="radiogroup" aria-label={label} id={path}>
+  <div class="swatches" role="radiogroup" tabindex="-1" aria-label={label} id={path} onkeydown={radioKeys}>
     {#if night}
-      <button role="radio" aria-checked={!v} class:on={!v} title="The day's scheme at night too" onclick={() => setValue(path, null)}>
+      <button role="radio" aria-checked={!v} tabindex={v ? -1 : 0} class:on={!v} title="The day's scheme at night too" onclick={() => setValue(path, null)}>
         <span class="pal-sample sample" class:kandinsky={isKandinsky(day)} data-theme="dark" data-palette={isKandinsky(day) ? "kandinsky" : day}>
           {#if isKandinsky(day)}
             <span class="sc-dots" aria-hidden="true">
@@ -50,7 +51,7 @@
     {/if}
     {#each shownNames as n (n)}
       {@const active = v === n || (isKandinsky(n) && isKandinsky(v))}
-      <button role="radio" aria-checked={active} class:on={active} onclick={() => setValue(path, n)}>
+      <button role="radio" aria-checked={active} tabindex={active ? 0 : -1} class:on={active} onclick={() => setValue(path, n)}>
         <span class="pal-sample sample" class:kandinsky={isKandinsky(n)} data-theme={night ? "dark" : "light"} data-palette={isKandinsky(n) ? "kandinsky" : n}>
           {#if isKandinsky(n)}
             <span class="sc-dots" aria-hidden="true">

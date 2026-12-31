@@ -3,7 +3,7 @@
 import { errText } from "./text";
 import type { Action } from "./actions";
 import { api } from "./api";
-import { inputDialog } from "./confirm";
+import { inputWithChoice } from "./confirm";
 import { context } from "./context.svelte";
 import { openPath } from "./dock";
 import { pick, type PickItem } from "./palette.svelte";
@@ -19,20 +19,35 @@ const nearDir = (): string | undefined => { const p = context.active?.path ?? ""
 /** Creates a note and opens it. The core fills the template in, never replaces a file, and decides
  *  the folder: `dir` when given, else the template's `create_in:`, else beside the note the user is
  *  in, else `[notes] dir` — never the vault's root by accident. */
-export async function createNote(title: string, template?: string, dir?: string, values?: Record<string, string>): Promise<void> {
+export function createNote(title: string, template?: string, dir?: string, values?: Record<string, string>): Promise<void> {
+  return writeNote({ title, template, dir, values });
+}
+
+async function writeNote(note: import("./gen/NewNote").NewNote): Promise<void> {
   try {
-    const r = await api.newNote({ title, template, dir, near: nearDir(), values });
+    const r = await api.newNote({ ...note, near: nearDir() });
     openPath(r.path, r.line);
   } catch (e) { toast("The note was not created", errText(e), "error"); }
 }
+
+/** Optional starter sections are appended by the regular note writer in the same create request.
+ *  Keep the vault's own template rules, properties and folder choices. No installation needed. */
+const starters = new Map([
+  ["Meeting notes", "## Attendees\n\n## Agenda\n\n## Decisions\n\n## Follow-up\n\n- [ ] "],
+  ["Travel plan", "## Dates and destination\n\n## Itinerary\n\n| Day | Plans | Stay |\n| --- | --- | --- |\n| | | |\n\n## Packing list\n\n- [ ] "],
+  ["Expenses", "## Budget\n\n## Expenses\n\n| Date | Item | Category | Amount |\n| --- | --- | --- | ---: |\n| | | | |\n\n## Notes\n"],
+  ["Project plan", "## Goal\n\n## Milestones\n\n- [ ] \n\n## Resources\n\n## Next steps\n\n- [ ] "],
+  ["Reading notes", "## Author and source\n\n## Key ideas\n\n## Quotes and page numbers\n\n## My thoughts\n"],
+]);
 
 /** Home and the sidebar follow Search's template and filing rules. The file tree
  *  retains a separate, literal file action for people choosing an exact path. */
 export async function askNewNote(): Promise<void> {
   const folder = nearDir() ?? (settings.config?.notes.dir ?? "notes").trim().replace(/^\/+|\/+$/g, "");
   const where = folder ? `${folder}/` : "the top of this folder";
-  const title = await inputDialog("New note", "", `Saves in ${where} unless a template chooses a different folder.`, "Create");
-  if (title) await createNote(title.replace(/\.md$/i, ""));
+  const note = await inputWithChoice("New note", `Saves in ${where} unless a template chooses a different folder.`, "Create",
+    { label: "Start with", choices: [...starters.keys()] });
+  if (note) await writeNote({ title: note.value.replace(/\.md$/i, ""), text: starters.get(note.choice) });
 }
 
 /** The templates a list offers (`[notes] templates`, default templates/): every one but the vault's default — a plain
@@ -79,11 +94,17 @@ function newFromTemplate(): void {
   pick({
     placeholder: "New note from which template?", tag: "Template", icon: "file-text",
     items: async (): Promise<PickItem[]> => {
-      const { dir, list } = await templateChoices();
-      return list.length ? list.map((t) => ({ value: t.name, title: templateLabel(t), detail: t.path }))
-        : [{ value: "", title: `No templates in ${dir}/ yet`, detail: "Write a note there, or run “Starter kit: add the note system’s files…”" }];
+      const { list } = await templateChoices();
+      return [
+        ...list.map((t) => ({ value: "template:" + t.name, title: templateLabel(t), detail: t.path, section: "Your templates" })),
+        ...[...starters.keys()].map(title => ({ value: title, title, section: "Personal starters" })),
+      ];
     },
-    onpick: (t) => { if (t) nameAndCreate(t); },
+    onpick: (t) => {
+      if (t.startsWith("template:")) return nameAndCreate(t.slice("template:".length));
+      pick({ placeholder: "Name of the new note…", tag: t, icon: "file-text", items: [],
+        typed: name => `Create “${name}”`, onpick: title => writeNote({ title, text: starters.get(t) }) });
+    },
   });
 }
 

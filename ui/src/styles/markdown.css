@@ -5,12 +5,12 @@
 .markdown { line-height: 1.68; color: var(--text); overflow-wrap: break-word; font-size: calc(15.5px * var(--ui-scale, 1)); }
 .markdown > :first-child { margin-top: 0; }
 .markdown > :last-child { margin-bottom: 0; }
-.markdown p { margin: .6em 0; }
+.markdown p { margin: .7em 0; text-wrap: pretty; }
 
 .markdown h1, .markdown h2, .markdown h3, .markdown h4, .markdown h5, .markdown h6, .markdown .cm-header {
   line-height: 1.28; font-weight: 650; color: var(--heading); letter-spacing: -.014em;
 }
-.markdown h1, .markdown h2, .markdown h3, .markdown h4, .markdown h5, .markdown h6 { margin: 1.35em 0 .45em; }
+.markdown h1, .markdown h2, .markdown h3, .markdown h4, .markdown h5, .markdown h6 { margin: 1.45em 0 .55em; text-wrap: balance; }
 /* Match the page, its editable title and the workspace without changing body or code font preferences. */
 .markdown :is(h1, h2, .cm-header-1, .cm-header-2) { font-family: var(--journal-serif); font-weight: 500; }
 .markdown h1, .markdown .cm-header-1 { font-size: 1.9em; letter-spacing: -.024em; }

@@ -63,6 +63,7 @@ async function walkDirFiles(rootDir: string, maxDepth = 3): Promise<TreeEntry[]>
 
 class NotificationsInboxStore {
   modalOpen = $state(false);
+  showReminders = $state(false);
   loading = $state(false);
   syncing = $state(false);
   ready = $state(false);
@@ -175,7 +176,8 @@ export async function requestNotificationsSync(): Promise<void> {
 }
 
 export function openNotificationsModal(): void { notificationsInbox.modalOpen = true; void refreshInbox(); }
-export function closeNotificationsModal(): void { notificationsInbox.modalOpen = false; }
+export function openReminders(): void { notificationsInbox.showReminders = true; openNotificationsModal(); }
+export function closeNotificationsModal(): void { notificationsInbox.modalOpen = false; notificationsInbox.showReminders = false; }
 
 let debounceT: ReturnType<typeof setTimeout> | undefined;
 const scheduleRefresh = (ms = 400) => { clearTimeout(debounceT); debounceT = setTimeout(() => void refreshInbox(), ms); };

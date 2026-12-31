@@ -1,7 +1,9 @@
 // Wikilink → workspace path, by Obsidian's rules (vault.ts); unresolved links point beside the
 // note, where clicking creates them.
 import { resolveRel } from "./paths";
-import { resolveLink, vaultReady } from "./vault";
+import { get } from "svelte/store";
+import { indexProgress, resolveLink, vaultReady } from "./vault";
+import { toast } from "./state.svelte";
 import { openDrawingAt, openPath, openPdfAt } from "./dock";
 import { placeOf } from "./pdf-place";
 import { anchorLine, MARK_ID } from "./note-anchor";
@@ -40,6 +42,10 @@ export async function openWikilink(target: string, fromPath: string, opts: { bes
   const where = await whereLinkPoints(target, fromPath);
   if (await seekByLink(target, where.path)) return;
   if (!where.found && /\.md$/i.test(where.path)) {
+    if (get(indexProgress) === "failed") {
+      toast("Couldn’t check this link", "Retry file indexing before creating a linked note.", "error");
+      return;
+    }
     const made = await makeLinkedNote(where.path);
     if (made) { openPath(made.path, made.line, opts); return; }
   }

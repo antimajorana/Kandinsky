@@ -78,7 +78,7 @@
     {@const whenIdx = r.cells.findIndex((c, i) => i !== leadIdx && isDate(c))}
     {@const statusIdx = r.cells.findIndex((c, i) => i !== leadIdx && i !== whenIdx && c.t === "text" && !!c.value.trim() && effectiveColumnFormat(view.columns[i], c) === "status")}
     {@const rest = r.cells.map((c, i) => (i !== leadIdx && i !== whenIdx && i !== statusIdx ? text(c, view.columns[i]) : "")).filter(Boolean)}
-    <li><button type="button" class="row" class:lit={lit(r.path)} onclick={() => openPath(r.path)} onmouseenter={() => hoverIn(r.path)} onmouseleave={hoverOut} title={[text(first), ...rest].join(" · ")}>
+    <li><button type="button" class="row" class:lit={lit(r.path)} data-preview-path={r.path} onclick={() => openPath(r.path)} onmouseenter={() => hoverIn(r.path)} onmouseleave={hoverOut} title={[text(first), ...rest].join(" · ")}>
       <Icon name={/\.md$/i.test(r.path) ? "file-text" : "file"} size={14} />
       <span class="lead">{text(first) || shownName(r.path)}</span>
       {#if rest.length}<span class="rest">{rest.join(" · ")}</span>{/if}

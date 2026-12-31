@@ -209,6 +209,11 @@ export function targetOf(el: Element, ctrlHeld = false): PreviewTarget | null {
 
   if (!ctrlHeld && !on("link_preview")) return null;
 
+  // Keep the file tree and editable tables quiet until a preview is explicitly requested.
+  if (ctrlHeld) {
+    const path = el.closest<HTMLElement>("[data-preview-path]")?.dataset.previewPath;
+    if (path) return { kind: "file", path };
+  }
   const fromNote = noteOf(el);
   const searchHit = el.closest<HTMLElement>(".search-pane .hit[data-path]");
   if (searchHit?.dataset.path) return { kind: "file", path: searchHit.dataset.path };
@@ -794,6 +799,18 @@ export function installPreviews(): void {
   });
 
   document.addEventListener("keydown", (e) => {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "p" && e.target instanceof Element
+        && !e.target.closest("input,textarea,select,[contenteditable=true]")) {
+      const t = targetOf(e.target, true);
+      if (t) {
+        e.preventDefault();
+        e.stopPropagation();
+        const source = e.target;
+        if (same(t, wanted)) off();
+        else want(t, { rect: () => source.getBoundingClientRect(), inBar: false, source }, true);
+        return;
+      }
+    }
     if (e.key === "Control" || e.key === "Meta") {
       if (e.repeat) return;
       const el = document.elementFromPoint(lastX, lastY);

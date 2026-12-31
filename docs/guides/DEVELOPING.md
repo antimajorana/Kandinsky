@@ -518,7 +518,7 @@ Two more small helpers hold what every view used to write for itself:
   opens on the same origin (`/v/<name>/`, a server's through `/r/<host>/`), so one look serves them all, and two vaults
   never look different on one screen. The first vault drawn seeds it (`seeded`: every look path it had, but the phone's
   theme, which follows the phone); a vault's own `[ui]` look then only matters with the switch off
-  (`ui/tests/look.ts` `vaultLook` for specs that change it). "Follow the system's theme" in the same panel is `ui.theme = "system"`, wherever the theme is kept; the
+  (`ui/tests/look.ts` `vaultLook` for specs that change it). Choosing System in the theme selector sets `ui.theme = "system"`, wherever the theme is kept; the
   phone app follows the phone until it chooses a theme itself. A new look setting is added to `LOOK_PATHS`, nowhere else.
 
 It is then usable as `type: wordcount` in a note, `wordcount` in a page or in the sidebar's file, appears in the page's "add a block" chooser, opens as a tab, and can be bookmarked or pinned (`{view: wordcount}`). `ctx.host` says where it is (`note`, `page`, `tab`, `side`). Flags: `height` (it fills a box), `card` (wants a card surface in a page), `file` (it shows a file: the chooser asks which), `tab(ctx)` (what "open as a tab" opens), `options` (its options as form fields — the page's "Options…" is drawn from them; built-ins list theirs in `lib/block-options.ts`; see `docs/guides/PAGES.md`).
@@ -877,3 +877,24 @@ Each top header has a New button and a Recent tabs menu (`components/EditorTabAc
 - **1-click Markdown-to-PDF export & page lock** (`crates/kandinsky-core/src/typst_doc.rs` `markdown_note_to_pdf`, `POST /api/note/export-pdf`, `ui/src/panes/Editor.svelte`): `Share → Export to PDF` converts CommonMark/GFM (frontmatter metadata header, headings, lists, tasks, tables, code fences, callouts, wikilinks, and math) into Typst markup and compiles clean PDF bytes locally with no external TeX installation. `locked: true` in frontmatter makes the editor read-only (`··· → Lock page`, topbar `Locked` pill). It blocks local edits from the keyboard, widgets and commands. External file changes and live updates still reach the editor.
 - **Deterministic related notes & status meta-groups** (`crates/kandinsky-core/src/links.rs`, `crates/kandinsky-core/src/property_spec.rs`, `ui/src/lib/base-format.ts`): `GET /api/backlinks` computes up to 6 `related` notes over the warm `links::Index` (scoring shared outgoing/incoming links, tags, stem words, and sibling folder without reading note bodies or calling LLMs), and `status` properties accept `groups: {todo, in_progress, done}` in `properties.yaml` to drive grouped pickers, Kanban lane ordering, and sub-item completion rollups.
 
+
+## Everyday features and performance checks
+
+Home uses the same saved-search picker and Inbox as the commands. Its Continue buttons reuse the recorded cursor line or PDF page. Personal starters are appended through normal note creation. Writing goals use the vault root and note path in local preferences. Personal reminders use the vault root and API scope in local storage. A separate snooze time preserves the calendar recurrence. The open page checks for due items on focus, storage changes and a short timer. A snoozed calendar or note alert creates a local reminder and leaves the source untouched.
+
+The file-link index builds in batches. During a refresh, readers see the previous complete snapshot. File events queue behind it. The progress control offers a retry after failure. The browser's idle policy can release inactive sites while the app is in the background. **Sleep inactive web tabs** in Files & Links requests a sweep immediately. The image cache limits retained source bytes. Decoded memory still depends on the browser.
+
+The regular Playwright suite includes keyboard, colour contrast and focused axe-core checks. CI also runs the startup and 50,000-entry simulated workspace scenarios on Chromium. After building the CLI and the production UI as described above, use a throwaway test workspace and run the measurements from the repository root.
+
+```sh
+KANDINSKY_PERF=1 npm --prefix ui test -- tests/perf-start.spec.ts tests/perf-workspace.spec.ts
+KANDINSKY_PERF=1 KANDINSKY_SOAK_MINUTES=30 npm --prefix ui test -- tests/perf-workspace.spec.ts -g 'long session'
+```
+
+The long session cycles through distinct editors with the large directory open, checks focus, mounted rows and uncaught exceptions, and samples the Chromium heap after collection. Use the same hardware for comparisons. The listing is synthetic and does not exercise disk throughput.
+
+## Windows installer identity
+
+The tag workflow uses GitHub artifact attestations for provenance. To verify the downloaded installer, run `gh attestation verify <installer.exe> --repo antimajorana/Kandinsky`. Provenance identifies the build workflow. It does not provide a Windows publisher certificate.
+
+Windows Authenticode signing is optional and requires an enrolled Microsoft Artifact Signing account. Use a federated identity restricted to the repository's release tags with the Certificate Profile Signer role scoped to the intended profile. Set the repository variables `WINDOWS_SIGNING_CLIENT`, `WINDOWS_SIGNING_TENANT`, `WINDOWS_SIGNING_SUBSCRIPTION`, `WINDOWS_SIGNING_ENDPOINT`, `WINDOWS_SIGNING_ACCOUNT`, and finally `WINDOWS_SIGNING_PROFILE`. An enabled profile requires successful signing and timestamp verification before publication. No key is placed in the repository. Keep the same signing configuration if resuming a Windows release from a previous run.

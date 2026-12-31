@@ -37,6 +37,11 @@ test("a tab's menu: arrows and a letter move, it stays in a small window, Esc cl
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(edge.height);
   expect(box.x + box.width).toBeLessThanOrEqual(edge.width);
+  await page.setViewportSize({ width: 780, height: 360 });
+  await expect.poll(async () => {
+    const resized = await menu.boundingBox();
+    return !!resized && resized.x + resized.width <= 780 && resized.y + resized.height <= 360;
+  }).toBe(true);
   // Enter runs the row that has the keys ("Reveal in file tree": nothing of the shared fixture changes)
   await page.keyboard.press("r");
   expect(await focused()).toBe("Reveal in file tree");

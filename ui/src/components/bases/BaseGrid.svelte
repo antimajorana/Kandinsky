@@ -355,41 +355,38 @@
         kids.set(p, list);
       }
     }
-    const countSub = (p: string, seen = new Set<string>()): { total: number; done: number } => {
-      let total = 0, done = 0;
-      for (const ch of kids.get(p) ?? []) {
-        if (seen.has(ch.path)) continue;
-        seen.add(ch.path);
-        total += 1;
-        if (isRowDone(ch)) done += 1;
-        const nested = countSub(ch.path, seen);
-        total += nested.total;
-        done += nested.done;
-      }
-      return { total, done };
-    };
-    const out: { r: BaseRow; depth: number; childCount: number; doneChildren: number }[] = [];
+    // Visit each row once. Accumulate descendant counts on the way back,
+    // without rescanning a deep subtree at every level or using the JS stack.
+    type Node = { r: BaseRow; depth: number; childCount: number; doneChildren: number };
+    const out: Node[] = [];
     const visited = new Set<string>();
-    const markHidden = (p: string) => {
-      for (const ch of kids.get(p) ?? []) {
-        if (!visited.has(ch.path)) {
-          visited.add(ch.path);
-          markHidden(ch.path);
+    function walk(root: BaseRow) {
+      if (visited.has(root.path)) return;
+      const stack: { node: Node; hidden: boolean; next: number }[] = [];
+      function push(r: BaseRow, depth: number, hidden: boolean) {
+        visited.add(r.path);
+        const node = { r, depth, childCount: 0, doneChildren: 0 };
+        if (!hidden) out.push(node);
+        stack.push({ node, hidden: hidden || collapsedParents.has(r.path), next: 0 });
+      }
+      push(root, 0, false);
+      while (stack.length) {
+        const frame = stack[stack.length - 1], node = frame.node;
+        const child = kids.get(node.r.path)?.[frame.next++];
+        if (child) {
+          if (!visited.has(child.path)) push(child, Math.min(4, node.depth + 1), frame.hidden);
+          continue;
+        }
+        stack.pop();
+        const parent = stack.at(-1)?.node;
+        if (parent) {
+          parent.childCount += 1 + node.childCount;
+          parent.doneChildren += Number(isRowDone(node.r)) + node.doneChildren;
         }
       }
-    };
-    const pushNode = (r: BaseRow, depth: number) => {
-      if (visited.has(r.path)) return;
-      visited.add(r.path);
-      const st = countSub(r.path);
-      out.push({ r, depth, childCount: st.total, doneChildren: st.done });
-      if (st.total > 0) {
-        if (collapsedParents.has(r.path)) markHidden(r.path);
-        else for (const ch of kids.get(r.path) ?? []) pushNode(ch, Math.min(4, depth + 1));
-      }
-    };
-    for (const r of rows) { if (!hasParent.has(r.path)) pushNode(r, 0); }
-    for (const r of rows) { if (!visited.has(r.path)) pushNode(r, 0); }
+    }
+    for (const r of rows) if (!hasParent.has(r.path)) walk(r);
+    for (const r of rows) if (!visited.has(r.path)) walk(r); // cyclic references have no root
     return out;
   }
 
@@ -428,20 +425,20 @@
     | { kind: "row"; r: BaseRow; depth: number; childCount: number; doneChildren: number };
   const lines = $derived(
     groups.flatMap((g): Line[] => {
-      const tree = buildTreeRows(g.rows);
-      if (g.title === null) return tree.map((t) => ({ kind: "row" as const, ...t }));
+      if (g.title === null) return buildTreeRows(g.rows).map((t) => ({ kind: "row" as const, ...t }));
       const collapsed = collapsedGroups.has(g.title);
       const done = g.rows.reduce((acc, r) => acc + (isRowDone(r) ? 1 : 0), 0);
       return [
         { kind: "group" as const, title: g.title, n: g.rows.length, meta: groupMetaLabel(g.title), done, collapsed },
-        ...(collapsed ? [] : tree.map((t) => ({ kind: "row" as const, ...t }))),
+        ...(collapsed ? [] : buildTreeRows(g.rows).map((t) => ({ kind: "row" as const, ...t }))),
       ];
     }),
   );
   let scroller = $state<HTMLElement>();
   const win = new RowWindow(100, 32);
   $effect(() => win.follow(scroller));
-  const { first, last } = $derived(win.range(lines.length));
+  // Keep the extra rows around a large table proportional to its viewport.
+  const { first, last } = $derived(win.range(lines.length, lines.length > 1000 ? Math.max(12, Math.ceil(win.height / win.rowH)) : win.margin));
   $effect(() => { void lines.length; win.measure(scroller?.querySelector<HTMLElement>("tbody tr:not(.pad, .group, .empty-row)")); });
 
   // Identify selection endpoints by file and property so a refresh keeps the current cell.
@@ -468,8 +465,9 @@
     return { top: Math.min(a.row, b.row), bottom: Math.max(a.row, b.row), left: Math.min(a.col, b.col), right: Math.max(a.col, b.col) };
   }
   function hasSelection(path: string, col: number) {
+    if (!rectangle) return false;
     const row = rowIndices.get(path);
-    return row !== undefined && !!rectangle && row >= rectangle.top && row <= rectangle.bottom &&
+    return row !== undefined && row >= rectangle.top && row <= rectangle.bottom &&
       col >= rectangle.left && col <= rectangle.right;
   }
   function select(address: Address, extend = false, from = address) {
@@ -631,7 +629,7 @@
         </tr>
       {:else}
         {@const r = l.r}
-        <tr class:lit={lit(r.path)} onmouseenter={() => hoverIn(r.path)} onmouseleave={hoverOut}>
+        <tr class:lit={lit(r.path)} data-preview-path={r.path} onmouseenter={() => hoverIn(r.path)} onmouseleave={hoverOut}>
           {#each r.cells as c, i (i)}
             {@const col = view.columns[i]}
             {@const colSpec = specForCol(col)}
@@ -740,7 +738,8 @@
   .head .label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   /* the header and the footer clip their cells: their focus rings go inside */
   .head:focus-visible, .sum:focus-visible { outline-offset: -2px; }
-  .head :global(.icon) { flex: none; color: var(--accent); }
+  .head :global(.icon) { flex: none; color: var(--text-muted); }
+  .head:hover :global(.icon), .head:focus-visible :global(.icon) { color: var(--accent-strong); }
   .resize { position: absolute; top: 0; right: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 2; }
   .resize:hover { background: var(--accent); opacity: .5; }
   td { padding: 0 10px; height: 32px; color: var(--text); }
@@ -749,9 +748,10 @@
   td.editing { position: relative; padding: 2px 4px; overflow: visible; white-space: normal; }
   /* inside the cell (the row clips it); `.editable` outweighs the global [tabindex] ring */
   td[role="gridcell"]:focus-visible,.scroll:focus-within td.cursor:not(.editing) { outline: 2px solid var(--accent); outline-offset: -2px; }
-  td.num { text-align: right; }
-  tbody tr:hover td { background: var(--bg-hover); }
-  tbody tr.lit td { background: var(--accent-soft); }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  /* Frozen cells stay opaque as their row scrolls underneath the pinned column. */
+  tbody tr:hover td, tbody tr:focus-within td { background: color-mix(in srgb, var(--text) 4%, var(--bg)); }
+  tbody tr.lit td { background: color-mix(in srgb, var(--accent) 10%, var(--bg)); }
   tbody td.frozen { position: sticky; z-index: 1; background: var(--bg); }
   thead th.frozen, tfoot td.frozen { z-index: 4; }
   .freeze-edge { box-shadow: 2px 0 0 var(--border-strong); }
@@ -788,7 +788,7 @@
   .g-pill.tone-other .g-dot { background: var(--accent); }
   .g-n { margin-left: 2px; padding: 0 6px; line-height: 18px; border-radius: 99px; background: var(--bg-hover); color: var(--text-faint); font-weight: 500; font-size: .82em; font-variant-numeric: tabular-nums; }
   .g-meta { font-size: .75em; text-transform: uppercase; letter-spacing: .05em; color: var(--text-faint); margin-right: 2px; }
-  .tree-caret { width: 16px; height: 18px; display: inline-grid; place-items: center; border-radius: 4px; color: var(--text-faint); font-size: 11px; flex: none; }
+  .tree-caret { width: 24px; height: 24px; display: inline-grid; place-items: center; border-radius: var(--radius-sm); color: var(--text-muted); font-size: 11px; flex: none; }
   .tree-caret:hover { background: var(--bg-hover); color: var(--text); }
   .tree-rollup { margin-left: 4px; padding: 0 6px; border-radius: 99px; background: var(--bg-side); border: 1px solid var(--border); color: var(--text-muted); font-size: .78em; font-variant-numeric: tabular-nums; flex: none; }
   tfoot td { position: sticky; bottom: 0; z-index: 2; background: var(--bg); border-bottom: 0; border-top: 1px solid var(--border); padding: 0; height: 28px; }

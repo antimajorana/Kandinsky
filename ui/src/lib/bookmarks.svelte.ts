@@ -279,6 +279,22 @@ function askAdd(): void {
   });
 }
 
+/** Home and F1 use the same search bookmarks as the sidebar and the Search pane. */
+function savedSearches(): void {
+  const saved = bookmarks.list.flatMap(b => b.target.kind === "search" ? [{ b, query: b.target.q }] : []);
+  pick({
+    placeholder: "Find a saved search…", icon: "bookmark", tag: "Saved searches",
+    items: [
+      ...saved.map(({ b, query }, i) => ({ value: String(i), title: b.title || query, detail: b.title ? query : undefined })),
+      { value: "search", title: "Search the workspace", detail: "Use the bookmark button in Search to save a query.", icon: "search" },
+    ],
+    onpick: v => {
+      if (v === "search") open({ kind: "search" });
+      else void openBookmark(saved[Number(v)].b);
+    },
+  });
+}
+
 function askOpen(): void {
   const list = bookmarks.list;
   pick({
@@ -309,6 +325,7 @@ export async function editBookmarks(): Promise<void> {
 const fixed: Action[] = [
   { id: "ui.bookmark.add", title: "Bookmark: add this tab, heading or search…", keys: "Ctrl+Alt+B", run: askAdd },
   { id: "ui.bookmarks", title: "Bookmarks: open…", keys: "Ctrl+Shift+B", icon: "pin", label: "Bookmarks", run: askOpen },
+  { id: "ui.search.saved", title: "Saved searches…", icon: "bookmark", run: savedSearches },
   { id: "ui.bookmarks.edit", title: "Bookmarks: edit the file", run: () => void editBookmarks() },
 ];
 

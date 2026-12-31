@@ -9,6 +9,7 @@
   import { zoomShown } from "../lib/zoom-status.svelte";
   import { zoomPane } from "../lib/pane-zoom";
   import Popover from "./Popover.svelte";
+  import WritingProgress from "./WritingProgress.svelte";
   import type { StatusCell } from "../lib/plugin-status.svelte";
   import { context } from "../lib/context.svelte";
   import { editors } from "../lib/registry";
@@ -29,9 +30,16 @@
 
   let docTick = $state(0);
   $effect(() => {
-    const onDocChange = () => { docTick++; };
+    // Taking a snapshot and counting words in a large note can cost more than the edit itself.
+    // Only measure the active document, once typing has paused.
+    let timer: ReturnType<typeof setTimeout>;
+    const onDocChange = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== activeEditorId()) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => { docTick++; }, 160);
+    };
     window.addEventListener("kandinsky-doc-change", onDocChange);
-    return () => window.removeEventListener("kandinsky-doc-change", onDocChange);
+    return () => { clearTimeout(timer); window.removeEventListener("kandinsky-doc-change", onDocChange); };
   });
 
   const activeMdInfo = $derived.by(() => {
@@ -58,13 +66,11 @@
     const verifyClean =
       ["human-reviewed", "formal-proof", "numerically-checked", "lint-passed", "human review", "numerical check", "formal proof"].includes(vLow);
     const body = fm ? text.slice(fm.end) : text;
-    const words = body
+    const content = body
       .replace(/```[\s\S]*?```/g, " ")
-      .replace(/[#*_`~>\[\]()|!$]+/g, " ")
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean).length;
-    return { words, hasVerification, verifyClean, rawVerify };
+      .replace(/[#*_`~>\[\]()|!$]+/g, " ").trim();
+    const words = content ? content.split(/\s+/).length : 0;
+    return { path: edHandle.path, words, hasVerification, verifyClean, rawVerify };
   });
   let showReadingTime = $state(true);
 
@@ -135,6 +141,9 @@
       title={activeMdInfo.words > 0 ? `Estimated reading time (~${mins} min at 220 wpm) — click to toggle` : "Word count"}
       onclick={() => { showReadingTime = !showReadingTime; }}
     >{plural(activeMdInfo.words, "word")}{#if activeMdInfo.words > 0 && showReadingTime} · {mins} min read{/if}</button>
+    {#key activeMdInfo.path}
+      <WritingProgress path={activeMdInfo.path} words={activeMdInfo.words}/>
+    {/key}
   {/if}
   {#if devMode && app.problems}
     <button class="problems" class:bad={app.problems.errors > 0} onclick={showProblems} title={tipFor("Problems in this file", "ui.problems")}

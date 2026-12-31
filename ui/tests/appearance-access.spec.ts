@@ -1,0 +1,127 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function appearance(page: Page) {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("kandinsky.device-look.v1")) {
+      localStorage.setItem("kandinsky.device-look.v1", JSON.stringify({ own: true, ui: {} }));
+    }
+  });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  await page.keyboard.press("Meta+,");
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Appearance" }).click();
+}
+
+// Check the actual theme tokens after the user's device overrides and the vault's appearance are combined.
+const minContrast = (page: Page) => page.evaluate(() => {
+  const luminance = (token: string) => {
+    // Measure rendered sRGB. Production CSS minification shortens six-digit colours such as white.
+    const sample = document.createElement("span");
+    sample.style.color = "var(" + token + ", transparent)";
+    document.body.append(sample);
+    const colour = getComputedStyle(sample).color;
+    sample.remove();
+    const rgb = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(colour);
+    if (!rgb) throw Error("Unexpected colour for " + token + " " + colour);
+    return [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
+      const channel = Number(rgb[i + 1]) / 255;
+      return sum + weight * (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+    }, 0);
+  };
+  const ratio = (a: string, b: string) => {
+    const l = luminance(a), r = luminance(b);
+    return (Math.max(l, r) + 0.05) / (Math.min(l, r) + 0.05);
+  };
+  return Math.min(ratio("--accent", "--accent-fg"), ...["--text", "--text-muted", "--text-faint", "--link"].flatMap(
+    token => [ratio(token, "--bg"), ratio(token, "--bg-alt")],
+  ));
+});
+
+test("the four presets keep readable contrast and respect device-only appearance", async ({ page }) => {
+  const writes: string[] = [];
+  page.on("request", r => { if (r.method() === "PUT" && r.url().endsWith("/api/config")) writes.push(r.url()); });
+  await appearance(page);
+  const root = page.locator("html");
+  const group = page.getByRole("group", { name: "Colour presets" });
+  for (const [name, theme, palette] of [
+    ["Light", "light", "plain"], ["Dark", "dark", "plain"], ["Warm paper", "light", "ink"], ["Monochrome", "light", "graphite"],
+  ]) {
+    const button = group.getByRole("button", { name, exact: true });
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(root).toHaveAttribute("data-palette", palette);
+    await expect(root).toHaveAttribute("data-theme", theme);
+    expect(await minContrast(page), name).toBeGreaterThanOrEqual(4.5);
+  }
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await expect(root).toHaveAttribute("data-theme", "dark");
+  expect(await minContrast(page)).toBeGreaterThanOrEqual(4.5);
+  await page.reload();
+  await expect(root).toHaveAttribute("data-palette", "graphite");
+  expect(writes).toEqual([]);
+});
+
+test("compact desktop navigation persists, and palette choices share one keyboard stop", async ({ page }) => {
+  await appearance(page);
+  const compact = page.getByRole("switch", { name: "Compact navigation" });
+  const home = page.getByTestId("sidebar").getByTestId("nav-home");
+  const normal = (await home.boundingBox())!.height;
+  await compact.press("Space");
+  await expect(compact).toBeChecked();
+  await expect.poll(async () => (await home.boundingBox())!.height).toBeLessThan(normal);
+  await expect(home).toHaveCSS("transition-duration", "0s");
+  const swatches = page.locator('[id="ui.palette"]');
+  await expect(swatches.locator('button[tabindex="0"]')).toHaveCount(1);
+  await swatches.locator('button[tabindex="0"]').press("End");
+  const last = swatches.getByRole("radio").last();
+  await expect(last).toBeChecked();
+  await expect(last).toBeFocused();
+  await last.press("ArrowRight");
+  await expect(swatches.getByRole("radio").first()).toBeChecked();
+  await page.reload();
+  await expect(home).toBeVisible();
+  await expect.poll(async () => (await home.boundingBox())!.height).toBeLessThan(normal);
+});
+
+test("settings search finds device controls, handles synonyms and offers a way back when empty", async ({ page }) => {
+  await appearance(page);
+  const search = page.getByRole("textbox", { name: "Search settings" });
+  const theme = page.locator('[id="ui.theme"]');
+  await expect(theme).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Follow the system's theme" })).toHaveCount(0);
+  await search.fill("dark mode");
+  await expect(theme).toHaveCount(1);
+  await search.fill("compact sidebar");
+  const result = page.locator(".hit .feat").filter({ hasText: "Compact navigation" });
+  await result.press("Enter");
+  await expect(page.getByRole("switch", { name: "Compact navigation" })).toBeFocused();
+  await search.fill("missing-setting-name");
+  await search.press("ArrowDown");
+  const reset = page.getByRole("button", { name: "Show all settings" });
+  await expect(reset).toBeFocused();
+  await reset.press("Enter");
+  await expect(search).toHaveValue("");
+  await expect(search).toBeFocused();
+});
+
+test("a long Recent tabs list can be filtered and opened from the keyboard", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  const files = ["notes/aids.md", "notes/tabstops.md", "notes/hubbard.md", "journal.md", "db/l1.md", "db/l2.md", "db/other.md", "notes/paste.md", "props/panel.md"];
+  for (const path of files) {
+    await page.evaluate(path => (window as any).__kandinsky.open(path), path);
+    await expect(page.locator('.document-group .dv-tab .kandinsky-tab[title="' + path + '"]')).toBeVisible();
+  }
+  const recent = page.getByTestId("recent-tabs");
+  await recent.press("ArrowDown");
+  const search = page.getByRole("searchbox", { name: "Find a tab…" });
+  await expect(search).toBeFocused();
+  await search.fill("tabstops");
+  const item = page.getByRole("menuitem", { name: /tabstops/ });
+  await expect(item).toBeVisible();
+  await search.press("ArrowDown");
+  await expect(item).toBeFocused();
+  await item.press("Enter");
+  await expect(page.locator(".cm-content:visible")).toContainText("Tab stops");
+});

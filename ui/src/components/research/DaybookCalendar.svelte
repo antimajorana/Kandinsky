@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { localDay } from "../../lib/local-day";
   import { dateAtNoon } from "../../lib/daybook";
   import Icon from "../Icon.svelte";
@@ -17,13 +18,39 @@
   const month = $derived(first.toLocaleDateString(undefined, {month:"long"}));
   const dates = $derived(Array.from({length: count}, (_, i) => localDay(new Date(first.getFullYear(), first.getMonth(), i+1, 12))));
   const entries = $derived(dates.filter(d => marks.has(d)).length);
+  let grid: HTMLDivElement;
+  let cursor = $state("");
+  const tabStop = $derived(dates.includes(cursor) ? cursor : dates.includes(selected) ? selected : dates[0]);
+  // Moving focus only browses the month. Committing with Enter or Space is what changes the draft's date.
+  async function move(e: KeyboardEvent, date: string) {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+    const next = dateAtNoon(date);
+    const weekday = (next.getDay()+6)%7;
+    const step: Record<string, number> = {
+      ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -weekday, End: 6-weekday,
+    };
+    if (e.key === "PageUp" || e.key === "PageDown") {
+      const last = new Date(next.getFullYear(), next.getMonth() + (e.key === "PageUp" ? 0 : 2), 0);
+      next.setMonth(next.getMonth() + (e.key === "PageUp" ? -1 : 1), Math.min(next.getDate(), last.getDate()));
+    } else if (Object.hasOwn(step, e.key)) next.setDate(next.getDate() + step[e.key]);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+    cursor = localDay(next);
+    anchor = selected;
+    browsing = cursor.slice(0,7);
+    await tick();
+    grid.querySelector<HTMLButtonElement>('[tabindex="0"]')?.focus();
+  }
   function shift(step: number) {
+    cursor = "";
     const next = new Date(first);
     next.setMonth(next.getMonth()+step);
     anchor = selected;
     browsing = localDay(next).slice(0,7);
   }
   function pick(date: string) {
+    cursor = "";
     browsing = "";
     choose(date);
   }
@@ -36,13 +63,13 @@
       <button aria-label="Previous month" onclick={() => shift(-1)}><Icon name="arrow-left" size={15}/></button>
       <button aria-label="Next month" onclick={() => shift(1)}><Icon name="arrow-right" size={15}/></button>
     </div>
-    <div class="days">
+    <div class="days" bind:this={grid}>
       {#each ["M","T","W","T","F","S","S"] as label}<span aria-hidden="true">{label}</span>{/each}
       {#each Array(monday) as _}<span></span>{/each}
       {#each dates as date, i (date)}
         <button aria-label={date + (marks.has(date) ? ", with entries" : "")} data-date={date}
           class:marked={marks.has(date)} aria-pressed={date === selected} aria-current={date === today ? "date" : undefined}
-          onclick={() => pick(date)}>{i+1}</button>
+          tabindex={date === tabStop ? 0 : -1} onkeydown={e => move(e,date)} onclick={() => pick(date)}>{i+1}</button>
       {/each}
     </div>
     <div class="foot">
@@ -62,6 +89,7 @@
   .month button {display:grid;place-items:center;min-height:32px;min-width:0;padding:0;border:0;color:inherit;background:transparent;border-radius:20px;cursor:pointer;font:inherit}
   .row button {width:27px}
   .month button:hover {background:var(--bg-hover)}
+  .month button:focus-visible {outline:2px solid var(--heading);outline-offset:1px}
   .days {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px 0;margin-top:12px;justify-items:center;font-size:13px;font-variant-numeric:tabular-nums}
   .days span {display:grid;place-items:center;min-height:23px;font-size:10px;font-weight:600; color:var(--journal-faint)}
   .days button {width:100%;max-width:36px;position:relative}

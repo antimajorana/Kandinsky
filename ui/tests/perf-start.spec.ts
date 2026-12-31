@@ -1,7 +1,7 @@
-import { test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 // The start: from navigation to a usable Home (the Today pane's focus text drawn), with the CPU slowed 4× so the
-// script cost shows. A measurement, not a gate: KANDINSKY_PERF=1 runs it; it prints `[perf]` lines — the median of a few
+// script cost shows. KANDINSKY_PERF=1 runs it in isolation in CI and locally. It prints `[perf]` lines — the median of a few
 // loads, the script bytes the page fetched before Home and the main thread's script time.
 test.skip(!process.env.KANDINSKY_PERF, "a measurement: KANDINSKY_PERF=1 runs it");
 
@@ -40,4 +40,10 @@ test("start: navigation to a usable Home", async ({ browser }) => {
   const r = runs.slice(1); // the first load warms the server's caches
   console.log(`[perf] start (CPU 4×): Home after ${median(r.map((x) => x.home)).toFixed(0)} ms median [${r.map((x) => x.home.toFixed(0)).join(", ")}]; ` +
     `script ${median(r.map((x) => x.task)).toFixed(0)} ms, style ${median(r.map((x) => x.style)).toFixed(0)} ms, layout ${median(r.map((x) => x.layout)).toFixed(0)} ms; ${r[0].scripts} scripts, ${(r[0].js / 1024).toFixed(0)} KiB of JS before Home`);
+  // Be generous about machine speed. Bytes also catch eager imports of heavy
+  // tools on fast machines. A missing measurement must not pass as zero cost.
+  const bytes = median(r.map(x => x.js));
+  expect(bytes).toBeGreaterThan(0);
+  expect(bytes).toBeLessThan(6 * 1024 * 1024);
+  expect(median(r.map(x => x.home))).toBeLessThan(15_000);
 });

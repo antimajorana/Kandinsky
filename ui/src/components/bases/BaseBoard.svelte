@@ -98,7 +98,7 @@
       </header>
       {#each cards as r (r.path)}
         <!-- a card is the button that opens its note (Enter; Alt+arrows move it between lanes) -->
-        <div role="button" class="card" class:lit={lit(r.path)} onmouseenter={() => hoverIn(r.path)} onmouseleave={hoverOut} draggable={!!view.group_key}
+        <div role="button" class="card" class:lit={lit(r.path)} data-preview-path={r.path} onmouseenter={() => hoverIn(r.path)} onmouseleave={hoverOut} draggable={!!view.group_key}
           tabindex="0" data-path={r.path} aria-label="{r.path}{view.group_key ? ' (Enter opens, Alt+arrows move it)' : ''}" onkeydown={(e) => cardKey(e, r.path, at)}
           ondragstart={(e) => { dragging = r.path; e.dataTransfer?.setData("text/plain", r.path); }}
           ondragend={() => (dragging = overLane = null)} ondblclick={() => openPath(r.path)}>

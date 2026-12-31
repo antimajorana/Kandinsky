@@ -11,8 +11,7 @@
   import { onMount } from "svelte";
   import { apiBase } from "./lib/api";
   import { installPreviews } from "./lib/preview";
-  import { loadMath } from "./lib/math";
-  import { loadHighlight } from "./lib/highlight";
+  import IndexProgress from "./components/IndexProgress.svelte";
   import { api, connectEvents } from "./lib/api";
   import { watchServiceSignins } from "./lib/service-signin";
   import { emit, on, touches } from "./lib/bus";
@@ -37,7 +36,6 @@
   import { installDiagnostics } from "./lib/diagnostics";
   import { installNavInput } from "./lib/nav-input";
   import { invalidate, invalidateAll } from "./lib/raw";
-  import ShortcutDialog from "./components/sidebar/ShortcutDialog.svelte";
   import { navigation } from "./lib/navigation.svelte";
   import NotionSidebar from "./components/NotionSidebar.svelte";
   import { attachTabs, tabs, whenNoTabs } from "./lib/tabs.svelte";
@@ -69,16 +67,11 @@
   import { initFolderColors } from "./lib/folder-colors.svelte";
   import { installZenListeners } from "./lib/zen.svelte";
   import { installVoiceRecorderListener, voiceRecorder } from "./lib/voice-recorder.svelte";
-  import VoiceRecorderModal from "./components/VoiceRecorderModal.svelte";
   import { dropFilePrompt } from "./lib/attach";
   import DropFileChoiceModal from "./components/DropFileChoiceModal.svelte";
   import { pageHistoryModal } from "./lib/page-history.svelte";
-  import PageHistoryModal from "./components/PageHistoryModal.svelte";
   import { importNotesModal } from "./lib/import-modal.svelte";
-  import ImportNotesModal from "./components/ImportNotesModal.svelte";
   import { paperWorkflowModal, zoteroModal } from "./lib/paper-modals.svelte";
-  import ZoteroImportModal from "./components/ZoteroImportModal.svelte";
-  import PaperWorkflowsModal from "./components/PaperWorkflowsModal.svelte";
   import { recordLiveNotice, withdrawLiveNotice } from "./components/NotificationsModal.svelte";
 
   let dockEl: HTMLDivElement;
@@ -204,6 +197,7 @@
     // a window the desktop app rebuilt from the tray or a notification's click names the note to open (`?open=`)
     const asked = new URLSearchParams(location.search).get("open");
     if (asked) {
+      if (/\.(md|markdown|txt)$/i.test(asked)) void components.editor().catch(() => {});
       history.replaceState(history.state, "", location.pathname + location.hash);
       void started.catch(() => {}).then(() => openPath(asked));
     }
@@ -218,18 +212,15 @@
     initCssSnippets();
     const stopObsidianTheme = initObsidianTheme();
     const stopReminders = startCalendarReminders();
-    // the side panes' code, fetched once the app is idle: a shortcut then mounts its pane at once,
-    // instead of the keys typed right after it landing in whatever had the focus (depth audit)
-    // …and the renderers a note's math and code wait for (math.ts, highlight.ts), kept off the start's path
-    const warm = () => {
-      for (const k of ["search", "files", "outline", "git", "editor"] as const) void components[k]().catch(() => {});
-      void loadMath().catch(() => {});
-      loadHighlight();
+    // Warm the editor alone once Home has painted. Other panes hold early
+    // keystrokes while loading; math and code renderers load on demand.
+    let activeWindow = true;
+    const warm = () => { if (activeWindow && !document.hidden) void components.editor().catch(() => {}); };
+    const idle = () => {
+      if ("requestIdleCallback" in window) requestIdleCallback(warm, { timeout: 3000 });
+      else warm();
     };
-    // a while after Home opened: in the start's own idle gaps (waiting on the core) they delayed Home, and the
-    // editor's code they bring (CodeMirror) is what Home does not need
-    const idle = () => { if ("requestIdleCallback" in window) requestIdleCallback(warm, { timeout: 3000 }); else warm(); };
-    void started.catch(() => {}).then(() => setTimeout(idle, 1500));
+    void started.catch(() => {}).then(() => setTimeout(idle, 750));
     void loadPlugins();
     // introspection for automation and the UX audit: what exists, by the app's own account
     (window as unknown as { __kandinsky: unknown }).__kandinsky = {
@@ -291,6 +282,7 @@
     window.addEventListener("beforeunload", beforeUnload);
 
     return () => {
+      activeWindow = false;
       stopObsidianTheme();
       stopReminders();
       events.close();
@@ -319,15 +311,16 @@
   {#if phone.on}<KeyboardBar />{/if}
   {#if phone.on && !nativeShell.on && !keyboardBar.on}<PhoneBar />{/if}
 </div>
-{#if navigation.customizing}<ShortcutDialog />{/if}
+<IndexProgress />
+{#if navigation.customizing}{#await import("./components/sidebar/ShortcutDialog.svelte") then dialog}<dialog.default/>{/await}{/if}
 <Palette />
 <QuickCapture />
-{#if voiceRecorder.open}<VoiceRecorderModal />{/if}
+{#if voiceRecorder.open}{#await import("./components/VoiceRecorderModal.svelte") then dialog}<dialog.default/>{/await}{/if}
 {#if dropFilePrompt.current}<DropFileChoiceModal />{/if}
-{#if pageHistoryModal.open}<PageHistoryModal />{/if}
-{#if importNotesModal.open}<ImportNotesModal />{/if}
-{#if zoteroModal.open}<ZoteroImportModal />{/if}
-{#if paperWorkflowModal.open}<PaperWorkflowsModal />{/if}
+{#if pageHistoryModal.open}{#await import("./components/PageHistoryModal.svelte") then dialog}<dialog.default/>{/await}{/if}
+{#if importNotesModal.open}{#await import("./components/ImportNotesModal.svelte") then dialog}<dialog.default/>{/await}{/if}
+{#if zoteroModal.open}{#await import("./components/ZoteroImportModal.svelte") then dialog}<dialog.default/>{/await}{/if}
+{#if paperWorkflowModal.open}{#await import("./components/PaperWorkflowsModal.svelte") then dialog}<dialog.default/>{/await}{/if}
 <Toasts />
 <BinaryTrustModal />
 

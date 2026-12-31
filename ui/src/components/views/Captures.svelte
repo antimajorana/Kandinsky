@@ -30,16 +30,19 @@
   import { toast } from "../../lib/state.svelte";
   import { errText } from "../../lib/text";
   import Icon from "../Icon.svelte";
+  import LooseNotes from "./LooseNotes.svelte";
   import type { CaptureItem } from "../../lib/gen/CaptureItem";
   import type { CaptureState } from "../../lib/gen/CaptureState";
   import type { TriageAction } from "../../lib/gen/TriageAction";
   import type { IconName } from "../../lib/panes";
 
-  type Show = "open" | "tasks" | "all";
+  type Show = "open" | "tasks" | "all" | "links";
   let { src = "" }: { src?: string } = $props();
-  const asked = $derived.by((): Show => {
-    try { const s = String((parseYaml(src) ?? {}).show ?? ""); return s === "tasks" || s === "all" ? s : "open"; } catch { return "open"; }
+  const options = $derived.by((): { inbox?: boolean; show?: string } => {
+    try { return parseYaml(src) ?? {}; } catch { return {}; }
   });
+  const inbox = $derived(options.inbox === true);
+  const asked = $derived<Show>(options.show === "tasks" || options.show === "all" ? options.show : "open");
   let chosen = $state<Show | null>(null);
   const show = $derived(chosen ?? asked);
 
@@ -49,7 +52,10 @@
   let loaded = $state(false);
   let busy = $state(new Set<string>());
 
-  const SHOWN: Record<Show, (c: CaptureItem) => boolean> = { open: (c) => c.state === "open", tasks: (c) => c.state === "task", all: () => true };
+  const SHOWN: Record<Show, (c: CaptureItem) => boolean> = {
+    open: c => c.state === "open", tasks: c => c.state === "task", all: () => true,
+    links: c => /https?:\/\/|\[\[[^\]]+\]\]|\]\([^)]*\)/i.test(c.text),
+  };
   const shown = $derived(items.filter(SHOWN[show]));
   const tasks = $derived(items.filter(SHOWN.tasks).length);
   const byDay = $derived.by(() => {
@@ -81,7 +87,11 @@
     if (a && a !== document.body && a.closest("input, textarea, [contenteditable], .cm-editor") && !section?.contains(a)) return;
     await focusAt(at);
   }
-  const TABS: Show[] = ["open", "tasks", "all"];
+  const tabs = $derived.by(() => {
+    const filters: [Show, string, number][] = [["open", "To triage", open], ["tasks", "Tasks", tasks], ["all", "All", items.length]];
+    if (inbox) filters.push(["links", "Links", items.filter(SHOWN.links).length]);
+    return filters;
+  });
   /** Another tab of the list; the keys stay on its first row. */
   async function showTab(s: Show) {
     chosen = s;
@@ -103,11 +113,12 @@
     (list?.querySelector<HTMLElement>(`[data-i="${at}"]`) ?? section)?.focus();
   }
   function onkeydown(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input, textarea, [contenteditable]")) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input, textarea, [contenteditable], [data-loose-notes]")) return;
     const k = e.key;
     // the tabs work on an empty list too
-    const tab = TABS.indexOf(show), to = k === "h" || k === "ArrowLeft" ? tab - 1 : k === "l" || k === "ArrowRight" ? tab + 1 : "123".indexOf(k);
-    if (to >= 0 && to < TABS.length && (k === "h" || k === "l" || k.startsWith("Arrow") || "123".includes(k))) { e.preventDefault(); void showTab(TABS[to]); return; }
+    const tab = tabs.findIndex(([s]) => s === show), to = k === "h" || k === "ArrowLeft" ? tab - 1 : k === "l" || k === "ArrowRight" ? tab + 1 : "1234".indexOf(k);
+    if (to >= 0 && to < tabs.length && (k === "h" || k === "l" || k.startsWith("Arrow") || "1234".includes(k))) { e.preventDefault(); void showTab(tabs[to][0]); return; }
+    if ((e.target as HTMLElement).closest("button")) return;
     const c = shown[at];
     if (!c) return;
     const can = { open: c.state === "open", live: c.state === "open" || c.state === "task" };
@@ -208,18 +219,20 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="captures" aria-label="Captures" data-testid="captures" tabindex="-1" {onkeydown} bind:this={section}>
+<section class="captures" aria-label={inbox ? "Inbox" : "Captures"} data-testid="captures" tabindex="-1" {onkeydown} bind:this={section}>
+  {#if inbox}<LooseNotes/>{/if}
   <header>
     <span class="label">Captures</span>
+    {#if inbox}<button class="link" onclick={() => openQuickCapture()}>+ Capture</button>{/if}
     <div class="tabs kandinsky-seg" role="tablist" aria-label="Which captures">
-      {#each [["open", `To triage`, open], ["tasks", "Tasks", tasks], ["all", "All", items.length]] as const as [s, label, n] (s)}
+      {#each tabs as [s, label, n] (s)}
         <button role="tab" class:on={show === s} aria-selected={show === s} onclick={() => void showTab(s)}>{label}<span class="n">{n}</span></button>
       {/each}
     </div>
   </header>
   {#if error}<p class="view-error">{error}</p>
   {:else if loaded && !shown.length}
-    <p class="empty">{show === "open" ? "Nothing to triage: every capture has found its place." : show === "tasks" ? "No open tasks among the captures." : "Nothing captured yet."}
+    <p class="empty">{show === "open" ? "Nothing to triage: every capture has found its place." : show === "tasks" ? "No open tasks among the captures." : show === "links" ? "Capture a web address or a note link to see it here." : "Nothing captured yet."}
       <!-- the next step, not a dead end: capturing is what fills this list -->
       <button class="link" onclick={() => openQuickCapture()}>Capture something</button>{#if keysOf("ui.capture")}<kbd class="keys-only">{chordLabel(keysOf("ui.capture")!).join(" ")}</kbd>{/if}</p>
   {:else}
@@ -279,7 +292,7 @@
   .captures { display: flex; flex-direction: column; gap: 2px; font-size: calc(14px * var(--ui-scale, 1)); container-type: inline-size; }
   header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
   .label { font-size: calc(11px * var(--ui-scale, 1)); font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--text-muted); }
-  .tabs { margin-left: auto; }
+  .tabs { margin-left: auto; flex-wrap: wrap; }
   .n { font-variant-numeric: tabular-nums; color: var(--text-faint); font-size: .92em; }
   .day { margin: 10px 0 2px; font-size: calc(12px * var(--ui-scale, 1)); font-weight: 600; color: var(--text-muted); letter-spacing: .02em; }
   ul { list-style: none; margin: 0; padding: 0; }
