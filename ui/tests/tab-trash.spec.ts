@@ -109,10 +109,10 @@ test("Trash restores a nested folder beside an existing folder of the same name"
     await page.getByTestId("sidebar").getByRole("button", { name: "Trash", exact: true }).click();
     const modal = page.getByTestId("trash-modal");
     const row = (path: string) => modal.locator(".trash-row").filter({ has: page.getByTitle(path, { exact: true }) });
-    await expect(row(to).getByRole("button", { name: "Restore" })).toHaveCount(0);
+    await expect(row(to).getByRole("button", { name: "Restore", exact: true })).toHaveCount(0);
     await modal.getByTitle(to, { exact: true }).click();
     await modal.getByTitle(`${bucket}/${parent}`, { exact: true }).click();
-    await row(`${bucket}/${directory}`).getByRole("button", { name: "Restore" }).click();
+    await row(`${bucket}/${directory}`).getByRole("button", { name: "Restore", exact: true }).click();
 
     await expect.poll(() => read(request, `${directory} (restored)/record.md`)).toBe(original);
     expect(await read(request, note)).toBe(replacement);

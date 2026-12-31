@@ -61,7 +61,16 @@ jobs:
         run: |
           npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/tauri" @tauri-apps/cli@2.12.4
           cd crates/kandinsky-app
-          node "$RUNNER_TEMP/tauri/node_modules/@tauri-apps/cli/tauri.js" build --ci --bundles appimage,deb,rpm --config '{"bundle":{"active":true}}'
+          cli="$RUNNER_TEMP/tauri/node_modules/@tauri-apps/cli/tauri.js"
+          version=$(node -p "require('./tauri.conf.json').version")
+          if [[ $version == *-beta.* ]]; then
+            # RPM forbids '-' in Version. Its Release field orders 0.beta.N before the final build's 1.
+            node "$cli" build --ci --bundles appimage,deb --config '{"bundle":{"active":true}}'
+            rpm=$(jq -nc --arg v "${version%-beta.*}" --arg r "0.${version#*-}" '{version:$v,bundle:{active:true,linux:{rpm:{release:$r}}}}')
+            node "$cli" bundle --bundles rpm --config "$rpm"
+          else
+            node "$cli" build --ci --bundles appimage,deb,rpm --config '{"bundle":{"active":true}}'
+          fi
       - name: Collect
         run: |
           mkdir -p dist

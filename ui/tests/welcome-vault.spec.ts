@@ -22,6 +22,21 @@ async function showWelcome(page: Page) {
   return block;
 }
 
+test("the desktop welcome tour doesn't prompt new users to migrate deadlines", async ({page,request}) => {
+  const headers = { "x-kandinsky": "1" };
+  const before = (await (await request.get("/api/config", { headers })).json()).config;
+  await request.put("/api/file", { headers, data: { path: "First steps.page", text: welcome } });
+  try {
+    await request.put("/api/config", { headers, data: { ...before, home: "First steps.page" } });
+    await page.goto("/");
+    await expect(page.getByTestId("vaults-block")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add the box" })).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("kandinsky-deadlines-offered:First steps.page"))).toBeNull();
+  } finally {
+    await request.put("/api/config", { headers, data: before });
+  }
+});
+
 test("the Welcome vault explains changes, treats cancellation as a no-op and keeps the sample optional", async ({ page, request }) => {
   const headers = { "x-kandinsky": "1" };
   const result = await request.put("/api/file", { headers, data: { path: "First steps.page", text: welcome } });

@@ -136,6 +136,11 @@ test("a name is enough to start a notebook and cover changes follow the note", a
   await expect(thought).toHaveValue("First line\nSecond line");
   await thought.press("Enter");
   await expect(book.getByRole("button",{name:"First line"})).toBeVisible();
+  await expect(book.locator(".moment p")).toHaveText("Second line");
+  await thought.fill("A walk around the lake. Take the footbridge and follow the path along the water.");
+  await thought.press("Enter");
+  const walk = book.locator(".moment").filter({has: page.getByRole("button", {name: "A walk around the lake.", exact: true})});
+  await expect(walk.locator("p")).toHaveText("Take the footbridge and follow the path along the water.");
 
   await book.getByRole("button",{name:"Edit notebook"}).click();
   const edit = page.getByRole("dialog",{name:"Edit notebook"});

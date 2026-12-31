@@ -175,7 +175,10 @@
     if (!draft?.notes.trim() || !selected || busy) return;
     const notes=draft.notes.trim(), dateKey=key, project=selected.name, target=date;
     const original = {...draft};
-    const title=draft.title.trim() || notes.split(/\r?\n/)[0].slice(0,62) || "Observation";
+    // Keep an automatic title readable when the first line is a whole paragraph.
+    const first = notes.split(/\r?\n/, 1)[0].trim();
+    const title = draft.title.trim() || first.match(/^.{1,78}?[.!?](?=\s|$)/u)?.[0]
+      || first.match(/^.{1,62}(?=\s|$)/u)?.[0] || first.match(/^.{1,62}/u)?.[0] || "Observation";
     busy=true; error="";
     try {
       await writeEntry(project,{title,notes,next:original.next,date:target},files);
@@ -336,13 +339,14 @@
             <button class="link" onclick={() => limit+=12}>Show earlier entries ({rows.length-limit})</button>
           {/if}
           {#each shown as item (item.path)}
+            {@const preview = item.summary.startsWith(item.title+" ") ? item.summary.slice(item.title.length+1) : item.summary}
             <div class="moment">
               <time>{item.time}</time>
               <div>
                 <button class="entry" title={item.path} onclick={() => openPath(item.path)}>
                   <span>{item.title || journalTitle(item.path)}</span><Icon name="external-link" size={13}/>
                 </button>
-                {#if item.summary && item.summary!==item.title}<p>{item.summary}</p>{/if}
+                {#if preview && preview!==item.title}<p>{preview}</p>{/if}
                 {#if item.evidence}<small>{item.evidence}</small>{/if}
               </div>
             </div>
