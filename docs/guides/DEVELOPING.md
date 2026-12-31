@@ -880,7 +880,9 @@ Each top header has a New button and a Recent tabs menu (`components/EditorTabAc
 
 ## Everyday features and performance checks
 
-Home uses the same saved-search picker and Inbox as the commands. Its Continue buttons reuse the recorded cursor line or PDF page. Personal starters are appended through normal note creation. Writing goals use the vault root and note path in local preferences. Personal reminders use the vault root and API scope in local storage. A separate snooze time preserves the calendar recurrence. The open page checks for due items on focus, storage changes and a short timer. A snoozed calendar or note alert creates a local reminder and leaves the source untouched.
+Home uses the same saved-search picker and Inbox as the commands. Its Continue buttons reuse the recorded cursor line or PDF page. Personal starters are appended through normal note creation. Writing goals use the vault root and note path in local preferences. Personal reminders use the vault root and API scope in local storage. A separate snooze time preserves the calendar recurrence. The visible page checks for due items on return, storage changes and a short timer. A snoozed calendar or note alert creates a local reminder and leaves the source untouched.
+
+The folder import review checks for Obsidian markers before dropping private configuration files. The list shown for review is the list read and submitted on confirmation. The workspace handles ZIP extraction, so the review explains when a whole archive travels to a server. The migration test in `public-workflows.spec.ts` checks the outgoing file list as well as the destination.
 
 The file-link index builds in batches. During a refresh, readers see the previous complete snapshot. File events queue behind it. The progress control offers a retry after failure. The browser's idle policy can release inactive sites while the app is in the background. **Sleep inactive web tabs** in Files & Links requests a sweep immediately. The image cache limits retained source bytes. Decoded memory still depends on the browser.
 

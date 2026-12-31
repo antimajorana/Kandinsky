@@ -15,7 +15,7 @@ upstream Atlas releases and keep the names that release used.
 - **Reminders** — Open Reminders from F1 or Notifications. Create a one-off, daily or weekly reminder, snooze it for ten minutes or reschedule it. Alerts stay on the device and appear when the workspace is open.
 - **Quick previews** — Hold Ctrl or Command while hovering over a file or Base record. Press Alt+P with keyboard focus to preview it in place.
 - **Large vaults** — Start editing while file links are indexed. Long listings render fewer off-screen rows. Image caches are bounded and idle web tabs can sleep.
-- **Getting started** — Review an import from Notion or Obsidian before copying files. Check extension health in Settings. Prepare a bug report and choose whether to include a small diagnostic summary before opening GitHub.
+- **Getting started** — Review an import from Notion or Obsidian before copying files. The Obsidian folder picker leaves hidden settings on your device. Check extension health in Settings. Prepare a bug report and choose whether to include a small diagnostic summary before opening GitHub.
 
 ## [0.11.0-beta.1] - 2026-12-31
 

@@ -24,7 +24,7 @@ Anyone can try this beta. You can keep a folder of Markdown notes on your comput
 - From the default Home page, open **Inbox**. Filter captured links or move a loose note from the vault root or notes folder. **Continue** reopens recent files. Bookmark a query in workspace search and choose **Saved searches** to use it again. A custom Home can reach the same tools with F1.
 - Hold **Ctrl** or **Command** over a file or Base row. With the keyboard, focus a file or table cell and press **Alt+P**. Use **Escape** to dismiss the preview.
 - Open **Notifications → Reminders** or find **Reminders** through F1. Choose once, daily or weekly. Snoozing keeps the next regular date intact. Choose **Done** to advance a repeating reminder. Reminders use local time and appear in the app when this vault is open.
-- Use **F1 → Import Notes** to select an Obsidian folder or a Notion Markdown and CSV export. Check the source, target and sample file names for folder imports. Choose **Start import**, then check the report and links. See [Compatibility](COMPATIBILITY.md).
+- Use **F1 → Import Notes** to select an Obsidian folder or a Notion Markdown and CSV export. Check the source, target and sample file names for folder imports. The Obsidian folder picker skips hidden settings. A server workspace receives an entire ZIP, so remove private data from archives first. Choose **Start import**, then check the report and links. See [Compatibility](COMPATIBILITY.md).
 - Open **Settings → Extensions → Installed** to check plugin health. A stopped helper can be idle until its next use. **Settings → Files & Links** can put inactive web tabs to sleep.
 
 [Roadmap and known issues](../ROADMAP.md) · [Privacy](../PRIVACY.md)

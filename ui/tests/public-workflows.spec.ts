@@ -47,9 +47,16 @@ test("migration shows the source and destination and allows cancellation before 
   const folder = info.outputPath("My export");
   mkdirSync(folder, {recursive:true});
   writeFileSync(join(folder,"A walk.md"),"# A walk\n\nCheck the map.");
+  const plugin = join(folder, ".obsidian", "plugins", "example");
+  mkdirSync(plugin, {recursive:true});
+  writeFileSync(join(plugin, "settings.json"), "{}");
   const target = "migration-fixture";
   let sent = 0;
-  page.on("request", r => { if (r.url().includes("/api/import/")) sent++; });
+  let uploaded: string[] = [];
+  page.on("request", r => {
+    if (r.url().includes("/api/import/")) sent++;
+    if (r.url().includes("/api/import/bundle")) uploaded = r.postDataJSON().files.map((f:{rel_path:string}) => f.rel_path);
+  });
   try {
     await home(page);
     await runCommand(page, "Import Notes", "Import Notes");
@@ -58,16 +65,24 @@ test("migration shows the source and destination and allows cancellation before 
     await expect(modal).toContainText("Include subpages");
     await modal.getByRole("button",{name:/Obsidian vault/}).click();
     await modal.getByTestId("import-target-dir").fill(target);
+    const review = modal.getByRole("group",{name:"Review import"});
+    await modal.getByTestId("import-file-input").setInputFiles({name:"Export.zip", mimeType:"application/zip", buffer:Buffer.from("sample")});
+    await expect(review).toContainText("the entire file");
+    await modal.getByText("Cancel selection").click();
     const select = () => modal.getByTestId("import-folder-input").setInputFiles(folder);
     await select();
-    await expect(modal.getByRole("group",{name:"Review import"})).toContainText(target);
+    await expect(review).toContainText(target);
+    await expect(review).toContainText("Excluded 1 hidden file");
     await audit(page, '[data-testid="import-notes-modal"]');
     await modal.getByText("Cancel selection").click();
     expect(sent).toBe(0);
+    await modal.getByRole("button",{name:/Auto-detect/}).click();
     await select();
+    await expect(review).toContainText("Obsidian vault");
     await modal.getByText("Start import").click();
     await expect(modal.getByTestId("import-report")).toContainText("Notes created");
     expect(sent).toBe(1);
+    expect(uploaded).toEqual(["My export/A walk.md"]);
     const path = ((await (await request.get("/api/files",{headers:{"x-kandinsky":"1"}})).json()) as string[])
       .find(p => p.startsWith(target+"/") && p.endsWith("A walk.md"));
     expect(path).toBeTruthy();

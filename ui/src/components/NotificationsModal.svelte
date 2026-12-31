@@ -55,6 +55,7 @@
   const notices = $derived(notificationsInbox.syncNotices);
   const captures = $derived(notificationsInbox.captures);
   const unreadTotal = $derived(notificationsInbox.unreadMessages);
+  const dueCount = $derived(notificationsInbox.dueReminders);
   const liveCount = $derived(liveNotices.length);
   const totalBadge = $derived(notificationsInbox.totalBadgeCount + liveCount);
 
@@ -125,11 +126,22 @@
           <span class="tab-count">{notificationsInbox.openCapturesCount}</span>
         {/if}
       </button>
-      <button type="button" class="tab-btn" class:active={tab === "reminders"} aria-pressed={tab === "reminders"} onclick={() => (tab = "reminders")}>Reminders</button>
+      <button type="button" class="tab-btn" class:active={tab === "reminders"} aria-pressed={tab === "reminders"} onclick={() => (tab = "reminders")}>
+        <span>Reminders</span>
+        {#if dueCount > 0}<span class="tab-count unread">{dueCount} due</span>{/if}
+      </button>
     </nav>
 
     <div class="notif-body">
       {#if tab === "reminders"}<PersonalReminders />{/if}
+      {#if tab === "all" && dueCount > 0}
+        <section class="sec" aria-label="Due reminders">
+          <div class="sec-head">
+            <span class="sec-title">{dueCount} {dueCount === 1 ? "reminder" : "reminders"} due</span>
+            <button type="button" class="link-btn" onclick={() => (tab = "reminders")}>Review reminders</button>
+          </div>
+        </section>
+      {/if}
       {#if tab === "all" || tab === "messages"}
         <section class="sec" aria-label="Messages">
           <div class="sec-head">

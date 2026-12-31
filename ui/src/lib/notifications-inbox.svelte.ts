@@ -5,6 +5,7 @@ import { on, touches } from "./bus";
 import { openPath } from "./dock";
 import type { CaptureItem } from "./gen/CaptureItem";
 import { shownName } from "./paths";
+import { reminders } from "./personal-reminders.svelte";
 import { frontmatterOf } from "./property-model";
 import { app, toast } from "./state.svelte";
 import { errText } from "./text";
@@ -87,7 +88,8 @@ class NotificationsInboxStore {
     return [...offline, ...this.fileNotices];
   });
 
-  readonly totalBadgeCount = $derived(this.unreadMessages + this.syncNotices.length);
+  readonly dueReminders = $derived(reminders.items.filter(r => r.notified).length);
+  readonly totalBadgeCount = $derived(this.unreadMessages + this.syncNotices.length + this.dueReminders);
 }
 
 export const notificationsInbox = new NotificationsInboxStore();

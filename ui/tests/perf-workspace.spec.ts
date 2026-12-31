@@ -135,10 +135,13 @@ test("long session in a 50k-note workspace", async ({page,context,browserName}) 
   const samples: number[] = [];
   do {
     const name = path(rounds % 5);
-    await tree.locator(`[data-path="${name}"]`).click();
+    // Closing an editor reveals Home.page at the far end of this folder.
+    // Return to the top so the virtualized tree mounts the next note again.
+    await page.locator(".tree-scroll").evaluate(el => { el.scrollTop = 0; });
+    await tree.locator(`[data-path="${name}"]`).click({timeout: 10_000});
     const editor = page.locator(`.live-cm[data-note="${name}"] .cm-content`);
     await expect(editor).toBeVisible();
-    await editor.focus();
+    await editor.focus({timeout: 10_000});
     await page.keyboard.press("Control+w");
     await expect(editor).toBeHidden();
     await expect(page.getByText("Finish the GW notes.").first()).toBeVisible();

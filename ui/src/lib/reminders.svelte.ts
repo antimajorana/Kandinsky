@@ -25,8 +25,8 @@ const TIMED_MENTION_RE = /(?:^|[\s(\[;])@(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})(?=$
 const TASK_DONE_RE = /^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[[^ ]\]/;
 
 function notifyReminder(title: string, detail: string): void {
-  toast(title, detail, "info", 15000, { label: "Snooze 10 min", run: () => {
-    if (!saveReminder(title, localMinute(new Date(Date.now() + 600000)), "once")) toast("Could not snooze", reminders.error, "error");
+  toast(title, detail, "info", 15000, { label: "Snooze 10 min", run: async () => {
+    if (!await saveReminder(title, localMinute(new Date(Date.now() + 600000)), "once")) toast("Could not snooze", reminders.error, "error");
   } });
   if (typeof Notification !== "undefined" && Notification.permission === "granted") {
     try { new Notification(title, { body: detail }); } catch { /* ignore notification errors */ }

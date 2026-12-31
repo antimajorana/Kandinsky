@@ -9,6 +9,7 @@ Appearance choices, personal reminders, writing goals and some drafts and recent
 ## What can leave your device
 
 - Opening a server workspace sends requests, notes, imports and edits to that server. Use a server you trust. A shared or synced folder also follows the rules of the sharing service.
+- Picking an Obsidian folder excludes dot-prefixed files and folders, including plugin settings, before transfer. A ZIP goes to the workspace whole. Check archives for sensitive data before importing them, especially on a server.
 - Web tabs and external links contact the selected sites. Sites may use cookies. Manage the in-app browser in **Settings → Files & Links**.
 - The extension catalog and installer can contact GitHub. Extensions, accounts, remote attachments and online integrations can contact their providers. Review permissions before installing or enabling an extension. Third-party software has its own policies.
 - A draft under **Settings → About & feedback** stays in memory until you follow its GitHub link. Diagnostics are optional. The preview shows the build, app type, plugin counts and connection state when available. It excludes note text, vault paths, plugin names and logs. Your own description can include anything you type. Opening the link sends the draft in the URL to GitHub and may save that URL in history. GitHub issues are public once posted.

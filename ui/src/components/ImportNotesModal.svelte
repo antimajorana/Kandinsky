@@ -46,7 +46,18 @@
   let report = $state<ImportReport | null>(null);
   let wasOpen = false;
   type Selection = { kind: "file" | "folder"; files: File[] } | { kind: "local"; path: string };
-  let pending = $state<Selection | null>(null);
+  let pending = $state.raw<Selection | null>(null);
+  const relativePath = (file: File) => (file.webkitRelativePath || file.name).replace(/\\/g, "/");
+  // Detect the vault before removing its private settings. Never read or
+  // upload the contents of workspace configuration folders in a folder pick.
+  const bundle = $derived.by(() => {
+    const files = pending?.kind === "folder" ? pending.files : [];
+    const obsidian = format === "obsidian" || (format === "auto" &&
+      files.some(f => /(^|\/)\.obsidian\/|\.(base|canvas|excalidraw)$/i.test(relativePath(f))));
+    const excluded = obsidian ? /(^|\/)\./ : /(^|\/)\.(obsidian|git|kandinsky|trash)(\/|$)/i;
+    const included = files.filter(f => !excluded.test(relativePath(f)));
+    return { included, skipped: files.length - included.length, source: obsidian ? "obsidian" as const : format };
+  });
   let review = $state<HTMLDivElement>();
   async function prepare(selection: Selection) {
     if (busy) return;
@@ -60,7 +71,7 @@
     if (busy || !pending) return;
     if (pending.kind === "local") void runLocalPathImport();
     else if (pending.kind === "file") void runArchiveImport(pending.files[0]);
-    else void runBundleImport(pending.files);
+    else void runBundleImport(bundle.included, bundle.source);
   }
 
   function webkitDir(node: HTMLInputElement): void {
@@ -105,7 +116,7 @@
     }
   }
 
-  async function runBundleImport(fileList: File[]): Promise<void> {
+  async function runBundleImport(fileList: File[], source: ImportFormat): Promise<void> {
     if (busy || fileList.length === 0) return;
     busy = true;
     busyLabel = `Reading ${fileList.length} file${fileList.length === 1 ? "" : "s"}…`;
@@ -114,13 +125,12 @@
     try {
       const files: ImportBundleFile[] = [];
       for (const f of fileList) {
-        const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
         const buf = new Uint8Array(await f.arrayBuffer());
-        files.push({ rel_path: rel.replace(/\\/g, "/"), data_base64: bytesToBase64(buf) });
+        files.push({ rel_path: relativePath(f), data_base64: bytesToBase64(buf) });
       }
       busyLabel = `Importing ${files.length} file${files.length === 1 ? "" : "s"} into vault…`;
       const res = await api.importBundle({
-        format,
+        format: source,
         target_dir: targetDir.trim(),
         files,
       });
@@ -239,7 +249,7 @@
         </div>
 
         {#if format === "obsidian"}
-          <p class="guide">Choose the vault folder or a ZIP of it. Include your attachments so links can be resolved. Community plugins do not transfer. To keep editing the original files, use Open a folder instead.</p>
+          <p class="guide">Choose the vault folder or a ZIP of it. Include your attachments so links can be resolved. Kandinsky skips community plugin installation. To keep editing the original files, use Open a folder instead.</p>
         {:else if format === "notion"}
           <p class="guide">In Notion, choose Export → Markdown &amp; CSV. Include subpages and files. Pick the downloaded ZIP or its extracted folder. Pages become notes and CSV databases become Bases.</p>
         {/if}
@@ -333,16 +343,25 @@
         {#if pending && !busy}
           <div class="review" tabindex="-1" bind:this={review} role="group" aria-label="Review import">
             <strong>3. Review import</strong>
-            <p>{pending.kind === "local" ? pending.path : pending.kind === "file" ? pending.files[0].name : pending.files.length + " files"}
-              → <b>{targetDir.trim() || "Vault root"}</b> · {visibleFormatCards.find(c => c.id === format)?.title}</p>
+            <p>{pending.kind === "local" ? pending.path : pending.kind === "file" ? pending.files[0].name : bundle.included.length + (bundle.included.length === 1 ? " file" : " files")}
+              → <b>{targetDir.trim() || "Vault root"}</b> · {visibleFormatCards.find(c => c.id === bundle.source)?.title}</p>
             {#if pending.kind === "folder"}
-              <details><summary>Preview file names</summary>
-                {#each pending.files.slice(0, 10) as f}<div>{f.webkitRelativePath || f.name}</div>{/each}
-                {#if pending.files.length > 10}and {pending.files.length - 10} more{/if}
-              </details>
+              {#if bundle.skipped}<p>Excluded {bundle.skipped} hidden {bundle.skipped === 1 ? "file" : "files"} before import.</p>{/if}
+              {#if bundle.included.length}
+                <details><summary>Preview file names</summary>
+                  {#each bundle.included.slice(0, 10) as f}<div>{relativePath(f)}</div>{/each}
+                  {#if bundle.included.length > 10}and {bundle.included.length - 10} more{/if}
+                </details>
+              {:else}
+                <p>No files to import. Choose a folder with notes.</p>
+              {/if}
             {/if}
-            <p>This copies content into the current vault. Review any warnings afterwards.</p>
-            <button type="button" class="imp-submit-btn" onclick={confirmImport}>Start import</button>
+            {#if pending.kind === "local"}
+              <p>This path is on the computer hosting the vault.</p>
+            {:else}
+              <p>In a server workspace, the server receives {pending.kind === "file" ? "the entire file, including any hidden settings inside a ZIP" : "all included files"}. Remove private data first.</p>
+            {/if}
+            <button type="button" class="imp-submit-btn" disabled={pending.kind === "folder" && !bundle.included.length} onclick={confirmImport}>Start import</button>
             <button type="button" class="btn" onclick={() => { pending = null; errorMsg = ""; }}>Cancel selection</button>
           </div>
         {/if}
