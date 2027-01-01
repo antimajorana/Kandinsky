@@ -12,6 +12,24 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
+// Check daily plans off the startup path. A closed vault must not stay alive for a timer.
+fn schedule_backups(owner: std::sync::Weak<AppState>) {
+    use crate::api::{Event, Notice, NoticeLevel};
+    use std::time::Duration;
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(30)).await;
+        while let Some(st) = owner.upgrade() {
+            let result = super::with_ws(&st, |ws| crate::backup::check(ws.root())).await;
+            if !matches!(result, Ok(false)) {
+                st.bus.publish(Event::Notify(Notice::new("Check your vault backups in the Recovery center")
+                    .source("backups").level(NoticeLevel::Warning).id("backups:failure")));
+            }
+            drop(st);
+            tokio::time::sleep(Duration::from_secs(1800)).await;
+        }
+    });
+}
+
 /// A vault's router and what runs for it.
 pub(super) struct Started {
     router: Router,
@@ -140,11 +158,14 @@ impl DesktopVaults {
         let made = tokio::task::spawn_blocking(move || {
             let (router, run, state) = start_vault(&root, port, None, lock, None, &prefix)?;
             state.desktop.set(me).ok();
-            anyhow::Ok(Started { router, run })
+            anyhow::Ok((Started { router, run }, state))
         })
         .await;
         match made {
-            Ok(Ok(s)) => {
+            Ok(Ok((s, state))) => {
+                if state.lock.is_some() {
+                    schedule_backups(Arc::downgrade(&state));
+                }
                 let router = s.router.clone();
                 started.insert(name.to_string(), Arc::new(s));
                 Ok(router)

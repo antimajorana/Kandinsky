@@ -4,7 +4,7 @@
 </script>
 
 <fieldset class="workspace-themes">
-  <legend>Workspace layout</legend>
+  <legend><h3>Workspace layout</h3></legend>
   <div class="choices">
     {#each workspaceThemes as t (t.id)}
       <label>
@@ -14,13 +14,14 @@
       </label>
     {/each}
   </div>
-  <p id={group + "-hint"}>{workspaceThemes.find(t => t.id === navigation.theme)?.hint} Applies on this device.</p>
+  <p id={group + "-hint"}>{workspaceThemes.find(t => t.id === navigation.theme)?.hint} Layout stays on this device.</p>
 </fieldset>
 
 <style>
-  fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
-  legend { color: var(--heading); font-weight: 600; margin-bottom: 6px; padding: 0; }
-  .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(100px * var(--ui-scale, 1))), 1fr)); gap: 6px; }
+  fieldset { margin: 8px 0 0; padding: 0; border: 0; min-width: 0; }
+  legend { margin-bottom: 8px; padding: 0; }
+  h3 { margin: 0; }
+  .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(120px * var(--ui-scale, 1))), 1fr)); gap: 6px; }
   label { display: flex; align-items: center; gap: 6px; min-height: 32px; min-width: 0; padding: 4px 8px; border-radius: var(--radius-sm); cursor: pointer; overflow-wrap: anywhere; }
   label:hover { background: var(--bg-hover); }
   label:has(input:checked) { background: var(--accent-soft); color: var(--heading); font-weight: 600; }

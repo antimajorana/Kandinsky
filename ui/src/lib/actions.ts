@@ -367,7 +367,7 @@ export const actions: Action[] = [
   { id: "ui.research", title: "Open Journal (Daybook)", icon: "edit", label: "Journal", run: openDaybook },
   { id: "ui.daybook", title: "Open Daybook and notebook shelf", icon: "edit", label: "Journal", run: openDaybook },
   { id: "ui.research.vault", title: "Vault health and link repair", icon: "search", run: () => { open({kind: "research", tool: "vault"}); } },
-  { id: "ui.recovery", title: "Recovery Center…", icon: "clock", run: () => void import("./recovery-center").then(m => m.showRecovery()) },
+  { id: "ui.recovery", title: (globalThis as { __kandinskyDesktop?: boolean }).__kandinskyDesktop ? "Recovery Center and backups…" : "Recovery Center…", icon: "clock", run: () => void import("./recovery-center").then(m => m.showRecovery()) },
   { id: "ui.notifications", title: "Notifications and alerts", icon: "bell", run: () => void import("./notifications-inbox.svelte").then(m => m.openNotificationsModal()) },
   { id: "ui.reminders", title: "Reminders: add, snooze or reschedule", icon: "bell", run: () => void import("./notifications-inbox.svelte").then(m => m.openReminders()) },
   { id: "ui.research.workspaces", title: "Portable workspaces", icon: "grid", run: () => { open({kind: "research", tool: "workspaces"}); } },

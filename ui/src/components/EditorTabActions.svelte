@@ -31,7 +31,7 @@
 </script>
 
 {#if !phone.on}
-  <button type="button" class="icon-btn" title="New…" aria-label="New…" onclick={onnew}>
+  <button type="button" class="icon-btn" title="Create a note, use a template or start a drawing or canvas" aria-label="Choose what to create" aria-haspopup="dialog" onclick={onnew}>
     <Icon name="plus" size={14} />
   </button>
   <button type="button" class="icon-btn" class:on={!!menu} data-testid="recent-tabs" title="Recent tabs" aria-label="Recent tabs"

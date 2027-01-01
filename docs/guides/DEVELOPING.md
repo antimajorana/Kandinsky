@@ -22,6 +22,12 @@ With layout restoration on, `layout-history.ts` keeps up to 12 distinct portable
 
 Run `KANDINSKY_PERF=1 npm test -- tests/perf-workspace.spec.ts` from `ui/` for the opt-in 50,000-entry browser scenario. It measures the UI with synthetic index and search responses. Use the core index benchmark to assess filesystem work. The tree test checks that keyboard navigation works and the number of mounted rows stays bounded. Timings depend on the machine and CPU throttling.
 
+Run `KANDINSKY_PERF=1 npm test -- tests/perf-real-vault.spec.ts` from `ui/` to measure the full app with 10,000 generated Markdown files on disk. A temporary vault and isolated server keep the test separate from your settings and notes. The report times the Home headings, Focus preview and task list separately on first launch and after restarting the server. It also measures search before and after indexing and opening and reopening a note. Compare runs on the same machine and build profile.
+
+The links index reuses unchanged note parses. When a rebuild finds many uncached notes, it parses batches of up to 512 on at most four threads, preserving file order. Notes larger than 1 MiB are processed individually.
+
+When a vault has at least 512 files and no trigram index in memory or at `.kandinsky/cache/search.idx`, Search scans the requested files directly and starts the index in the background after the scan finishes. Further searches can scan until the index is ready. Both paths apply the same size, binary and text checks. Clearing or closing a search pane supersedes its active scan without interrupting searches in other panes. An unavailable cache lock falls back to in-memory matching.
+
 ## Navigation and portable preferences
 
 `ui/src/lib/navigation.svelte.ts` combines app tiles with Journal and Calendar. The sidebar, shortcut editor and browser phone bar read the same visible order from `ui.apps_order` and `ui.apps_hidden`. These choices change launchers only. Document panes still participate in tab history. Palette filters use the existing modes and keyboard prefixes. The Home page pairs its title and date when the greeting leads the page or follows the standalone guide. Layout editing preserves the original rows.
@@ -888,7 +894,15 @@ The file progress listener in `file-progress.ts` handles successful application 
 
 On Windows the editor may send a schedule of upcoming times through the desktop-only `schedule_reminders` command. The vault scope is hashed for the notification identifier. The text of a personal reminder is never sent. The web tests use a mock bridge. Test delivery and cancellation separately on a Windows desktop with notification permission and a new vault. Check the weekly update option with a simulated offline connection and an older stable release.
 
-The Windows packaging workflow upgrades a clean installation of the pinned, checksum-verified 1.1.0 Windows release in a disposable runner. It checks the programs and a temporary vault before making the installer available for release. Check both the clean install and upgrade jobs when changing the package. Update the baseline deliberately when retiring an upgrade path.
+The Windows packaging workflow upgrades and rolls back each earlier pinned installer in `scripts/dev/windows-upgrade.ps1` on a disposable runner. It checks installer hashes, installed program versions, restoration of the previous executables and the contents of a temporary vault on both passes. Update the pins after publication. Only baselines older than the candidate run.
+
+The editor debounces normal saves. A second timer starts on the first edit and tries to write a draft after two seconds if typing continues or a save stalls. It never advances the original file revision. The editor keeps at most one recovery write in progress and one queued, leaves an unreviewed recovered copy alone, and clears a saved draft with an empty file. The Recovery Center skips those empty entries.
+
+`shell-prefs.ts` serializes writes to the small per-vault file for sidebar, zoom and recently closed tabs. It checks the file revision before replacing it and reapplies changed parts after a conflict. An unreadable file stays intact. A part with a custom merge may clear its pending changes only after the save succeeds.
+
+`backup.rs` stores a plan per canonical vault path beside the desktop vault list. The local locked desktop router serves `/api/backups` only for non-guest vaults. The native picker supplies the destination. A per-plan file lock serializes manual and scheduled copies. The writer streams regular files to a temporary ZIP, reopens it and reads all entries before publishing without overwriting. SHA-256 and length identify the last verified file and the automatic files eligible for rotation. Each active desktop vault checks after 30 seconds and every 30 minutes thereafter. A successful copy starts a new 24-hour interval. This is a file walk and can include files saved at different times.
+
+For UI plugin troubleshooting, `?safe=1` suppresses registration, main scripts, plugin views, live reloads and the vault startup script in that window. The installed list stays available. `ui-reload.ts` checks pending work before switching modes. This option leaves the core, helpers, scheduled tools and stored permissions unchanged.
 
 The Windows updater keeps one device preference for manual checks, weekly checks or weekly checks with downloads. The local editor asks `updates.rs` to stage a tag. Native code independently checks the installed version, GitHub's latest stable tag, exact asset name, size, SHA-256 digest and the release checksum. Transfers use a temporary file with a 512 MiB limit. Successful files retain the Windows Internet zone. The reveal command checks the cached bytes again and selects the file in Explorer. It never runs setup. These checks cover release integrity. Windows publisher trust requires Authenticode signing.
 

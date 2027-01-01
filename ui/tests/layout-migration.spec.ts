@@ -42,12 +42,23 @@ test("a damaged session falls back to the last disk layout with legacy tabs", as
   await expect(tab).toBeVisible();
 });
 
+// Only this client should restore sessions. A failed navigation must not
+// change the startup behavior of the other windows sharing the test vault.
+async function restoreSessions(page: Page) {
+  await page.route("**/api/config", async route => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const json = await response.json();
+    json.config.ui.restore_layout = true;
+    await route.fulfill({response, json});
+  });
+}
+
 test("a restored session reopens a closed file and can return to an earlier layout", async ({page,request}) => {
   test.setTimeout(60_000);
-  const config = (await (await request.get("/api/config",{headers})).json()).config;
+  await restoreSessions(page);
   for (const p of [layout,history,shell]) rmSync(join(WS,p),{force:true});
   try {
-    await request.put("/api/config",{headers,data:{...config,ui:{...config.ui,restore_layout:true}}});
     await startNote(page);
     const tab = (name:string) => page.locator(".document-group .dv-tab").filter({hasText:name}).first();
     await expect.poll(() => read(request,history)).toContain("hubbard.md");
@@ -63,23 +74,23 @@ test("a restored session reopens a closed file and can return to an earlier layo
     await expect(tab("journal")).toBeVisible();
     await runCommand(page,"Recovery Center","Recovery Center");
     const dialog = page.getByRole("dialog",{name:"Recovery Center"});
-    await dialog.locator(".entry").filter({hasText:"hubbard.md",hasNotText:"journal.md"}).first().getByRole("button",{name:"Restore layout"}).click();
+    // The same note may also have an unsaved draft listed above its layouts.
+    await dialog.locator(".entry").filter({hasText:"hubbard.md",hasNotText:"journal.md"})
+      .getByRole("button",{name:"Restore layout"}).first().click();
     await expect(dialog).toBeHidden();
     await expect(tab("journal")).toHaveCount(0);
     await expect(tab("hubbard")).toBeVisible();
   } finally {
     await page.close();
-    await request.put("/api/config",{headers,data:config});
     for (const p of [layout,history,shell]) rmSync(join(WS,p),{force:true});
   }
 });
 
 test("layouts saved in another window survive a checkpoint conflict", async ({page, request}) => {
-  const config = (await (await request.get("/api/config",{headers})).json()).config;
+  await restoreSessions(page);
   for (const p of [layout,history,shell]) rmSync(join(WS,p),{force:true});
   let conflict = false;
   try {
-    await request.put("/api/config",{headers,data:{...config,ui:{...config.ui,restore_layout:true}}});
     await page.route("**/api/file", async route => {
       const req = route.request();
       if (!conflict && req.method() === "PUT" && req.postDataJSON().path === history && req.postDataJSON().text.includes("journal.md")) {
@@ -98,7 +109,6 @@ test("layouts saved in another window survive a checkpoint conflict", async ({pa
     expect(await read(request,history)).toContain("other-window.md");
   } finally {
     await page.close();
-    await request.put("/api/config",{headers,data:config});
     for (const p of [layout,history,shell]) rmSync(join(WS,p),{force:true});
   }
 });

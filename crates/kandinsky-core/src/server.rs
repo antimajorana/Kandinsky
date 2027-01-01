@@ -1847,6 +1847,24 @@ async fn fs_reveal_outside(State(st): S, axum::extract::ConnectInfo(peer): axum:
     }
 }
 
+async fn backup_command(st: &AppState, peer: std::net::SocketAddr, action: Option<crate::backup::Action>) -> Result<Json<crate::backup::Status>, Response> {
+    if !may_reveal_outside(st.auth.is_some(), peer.ip()) || desktop::of(st).is_none() || st.lock.is_none() || crate::guest::is_guest(st.ws.root()) {
+        return Err(forbidden("backups require a private desktop vault"));
+    }
+    with_ws(st, move |ws| match action {
+        Some(a) => crate::backup::action(ws.root(), a),
+        None => crate::backup::status(ws.root()),
+    }).await.map(Json).map_err(IntoResponse::into_response)
+}
+
+async fn backup_get(State(st): S, axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>) -> Response {
+    backup_command(&st, peer, None).await.into_response()
+}
+
+async fn backup_post(State(st): S, axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>, Json(action): Json<crate::backup::Action>) -> Response {
+    backup_command(&st, peer, Some(action)).await.into_response()
+}
+
 /// Keep the list of installed browsers local to this desktop. The system handler remains available everywhere
 /// that supports Shift+click. A named browser additionally requires the desktop's own multi-vault core.
 async fn external_browsers_get(State(st): S, axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>) -> Response {
@@ -3898,6 +3916,7 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/api/git/pull", post(|State(st): S| git_sync(st, git::Sync::Pull)))
         .route("/api/git/push", post(|State(st): S| git_sync(st, git::Sync::Push)))
         .route("/api/history", get(history_list_get))
+        .route("/api/backups", get(backup_get).post(backup_post))
         .route("/api/history/entry", get(history_entry_get))
         .route("/api/history/snapshot", post(history_snapshot_post))
         .route("/api/history/restore", post(history_restore_post))

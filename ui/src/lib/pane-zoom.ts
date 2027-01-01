@@ -95,7 +95,7 @@ shellPart("paneZoom", {
   merge: (saved) => {
     const out: Record<string, unknown> = { ...saved };
     for (const id of touched) { const n = steps.get(id); if (n) out[id] = n; else delete out[id]; }
-    touched.clear();
     return out;
   },
+  committed: () => touched.clear(),
 });

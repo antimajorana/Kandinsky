@@ -10,7 +10,7 @@
   import { currentPaneSpec } from "../lib/dock-instance";
   import { app, toast } from "../lib/state.svelte";
   import { paneParks, pluginAnchors } from "../lib/registry";
-  import { plugins, loadPlugins, loadView, pluginApi, pluginOn, type PluginPane } from "../lib/plugins.svelte";
+  import { plugins, loadPlugins, loadView, pluginApi, pluginOn, pluginUiPaused, type PluginPane } from "../lib/plugins.svelte";
   import { logPlugin } from "../lib/plugin-log.svelte";
   import { paneScope } from "../lib/plugin-registry.svelte";
   import { openSettingsAt } from "../lib/settings-nav.svelte";
@@ -123,6 +123,7 @@
   }
 
   onMount(() => {
+    if (pluginUiPaused) return;
     void mount();
     paneParks.set(panel.id, save);
     let t: ReturnType<typeof setTimeout> | undefined, manifest = false, other = false;
@@ -154,7 +155,9 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="plugin-pane" onkeydown={onKey}>
-  {#if error}
+  {#if pluginUiPaused}
+    <p class="paused">Resume UI plugins to use {spec.title ?? spec.id}.</p>
+  {:else if error}
     <div class="plugin-error" role="alert">
       <strong>Plugin “{spec.id}” could not load</strong>
       <pre>{error}</pre>
@@ -167,6 +170,7 @@
 <style>
   .plugin-pane { height: 100%; display: flex; flex-direction: column; background: var(--bg); }
   .plugin-host { flex: 1; min-height: 0; overflow: auto; }
+  .paused { margin: 18px; color: var(--text-muted); }
   /* a view drawn as a block (view.js → mountBlock) is a tab already: no "open as a tab" button, which also sat past the edge */
   .plugin-host > :global(.block-pop) { display: none; }
   .plugin-error { margin: 18px; padding: 18px; border-inline-start: 3px solid var(--red); border-radius: var(--radius-lg); background: var(--card-bg); overflow: auto; }

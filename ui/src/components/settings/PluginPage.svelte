@@ -9,7 +9,7 @@
   import { applies, shown, store, type FormValue } from "../../lib/block-options";
   import { formFields, loadSuggestions, openPluginSettingsText, runSettingsAction, savePluginSettings, secretNames } from "../../lib/plugin-settings.svelte";
   import { changedSettings, giftsOf, isOff, mayOf, partsOf, pluginDir, removePlugin, switchPlugin, updatePlugin } from "../../lib/plugin-manage";
-  import { pluginOn, pluginBlocked, pluginSpec, plugins, type Plugin } from "../../lib/plugins.svelte";
+  import { pluginOn, pluginBlocked, pluginSpec, plugins, pluginUiPaused, type Plugin } from "../../lib/plugins.svelte";
   import { pluginLog, clearPluginLog } from "../../lib/plugin-log.svelte";
   import { open, openPath } from "../../lib/dock";
   import { openSettingsAt, pluginPageId } from "../../lib/settings-nav.svelte";
@@ -95,7 +95,7 @@
       <dt>Runs on</dt><dd><PlatformChips {p} /></dd>
     </dl>
     <div class="acts">
-      {#if pluginOn(p) && p.view}<button class="btn" onclick={() => open(pluginSpec(p))}><Icon name="panel-right" size={13} /> Open</button>{/if}
+      {#if !pluginUiPaused && pluginOn(p) && p.view}<button class="btn" onclick={() => open(pluginSpec(p))}><Icon name="panel-right" size={13} /> Open</button>{/if}
       {#if p.from}<button class="btn" onclick={() => void updatePlugin(p)}><Icon name="refresh" size={13} /> Update</button>{/if}
       {#if p.fields.length}<button class="btn" title="The values this page writes: .kandinsky/plugin-settings/{p.id}.toml" onclick={() => void openPluginSettingsText(p)}><Icon name="file-text" size={13} /> Settings file</button>{/if}
       <button class="btn danger" title="Its folder moves to .kandinsky/trash/" onclick={() => removePlugin(p)}><Icon name="close" size={13} /> Remove</button>

@@ -108,11 +108,11 @@
   <div class="top-actions">
     {#if actions}{@render actions()}{/if}
     {#if onContents}
-      <button type="button" class="control" aria-label="Contents of {title}" title="Contents" aria-haspopup="menu" onclick={onContents}>
+      <button type="button" class="control secondary" aria-label="Contents of {title}" title="Contents" aria-haspopup="menu" onclick={onContents}>
         <Icon name="contents" size={16} />
       </button>
     {/if}
-    <button type="button" class="control focus" title={tipFor("Focus", "ui.zen")} aria-label="Focus (Zen mode)" onclick={() => void setZenMode(true)}>
+    <button type="button" class="control secondary focus" title={tipFor("Focus", "ui.zen")} aria-label="Focus (Zen mode)" onclick={() => void setZenMode(true)}>
       <Icon name="maximize" size={15} /> <span>Focus</span>
     </button>
     {#if onMore}
@@ -140,11 +140,19 @@
   .control:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .control :global(.icon) { flex: none; }
   .trail { flex: 0 1 auto; max-width: 25ch; }
-  .details { min-width: 22px; }
+  .details { min-width: 24px; }
   .doc-crumb { display: inline-flex; align-items: center; gap: 5px; min-width: 0; color: var(--heading); font-weight: 550; }
   .doc-crumb > span, .trail > span { overflow: hidden; text-overflow: ellipsis; }
   @container (max-width: 480px) {
     .focus > span, .trail > span { display: none; }
+  }
+  /* Keep the actions menu and warnings in view. Reserve the other buttons' space
+     so revealing them by keyboard or pointer never shifts a click target. */
+  @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) and (forced-colors: none) {
+    :global(html:not(.phone):not([data-contrast="high"])) .topbar:not(:hover):not(:focus-within) .secondary { opacity: 0; }
+  }
+  @media (any-pointer: coarse) {
+    .control { min-width: 40px; min-height: 44px; }
   }
   :global(html.phone) .topbar { min-height: 46px; padding: 0 6px; overflow-x: auto; }
   :global(html.phone) .topbar :global(button) { min-width: 40px; min-height: 44px; }

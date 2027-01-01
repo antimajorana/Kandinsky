@@ -171,6 +171,9 @@ export async function loadSettings(): Promise<void> {
 // Writes run one after another, each on the result of the previous: two quick toggles used to
 // both start from the same old config, so "on, off" saved "off" twice (found by the UX audit).
 let queue: Promise<void> = Promise.resolve();
+let writing: Promise<void> | undefined;
+/** A reload must see a failed in-flight write, even though the next edit may retry. */
+export const pendingSettings = () => writing;
 export function updateSettings(mut: (c: WorkspaceConfig) => void, { fresh = false } = {}): Promise<void> {
   const run = queue.then(async () => {
     if (!settings.config) return;
@@ -183,7 +186,8 @@ export function updateSettings(mut: (c: WorkspaceConfig) => void, { fresh = fals
     settings.config = next;
     apply(next);
   });
-  queue = run.catch(() => {}); // one failed write must not block the next
+  writing = run;
+  queue = run.catch(() => {}).finally(() => { if (writing === run) writing = undefined; });
   return run;
 }
 

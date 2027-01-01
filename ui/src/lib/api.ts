@@ -147,6 +147,10 @@ async function versioned<T>(read: (onTag: (tag: string) => void) => Promise<T>) 
 }
 
 export const api = {
+  backup: (action?: "choose" | "run" | "enable" | "disable" | "verify" | "reveal") => request<{
+    folder: string; daily: boolean; failure: string | null;
+    last: { name: string; time: number; files: number; bytes: number; digest: string } | null;
+  }>(action ? "POST" : "GET", "/api/backups", { body: action }),
   vaults: () => request<VaultList>("GET", "/api/vaults"),
   /** A vault's sync state in plain words (core sync_state.rs): this window's, or with `path` another vault on the list. */
   syncState: (path?: string) => request<import("./gen/SyncStatus").SyncStatus>("GET", "/api/sync/state", { query: { path: path || undefined } }),

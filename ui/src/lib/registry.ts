@@ -68,6 +68,7 @@ export const lastEditorId = (): string | null => (lastEditor && editors.has(last
 const captureBoxes = new Set<HTMLElement>();
 export const capture = {
   add(box: HTMLElement): () => void { captureBoxes.add(box); return () => captureBoxes.delete(box); },
+  hasDraft: () => [...captureBoxes].some(b => b instanceof HTMLTextAreaElement && b.value.trim().length > 0),
   /** Focuses the most recent box that is on screen (not in a hidden tab or an inert preview); false: none. */
   focus(): boolean {
     const shown = [...captureBoxes].filter((b) => b.isConnected && b.getClientRects().length > 0 && !b.closest("[inert]"));

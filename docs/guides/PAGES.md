@@ -24,7 +24,9 @@ Three content blocks exist for pages: `note` (a note rendered; "open as a tab" e
 
 ## Arranging
 
-**Layout** (top right of a page, or **Arrange blocks** in the **···** menu; **+ Add block** opens the visual block picker `PageBlockPicker.svelte`) turns every block into an object with a bar:
+Choose **Layout** at the top right to show each block’s controls. On the default Home page, choose **Layout → Add block** to append a new row. An empty page offers **Add your first block** directly.
+
+The Home versions of Focus and Open tasks use `home: true`. While Focus is visible, the task list leaves out the tasks in that note. Folding or removing Focus brings them back. This only changes what you see.
 
 | gesture | what it does |
 |---|---|

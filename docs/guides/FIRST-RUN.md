@@ -22,9 +22,15 @@ If you use OneDrive or another sync service, make the folder available offline a
 
 ## Write something of your own
 
-1. Choose **New note** and give your note a short title, such as *Places to go*.
+1. Choose **New note** (the page with a plus in the sidebar, or on Home on a phone). Give your note a short title, such as *Places to go*.
 2. Write a few lines. Type `[[` and choose another note to link to it.
 3. Add a task with `- [ ] Pick a date`. Tick the box when you finish it.
+
+The **+** beside the tabs lets you choose a template, drawing or canvas as well as a blank note. In a Base, **Add row** creates a note using the current view’s filters.
+
+On Home, you can tick tasks directly in **Focus**. The list below shows the rest. Choose **All** to see tasks from every note together.
+
+If an interface update finds unsaved work, Kandinsky pauses the reload. Save your changes and choose **Retry reload** in the notice, or press **F1** and run **Reload the interface**.
 
 | To do this | On Windows |
 | --- | --- |

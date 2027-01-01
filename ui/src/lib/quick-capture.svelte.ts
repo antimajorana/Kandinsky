@@ -27,7 +27,7 @@ export const openTasks = (): void => void open({ kind: "block", src: "type: task
 /** Opens the popup: `seed` (what was typed in the command bar), else the draft, else the editor's selection. */
 export function openQuickCapture(seed = ""): void {
   if (quickCapture.open && !seed) { quickCapture.open = false; return; }
-  quickCapture.text = seed || load<string>(DRAFT, "") || selection();
+  quickCapture.text = seed || quickCapture.text || load<string>(DRAFT, "") || selection();
   quickCapture.open = true;
 }
 export function keepDraft(text: string): void { save(DRAFT, text); }

@@ -202,7 +202,7 @@ test("Base form, validation, rectangular paste, guarded undo",async({page})=>{
   expect(await read(page,"trials/A.md")).toContain("phase: open");
   expect(await read(page,"trials/B.md")).toBe("Other edit\n");
   await dialog.getByText("Close",{exact:true}).click();
-  await page.locator(".base-pane").getByRole("button", { name: "New note", exact: true }).click();
+  await page.locator(".base-pane").getByRole("button", { name: "Add row", exact: true }).click();
   const form=page.locator(".new-row");
   await form.getByLabel("Title",{exact:true}).fill("TrialC");
   await form.getByLabel("score *").fill("invalid");

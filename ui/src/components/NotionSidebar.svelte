@@ -561,8 +561,8 @@
         <button class="nav-row search-row" aria-label="Search" title={searchKey ? `Search notes & commands · ${searchKey}` : "Search notes & commands"} onclick={() => openPalette("all")}>
           <Icon name="search" size={17} />
         </button>
-        <button class="nav-row new-note" aria-label="New note" title="New note" onclick={() => void askNewNote()}>
-          <Icon name="plus" size={17} />
+        <button class="nav-row new-note" aria-label="New note" title="New note" aria-haspopup="dialog" onclick={() => void askNewNote()}>
+          <Icon name="file-plus" size={17} />
         </button>
       </div>
       <div class="nav-apps" data-testid="apps">

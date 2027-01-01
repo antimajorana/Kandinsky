@@ -11,7 +11,7 @@
   // reshapes it by hand (drag, add, resize, remove; each gesture is one write of the file) and
   // "Edit as text" opens the same YAML in the editor. Saving either way redraws the page at once.
   import { onMount } from "svelte";
-  import { SvelteSet } from "svelte/reactivity";
+  import { SvelteMap } from "svelte/reactivity";
   import defaultHome from "../../../crates/kandinsky-core/src/home-default.page?raw";
   import legacyHome from "../../../crates/kandinsky-core/src/home-legacy.page?raw";
   import type { Document } from "yaml";
@@ -59,7 +59,8 @@
   let newPropKey = $state("");
   let newPropVal = $state("");
   let pickerDrop = $state<((b: PageBlock) => void) | null>(null);
-  const viewedRows = new SvelteSet<PageRow>();
+  // Absent rows have never been opened. Keep mounted blocks when a row closes.
+  const viewedRows = new SvelteMap<PageRow, boolean>();
 
   const normalizeLines = (src: string) => src.replaceAll("\r\n", "\n").replace(/\n$/, "");
   const stockHome = normalizeLines(legacyHome);
@@ -296,6 +297,12 @@
   const pageTitle = $derived(page.title || shownName(path));
   // Pair the stock date block with the editable title. Custom rows and layout editing keep file order.
   const homeStyle = $derived(page.rows[0]?.columns[0]?.[0]?.type === "greeting" && page.rows[0].columns[0][0].options.home === true);
+  // Share the visible Focus card with Home's task list only at render time.
+  // Moving or removing a block must never leave a filter in the user's file.
+  const focusVisible = $derived(page.rows.some(row => (!row.collapsed || viewedRows.get(row))
+    && row.columns.some(col => col.some(b => b.type === "focus" && b.options.home === true))));
+  const renderedSrc = (b: PageBlock) => blockSrc(b.type === "tasks" && b.options.home === true
+    ? { ...b, options: { ...b.options, focusVisible } } : b);
   const dayHeader = $derived.by(() => {
     if (arranging || editingTitle || showPageProps || (!homeStyle && pageTitle !== "Today")) return -1;
     const single = (i: number, type: string) => {
@@ -470,6 +477,7 @@
 {/snippet}
 
 {#snippet block(b: PageBlock)}
+  {@const src = renderedSrc(b)}
   <div class="pb" class:card={carded(b)} class:moving={dragging === b.id} data-block={b.type}>
     {#if arranging}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -479,7 +487,7 @@
       </div>
     {/if}
     {#if b.title && !arranging}<h2>{b.title}</h2>{/if}
-    {#key blockSrc(b)}<div class="content" inert={arranging} use:draw={blockSrc(b)}></div>{/key}
+    {#key src}<div class="content" inert={arranging} use:draw={src}></div>{/key}
   </div>
 {/snippet}
 
@@ -514,12 +522,17 @@
     onMore={openPageActions}
   >
     {#snippet actions()}
+      {#if !error && page.rows.length && (homeStyle ? arranging : !arranging)}
+        <button type="button" class="tool" aria-label="Add block" onclick={() => openVisualPicker((b) => insertRow(page, page.rows.length, b))} title="Add a dashboard block"><Icon name="plus" size={13} /><span>Add block</span></button>
+      {/if}
       {#if arranging}
-        <button type="button" class="tool" onclick={undoLast} disabled={!undo.length} title="Undo the last change (Ctrl+Z)"><Icon name="undo" size={13} /> Undo</button>
-        <button type="button" class="tool primary" onclick={() => (arranging = false)} title="Finish arranging (Esc)"><Icon name="check" size={13} /> Done</button>
-      {:else}
-        <button type="button" class="tool" onclick={() => openVisualPicker((b) => insertRow(page, page.rows.length, b))} title="Add a dashboard block"><Icon name="plus" size={13} /> Add block</button>
-        <button type="button" class="tool" onclick={() => (arranging = true)} title="Rearrange blocks and columns"><Icon name="sliders" size={13} /> Layout</button>
+        <button type="button" class="tool" aria-label="Undo" onclick={undoLast} disabled={!undo.length} title="Undo the last change (Ctrl+Z)"><Icon name="undo" size={13} /><span>Undo</span></button>
+      {/if}
+      {#if arranging || (!error && page.rows.length)}
+        <button type="button" class="tool" class:primary={arranging} onclick={() => (arranging = !arranging)}
+          title={arranging ? "Finish arranging (Esc)" : "Add or rearrange blocks and columns"}>
+          <Icon name={arranging ? "check" : "sliders"} size={13} /> {arranging ? "Done" : "Layout"}
+        </button>
       {/if}
     {/snippet}
   </PaneTopbar>
@@ -593,7 +606,7 @@
           {#if arranging}{@render slot({ kind: "row", row: i }, `r${i}`, "row")}{/if}
           {#if row.collapsed && !arranging}
             {#key row}
-              <details class="folded-row" ontoggle={(e) => { if (e.currentTarget.open) viewedRows.add(row); }}>
+              <details class="folded-row" open={viewedRows.get(row) ?? false} ontoggle={(e) => viewedRows.set(row, e.currentTarget.open)}>
                 <summary>{row.collapsed}<Icon name="chevron-down" size={14}/></summary>
                 {#if viewedRows.has(row)}{@render pageRow(row, i)}{/if}
               </details>
@@ -716,6 +729,7 @@
   .tool:disabled { opacity: .45; }
   .tool.primary { color: var(--accent-fg); background: var(--accent); }
   .tool.primary:hover { background: var(--accent-strong); color: var(--accent-fg); }
+  @media (max-width: 550px) { .tool span { display: none; } }
 
   /* arranging: every block is an object you hold by its bar; its content rests */
   .arranging .pb { outline: 1px dashed var(--border-strong); outline-offset: 3px; border-radius: var(--radius-lg); }

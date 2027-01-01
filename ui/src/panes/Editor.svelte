@@ -249,13 +249,24 @@
   let recovered = $state<string | null>(null); // a recovery copy that differs from the file, offered back
   let textAtClose: string | undefined;
   let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
+  let safetyTimer: ReturnType<typeof setTimeout> | undefined;
   let recoveryWrites = Promise.resolve();
+  let queuedRecovery: { text: string; done: Promise<void> } | undefined;
   let recoveryFailed = false;
   function writeRecovery(text: string): Promise<void> {
+    // At most one in flight and one waiting. Long outages must not queue a
+    // whole document in memory for every checkpoint while typing continues.
+    if (queuedRecovery) {
+      queuedRecovery.text = text;
+      return queuedRecovery.done;
+    }
     const write = recoveryWrites.then(async () => {
-      await api.putFile(RECOVERY, text);
+      const latest = queuedRecovery!.text;
+      queuedRecovery = undefined;
+      await api.putFile(RECOVERY, latest);
       recoveryFailed = false;
     });
+    queuedRecovery = { text, done: write };
     recoveryWrites = write.catch(() => {});
     return write;
   }
@@ -264,9 +275,12 @@
     clearTimeout(recoveryTimer);
     const write = () => {
       if (recovered !== null) return;
+      clearTimeout(safetyTimer);
+      safetyTimer = undefined;
       const text = textAtClose ?? current();
-      void writeRecovery(text === saved ? "" : text).catch(() => {
-        if (recoveryFailed || text === saved) return;
+      const cleared = text === saved;
+      void writeRecovery(cleared ? "" : text).catch(() => {
+        if (recoveryFailed || cleared) return;
         recoveryFailed = true;
         toast("Could not keep a recovery copy", "Save your edits or copy them before closing this tab.", "error", 15000);
       });
@@ -278,6 +292,17 @@
     if (recovered !== null || disposed) return;
     rescued = true;
     keepRecovery(true);
+  }
+
+  // The save debounce can keep moving as the user types. Bound the time before we try
+  // to keep a draft, even if an earlier save is still waiting for the disk or network.
+  function armCheckpoint() {
+    if (safetyTimer !== undefined) return;
+    safetyTimer = setTimeout(() => {
+      safetyTimer = undefined;
+      if (disposed || trashed || !ed || !app.dirty[panel.id] || (live && !live.writes())) return;
+      if (current() !== saved) protectDraft();
+    }, 2000);
   }
 
   function clearDraftCopy(): void {
@@ -297,7 +322,10 @@
     clearTimeout(timer);
     while (inflight) await inflight; // the text is read after: what was typed meanwhile goes too
     const text = closing ?? (ed ? current() : null);
-    if (text === null || (text === saved && !isNew)) {
+    // A debounce or park can resume after the editor has been destroyed.
+    // Only the close handler has the final text and can retire its draft.
+    if (text === null || trashed) return;
+    if (text === saved && !isNew) {
       if (!conflict) { saveFailure = ""; clearDraftCopy(); }
       return;
     }
@@ -326,7 +354,7 @@
         mtime = res.mtime;
         revision = nextTag;
         saved = text;
-        if (!autosave() || (rescued && current() !== text)) keepRecovery(true);
+        if (!autosave() || (rescued && (textAtClose ?? current()) !== text)) keepRecovery(true);
         else clearDraftCopy();
         saveFailure = "";
         if (ed) void refreshGitGutter(ed.view, path); // what differs from git changed with this save
@@ -419,7 +447,10 @@
   function schedule(text?: string, typed = false, keys = false) {
     if (text !== undefined) docText = text;
     window.dispatchEvent(new CustomEvent("kandinsky-doc-change", { detail: panel.id }));
-    if (typed) setDirty(panel.id, true); // the user's change: unsaved at once — not a load or a reload, which may leave it as saved
+    if (typed) {
+      setDirty(panel.id, true);
+      armCheckpoint();
+    }
     if (keys) {
       // keys: the text read when typing pauses (a big note's text is not free to build on every key)
       clearTimeout(textTimer);
@@ -1020,12 +1051,14 @@
 
     // Flush the debounce before a WebView is suspended. A hidden code tab
     // still gets a recovery draft, leaving manual-save preferences intact.
-    const checkpoint = () => {
-      if (!document.hidden || disposed || !ed || trashed || !app.dirty[panel.id]) return;
-      if (autosave()) void save();
+    const checkpoint = (event: Event) => {
+      if ((event.type !== "pagehide" && !document.hidden) || disposed || !ed || trashed || !app.dirty[panel.id]) return;
+      if (inflight) protectDraft();
+      else if (autosave()) void save();
       else keepRecovery(true);
     };
     document.addEventListener("visibilitychange", checkpoint);
+    window.addEventListener("pagehide", checkpoint);
     const offFs = on("fs", (e) => {
       if (isMarkdown(path) && touches(e.paths, (p) => p.endsWith(".md"))) refreshUpstream();
       if (!touches(e.paths, (p) => p === path || p.endsWith(`/${path}`))) return;
@@ -1079,13 +1112,23 @@
       clearInterval(tickInterval);
       window.removeEventListener("kandinsky-toggle-source", onToggleSource);
       document.removeEventListener("visibilitychange", checkpoint);
+      window.removeEventListener("pagehide", checkpoint);
+      clearTimeout(safetyTimer);
       offFs();
       offActive.dispose();
       // Remember the buffer for recovery writes that finish after the editor is destroyed.
       textAtClose = current();
-      const pending = textAtClose !== saved ? textAtClose : null;
+      // Undoing back to the last saved text is still an edit if a different
+      // revision is about to reach disk. Queue the final buffer behind it.
+      const pending = textAtClose !== saved || inflight ? textAtClose : null;
       // read now too: the room goes below, and out of it this pane would count as the writer
-      if (!trashed && pending !== null && autosave() && (live?.writes() ?? true)) void save(false, pending);
+      if (!trashed && pending !== null && autosave() && (live?.writes() ?? true)) {
+        if (inflight && pending !== saved && recovered === null) {
+          rescued = true;
+          keepRecovery(true);
+        }
+        void save(false, pending);
+      }
       if (!trashed && pending !== null && !autosave()) {
         // Only say a draft was kept after the write has succeeded.
         if (recovered === null) {

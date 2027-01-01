@@ -13,6 +13,25 @@ async function openBase(page: Page, name: string) {
   return page.locator(".base-pane");
 }
 
+test("a calendar Base has one row action on desktop and a phone", async ({ page, request }) => {
+  const base = "db/row-action.base";
+  try {
+    expect((await put(request, base, 'filters: \'file.inFolder("db/schedule")\'\nviews: [{type: calendar, name: Schedule, dateProperty: due}]\n')).ok()).toBe(true);
+    const pane = await openBase(page, "row-action.base");
+    for (const width of [1200, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(pane.getByRole("button", { name: "Previous month" })).toBeVisible();
+      await expect(pane.getByRole("button", { name: "New note", exact: true })).toHaveCount(0);
+      const add = pane.getByRole("button", { name: "Add row", exact: true });
+      await expect(add).toBeInViewport();
+      await add.press("Enter");
+      const dialog = page.getByRole("dialog", { name: "New row" });
+      await expect(dialog).toContainText("Creates a note for “Schedule”");
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+    }
+  } finally { await request.post(`/api/fs/trash?path=${encodeURIComponent(base)}`, { headers: H }); }
+});
+
 test("a Base view saves a default template and uses its prompts when creating a row", async ({ page, request }, info) => {
   const base = "db/row-templates.base", template = "templates/row-brief.md";
   const note = "db/briefs/Build a prototype.md";
@@ -21,7 +40,10 @@ test("a Base view saves a default template and uses its prompts when creating a 
     expect((await put(request, template, '---\ntemplate_title: Project brief\ncreate_in: elsewhere\nstatus: Closed\nestimate: {{prompt:Estimate | number}}\n---\n# {{title}}\n\n## Goals\n')).ok()).toBe(true);
     const pane = await openBase(page, "row-templates.base");
     const dialog = page.getByRole("dialog", { name: "New row" });
-    await pane.getByRole("button", { name: "New note", exact: true }).click();
+    await expect(pane.locator(".empty-row")).toContainText("Add a row or adjust the filters.");
+    await expect(pane.getByRole("button", { name: "New note", exact: true })).toHaveCount(0);
+    await pane.getByRole("button", { name: "Add row", exact: true }).click();
+    await expect(dialog).toContainText("Creates a note for “Active”");
     await expect(dialog.getByLabel("Title")).toBeFocused();
     await dialog.getByLabel("Title").fill("Build a prototype");
     await dialog.getByRole("button", { name: "Template", exact: true }).click();
@@ -33,7 +55,7 @@ test("a Base view saves a default template and uses its prompts when creating a 
     expect(await text(request, base)).toContain("rowTemplate: row-brief");
 
     const reopened = await openBase(page, "row-templates.base");
-    await reopened.getByRole("button", { name: "New note", exact: true }).click();
+    await reopened.getByRole("button", { name: "Add row", exact: true }).click();
     await dialog.getByLabel("Title").fill("Build a prototype");
     await expect(dialog.getByRole("button", { name: "Template", exact: true })).toHaveText("Project brief");
     await dialog.getByRole("spinbutton", { name: "Estimate" }).fill("2.5");
@@ -48,7 +70,7 @@ test("a Base view saves a default template and uses its prompts when creating a 
     await openFile(page, "row-templates.base");
     await reopened.locator(".view-switch").click();
     await page.getByRole("menuitem", { name: /^All briefs/ }).click();
-    await reopened.getByRole("button", { name: "New note", exact: true }).click();
+    await reopened.getByRole("button", { name: "Add row", exact: true }).click();
     await expect(dialog.getByRole("button", { name: "Template", exact: true })).toHaveText("Blank note");
   } finally {
     for (const path of [base, template, note]) {

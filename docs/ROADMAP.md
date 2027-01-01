@@ -1,8 +1,14 @@
-# Kandinsky 1.1
+# Kandinsky
 
 [Windows download and setup](guides/WINDOWS.md) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/antimajorana/Kandinsky/issues/new?template=bug.yml) · [Give feedback](https://github.com/antimajorana/Kandinsky/issues/new?template=feedback.yml)
 
-## In this release
+## In review
+
+- Keep verified ZIP backups outside the vault and protect drafts during continuous typing or slow saves.
+- Pause UI plugins in a single window for troubleshooting.
+- Find the first search result while the index builds, and resume work from a simpler Home.
+
+## Available in 1.2
 
 - Compare versions and restore selected edits in Recovery.
 - Preview a suggested note and find misspelled file names.
@@ -11,14 +17,14 @@
 
 - Get back to a note or PDF from Home. File loose notes and review captured links in Inbox.
 - Start a personal note from a template, set a writing goal or schedule a local reminder.
-- Choose a colour preset and compact navigation. Preview a file or table row before opening it.
+- Choose a colour preset and workspace theme. The icon rail stays the same across themes. Preview a file or table row before opening it.
 - Review an Obsidian or Notion import before copying it into your vault.
 - Track background file indexing, check plugin health and review a bug report before sharing.
 
 ## Ongoing checks
 
 1. Confirm keyboard, high-contrast and screen reader behavior on different Windows installations.
-2. Compare startup, editing, long browsing sessions and large folders across devices. The automated large workspace uses simulated listings. It cannot predict every disk or network folder.
+2. Compare startup, editing, long browsing sessions and large folders across devices. Automated checks cover 10,000 generated notes on disk and a simulated list of 50,000 files. Disk and network speeds vary.
 3. Check real export samples with linked notes and attachments. Use a copy and keep the original until the contents have been checked.
 4. Verify publisher signing on a Windows machine with an enrolled publishing identity. Confirm that private reporting is available before inviting sensitive reports.
 

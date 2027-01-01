@@ -2,6 +2,8 @@
   import { MediaQuery } from "svelte/reactivity";
   import { mount, unmount } from "svelte";
   import Icon from "../Icon.svelte";
+  import WorkspaceThemes from "./WorkspaceThemes.svelte";
+  import { phone } from "../../lib/phone.svelte";
   import { deviceChose, deviceLook, setDeviceColours, setOwnLook } from "../../lib/device-look.svelte";
   import { inPhoneApp } from "../../lib/eink";
   import { change, settings } from "../../lib/settings.svelte";
@@ -10,6 +12,7 @@
 
   let { revealDisplay }: { revealDisplay: () => void } = $props();
   const scopeLabel = $props.id();
+  const presetLabel = scopeLabel + "-presets";
   const systemDark = new MediaQuery("prefers-color-scheme: dark");
   const presets = [
     { name: "System", theme: "system", palette: "plain" },
@@ -45,7 +48,7 @@
 
 <section class="settings-panel device-look">
   <div class="themes-heading">
-    <h3>Themes</h3>
+    <h3 id={presetLabel}>Colour presets</h3>
     {#if !settings.config?.ui.obsidian_theme}
       <button type="button" class="btn btn-ghost my-themes" aria-haspopup="dialog" aria-busy={loading} onclick={openThemes}>My themes</button>
     {/if}
@@ -56,7 +59,7 @@
   {:else if inPhoneApp() && !deviceLook.own}
     <p class="desc">Turn on “Use one look across vaults” to choose a preset on this phone.</p>
   {:else}
-    <div role="group" aria-label="Theme presets" class="presets">
+    <div role="group" aria-labelledby={presetLabel} class="presets">
       {#each presets as p (p.name)}
         <button type="button" class="preset" aria-pressed={selected(p)} onclick={() => choose(p)}>
           <span class="pal-sample" data-theme={p.theme === "system" ? (systemDark.current ? "dark" : "light") : p.theme} data-palette={p.palette} aria-hidden="true">
@@ -66,13 +69,14 @@
         </button>
       {/each}
     </div>
-    <p class="desc">Presets set the mode, palettes and accent {deviceLook.own ? "on this device" : "for this vault"}.</p>
+    <p class="desc">Presets change colours and reset the accent {deviceLook.own ? "on this device" : "for this vault"}.</p>
   {/if}
   <div class="scope">
     <label for="device-look-own" id={scopeLabel}>Use one look across vaults</label>
     <button type="button" id="device-look-own" class="switch" class:on={deviceLook.own} role="switch" aria-checked={deviceLook.own} aria-labelledby={scopeLabel}
       onclick={() => setOwnLook(!deviceLook.own)}><span></span></button>
   </div>
+  {#if !phone.on}<WorkspaceThemes />{/if}
 </section>
 
 <style>
@@ -90,6 +94,7 @@
   .preset { display: grid; grid-template-rows: auto 1fr; gap: 3px; min-width: 0; padding: 4px; text-align: center;
     color: var(--text); font-size: calc(12px * var(--ui-scale, 1)); border: 1px solid var(--border-strong); border-radius: var(--radius); }
   .preset:hover { color: var(--heading); background: var(--bg-hover); }
+  .preset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .preset[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); color: var(--heading); font-weight: 600; }
   .name { align-content: center; min-height: 26px; overflow-wrap: anywhere; }
   .name :global(svg) { vertical-align: middle; }

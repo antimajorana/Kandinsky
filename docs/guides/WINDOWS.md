@@ -15,6 +15,10 @@
 
 - On your first visit, choose **Try a sample note** or open a folder. With **Ctrl+P**, find a note by name. Press **F1** to find a command.
 - In **F1 → Recovery Center**, find a file and compare versions. Select the changes you want to restore and review the result before saving. If another window has edited the file, compare again.
+- In **Recovery Center → Vault backups**, choose a private folder outside the vault, ideally on another drive. This creates a verified, unencrypted ZIP of saved files, including hidden files. Links, Git metadata and Kandinsky’s internal folders are skipped. Save edits and pause large imports first. Keep a separate copy of the complete folder for settings, plugin files and history.
+- Daily backups are optional on each device. Kandinsky checks periodically while the vault is running and keeps the last seven automatic copies. Manual copies stay until you remove them. Use **Verify ZIP** to check the latest copy. For recovery, extract the ZIP into an empty folder, open it as a new vault and check the files before replacing anything.
+- To check a plugin problem, save your work and choose **Settings → Extensions → Installed → Pause UI plugins**. Use **Resume UI plugins** to reload with your usual choices. Helpers and scheduled tools continue running.
+- If a startup script prevents you from reaching Settings, quit Kandinsky completely, including its tray process. From the installation directory, run `.\kandinsky-app.exe --pause-ui-plugins` in PowerShell. This affects the first local vault window only.
 - Choose **Settings → Appearance → My themes** to save and share a custom look. The theme file includes its name and appearance options. Check the name before sharing.
 - Every desktop theme has the same slim icon rail beside **Files**. Hover over an icon to see its name. Collapse the sidebar to keep the shortcuts within reach while you write. **Settings → Appearance** lets you change the look without moving files or rearranging the shortcuts.
 - **Home** opens with quick capture, recent work and tasks. Expand **More on Home** for the other sections. Your customized Home file stays as you designed it.

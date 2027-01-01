@@ -24,7 +24,8 @@ export async function drafts() {
       const path = entry.path.slice(root.length);
       if (!path || resolveInVault(path) !== path || /[\\:\0]/.test(path)) continue;
       if (entry.kind === "dir") folders.push(entry.path);
-      else if (entry.kind === "file") entries.push({path, time:(entry.modified ?? 0)*1000});
+      // The editor clears a draft by writing an empty file.
+      else if (entry.kind === "file" && entry.size !== 0) entries.push({path, time:(entry.modified ?? 0)*1000});
     }
   }
   return entries.sort((a,b) => b.time - a.time);

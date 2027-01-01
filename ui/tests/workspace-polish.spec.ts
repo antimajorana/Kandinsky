@@ -6,6 +6,35 @@ async function start(page: Page) {
   await page.getByText("Finish the GW notes.").waitFor();
 }
 
+test("idle editor controls reappear on hover, keyboard focus and forced colours", async ({ page }) => {
+  await start(page);
+  await openFile(page, "aids.md");
+  const header = page.locator(".kandinsky-pane-topbar:visible").first();
+  const contents = header.getByRole("button", { name: "Contents of aids" });
+  const focus = header.getByRole("button", { name: "Focus (Zen mode)" });
+  const actions = header.getByRole("button", { name: "Page actions" });
+  const editor = page.locator(".cm-content:visible").first();
+  await editor.focus();
+  await page.mouse.move(8, 8);
+  await expect(contents).toHaveCSS("opacity", "0");
+  await expect(actions).toHaveCSS("opacity", "1");
+  await actions.hover();
+  await expect(contents).toHaveCSS("opacity", "1");
+  await page.mouse.move(8, 8);
+  await actions.press("Shift+Tab");
+  await expect(focus).toBeFocused();
+  await expect(focus).toHaveCSS("opacity", "1");
+  await expect(contents).toHaveCSS("opacity", "1");
+
+  const status = page.getByTestId("conn");
+  await expect(status).toHaveAttribute("title", "Connected");
+  await expect(status.locator(".conn-label")).toHaveCSS("width", "1px");
+  await editor.focus();
+  await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+  await expect(contents).toHaveCSS("opacity", "1");
+  await expect(status.locator(".conn-label")).not.toHaveCSS("width", "1px");
+});
+
 test("Notifications and Reminders open independently of the hidden phone sidebar", async ({page}) => {
   await start(page);
   await page.setViewportSize({width:390, height:844});
@@ -185,4 +214,25 @@ test("Inbox ignores a second shortcut while a capture update is pending", async 
   } finally { release(); }
   await expect(row).toHaveCount(0);
   expect(writes).toBe(1);
+});
+test("Home shows Focus while task scanning is pending, then replaces the preview with the summary", async ({page}) => {
+  let release!: () => void;
+  const delayed = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/today", async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    await delayed;
+    json.focus.text = "# Focus\n\n- [ ] Updated priority";
+    await route.fulfill({ response, json });
+  });
+  const focus = page.locator(".card.focus");
+  const tasks = page.locator(".card.task-card");
+  try {
+    await page.goto("/");
+    await expect(focus).toContainText("Finish the GW notes.", {timeout: 15000});
+    await expect(tasks).toHaveAttribute("aria-busy","true");
+  } finally { release(); }
+  await expect(tasks).toHaveAttribute("aria-busy","false");
+  await expect(focus.getByRole("checkbox", {name:"Mark done: Updated priority"})).toBeEnabled();
+  await expect(focus).not.toContainText("Finish the GW notes.");
 });

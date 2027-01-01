@@ -91,7 +91,7 @@ test("bases: new note in the view, board with drag, hide and add a column", asyn
   const pane = page.locator(".base-pane");
   await expect(pane.locator("tbody tr")).toHaveCount(2);
 
-  await pane.getByRole("button", { name: "New note", exact: true }).click();
+  await pane.getByRole("button", { name: "Add row", exact: true }).click();
   await page.getByRole("dialog", { name: "New row" }).getByRole("button", { name: "Create row" }).click();
   await expect.poll(() => text("db/tasks/Untitled.md")).toBe("---\nkind: task\nstatus:\n---\n");
   await page.locator(".dv-tab", { hasText: "tasks.base" }).click();

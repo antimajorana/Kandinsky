@@ -14,7 +14,9 @@
   // tickable: its to-dos can be ticked in `path` (a click, like the editor's checkbox); `hidden`:
   // how many lines of the file come before `text` (a header the view leaves out), to find the line
   /** `compact`: embeds as cards, not viewers (a card on Home). `log`: `HH:MM` items drawn as a day's log (log-entries.ts). */
-  let { text, path = "", class: cls = "", tickable = false, hidden = 0, compact = false, log = false }: { text: string; path?: string; class?: string; tickable?: boolean; hidden?: number; compact?: boolean; log?: boolean } = $props();
+  let { text, path = "", class: cls = "", tickable = false, hidden = 0, compact = false, log = false }: {
+    text: string; path?: string; class?: string; tickable?: boolean | ((line: number) => Promise<void>); hidden?: number; compact?: boolean; log?: boolean;
+  } = $props();
   const dir = $derived(path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
   // re-render when the file list changes: embeds and unresolved-link styling depend on it
   let vaultTick = $state(0);
@@ -28,7 +30,12 @@
 
   $effect(() => {
     void html;
-    if (el && tickable && path) el.querySelectorAll<HTMLInputElement>("input.task-checkbox:not(:checked)").forEach((b) => { b.disabled = false; b.title = "Tick it"; });
+    if (el && tickable && path) el.querySelectorAll<HTMLInputElement>("input.task-checkbox:not(:checked)").forEach((b) => {
+      b.disabled = false;
+      b.title = "Tick it";
+      const task = b.parentElement?.textContent?.trim().split("\n")[0];
+      if (task) b.setAttribute("aria-label", `Mark done: ${task}`);
+    });
     if (el && log) markLogEntries(el);
     if (!el || !listed) return;
     return hydrateRendered(el, path, { compact, exprText: text }); // undone on a re-render and when the view goes, not while its tab is hidden
@@ -41,7 +48,8 @@
       const front = text.split("\n").length - stripFrontmatter(text).split("\n").length;
       const line = Number(box.dataset.line) + 1 + hidden + front;
       box.disabled = true;
-      void api.tickTask(path, line).catch((err) => { box.disabled = false; toast("Could not tick it", errText(err), "error"); });
+      const save = typeof tickable === "function" ? tickable(line) : api.tickTask(path, line);
+      void save.catch((err) => { box.disabled = false; toast("Could not tick it", errText(err), "error"); });
       return;
     }
     const eqLink = (e.target as HTMLElement).closest<HTMLElement>("[data-eqref]");

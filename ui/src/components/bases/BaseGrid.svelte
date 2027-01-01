@@ -674,7 +674,7 @@
       {/each}
       {#if last < lines.length}<tr class="pad" aria-hidden="true"><td colspan={view.columns.length + 1} style:height="{(lines.length - last) * win.rowH}px"></td></tr>{/if}
       {#if !view.rows.length}
-        <tr class="empty-row"><td class="empty" colspan={view.columns.length + 1}>No notes match this view. Change its filters, or add a note with “New”.</td></tr>
+        <tr class="empty-row"><td class="empty" colspan={view.columns.length + 1}>No notes match this view. Add a row or adjust the filters.</td></tr>
       {/if}
     </tbody>
     <tfoot>

@@ -74,13 +74,13 @@ jobs:
         run: node scripts/dev/ci-annotate.mjs bash scripts/dev/gate.sh scan tidy rust clippy py ui build e2e
       # Use the gate's binary on an otherwise idle runner. These measurements
       # use synthetic data and a new test vault separate from every shard.
-      - name: Startup, media, PDF and 50,000-file workspace performance
+      - name: Startup, media, PDF, 10,000 notes on disk and 50,000 workspace entries
         timeout-minutes: 12
         env:
           KANDINSKY_PERF: "1"
           KANDINSKY_PW_WS: ${{ runner.temp }}/perf-vault
           KANDINSKY_SERVER_CMD: ${{ github.workspace }}/target/debug/kandinsky
-        run: npm --prefix ui test -- --output="$RUNNER_TEMP/perf-output" --reporter=list tests/perf-start.spec.ts tests/perf-media.spec.ts tests/perf-workspace.spec.ts
+        run: npm --prefix ui test -- --output="$RUNNER_TEMP/perf-output" --reporter=list --workers=1 tests/perf-start.spec.ts tests/perf-media.spec.ts tests/perf-workspace.spec.ts tests/perf-real-vault.spec.ts
       - name: Gate logs
         if: failure()
         uses: actions/upload-artifact@v7

@@ -13,6 +13,14 @@ app, so it was decoupled. Where it lives: **as a plugin in the vault that uses i
 
 Kandinsky itself now contains **no runs-specific code**. What it gained is generic: one module, one pane kind.
 
+## Troubleshoot a UI plugin
+
+Save your tabs and send or clear unfinished captures. Choose **Settings → Extensions → Installed → Pause UI plugins…**, then **Reload window**. If the interface cannot start, open the vault’s browser URL with `?safe=1` (or `&safe=1` after existing parameters).
+
+This window skips vault plugin scripts, including `main.js`, plugin views, live script reloads and `.kandinsky/init.js`. Built-in features and server helpers can still run. Use this mode to diagnose a broken interface only. It does not isolate untrusted code.
+
+Your plugin choices stay saved. If the problem disappears, switch off a suspected plugin in **Extensions**, then choose **Resume UI plugins** in the banner to retest. Other windows keep their current mode.
+
 ## A plugin
 A folder `.kandinsky/plugins/<id>/` (id: letters, digits, `-`, `_`) in the workspace:
 ```toml

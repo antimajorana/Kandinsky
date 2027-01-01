@@ -152,7 +152,7 @@ export function paneTitle(s: PaneSpec): string {
 
 export type IconName =
   | "graph"
-  | "today" | "home" | "files" | "search" | "lecture" | "command" | "file" | "file-code" | "file-text" | "pdf"
+  | "today" | "home" | "files" | "search" | "lecture" | "command" | "file" | "file-code" | "file-text" | "file-plus" | "pdf"
   | "image" | "terminal" | "claude" | "globe" | "mail" | "folder" | "folder-open" | "chevron" | "close" | "edit" | "trash"
   | "eye" | "check" | "circle" | "commit" | "clock" | "sun" | "moon" | "plus" | "minus" | "more" | "refresh" | "zoom"
   | "settings" | "git" | "panel-bottom" | "panel-right" | "chevron-down" | "table" | "library" | "copy" | "scissors" | "clipboard" | "select-all" | "link" | "outline" | "plugin" | "chart"

@@ -7,8 +7,8 @@
   import { closable } from "../lib/back";
   import { holdFocus, trapTab } from "../lib/focus-return";
 
-  let { label, onclose, center = false, testid, children }: {
-    label: string; onclose: () => void;
+  let { label, descriptionId, onclose, center = false, testid, children }: {
+    label: string; descriptionId?: string; onclose: () => void;
     /** Centred, for the big ones (a comparison, a plugin's view); near the top otherwise. */
     center?: boolean; testid?: string; children: Snippet;
   } = $props();
@@ -31,7 +31,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" class:center onclick={onclose}>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <div class="frame" role="dialog" aria-modal="true" aria-label={label} data-testid={testid} tabindex="-1" bind:this={frame}
+  <div class="frame" role="dialog" aria-modal="true" aria-label={label} aria-describedby={descriptionId} data-testid={testid} tabindex="-1" bind:this={frame}
     onclick={(e) => e.stopPropagation()} {onkeydown}>
     {@render children()}
   </div>
@@ -45,6 +45,7 @@
   .frame { width: 100%; display: flex; justify-content: center; outline: none; pointer-events: none; }
   .frame > :global(*) { pointer-events: auto; }
   .frame > :global(.dialog) { max-width: 100%; border-radius: var(--radius-lg); }
-  .frame > :global(.dialog .btn) { min-height: 32px; }
+  .frame > :global(.dialog .btn) { min-height: 32px; height: auto; overflow-wrap: anywhere; }
+  @media (any-pointer: coarse) { .frame > :global(.dialog .btn) { min-height: 44px; } }
   @media (max-width: 480px), (max-height: 480px) { .scrim, .scrim.center { padding: 10px; } }
 </style>

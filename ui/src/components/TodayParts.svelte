@@ -24,6 +24,7 @@
   import type { Today } from "../lib/types";
   import type { DockviewPanelApi } from "dockview-core";
   import { todayData, refreshToday, useToday, type TodayPart } from "../lib/today-store.svelte";
+  import { readText } from "../lib/vault-files";
   import Markdown from "../components/Markdown.svelte";
   import Icon from "../components/Icon.svelte";
   import { isIconName } from "../lib/icons";
@@ -34,7 +35,9 @@
 
   const ALL: TodayPart[] = ["greeting", "capture", "focus", "log", "tasks", "activity"];
   /** `day`: a day's log showing its own activity (fixed, no ‹ ›). */
-  let { panel, parts = ALL, day: fixedDay, home = false }: { panel?: DockviewPanelApi; parts?: TodayPart[]; day?: string; home?: boolean } = $props();
+  let { panel, parts = ALL, day: fixedDay, home = false, focusVisible = false }: {
+    panel?: DockviewPanelApi; parts?: TodayPart[]; day?: string; home?: boolean; focusVisible?: boolean;
+  } = $props();
   const show = (p: TodayPart) => parts.includes(p);
   const full = $derived(parts.length === ALL.length);
 
@@ -210,7 +213,6 @@
     const at = otherSections.find((x) => /journal|diario|diary/i.test(x.title)) ?? otherSections[0];
     openPath(path, at ? at.line + 2 : undefined);
   }
-  const tasks = $derived(today ? (showAllTasks ? today.tasks : today.tasks.slice(0, 12)) : []);
 
   const hint = captureHint(() => text);
   let confirmSeq = 0;
@@ -267,7 +269,38 @@
     const body = text.replace(new RegExp(`^\\s*#\\s+(focus|${escapeRegExp(shownName(path))})\\s*\\n`, "i"), "");
     return body.replace(/<!--[\s\S]*?-->/g, "").trim() ? body : "";
   };
-  const focusText = $derived(today ? focusBody(today.focus.text ?? "", today.focus.path) : "");
+  // The full daily summary scans the vault for tasks and activity. On slow
+  // starts let people read their priorities while that scan finishes.
+  let preview = $state.raw<Today["focus"] | null>(null);
+  $effect(() => {
+    const path = settings.config?.focus;
+    if (!home || !show("focus") || today || !path) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      const text = await readText(path);
+      if (active && text) preview = {path, text};
+    }, 650);
+    return () => { clearTimeout(timer); active = false; preview = null; };
+  });
+  const focusDoc = $derived(today?.focus ?? preview);
+  const focusText = $derived(focusDoc ? focusBody(focusDoc.text ?? "", focusDoc.path) : "");
+  const focusHidden = $derived((focusDoc?.text ?? "").slice(0, -focusText.length).split("\n").length - 1);
+  async function tickFocus(line: number) {
+    // Send the original text so a concurrent edit cannot tick a different task.
+    const focus = today?.focus;
+    const expected = focus?.text?.split("\n")[line - 1]?.trim().match(/\[ \]\s+(.+)$/)?.[1];
+    if (!focus || !expected) throw new Error("Open Focus to check this task.");
+    await api.tickTask(focus.path, line, expected);
+    await refresh();
+  }
+  // Filter before paging. Identically named tasks in other notes are distinct.
+  const openItems = $derived.by(() => {
+    if (!today) return [];
+    const { tasks, focus } = today;
+    return home && focusVisible && focusText ? tasks.filter(t => t.path !== focus.path) : tasks;
+  });
+  const otherTasks = $derived(today && openItems.length < today.tasks.length);
+  const tasks = $derived(showAllTasks ? openItems : openItems.slice(0, 12));
   const titleOf = (t: string) => (settings.config?.editor.task_chips === false ? t : taskTextWithChips(t).title);
 
   onMount(useToday); // its release, when the part goes
@@ -360,12 +393,12 @@
         <section class="card focus">
           <div class="card-head">
             <h2>Focus</h2>
-            {#if today}
+            {#if today && (!home || focusText)}
               <button class="icon-btn" title="Edit {today.focus.path}" aria-label="Edit the focus file" onclick={() => openPath(today!.focus.path)}><Icon name="edit" size={15} /></button>
             {/if}
           </div>
-          {#if focusText}
-            <Markdown text={focusText} path={today!.focus.path} class="focus-md" />
+          {#if focusText && focusDoc}
+            <Markdown text={focusText} path={focusDoc.path} class="focus-md" tickable={home && !!today && tickFocus} hidden={focusHidden} />
           {:else if today}
             <p class="empty"><button class="link placeholder-btn" onclick={() => openPath(today!.focus.path)}>Add today’s priorities…</button></p>
           {/if}
@@ -401,11 +434,11 @@
 
       <div class="col">
         {#if show("tasks")}
-        <section class="card task-card">
-          <div class="card-head"><h2>Open tasks</h2>
+        <section class="card task-card" aria-busy={!today && !error}>
+          <div class="card-head"><h2>{otherTasks && openItems.length ? "Other open tasks" : "Open tasks"}</h2>
             <button class="triage-pill idle" onclick={openTasks} title="Every open task in a tab: due dates, priorities, done in place"><Icon name="check" size={12} />All</button>
-            {#if today}<span class="count">{today.tasks.length}</span>{/if}</div>
-          {#if today && today.tasks.length}
+            {#if today && (!home || openItems.length)}<span class="count">{openItems.length}</span>{/if}</div>
+          {#if openItems.length}
             <ul class="tasks">
               {#each tasks as t (t.path + ":" + t.line)}
                 <li class="task-li" oncontextmenu={(e) => taskMenu(e, { path: t.path, line: t.line, title: titleOf(t.text) }, () => void markDone(t))}>
@@ -417,11 +450,13 @@
                 </li>
               {/each}
             </ul>
-            {#if today.tasks.length > 12}
-              <button class="link more" onclick={() => (showAllTasks = !showAllTasks)}>{showAllTasks ? "Show fewer" : `Show all ${today.tasks.length}`}</button>
+            {#if openItems.length > 12}
+              <button class="link more" onclick={() => (showAllTasks = !showAllTasks)}>{showAllTasks ? "Show fewer" : `Show all ${openItems.length}`}</button>
             {/if}
           {:else if today}
-            <p class="empty">No open tasks.</p>
+            <p class="empty">{otherTasks ? "Your priorities are in Focus." : home ? "Start a capture with [] to add a task." : "No open tasks."}</p>
+          {:else if home && !error}
+            <p class="empty">Loading tasks…</p>
           {/if}
         </section>
         {/if}
@@ -506,7 +541,7 @@
   .card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); padding: 16px 18px; margin-bottom: 16px; }
   .home .focus { background: var(--journal-wash); box-shadow: none; }
   .home .task-card { box-shadow: none; }
-  .home .task-card h2 { font: var(--journal-section); }
+  .home .card-head h2 { font: var(--journal-section); }
   .day-nav { display: inline-flex; align-items: center; gap: 2px; }
   .day-nav .icon-btn { font-size: calc(17px * var(--ui-scale, 1)); line-height: 1; }
   .day-nav .icon-btn:disabled { opacity: .35; }

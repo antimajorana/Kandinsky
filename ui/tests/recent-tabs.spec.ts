@@ -101,6 +101,6 @@ test("hidden files with matching names keep their extensions and can reopen", as
 test("the editor header’s plus opens the New picker", async ({ page }) => {
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
-  await page.locator(".kandinsky-group-actions").getByRole("button", { name: "New…", exact: true }).click();
+  await page.locator(".kandinsky-group-actions").getByRole("button", { name: "Choose what to create", exact: true }).click();
   await expect(page.getByTestId("palette").getByPlaceholder("New…")).toBeVisible();
 });

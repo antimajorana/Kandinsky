@@ -89,7 +89,7 @@
 </div>
 {/if}
 {/each}
-{#if !view.rows.length}<p class="empty">No notes match this view.</p>{/if}
+{#if !view.rows.length}<p class="empty">No notes match this view. Add a row or adjust the filters.</p>{/if}
 </div>
 
 <style>

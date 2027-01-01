@@ -52,9 +52,11 @@ Settings → Writing → **Vim keys** (`[editor] vim_keys`):
 
 How (`desktopKeys` in `ui/src/lib/editor/create.ts`, placed before vim in the editor's extensions): copy, cut and paste must be the *browser's* (it owns the clipboard), so the key has to pass vim untouched — and the vim library has no "skip this key". Its key handler returns at once when the editor has no vim state; so the state is put aside for that one key event and put back in a microtask. Undo, redo and select-all are CodeMirror's own commands. The setting is read at each key press: switching it needs no restart. Test: `vim-desktop-keys.spec.ts` (both modes). **Not checked in the desktop window** (WebKitGTK), where the clipboard sometimes behaves differently from Chromium.
 
-## A formatting bar, for when the keys are not in the fingers yet
+## Formatting and code toolbars
 
-Settings → Writing → **Format bar** (`[editor] format_bar`, off by default): a row of buttons above a note — **B**, *I*, `<>` · H, •, 1., ☐, ❝ · Link, Table. Each does what the key does, with the same function (`formatNote` in `ui/src/lib/editor/md-format.ts`), and the keyboard stays in the text (a button does not take the selection). H cycles # → ## → ### → none; •, 1. and ❝ switch the line's start on and off (a list item becomes a numbered one, not both); Table puts a 2 × 2 table under the caret's line with the first header selected. A button's tooltip names its key where it has one. Component: `ui/src/components/FormatBar.svelte`. Test: `format-bar.spec.ts`. Looked at in both themes.
+Turn on **Format bar** under **Settings → Editor & Notes** to show formatting buttons above notes. Each button keeps your text selection and shows its shortcut when available. Heading cycles through three heading levels and plain text. List, numbered list and quote switch the line’s prefix. Table inserts a 2 × 2 table and selects the first header.
+
+Press **Tab** to enter the formatting or code toolbar. Use **Left** and **Right** to move between commands, **Home** or **End** to jump to either end, and **Enter** to run a command. In **Text colour, highlights and tags**, **Tab** moves between groups and **Escape** returns to the toolbar.
 
 ## Decided — Super is Kandinsky's key, Ctrl is for text
 

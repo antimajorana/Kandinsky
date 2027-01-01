@@ -39,12 +39,13 @@ guardResizing(); // a divider drag whose end was lost never leaves terminals wit
 import { mount } from "svelte";
 import App from "./App.svelte";
 import CaptureWindow from "./CaptureWindow.svelte";
+import { reloadInterface, watchUiBuild } from "./lib/ui-reload";
 
 // `/#capture` is the quick-capture window: one box, none of the app is mounted. Both are imported
 // up front on purpose: mounting the app after an awaited import made its first keys arrive before
 // its listeners (a key pressed right after the page loads was lost).
 const app = mount(location.hash === "#capture" ? CaptureWindow : App, { target: document.getElementById("app")! });
-if (location.hash !== "#capture") void import("./lib/ui-reload").then((m) => m.watchUiBuild()); // a new UI reloads in place
+if (location.hash !== "#capture") void watchUiBuild();
 export default app;
 
 // A page from before an update asks for a chunk the new build has not ("error loading dynamically imported module …
@@ -56,7 +57,8 @@ window.addEventListener("vite:preloadError", (e) => {
     sessionStorage.setItem("kandinsky.chunkReload", String(Date.now()));
   } catch { /* no storage: reload all the same */ }
   e.preventDefault();
-  location.reload();
+  if (location.hash === "#capture") location.reload();
+  else void reloadInterface();
 });
 
 // a link to a web page anywhere in the app (a note, a property, a plugin's page): a tab when the site allows it

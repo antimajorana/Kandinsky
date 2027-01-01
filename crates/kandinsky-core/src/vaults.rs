@@ -85,6 +85,8 @@ pub enum PickPurpose {
     Create,
     /// A folder to open as a guest (guest.rs).
     Guest,
+    /// A separate destination for local, unencrypted vault archives.
+    Backup,
 }
 
 /// The desktop's folder dialog: set by the desktop app (kandinsky-app), absent on a server, which has no screen.

@@ -8,6 +8,13 @@ upstream Atlas releases and keep the names that release used.
 
 ## [Unreleased]
 
+- **Recovery** — Create and verify a ZIP of saved files outside a desktop vault. Choose daily backups for that device if you want them. The editor also keeps a draft during sustained typing and slow saves.
+- **Search** — Open a matching note before the search index finishes building. Retry failed searches and cancel an active search by clearing the query.
+- **Home and Files** — Start a note from the sidebar, see each task once on the default Home page and check it off in Focus. In Bases, **Add row** creates a record.
+- **Accessibility** — Navigate menus, dialogs, toolbars and theme choices with the keyboard. Focus returns to the control that opened a dialog.
+- **Troubleshooting** — Pause plugin interfaces in one window without changing which plugins are enabled. Background helpers continue to run.
+- **Windows** — Check upgrades and rollbacks against earlier stable installers on a disposable Windows runner.
+
 ## [1.2.0] - 2027-01-01
 
 Kandinsky 1.2 keeps the same controls within reach across themes. Save your work, back up your vault and close Kandinsky before upgrading.

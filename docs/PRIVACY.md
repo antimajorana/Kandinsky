@@ -2,6 +2,8 @@
 
 Kandinsky can open a folder of notes on your computer without an account. When you use a local folder, creating, editing and searching notes works locally. The app can write a Home page, settings, indexes, version history and recovery data in the folder. Other people with access to the folder or device may be able to read them.
 
+Desktop vault backups are optional. The ZIP files are **unencrypted** and include hidden files and files you exclude from search. Anyone with access to the destination can read them. A cloud or shared folder may send them to other devices. Kandinsky keeps the destination path, schedule and verification records in your local app settings. Turning off daily copies leaves existing archives in place.
+
 ## What stays in the app profile
 
 Appearance choices, personal reminders, writing goals and some drafts and recent positions use the current device or browser profile. These are unencrypted. Clearing site data or changing profiles can erase them. A copy of the notes folder alone may omit them. Remove a reminder in **Notifications → Reminders** and change a writing goal in the note's writing panel.

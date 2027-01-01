@@ -7,6 +7,8 @@
   import type { MdFormat } from "../lib/registry";
   import type { IconName } from "../lib/panes";
   import Icon from "./Icon.svelte";
+  import Popover from "./Popover.svelte";
+  import { toolbarKeys } from "../lib/focus-return";
 
   let { view }: { view: () => EditorView | null } = $props();
   type Button = { kind: MdFormat; icon?: IconName; svg?: string; title: string; command?: string };
@@ -59,44 +61,6 @@
   let paletteOpen = $state(false);
   let activeCssVar = $state("var(--accent)");
   let paletteBtn = $state<HTMLButtonElement | null>(null);
-  let popoverEl = $state<HTMLDivElement | null>(null);
-  let popPos = $state({ top: 0, left: 0 });
-
-  function updatePopPos() {
-    if (!paletteBtn) return;
-    const r = paletteBtn.getBoundingClientRect();
-    const w = 236;
-    const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
-    popPos = { top: Math.round(r.bottom + 5), left: Math.round(left) };
-  }
-
-  function togglePalette() {
-    paletteOpen = !paletteOpen;
-    if (paletteOpen) updatePopPos();
-  }
-
-  $effect(() => {
-    if (!paletteOpen) return;
-    const onDocDown = (e: MouseEvent) => {
-      const t = e.target as Node | null;
-      if (t && (paletteBtn?.contains(t) || popoverEl?.contains(t))) return;
-      paletteOpen = false;
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        paletteOpen = false;
-        view()?.focus();
-      }
-    };
-    document.addEventListener("mousedown", onDocDown, true);
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("resize", updatePopPos);
-    return () => {
-      document.removeEventListener("mousedown", onDocDown, true);
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("resize", updatePopPos);
-    };
-  });
 
   function run(kind: MdFormat) {
     paletteOpen = false;
@@ -131,7 +95,7 @@
   }
 </script>
 
-<div class="format-bar" role="toolbar" aria-label="Formatting" data-testid="format-bar">
+<div class="format-bar" role="toolbar" aria-label="Formatting" data-testid="format-bar" use:toolbarKeys>
   {#each GROUPS as group, i (i)}
     {#if i}<span class="gap"></span>{/if}
     {#each group as b (b.kind)}
@@ -148,8 +112,8 @@
     {#if i === 0}
       <button type="button" class="palette-btn" class:is-open={paletteOpen} bind:this={paletteBtn}
         data-testid="pigment-palette-btn" aria-haspopup="dialog" aria-expanded={paletteOpen}
-        aria-label="Bauhaus pigments & semantic tags" title="Pigment colors, highlight washes & semantic tags"
-        onmousedown={(e) => e.preventDefault()} onclick={togglePalette}>
+        aria-label="Text colour, highlights and tags" title="Text colour, highlights and tags"
+        onmousedown={(e) => e.preventDefault()} onclick={() => paletteOpen = !paletteOpen}>
         <span class="glyph-a">A</span>
         <span class="swatch-dot" style:background={activeCssVar}></span>
       </button>
@@ -167,42 +131,43 @@
   </button>
 </div>
 
-{#if paletteOpen}
-  <div class="pigment-popover" role="dialog" aria-label="Pigment palette" data-testid="pigment-popover"
-    bind:this={popoverEl} style:top="{popPos.top}px" style:left="{popPos.left}px">
-    <div class="pop-sec-label">Text color</div>
-    <div class="swatch-row">
-      <button type="button" class="swatch swatch-text is-default" title="Default text color"
-        onmousedown={(e) => e.preventDefault()} onclick={() => pickPigment("color", null)}>A</button>
-      {#each PIGMENTS as p (p.id)}
-        <button type="button" class="swatch swatch-text" style:--p={p.cssVar} title="{p.label} text"
-          data-pigment-color={p.id} onmousedown={(e) => e.preventDefault()} onclick={() => pickPigment("color", p)}>A</button>
-      {/each}
-    </div>
+{#if paletteOpen && paletteBtn}
+  <Popover anchor={paletteBtn} label="Text colour, highlights and tags" width={292} onclose={() => paletteOpen = false}>
+    <div class="pigment-popover" data-testid="pigment-popover">
+      <div class="pop-sec-label">Text colour</div>
+      <div class="swatch-row" role="toolbar" aria-label="Text colour" use:toolbarKeys>
+        <button type="button" class="swatch swatch-text is-default" title="Default text colour" aria-label="Default text colour"
+          onmousedown={(e) => e.preventDefault()} onclick={() => pickPigment("color", null)}>A</button>
+        {#each PIGMENTS as p (p.id)}
+          <button type="button" class="swatch swatch-text" style:--p={p.cssVar} title="{p.label} text" aria-label="{p.label} text"
+            data-pigment-color={p.id} onmousedown={(e) => e.preventDefault()} onclick={() => pickPigment("color", p)}>A</button>
+        {/each}
+      </div>
 
-    <div class="pop-sec-label">Highlight wash</div>
-    <div class="swatch-row">
-      <button type="button" class="swatch swatch-bg is-default" title="Clear highlight"
-        onmousedown={(e) => e.preventDefault()} onclick={() => pickPigment("bg", null)}>∅</button>
-      {#each PIGMENTS as p (p.id)}
-        <button type="button" class="swatch swatch-bg" style:--p={p.cssVar} title="{p.label} highlight wash"
-          data-pigment-bg={p.id} onmousedown={(e) => e.preventDefault()} onclick={() => pickPigment("bg", p)}>
-          <span class="wash-dot"></span>
-        </button>
-      {/each}
-    </div>
+      <div class="pop-sec-label">Highlight</div>
+      <div class="swatch-row" role="toolbar" aria-label="Highlight" use:toolbarKeys>
+        <button type="button" class="swatch swatch-bg is-default" title="Clear highlight" aria-label="Clear highlight"
+          onmousedown={(e) => e.preventDefault()} onclick={() => pickPigment("bg", null)}>∅</button>
+        {#each PIGMENTS as p (p.id)}
+          <button type="button" class="swatch swatch-bg" style:--p={p.cssVar} title="{p.label} highlight" aria-label="{p.label} highlight"
+            data-pigment-bg={p.id} onmousedown={(e) => e.preventDefault()} onclick={() => pickPigment("bg", p)}>
+            <span class="wash-dot"></span>
+          </button>
+        {/each}
+      </div>
 
-    <div class="pop-sec-label">Semantic tags</div>
-    <div class="sem-grid">
-      {#each SEMANTIC_TAGS as s (s.marker)}
-        <button type="button" class="sem-btn {s.cls}" title="Insert {s.marker} ({s.label})"
-          data-sem-marker={s.marker} onmousedown={(e) => e.preventDefault()} onclick={() => pickSemantic(s.marker)}>
-          <span class="sem-glyph">{s.glyph}</span>
-          <span class="sem-name">{s.label}</span>
-        </button>
-      {/each}
+      <div class="pop-sec-label">Tags</div>
+      <div class="sem-grid" role="toolbar" aria-label="Tags" use:toolbarKeys>
+        {#each SEMANTIC_TAGS as s (s.marker)}
+          <button type="button" class="sem-btn {s.cls}" title="Insert {s.marker} ({s.label})"
+            data-sem-marker={s.marker} onmousedown={(e) => e.preventDefault()} onclick={() => pickSemantic(s.marker)}>
+            <span class="sem-glyph" aria-hidden="true">{s.glyph}</span>
+            <span class="sem-name">{s.label}</span>
+          </button>
+        {/each}
+      </div>
     </div>
-  </div>
+  </Popover>
 {/if}
 
 <style>
@@ -210,6 +175,7 @@
   /* one height with the Properties panel's heading, so the two lines under them meet as one */
   .format-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 3px 10px; border-bottom: 1px solid var(--border); flex: none; box-sizing: border-box; min-height: calc(36px * var(--ui-scale, 1)); }
   .format-bar > button { display: grid; place-items: center; width: calc(30px * var(--ui-scale, 1)); height: calc(28px * var(--ui-scale, 1)); padding: 0; border-radius: var(--radius-sm); color: var(--text-muted); flex: none; }
+  .format-bar > button:focus-visible { outline-offset: -2px; }
   .format-bar > button:hover, .format-bar > button.is-open { background: var(--bg-hover); color: var(--text); }
   .svg-icon { display: inline-flex; width: calc(16px * var(--ui-scale, 1)); height: calc(16px * var(--ui-scale, 1)); line-height: 0; }
   .svg-icon svg { width: 100%; height: 100%; }
@@ -218,19 +184,12 @@
   .swatch-dot { width: calc(12px * var(--ui-scale, 1)); height: 3px; border-radius: 99px; }
   .gap { width: 1px; height: calc(16px * var(--ui-scale, 1)); margin: 0 6px; background: var(--border); flex: none; }
 
-  .pigment-popover {
-    position: fixed; z-index: 120; width: 236px; padding: 9px 10px 10px; box-sizing: border-box;
-    background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius, 8px);
-    box-shadow: var(--shadow-pop); font-family: var(--font-ui); color: var(--text); user-select: none;
-  }
-  .pop-sec-label {
-    font-size: 10.5px; font-weight: 600; letter-spacing: .055em; text-transform: uppercase;
-    color: var(--text-faint); margin: 6px 2px 5px;
-  }
+  .pigment-popover { padding: 12px; color: var(--text); user-select: none; }
+  .pop-sec-label { font-size: calc(12px * var(--ui-scale, 1)); font-weight: 550; color: var(--text-muted); margin: 10px 0 5px; }
   .pop-sec-label:first-child { margin-top: 0; }
   .swatch-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
   .swatch {
-    display: grid; place-items: center; height: 28px; padding: 0; border-radius: 5px;
+    display: grid; place-items: center; min-height: 32px; padding: 0; border-radius: var(--radius-sm);
     border: 1px solid var(--border); background: var(--bg-alt); cursor: pointer;
     font-family: var(--font-ui); font-size: 12.5px; font-weight: 700; transition: transform .1s, border-color .1s;
   }
@@ -243,9 +202,9 @@
 
   .sem-grid { display: flex; flex-wrap: wrap; gap: 4px; }
   .sem-btn {
-    display: inline-flex; align-items: center; gap: 5px; height: 25px; padding: 0 7px;
+    display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 7px;
     border-radius: 5px; border: 1px solid var(--border); background: var(--bg-alt);
-    color: var(--text); font-family: var(--font-ui); font-size: 11.5px; cursor: pointer;
+    color: var(--text); font-family: var(--font-ui); font-size: calc(12px * var(--ui-scale, 1)); cursor: pointer;
   }
   .sem-btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
   .sem-glyph { display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 11px; line-height: 1; }
@@ -255,4 +214,14 @@
   .sem-btn.tone-viridian .sem-glyph { color: var(--green); }
   .sem-btn.tone-todo .sem-glyph { color: var(--accent-strong, var(--accent)); font-family: var(--font-mono); font-size: 9.5px; }
   .sem-name { color: var(--text-muted); }
+  @media (any-pointer: coarse) {
+    .format-bar > button, .swatch, .sem-btn { min-width: 40px; min-height: 44px; }
+    .swatch-row { grid-template-columns: repeat(auto-fit, minmax(40px, 1fr)); }
+  }
+  @media (forced-colors: active) {
+    .swatch-row { grid-template-columns: repeat(2, 1fr); }
+    .swatch-row .swatch { font-size: 0; }
+    .swatch .wash-dot { display: none; }
+    .swatch::after { content: attr(aria-label); font-size: calc(12px * var(--ui-scale, 1)); }
+  }
 </style>

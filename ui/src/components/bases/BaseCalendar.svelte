@@ -1,7 +1,6 @@
 <script lang="ts">
   // A Bases calendar view: notes placed on a 7-column Mon–Sun month grid by a selectable date property
   // (`date`, `due`, `updated`, `file.mtime`, …). Dragging a chip onto another day rewrites its frontmatter date.
-  import Icon from "../Icon.svelte";
   import { openPath } from "../../lib/dock";
   import { shownName } from "../../lib/paths";
   import { context, setHover } from "../../lib/context.svelte";
@@ -11,10 +10,9 @@
   import type { BaseRow } from "../../lib/gen/BaseRow";
   import type { BaseCell } from "../../lib/gen/BaseCell";
 
-  let { view, onwrite, onnew }: {
+  let { view, onwrite }: {
     view: BaseView;
     onwrite?: (path: string, key: string, value: unknown) => void;
-    onnew?: () => void;
   } = $props();
 
   const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
@@ -292,9 +290,6 @@
           Unscheduled ({buckets.undated.length})
         </button>
       {/if}
-      {#if onnew}
-        <button type="button" class="add-mini" onclick={onnew} title="New note in this view" aria-label="New note"><Icon name="plus" size={12} /></button>
-      {/if}
     </div>
   </div>
 
@@ -398,8 +393,6 @@
   .prop-pill { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px 0 8px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg); font-size: .9em; }
   .prop-pill .lbl { color: var(--text-faint); }
   .prop-pill select { border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 500; outline: none; cursor: pointer; padding-right: 2px; }
-  .add-mini { width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg); color: var(--text-muted); cursor: pointer; }
-  .add-mini:hover { background: var(--bg-hover); color: var(--text); }
 
   .cal-scroll { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; margin-inline: var(--base-gutter, 0px); border: 1px solid var(--border); border-radius: var(--radius-lg); }
   .dow-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-bottom: 1px solid var(--border); background: var(--journal-wash); position: sticky; top: 0; z-index: 2; }

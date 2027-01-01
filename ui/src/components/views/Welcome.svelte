@@ -38,7 +38,8 @@
       { id: "ui.terminal.new", icon: "terminal", title: "Terminal", what: "A shell in the vault; AI agents run here too" },
       { id: "ui.settings", icon: "settings", title: "Settings", what: "Personalize themes, writing, calendar and extensions" },
     ];
-    return items.filter((t) => known.has(t.id));
+    // Recent work already offers Open a file above the guide.
+    return items.filter((t) => known.has(t.id) && !(recentLayout && t.id === "ui.quickOpen"));
   });
   const run = (id: string) => void allCommands().find((c) => c.id === id)?.run();
 
@@ -50,7 +51,9 @@
   let requested = false;
   function toggle() {
     expanded = !expanded;
-    if (expanded && !requested) { requested = true; void load(); }
+    // The short Home tour points to Settings for extensions. The standalone
+    // welcome block still offers its inline catalogue when explicitly opened.
+    if (expanded && !recentLayout && !requested) { requested = true; void load(); }
   }
   const recent = $derived(recentFiles().filter(path => path !== doc && !path.startsWith(".")).slice(0, 3));
   function detail(path: string) {
@@ -119,10 +122,14 @@
         {#each recent as path (path)}<li>{@render recentFile(path)}</li>{/each}
       </ul>
     {:else}
-      <p class="recent-empty">Open a file to find it here later</p>
+      {#if phone.on}
+        <button class="quick first" onclick={() => void askNewNote()}><Icon name="file-plus" size={16}/>New note</button>
+      {:else}
+        <p class="recent-empty">Start with <strong><Icon name="file-plus" size={15}/>New note</strong> in the sidebar. Files you open will appear here.</p>
+      {/if}
     {/if}
     <div class="home-shortcuts">
-      {#if phone.on}<button class="guide" onclick={() => void askNewNote()}><Icon name="plus" size={15}/>New note</button>{/if}
+      {#if phone.on && recent.length}<button class="guide" onclick={() => void askNewNote()}><Icon name="file-plus" size={15}/>New note</button>{/if}
       {@render tools()}
       {@render startGuide()}
     </div>
@@ -155,6 +162,7 @@
     {/each}
   </div>
 
+  {#if !recentLayout}
   <h3>Optional extensions</h3>
   {#if failed}
     <p class="faint">Optional extensions are unavailable ({failed}).</p>
@@ -173,7 +181,8 @@
       {/each}
     </ul>
   {/if}
-  {#if doc && !recentLayout}<footer><button class="link" onclick={removeFromHome}>Remove this guide from {doc}</button></footer>{/if}
+  {#if doc}<footer><button class="link" onclick={removeFromHome}>Remove this guide from {doc}</button></footer>{/if}
+  {/if}
   {/if}
 </section>
 
@@ -202,7 +211,8 @@
   .recent-files .quick { width: 100%; min-height: calc(45px * var(--ui-scale, 1)); padding: 7px 8px; }
   .recent-files .quick span { white-space: normal; overflow-wrap: anywhere; }
   .recent-files .quick :global(svg) { flex: none; }
-  .recent-empty { color: var(--text-muted); margin: 3px 0; font-size: calc(13px * var(--ui-scale, 1)); }
+  .recent-empty { color: var(--text-muted); margin: 3px 0; font-size: calc(13px * var(--ui-scale, 1)); line-height: 1.6; }
+  .recent-empty strong { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; color: var(--heading); font-weight: 600; }
   .home-shortcuts .guide { min-height: calc(28px * var(--ui-scale, 1)); }
   @container (max-width: 850px) {
     .strip .guide span { display: none; }

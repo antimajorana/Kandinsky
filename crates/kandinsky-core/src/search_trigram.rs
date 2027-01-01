@@ -24,6 +24,8 @@ const RACY_WINDOW: Duration = Duration::from_secs(2);
 const RACY_SENTINEL: i64 = i64::MIN;
 const COMPACT_MIN_TOMBSTONES: usize = 256;
 const WALK_TRUST: Duration = Duration::from_secs(30);
+/// Small vaults keep the cheap synchronous build. Larger ones can answer before building postings.
+pub(super) const DEFER_AT: usize = 512;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum IndexKind { Vault, Pdf }
@@ -117,6 +119,43 @@ fn collect_walked(root: &Path, iter: impl Iterator<Item = walkdir::Result<walkdi
     }).collect()
 }
 
+pub(super) fn scan_before_indexing(root: &Path, walked: &[WalkedFile]) -> bool {
+    if walked.len() < DEFER_AT || crate::state_dir::join(root, SEARCH_IDX).is_file() { return false; }
+    // A read-only vault may already have a complete in-memory index. Let query_index
+    // validate its stamp and reconcile changed files just as it would for a saved index.
+    let canon = crate::paths::real(root).unwrap_or_else(|_| root.to_path_buf());
+    !MEM_CACHE.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|w| {
+        w.kind == IndexKind::Vault && w.canon_root == canon && w.used.elapsed() < IDLE
+    })
+}
+
+fn visible(cfg: &Config, o: super::Opts, rel: &str) -> bool {
+    !cfg.is_ignored(rel) && (o.agent || !cfg.is_agent_file(rel))
+}
+
+pub(super) fn scan_candidates<'a>(cfg: &'a Config, o: super::Opts, walked: &'a [WalkedFile]) -> impl Iterator<Item = (PathBuf, String)> + 'a {
+    walked.iter()
+        .filter(move |f| f.len <= super::MAX_FILE && o.within.reads(&f.rel) && visible(cfg, o, &f.rel))
+        .map(|f| (f.abs.clone(), f.rel.clone()))
+}
+
+/// One background writer per vault. Searches can scan independently until the atomic rename publishes
+/// the cache. Use a fresh walk in case a file changed while the first query was running.
+pub(super) fn warm_vault(root: &Path, cfg: &Config) -> std::io::Result<std::thread::JoinHandle<()>> {
+    static BUILDING: crate::key_lock::KeyLocks = crate::key_lock::KeyLocks::new();
+    let lock = BUILDING.get(root);
+    let (root, cfg) = (root.to_path_buf(), cfg.clone());
+    std::thread::Builder::new().name("search-index".into()).spawn(move || {
+        let Ok(_one) = lock.try_lock() else { return };
+        crate::links::lowest_priority();
+        let path = crate::state_dir::join(&root, SEARCH_IDX);
+        if !root.is_dir() || path.is_file() { return; }
+        let walked = walk_vault(&root, &cfg);
+        if walked.is_empty() || !root.is_dir() { return; }
+        query_index(&root, IndexKind::Vault, &path, &walked, true, true, &[], |r| !cfg.is_ignored(r), |_| false);
+    })
+}
+
 /// Candidate `(abs, rel)` pairs for vault content search (`q`, `o`).
 pub(super) fn vault_candidates(root: &Path, cfg: &Config, q: &str, o: super::Opts, walked: &[WalkedFile], require_worth: bool) -> Vec<(PathBuf, String)> {
     let required = required_trigrams(q, o);
@@ -129,7 +168,7 @@ pub(super) fn vault_candidates(root: &Path, cfg: &Config, q: &str, o: super::Opt
         require_worth,
         &required,
         |r| !cfg.is_ignored(r),
-        |rel| !cfg.is_ignored(rel) && (o.agent || !cfg.is_agent_file(rel)),
+        |rel| visible(cfg, o, rel),
     )
 }
 
@@ -165,7 +204,7 @@ fn query_index(
         cache.retain(|w| now.saturating_duration_since(w.used) < IDLE);
         cache.iter_mut().find(|w| w.canon_root == canon_root && w.kind == kind).map(|w| {
             w.used = now;
-            (w.agg_stamp == Some(stamp) && !has_racy && disk_now.is_some() && w.disk_stamp == disk_now, w.index.clone())
+            (w.agg_stamp == Some(stamp) && !has_racy && w.disk_stamp == disk_now, w.index.clone())
         })
     };
     let slot = match existing {
@@ -178,7 +217,7 @@ fn query_index(
     };
     let mut persisted = false;
     let mut out = Vec::new();
-    let _ = vault_write::cache::locked(idx_path, || {
+    let mut reconcile = |write: bool| {
         let disk_meta = file_disk_stamp(idx_path);
         let mut idx = slot.write().unwrap_or_else(|e| e.into_inner());
         if idx.docs.is_empty() && disk_meta.is_some() {
@@ -189,13 +228,16 @@ fn query_index(
             if (idx.tombstones >= COMPACT_MIN_TOMBSTONES && idx.tombstones * 5 > idx.docs.len()) || idx.overlay_postings >= 100_000 {
                 idx.compact();
             }
-            persisted = vault_write::cache::write(idx_path, &idx.serialize()).is_ok();
+            persisted = write && vault_write::cache::write(idx_path, &idx.serialize()).is_ok();
         } else {
             persisted = true;
         }
         out = idx.candidates(root, walked, required, require_worth, &allow);
-        Ok(())
-    });
+    };
+    // The cache is optional. A read-only vault or an inaccessible lock must still return exact matches.
+    if vault_write::cache::locked(idx_path, || { reconcile(true); Ok(()) }).is_err() {
+        reconcile(false);
+    }
     let final_disk = persisted.then(|| file_disk_stamp(idx_path)).flatten();
     let mut cache = MEM_CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let now = Instant::now();
@@ -341,7 +383,9 @@ impl TrigramIndex {
     }
 
     fn candidates(&self, root: &Path, walked: &[WalkedFile], required: &[u32], require_worth: bool, allow: impl Fn(&str) -> bool) -> Vec<(PathBuf, String)> {
-        let doc_ok = |d: &DocEntry| d.alive && d.is_text && (!require_worth || d.worth_reading) && d.len <= super::MAX_FILE && allow(&d.rel);
+        // Existing v4 indexes can have uppercase Markdown marked as a data file.
+        let doc_ok = |d: &DocEntry| d.alive && d.is_text && (!require_worth || d.worth_reading || super::Within::Notes.reads(&d.rel))
+            && d.len <= super::MAX_FILE && allow(&d.rel);
         if required.is_empty() {
             return walked.iter()
                 .filter(|f| f.len <= super::MAX_FILE && allow(&f.rel) && self.by_rel.get(&f.rel).is_none_or(|&id| doc_ok(&self.docs[id as usize])))
@@ -468,21 +512,29 @@ fn read_batch_parallel(walked: &[WalkedFile], to_read: &[(usize, Option<u32>)], 
     (out.into_iter().map(|(_, e)| e).collect(), failed_out)
 }
 
+/// Bound the read even when the file grows after the walk. Direct scans and indexing must
+/// agree on binary files, including a NUL late in a Markdown note.
+pub(super) fn read_small_text(abs: &Path, buf: &mut Vec<u8>) -> std::io::Result<bool> {
+    buf.clear();
+    let mut file = std::fs::File::open(abs)
+        .or_else(|_| { std::thread::sleep(Duration::from_millis(5)); std::fs::File::open(abs) })?;
+    file.by_ref().take(4096).read_to_end(buf)?;
+    if buf.contains(&0) { return Ok(false); }
+    if buf.len() < 4096 { return Ok(true); }
+    let remaining = super::MAX_FILE + 1 - buf.len() as u64;
+    file.take(remaining).read_to_end(buf)?;
+    Ok(buf.len() as u64 <= super::MAX_FILE && !buf.contains(&0))
+}
+
 fn read_one_file(walked_idx: usize, old_doc_id: Option<u32>, f: &WalkedFile, sniff_non_md: bool, now_sys: SystemTime) -> Option<ReadEntry> {
     let (raw_secs, mtime_nanos) = system_time_parts(f.modified);
     let mtime_secs = if is_racy(f.modified, now_sys) { RACY_SENTINEL } else { raw_secs };
     if f.len > super::MAX_FILE { return Some(ReadEntry::binary_or_huge(walked_idx, old_doc_id, f.len, mtime_secs, mtime_nanos)); }
-    let mut file = std::fs::File::open(&f.abs)
-        .or_else(|_| { std::thread::sleep(Duration::from_millis(5)); std::fs::File::open(&f.abs) })
-        .ok()?;
     let mut buf = Vec::with_capacity((f.len as usize).min(4096));
-    file.by_ref().take(4096).read_to_end(&mut buf).ok()?;
-    if buf.contains(&0) { return Some(ReadEntry::binary_or_huge(walked_idx, old_doc_id, f.len, mtime_secs, mtime_nanos)); }
-    let worth_reading = !sniff_non_md || f.rel.ends_with(".md") || super::worth_reading_head(&buf, &f.rel);
-    file.read_to_end(&mut buf).ok()?;
-    if buf.len() as u64 > super::MAX_FILE || buf.contains(&0) {
-        return Some(ReadEntry::binary_or_huge(walked_idx, old_doc_id, buf.len() as u64, mtime_secs, mtime_nanos));
+    if !read_small_text(&f.abs, &mut buf).ok()? {
+        return Some(ReadEntry::binary_or_huge(walked_idx, old_doc_id, f.len, mtime_secs, mtime_nanos));
     }
+    let worth_reading = !sniff_non_md || super::worth_reading_head(&buf[..buf.len().min(4096)], &f.rel);
     Some(ReadEntry {
         walked_idx,
         old_doc_id,

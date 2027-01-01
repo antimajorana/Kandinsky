@@ -127,7 +127,8 @@ const TODAY_PARTS: Record<TodayPart, string> = { greeting: "Greeting", capture: 
 /** A day's log (its name or path has the day): its Activity block shows that day, as the old Obsidian log's base did. */
 const dayOfDoc = (doc?: string) => /(\d{4}-\d{2}-\d{2})[^/]*\.md$/.exec(doc ?? "")?.[1];
 for (const [p, title] of Object.entries(TODAY_PARTS)) registerBlock(svelteBlock(p, title, TodayParts as Component<never>, (c) => ({
-  parts: [p], home: c.options.home === true, day: p === "activity" ? dayOfDoc(c.doc) : undefined,
+  parts: [p], home: c.options.home === true, focusVisible: c.host === "page" && c.options.focusVisible === true,
+  day: p === "activity" ? dayOfDoc(c.doc) : undefined,
 })));
 registerBlock(lazyBlock("settings", "Settings page", () => import("../components/settings/SettingsBlock.svelte"), (c) => ({ src: c.src })));
 registerBlock(lazyBlock("search", "Saved search", () => import("../components/views/SearchBlock.svelte"), (c) => ({ src: c.src, doc: c.doc })));

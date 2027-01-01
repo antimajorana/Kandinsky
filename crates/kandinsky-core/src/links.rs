@@ -538,6 +538,41 @@ pub(crate) fn lowest_priority() {
     }
 }
 
+/// Keep only a batch of paths and metadata pending. File contents live on the parsing threads.
+const PARSE_BATCH: usize = 512;
+struct PendingNote {
+    abs: PathBuf,
+    rel: String,
+    meta: std::fs::Metadata,
+    parsed: Option<Arc<Parsed>>,
+}
+
+fn parse_batch(pending: &mut Vec<PendingNote>, parsed: &mut FileCache) {
+    // Small updates stay on the caller. On a cold start share the work with at most three helpers.
+    if pending.len() >= 32 {
+        let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(4);
+        let width = pending.len().div_ceil(workers);
+        let (first, rest) = pending.split_at_mut(width);
+        std::thread::scope(|scope| {
+            for chunk in rest.chunks_mut(width) {
+                let _ = std::thread::Builder::new().name("note-index".into()).spawn_scoped(scope, move || {
+                    for job in chunk {
+                        job.parsed = Some(Arc::new(parse_note(&job.abs, &job.meta)));
+                    }
+                });
+            }
+            for job in first {
+                job.parsed = Some(Arc::new(parse_note(&job.abs, &job.meta)));
+            }
+        });
+    }
+    // Commit in walk order. A helper that could not start leaves its chunk for the caller.
+    for job in pending.drain(..) {
+        let note = job.parsed.unwrap_or_else(|| Arc::new(parse_note(&job.abs, &job.meta)));
+        parsed.insert(job.rel, note);
+    }
+}
+
 /// `prev`'s index brought up to date: unchanged notes keep their `Arc<Parsed>`, an unchanged file list keeps its
 /// [`Names`], and an index with nothing changed is returned as is.
 fn rebuild(root: &Path, cfg: &Config, prev: Option<Arc<Index>>) -> Arc<Index> {
@@ -546,26 +581,33 @@ fn rebuild(root: &Path, cfg: &Config, prev: Option<Arc<Index>>) -> Arc<Index> {
     let earlier = |rel: &str| prev.as_ref().map_or(kept.get(rel), |i| i.parsed.get(rel));
     let mut files = Vec::new();
     let mut parsed: FileCache = HashMap::new();
+    let mut pending = Vec::new();
     let (mut reused, mut read) = (0, 0);
     for (abs, rel) in walk::files(root, cfg) {
         if rel.to_lowercase().ends_with(".md") && !cfg.index_excluded(&rel) {
             if let Ok(meta) = abs.metadata() {
                 let mtime = meta.modified().ok();
-                let p = match earlier(&rel) {
+                match earlier(&rel) {
                     Some(p) if p.mtime == mtime && p.size == meta.len() => {
                         reused += 1;
-                        p.clone()
+                        parsed.insert(rel.clone(), p.clone());
                     }
                     _ => {
                         read += 1;
-                        Arc::new(parse_note(&abs, &meta))
+                        if meta.len() > TEXT_BYTES {
+                            // Keep large allocations on one thread.
+                            parsed.insert(rel.clone(), Arc::new(parse_note(&abs, &meta)));
+                        } else {
+                            pending.push(PendingNote { abs, rel: rel.clone(), meta, parsed: None });
+                            if pending.len() == PARSE_BATCH { parse_batch(&mut pending, &mut parsed); }
+                        }
                     }
-                };
-                parsed.insert(rel.clone(), p);
+                }
             }
         }
         files.push(rel);
     }
+    parse_batch(&mut pending, &mut parsed);
     let same_files = prev.as_ref().is_some_and(|i| i.names.files == files);
     let gone = prev.as_ref().map_or(kept.len(), |i| i.parsed.len()) != reused;
     let index = match prev {
@@ -1237,6 +1279,31 @@ mod tests {
         assert_eq!(decode("%+A.md"), "%+A.md", "two hex digits, no sign");
         assert_eq!(n.resolve(&m("b.md"), "notes/a.md"), None, "md links do not search by name");
         assert_eq!(n.resolve(&m("../../out.md"), "a.md"), None);
+    }
+
+    #[test]
+    fn batched_parse_preserves_walk_order_links_and_cached_notes() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        let cfg = Config::default();
+        for i in 0..PARSE_BATCH + 33 {
+            std::fs::write(root.join(format!("record-{i}.md")), format!("# Item {i}\n[[index]] #group{i}\n")).unwrap();
+        }
+        std::fs::write(root.join("index.md"), "# Index\n").unwrap();
+        std::fs::write(root.join("data.txt"), "plain text\n").unwrap();
+        let expected: Vec<_> = walk::files(root, &cfg).map(|(_, rel)| rel).collect();
+        let first = rebuild(root, &cfg, None);
+        assert_eq!(first.names.files(), expected);
+        assert_eq!(first.parsed.len(), PARSE_BATCH + 34);
+        assert_eq!(first.incoming()["index.md"], (PARSE_BATCH + 33) as u32);
+        for i in 0..PARSE_BATCH + 33 {
+            assert_eq!(first.parsed[&format!("record-{i}.md")].tags, [format!("group{i}")]);
+        }
+        std::fs::write(root.join("record-0.md"), "edited\n").unwrap();
+        let edited = rebuild(root, &cfg, Some(first.clone()));
+        assert_eq!(edited.incoming()["index.md"], (PARSE_BATCH + 32) as u32);
+        assert!(Arc::ptr_eq(&first.parsed["record-1.md"], &edited.parsed["record-1.md"]));
+        assert!(Arc::ptr_eq(&first.names, &edited.names));
     }
 
     #[test]

@@ -1,7 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import Dialog from "./Dialog.svelte";
-  import { api } from "../lib/api";
+  import { api, apiBase } from "../lib/api";
+  import { desktopApp } from "../lib/web-links";
+  import { guest } from "../lib/guest.svelte";
+  import Backups from "./Backups.svelte";
   import { context } from "../lib/context.svelte";
   import { recentFiles } from "../lib/recent";
   import { isNote, resolveInVault } from "../lib/paths";
@@ -135,6 +138,9 @@
         <small role="status">No matching notes or pages.</small>
       {/if}
       {#if lookupError}<small role="alert">{lookupError}</small>{/if}
+      {#if desktopApp && !guest.info && !/^(?:https?:|\/remote\/)/.test(apiBase())}
+        <Backups />
+      {/if}
       <h3>Earlier layouts</h3>
       <p>Restore tabs, groups and splits. Your files stay as they are. Terminal and plugin tabs are excluded.</p>
       {#each layouts as item}
