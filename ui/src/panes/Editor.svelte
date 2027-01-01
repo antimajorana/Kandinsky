@@ -228,6 +228,10 @@
   /** A text read from the file: its endings remembered, given as "\n" text. */
   const fromDisk = (t: string) => { const nl = t.indexOf("\n"); crlf = nl > 0 && t[nl - 1] === "\r"; return crlf ? lf(t) : t; };
   const toDisk = (t: string) => (crlf ? t.replace(/\n/g, "\r\n") : t);
+  // An automation can commit properties while the editor is still merging
+  // the offered template. Only the revision identifies that exact disk copy.
+  const sameRevision = (file: { text: string; tag: string }) =>
+    revision && file.tag ? file.tag === revision : lf(file.text) === saved;
   const current = () => ed?.view.state.doc.toString() ?? saved;
   const markDirty = (text = current()) => {
     setDirty(panel.id, text !== saved);
@@ -342,7 +346,7 @@
         // the file was only touched (Syncthing rewrote what we last saved, a new mtime on the same text): ours goes on top
         if (err instanceof ApiError && err.status === 409) {
           const f = !retriedTouch && !isNew && await api.editorFile(path).catch(() => null);
-          if (f && lf(f.text) === saved) { mtime = f.mtime; revision = f.tag; again = true; return; }
+          if (f && sameRevision(f)) { mtime = f.mtime; revision = f.tag; again = true; return; }
           flagConflict();
         } else if (closing === undefined) {
           saveFailure = errText(err);
@@ -1039,7 +1043,8 @@
           markDirty();
           return;
         }
-        if (f.mtime === mtime && (!revision || !f.tag || revision === f.tag) && text === saved) {
+        if (!isNew && sameRevision(f)) {
+          mtime = f.mtime;
           revision = f.tag;
           return;
         }

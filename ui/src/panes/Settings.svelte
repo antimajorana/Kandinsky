@@ -18,7 +18,7 @@
   import SettingsPage from "../components/settings/SettingsPage.svelte";
   import PluginPage from "../components/settings/PluginPage.svelte";
   import AccountsPage from "../components/settings/AccountsPage.svelte";
-  import { accountLists, refreshStatus, statuses } from "../lib/accounts.svelte";
+  import { accountLists, recordName, refreshStatus, savedRecords, statusOf } from "../lib/accounts.svelte";
   import { isIconName } from "../lib/icons";
   import { pluginBlocked } from "../lib/plugins.svelte";
   import { plugins, loadPlugins } from "../lib/plugins.svelte";
@@ -60,9 +60,10 @@
   $effect(() => { if (!navEl) return; const ro = new ResizeObserver(showLit); ro.observe(navEl); return () => ro.disconnect(); });
   // a plugin with no settings or when calm mode hides per-plugin sidebar rows: keep Extensions lit
   const navOn = (id: string): boolean => !words.length && (id === page?.page || (id === "plugins" && !!plugin && (!devMode || (!plugin.fields.length && !(sections[plugin.id]?.length)))));
-  const accountCount = $derived(accountLists().reduce((n, l) => n + (Array.isArray(l.plugin.settings?.[l.setting.key]) ? (l.plugin.settings[l.setting.key] as unknown[]).length : 0), 0));
+  const lists = $derived(accountLists());
+  const accountCount = $derived(lists.reduce((n, l) => n + savedRecords(l).length, 0));
   // an account in trouble shows on the Accounts entry: a red dot, without opening the page
-  const accountTrouble = $derived(Object.values(statuses).some((m) => Object.values(m).some((x) => x.state === "error")));
+  const accountTrouble = $derived(lists.some(l => savedRecords(l).some(r => statusOf(l, recordName(l, r))?.state === "error")));
   const pluginIcon = (p: { icon?: string | null }) => (isIconName(p.icon ?? "") ? p.icon : "plugin") as "plugin";
   const pluginTrouble = (p: (typeof plugins.list)[number]) => !!(p.error ?? plugins.errors[p.id] ?? (!isOff(p.id) && pluginBlocked(p)));
   // opened at a page from elsewhere (a plugin's openSettings(), the phone app): followed, and once
@@ -154,9 +155,19 @@
   }
   const changedIn = (fs: string[]) => fs.filter((f) => fieldVisible(f) && isModified(f)).length;
 
-  // the accounts' statuses once the plugins are known, for the sidebar's dot
-  let asked = false;
-  $effect(() => { if (plugins.loaded && !asked) { asked = true; for (const l of accountLists()) void refreshStatus(l); } });
+  // Follow the published settings. A file watcher may supersede the save's reload before it publishes.
+  let checkedAccounts = new Map<string, string>();
+  $effect(() => {
+    const checked = new Map<string, string>();
+    for (const l of lists) {
+      if (!l.spec.status) continue;
+      const key = `${l.plugin.id}/${l.setting.key}`;
+      const inputs = JSON.stringify([l.spec.status, l.plugin.settings]);
+      checked.set(key, inputs);
+      if (checkedAccounts.get(key) !== inputs) void refreshStatus(l);
+    }
+    checkedAccounts = checked;
+  });
 
   onMount(() => {
     forgetPaths();

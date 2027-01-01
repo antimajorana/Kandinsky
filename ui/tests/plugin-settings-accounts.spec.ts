@@ -86,7 +86,17 @@ async function openSettings(page: import("@playwright/test").Page) {
 }
 
 test("accounts: listed with their status, tested unsaved, saved alone, added from a preset", async ({ page, request }) => {
+  let sendFileChange: (() => void) | undefined;
+  let holdFileEvents = false;
+  await page.routeWebSocket("**/api/events", ws => {
+    const server = ws.connectToServer();
+    server.onMessage(message => {
+      if (!holdFileEvents || JSON.parse(message.toString()).type !== "fs") ws.send(message);
+    });
+    sendFileChange = () => ws.send(JSON.stringify({ type: "fs", paths: [".kandinsky/plugin-settings/hosts.toml"] }));
+  });
   await openSettings(page);
+  await expect.poll(() => !!sendFileChange).toBe(true);
   // opened from elsewhere: its own entry is the lit one, scrolled into sight (Plugins' list runs below the fold)
   const lit = page.locator('.kandinsky-pane-settings nav [aria-current="page"]');
   await expect(lit).toHaveText(/Hosts/);
@@ -116,13 +126,43 @@ test("accounts: listed with their status, tested unsaved, saved alone, added fro
   await page.locator(".edit .btn", { hasText: "Test" }).click();
   await expect(page.locator(".tested.ok")).toHaveText(/answers at other\.good\.example/);
   expect(await read(request, ".kandinsky/plugin-settings/hosts.toml"), "Test writes nothing").toContain('host = "bad.example"');
-  await page.locator(".edit .btn.primary").click();
-  await expect(page.locator(".edit")).toHaveCount(0);
+
+  // Let the watcher supersede the save's reload, but delay publication of the new settings.
+  const holdReload = () => {
+    let resolve!: () => void;
+    const promise = new Promise<void>(release => { resolve = release; });
+    return { promise, resolve };
+  };
+  const releaseSaveReload = holdReload();
+  const releaseWatchReload = holdReload();
+  let reloads = 0;
+  await page.route("**/api/plugins", async route => {
+    const reload = ++reloads;
+    if (reload === 1) await releaseSaveReload.promise;
+    if (reload === 2) await releaseWatchReload.promise;
+    await route.continue();
+  });
+  holdFileEvents = true;
+  try {
+    await page.locator(".edit .btn.primary").click();
+    await expect.poll(() => reloads).toBe(1);
+    sendFileChange!();
+    await expect.poll(() => reloads).toBe(2);
+    releaseSaveReload.resolve();
+    await expect(page.locator(".edit")).toHaveCount(0);
+    await expect(rows.nth(1).locator(".pill")).toHaveText("refused");
+  } finally {
+    releaseSaveReload.resolve();
+    releaseWatchReload.resolve();
+    holdFileEvents = false;
+  }
+
   await expect.poll(() => read(request, ".kandinsky/plugin-settings/hosts.toml")).toContain('host = "other.good.example"');
   const saved = await read(request, ".kandinsky/plugin-settings/hosts.toml");
   expect(saved, "the other card and settings are kept").toContain('host = "good.example"');
   expect(saved).toContain("every = 9");
   expect(saved).toContain('colors = ["a: #fff"]');
+  await expect(rows.nth(1).locator(".pill")).toHaveText("reachable");
   await expect(page.locator(".nav.accounts .bad"), "fixed: no account in trouble").toHaveCount(0);
 
   // Add → a preset: the card starts with its values

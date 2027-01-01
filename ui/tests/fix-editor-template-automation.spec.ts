@@ -69,6 +69,7 @@ test("typing during a save that ran a template and an automation keeps the autom
     await page.keyboard.press("Control+End");
     if (await page.locator(".cm-fat-cursor").count()) await page.keyboard.press("A"); // vim is on in the tests' vault: append at the end, in insert mode
     await page.keyboard.type("More.");
+    await expect(page.locator(".cm-content")).toContainText("More.");
     release();
 
     await expect.poll(() => read(page, NOTE), { timeout: 10000 }).toContain("More.");
@@ -76,6 +77,7 @@ test("typing during a save that ran a template and an automation keeps the autom
     const text = await read(page, NOTE);
     expect(text).toContain("seen: watched");
     expect(text).toContain("kind: fixtamovie");
+    await expect(page.getByTestId("editor-conflict")).toBeHidden();
   } finally {
     await Promise.all(made.map((p) => request.post(`/api/fs/trash?path=${encodeURIComponent(p)}`, { headers: H }).catch(() => {})));
   }
