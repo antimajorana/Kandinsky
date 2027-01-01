@@ -1847,22 +1847,22 @@ async fn fs_reveal_outside(State(st): S, axum::extract::ConnectInfo(peer): axum:
     }
 }
 
-async fn backup_command(st: &AppState, peer: std::net::SocketAddr, action: Option<crate::backup::Action>) -> Result<Json<crate::backup::Status>, Response> {
+async fn backup_command(st: &AppState, peer: std::net::SocketAddr, action: Option<crate::backup::Action>) -> Response {
     if !may_reveal_outside(st.auth.is_some(), peer.ip()) || desktop::of(st).is_none() || st.lock.is_none() || crate::guest::is_guest(st.ws.root()) {
-        return Err(forbidden("backups require a private desktop vault"));
+        return forbidden("backups require a private desktop vault");
     }
     with_ws(st, move |ws| match action {
         Some(a) => crate::backup::action(ws.root(), a),
         None => crate::backup::status(ws.root()),
-    }).await.map(Json).map_err(IntoResponse::into_response)
+    }).await.map(Json).into_response()
 }
 
 async fn backup_get(State(st): S, axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>) -> Response {
-    backup_command(&st, peer, None).await.into_response()
+    backup_command(&st, peer, None).await
 }
 
 async fn backup_post(State(st): S, axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>, Json(action): Json<crate::backup::Action>) -> Response {
-    backup_command(&st, peer, Some(action)).await.into_response()
+    backup_command(&st, peer, Some(action)).await
 }
 
 /// Keep the list of installed browsers local to this desktop. The system handler remains available everywhere

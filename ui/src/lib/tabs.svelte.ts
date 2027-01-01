@@ -224,7 +224,7 @@ export function attachTabs(d: DockviewApi): void {
   d.onDidAddGroup(() => { applyHeaders(d); schedule(); });
   window.addEventListener("kandinsky-layout", () => { applyHeaders(d); schedule(); }); // panel shown / hidden or shellMode switched
   window.addEventListener("kandinsky-expand-sidebar", () => {
-    if (tabs.sidebar.collapsed) { tabs.sidebar.collapsed = false; saveSidebar(); }
+    if (tabs.sidebar.collapsed) { tabs.sidebar.collapsed = false; saveSidebar("collapsed"); }
   });
   window.addEventListener("kandinsky-toggle-sidebar", toggleSidebar);
   for (const ev of [d.onDidRemovePanel, d.onDidMovePanel, d.onDidActivePanelChange, d.onDidActiveGroupChange, d.onDidRemoveGroup, d.onDidLayoutChange]) ev(schedule);
@@ -401,7 +401,7 @@ export function revealInTree(path: string): void {
     if (tabs.sidebar.collapsed || tabs.sidebar.folded.includes("pages")) {
       tabs.sidebar.collapsed = false;
       tabs.sidebar.folded = tabs.sidebar.folded.filter(key => key !== "pages");
-      saveSidebar();
+      saveSidebar("collapsed", "folded");
     }
     window.dispatchEvent(new CustomEvent("kandinsky-active-file", { detail: path }));
   } else {
@@ -468,7 +468,12 @@ export function gotoTab(n: number | "last"): void {
 
 // --- sidebar geometry ------------------------------------------------------------------------------
 
-function saveSidebar(): void { save(KEYS.sidebar, $state.snapshot(tabs.sidebar)); saveShellPrefs("sidebar"); }
+const sidebarEdits = new Set<keyof SidebarPrefs>();
+function saveSidebar(...fields: (keyof SidebarPrefs)[]): void {
+  for (const field of fields) sidebarEdits.add(field);
+  save(KEYS.sidebar, $state.snapshot(tabs.sidebar));
+  saveShellPrefs("sidebar");
+}
 shellPart("sidebar", {
   get: () => $state.snapshot(tabs.sidebar),
   set: (v) => {
@@ -476,14 +481,21 @@ shellPart("sidebar", {
     tabs.sidebar.folded = foldedSections(v.folded);
     if (typeof v.collapsed === "boolean") tabs.sidebar.collapsed = v.collapsed;
   },
+  merge: (saved) => {
+    const current = $state.snapshot(tabs.sidebar);
+    const merged: Record<string, unknown> = { ...current, ...saved };
+    for (const field of sidebarEdits) merged[field] = current[field];
+    return merged;
+  },
+  committed: () => sidebarEdits.clear(),
 });
 export function setSidebarWidth(w: number): void {
   tabs.sidebar.width = sidebarWidth(w);
-  saveSidebar();
+  saveSidebar("width");
 }
 export function setFoldedSections(sections: SidebarSection[]): void {
   tabs.sidebar.folded = foldedSections(sections);
-  saveSidebar();
+  saveSidebar("folded");
 }
 export function toggleSection(key: SidebarSection): void {
   const { folded } = tabs.sidebar;
@@ -491,7 +503,7 @@ export function toggleSection(key: SidebarSection): void {
 }
 export function toggleSidebar(): void {
   tabs.sidebar.collapsed = !tabs.sidebar.collapsed;
-  saveSidebar();
+  saveSidebar("collapsed");
 }
 
 // --- drag: a sidebar row carries dockview's own drag payload, so dropping it on a pane splits ----

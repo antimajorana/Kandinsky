@@ -127,6 +127,7 @@ test("the Files toolbar sorts siblings and keeps folders first", async ({ page, 
     await page.route("**/api/tree?**", async (route) => {
       if (new URL(route.request().url()).searchParams.get("path") !== dir) return route.continue();
       const response = await route.fetch();
+      if (!response.ok()) return route.fulfill({ response });
       const listing = await response.json() as { name: string; modified?: number }[];
       const times: Record<string, number> = { "A.md": 10, "M.md": 30, "Z.md": 20 };
       await route.fulfill({ response, json: listing.map((entry) => ({ ...entry, modified: times[entry.name] ?? 0 })) });
@@ -151,6 +152,8 @@ test("the Files toolbar sorts siblings and keeps folders first", async ({ page, 
     await options.getByRole("menuitem", { name: "Last modified", exact: true }).click();
     await expect(children).toHaveText(["nested", "M", "Z", "A"]);
   } finally {
+    // Let pending tree refreshes finish before trashing the folder they read.
+    await page.unrouteAll({ behavior: "wait" });
     await request.post("/api/fs/trash", { headers, params: { path: dir } });
   }
 });
