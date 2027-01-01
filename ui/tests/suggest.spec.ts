@@ -5,6 +5,31 @@ import { openFile } from "./open";
 // inserted until the user accepts, and the offer leaves with the caret.
 const H = { "x-kandinsky": "1" };
 
+test("opening more Markdown editors reuses the suggestion stylesheet", async ({ page, request }) => {
+  const dir = "suggestion-styles";
+  const count = () => page.evaluate(() => Array.from(document.querySelectorAll("style"))
+    .reduce((n, node) => n + (node.textContent?.match(/\.kandinsky-suggest\b/g)?.length ?? 0), 0));
+  try {
+    const files = ["alpha", "bravo", "charlie"].map(name => `zz-style-${name}.md`);
+    for (const name of files) {
+      await request.put("/api/file", {headers: H, data: {path: dir + "/" + name, text: "# Style check\n"}});
+    }
+    await page.goto("/");
+    await page.getByText("Finish the GW notes.").waitFor();
+    let first = 0;
+    for (const name of files) {
+      await openFile(page, name);
+      await expect(page.locator(`.live-cm[data-note="${dir}/${name}"] .cm-content`)).toBeVisible();
+      if (!first) {
+        first = await count();
+        expect(first).toBeGreaterThan(0);
+      } else expect(await count()).toBe(first);
+    }
+  } finally {
+    await request.post("/api/fs/trash", {headers: H, params: {path: dir}});
+  }
+});
+
 test("a section of dated tasks offers a calendar; accepting inserts a concrete view block", async ({ page, request }) => {
   await request.put("/api/file", { headers: H, data: { path: "notes/zz-plan.md", text: "# Plan\n\n## This week\n- [ ] Draft intro 📅 2026-10-12\n- [ ] Send figures 📅 2026-10-14\n\n## Ideas\nnothing dated here\n" } });
   await page.goto("/");

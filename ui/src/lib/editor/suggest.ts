@@ -1,6 +1,6 @@
 // The editor side of lib/suggestions.ts: a quiet panel under a markdown note while the caret's section
 // has a fitting view. Alt+Enter (or a click) inserts it at the end of the section; moving on hides it.
-import { EditorView, showPanel, type Panel, keymap } from "@codemirror/view";
+import { EditorView, showPanel, type Panel, keymap, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { StateField, StateEffect, type Extension } from "@codemirror/state";
 import { suggestFor, type Suggestion } from "../suggestions";
 import { noteHeadings } from "../note-anchor";
@@ -50,29 +50,39 @@ function sectionAt(doc: EditorView["state"]["doc"], pos: number): { heading: str
   return { heading: at?.text ?? "", from: doc.line(start).from, to: doc.line(end).to };
 }
 
+// CodeMirror keeps mounted styles for the lifetime of the document. Reuse
+// one module so each editor opens without reparsing all previous copies.
+const suggestionTheme = EditorView.theme({
+  ".kandinsky-suggest": { display: "flex", gap: "8px", alignItems: "center", padding: "4px 12px", fontSize: "calc(12.5px * var(--ui-scale, 1))", background: "var(--bg-alt)", borderTop: "1px solid var(--border)" },
+  ".kandinsky-suggest button": { color: "var(--accent)", padding: "0", font: "inherit" },
+  ".kandinsky-suggest kbd": { color: "var(--text-faint)", fontFamily: "var(--font-mono)", fontSize: ".9em" },
+});
+
 export function noteSuggestions(path: string): Extension {
-  let t: ReturnType<typeof setTimeout> | undefined;
-  let last = "";
   return [
     offerField,
     keymap.of([{ key: "Alt-Enter", run: accept }]),
-    EditorView.updateListener.of((u) => {
-      if (!u.selectionSet && !u.docChanged) return;
-      clearTimeout(t);
-      t = setTimeout(() => {
-        const st = u.view.state;
+    ViewPlugin.define(view => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let last = "";
+      function refresh() {
+        const st = view.state;
         const sec = sectionAt(st.doc, st.selection.main.head);
         const s = suggestFor({ path, heading: sec.heading, text: st.sliceDoc(sec.from, sec.to) })[0];
         const key = s ? `${sec.from}|${s.label}` : "";
         if (key === last && !!st.field(offerField) === !!s) return;
         last = key;
-        u.view.dispatch({ effects: setOffer.of(s ? { s, at: sec.to } : null) });
-      }, 400);
+        view.dispatch({ effects: setOffer.of(s ? { s, at: sec.to } : null) });
+      }
+      return {
+        update(u: ViewUpdate) {
+          if (!u.selectionSet && !u.docChanged) return;
+          clearTimeout(timer);
+          timer = setTimeout(refresh, 400);
+        },
+        destroy() { clearTimeout(timer); },
+      };
     }),
-    EditorView.theme({
-      ".kandinsky-suggest": { display: "flex", gap: "8px", alignItems: "center", padding: "4px 12px", fontSize: "calc(12.5px * var(--ui-scale, 1))", background: "var(--bg-alt)", borderTop: "1px solid var(--border)" },
-      ".kandinsky-suggest button": { color: "var(--accent)", padding: "0", font: "inherit" },
-      ".kandinsky-suggest kbd": { color: "var(--text-faint)", fontFamily: "var(--font-mono)", fontSize: ".9em" },
-    }),
+    suggestionTheme,
   ];
 }
