@@ -52,15 +52,17 @@ test("saved themes follow system colours, survive reload and can be undone or de
   page.on("request", r => { if (r.method() === "PUT" && r.url().endsWith("/api/config")) writes.push(r.url()); });
   const { dialog, open, root, upload } = await appearance(page);
   const original = await root.getAttribute("data-workspace-theme");
-  await upload(preset);
+  await upload({...preset, accent:"#175e79"});
   await expect(dialog.getByRole("status")).toContainText("preview");
+  const accent = (el: HTMLElement | SVGElement) => el.style.getPropertyValue("--accent").trim();
+  await expect.poll(() => dialog.locator(".mock").evaluate(accent)).toBe("#175e79");
   await expect(dialog.getByLabel("Theme name")).toHaveValue("Evening");
   expect(await root.getAttribute("data-workspace-theme")).toBe(original);
   await dialog.getByRole("button", {name:"Save and apply"}).click();
   await expect(root).toHaveAttribute("data-workspace-theme","obsidian");
   await expect(root).toHaveClass(/compact-navigation/);
   await expect(root).toHaveAttribute("data-palette","ink");
-  expect(await root.evaluate(el => el.style.getPropertyValue("--accent"))).not.toBe("#ffffff");
+  await expect.poll(() => root.evaluate(accent)).toBe("#175e79");
   await page.locator(".toast").filter({hasText:"Applied Evening"}).getByRole("button", {name:"Undo"}).click();
   expect(await root.getAttribute("data-workspace-theme")).toBe(original);
   await open.click();
@@ -68,9 +70,13 @@ test("saved themes follow system colours, survive reload and can be undone or de
   await dialog.getByRole("button", {name:"Apply",exact:true}).click();
   await page.emulateMedia({ colorScheme:"dark", reducedMotion:"reduce" });
   await expect(root).toHaveAttribute("data-palette","graphite");
+  const night = await root.evaluate(accent);
+  expect(night).toMatch(/^#[a-f0-9]{6}$/i);
+  expect(["#175e79","#000000","#ffffff"]).not.toContain(night);
   await page.reload();
   await expect(root).toHaveAttribute("data-workspace-theme","obsidian");
   await expect(root).toHaveAttribute("data-palette","graphite");
+  await expect.poll(() => root.evaluate(accent)).toBe(night);
   await expect(page.getByTestId("sidebar")).toBeVisible();
   if (!await open.isVisible()) {
     await page.keyboard.press("Meta+,");
