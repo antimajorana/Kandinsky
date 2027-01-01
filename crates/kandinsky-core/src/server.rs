@@ -2628,6 +2628,16 @@ async fn history_restore_post(State(st): S, headers: HeaderMap, Json(req): Json<
     Ok(Json(res))
 }
 
+// Keep a separate route so a server without partial restore support can never
+// interpret a selection as a request to replace the entire file.
+async fn history_parts_post(State(st): S, headers: HeaderMap, Json(req): Json<PageHistorySelection>) -> Result<Json<PageHistoryRestored>> {
+    let tag = headers.get(header::IF_MATCH).and_then(|v| v.to_str().ok()).filter(|v| !v.is_empty())
+        .ok_or_else(|| Error::BadRequest("Refresh the comparison before restoring changes.".into()))?.to_owned();
+    let res = with_ws(&st, move |ws| crate::history::restore_parts(&ws, &req, &tag)).await?;
+    st.bus.publish(Event::Fs { paths: vec![res.path.clone()] });
+    Ok(Json(res))
+}
+
 #[derive(serde::Deserialize)]
 struct ImportArchiveQuery {
     #[serde(default)]
@@ -3092,7 +3102,8 @@ pub fn ui_file(path: &str, prefix: &str) -> Option<(Vec<u8>, String)> {
 /// Bumped whenever the interface starts relying on a server call or answer that an older server lacks: the phone app
 /// (its own interface on a server's vault) compares it with the server's and warns when they differ.
 /// 2: plugin modules load from `/plugin-files/` (plugin_files.rs).
-pub const API_LEVEL: u32 = 2;
+/// 3: file history supports restoring selected changes against a verified comparison.
+pub const API_LEVEL: u32 = 3;
 
 /// `{version, api, ui}`: this program's version, its API_LEVEL and an id of its interface build (the hash of its index).
 pub fn version_info() -> serde_json::Value {
@@ -3857,6 +3868,7 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/api/history/entry", get(history_entry_get))
         .route("/api/history/snapshot", post(history_snapshot_post))
         .route("/api/history/restore", post(history_restore_post))
+        .route("/api/history/restore-parts", post(history_parts_post))
         .route("/api/import/archive", post(import_archive_post).layer(DefaultBodyLimit::max(512 * 1024 * 1024)))
         .route("/api/import/bundle", post(import_bundle_post).layer(DefaultBodyLimit::max(512 * 1024 * 1024)))
         .route("/api/import/path", post(import_path_post))

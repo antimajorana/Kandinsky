@@ -2,6 +2,11 @@
   import { onMount } from "svelte";
   import Dialog from "./Dialog.svelte";
   import { api } from "../lib/api";
+  import { context } from "../lib/context.svelte";
+  import { recentFiles } from "../lib/recent";
+  import { isNote, resolveInVault } from "../lib/paths";
+  import { Newest } from "../lib/newest";
+  import { openPageHistory } from "../lib/page-history.svelte";
   import { drafts, saveDraftCopy } from "../lib/recovery-center";
   import { recoveryPath } from "../lib/recovery";
   import { snapshots } from "../lib/layout-history";
@@ -16,6 +21,44 @@
   let layouts = $state.raw<Awaited<ReturnType<typeof snapshots>>>([]);
   let draft = $state.raw<{path:string; text:string}>();
   let error = $state(""), busy = $state(false), loading = $state(true);
+  let query = $state(""), finding = $state(false), lookupError = $state("");
+  let matches = $state.raw<string[]>([]);
+  const search = new Newest(140);
+  const recent = $derived([...new Set([context.active?.path ?? "", ...recentFiles()])].filter(isNote));
+  const candidates = $derived.by(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return recent.slice(0, 3);
+    const known = [...recent, ...files.map(f => f.path)].filter(p => p.toLowerCase().includes(q));
+    return [...new Set([...known, ...matches])].slice(0, 6);
+  });
+  $effect(() => {
+    const q = query.trim();
+    matches = [];
+    lookupError = "";
+    finding = !!q && !draft;
+    if (!q || draft) return;
+    search.run(async still => {
+      try {
+        const found = await api.search(q, { names:true });
+        if (still()) matches = found.files.filter(isNote);
+      } catch (e) {
+        if (still()) lookupError = errText(e);
+      } finally {
+        if (still()) finding = false;
+      }
+    });
+    return () => search.stop();
+  });
+  // A deleted note's last path can still have local snapshots.
+  const exactPath = $derived.by(() => {
+    const p = query.trim();
+    return isNote(p) && resolveInVault(p) === p && !/[\\:\0]/.test(p) && !candidates.includes(p) ? p : "";
+  });
+  function history(path: string) {
+    if (busy) return;
+    onclose();
+    openPageHistory(path);
+  }
   async function load() {
     loading = true;
     error = "";
@@ -72,8 +115,26 @@
           <button class="btn" disabled={busy} onclick={() => browse(file.path)}>Review</button>
         </div>
       {:else}{#if !error}
-        <p>No unsaved drafts. For older edits, open a note and choose Version history.</p>{/if}
+        <p>No unsaved drafts.</p>{/if}
       {/each}
+      <h3>File versions</h3>
+      <p>Compare a saved version with the file on disk. For a deleted note, enter its previous path.</p>
+      <input type="search" bind:value={query} aria-label="Find file versions" placeholder="Find a note or page…" />
+      {#each candidates as path (path)}
+        <button type="button" class="file" disabled={busy} onclick={() => history(path)}>
+          <span>{path}</span><span>Versions</span>
+        </button>
+      {/each}
+      {#if finding}
+        <small role="status">Finding files…</small>
+      {:else if exactPath}
+        <button type="button" class="file" disabled={busy} onclick={() => history(exactPath)}>
+          <span>{exactPath}</span><span>Check history</span>
+        </button>
+      {:else if query.trim() && !candidates.length && !lookupError}
+        <small role="status">No matching notes or pages.</small>
+      {/if}
+      {#if lookupError}<small role="alert">{lookupError}</small>{/if}
       <h3>Earlier layouts</h3>
       <p>Restore tabs, groups and splits. Your files stay as they are. Terminal and plugin tabs are excluded.</p>
       {#each layouts as item}
@@ -91,7 +152,12 @@
 </Dialog>
 
 <style>
-  section { width:min(580px, 92vw); max-height:80dvh; padding:20px; overflow:auto; background:var(--bg-elev); color:var(--text); border-radius:var(--radius-xl); }
+  section { width:min(580px, 100%); max-height:80dvh; padding:20px; overflow:auto; background:var(--bg-elev); color:var(--text); border-radius:var(--radius-xl); }
+  input { width:100%; margin:8px 0; border-radius:var(--radius); background:var(--bg); border:1px solid var(--border-strong); color:var(--text); padding:7px 10px; }
+  .file { display:flex; text-align:left; gap:12px; align-items:center; justify-content:space-between; width:100%; padding:8px; border-radius:var(--radius); font-size:13px; }
+  .file:hover { background:var(--bg-hover); }
+  .file span:first-child { overflow-wrap:anywhere; }
+  .file span:last-child { color:var(--accent-strong); flex-shrink:0; }
   header, footer, .entry { display:flex; gap:10px; align-items:center; justify-content:space-between; }
   footer { justify-content:flex-end; flex-wrap:wrap; }
   .entry { padding:10px 0; border-top:1px solid var(--border); }

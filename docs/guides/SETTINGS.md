@@ -2,7 +2,7 @@
 
 ## About & feedback
 
-On Windows, **Check for updates** reads the latest stable release from GitHub. **Check weekly** is optional and applies to this device. Kandinsky never runs a downloaded installer automatically.
+On Windows, **Check for updates** reads the latest stable release from GitHub. **Check weekly** is optional and applies to this device. Turn on **Download automatically** to save future installers in the background. Selecting **Show in folder** checks the saved file again. Kandinsky never runs a downloaded installer automatically.
 
 Open **Settings → About & feedback** to see your version, view available releases, report a bug or give feedback. **Copy version** includes the version and available build identifiers. It leaves out notes, paths and account information. GitHub reports are public.
 
@@ -11,6 +11,7 @@ Use **Prepare a bug report** to describe a problem and preview optional diagnost
 ## Everyday settings
 
 - **Appearance → Workspace theme** sets the desktop layout. Choose Kandinsky for paired shortcuts, Notion for a stacked list, Obsidian for a tool rail, or Folio for a narrow reading page. The layout stays on this device. Colour presets, compact navigation and the editor's full-width option are independent.
+- **Appearance → My themes** creates a named preset on this device when using the built-in palettes. Preview before applying, or use Undo to return to the last look. To share a preset, export it as a JSON file. Import opens a draft for review.
 - **Focus on one pane** temporarily sets aside other splits while in Focus. Turn it off to keep working side by side during Focus. Search in Settings also finds controls inside collapsed sections.
 - **Calendar → Windows alerts when Kandinsky is closed** opts this vault into Windows notifications. It is also available in Reminders. Only times and generic notification text are sent to Windows. Quiet hours and disabled permissions can prevent delivery. A retry is offered after a scheduling failure.
 - **Files & Links** can put inactive web tabs to sleep on demand.

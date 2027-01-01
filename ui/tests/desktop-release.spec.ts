@@ -168,8 +168,37 @@ test("Windows opt-out in another window follows pending work and cancels queued 
   await expect.poll(preference).toBeNull();
   await expect(first.panel.getByRole("status")).toHaveCount(0);
   await expect(second.panel.getByRole("status")).toHaveCount(0);
-  const scheduled = [...await first.calls(), ...await second.calls()];
-  expect(scheduled.map(call => call.times.length)).toEqual([1, 0]);
+  expect((await first.calls()).map(call => call.times.length)).toEqual([1]);
+  expect(await second.calls()).toEqual([{scope, times: []}]);
+});
+
+test("Windows alerts recover an abandoned opt-out without queuing behind its live owner", async ({page, context}) => {
+  await page.clock.install();
+  const first = await addAppointment(page);
+  await first.check.check();
+  await expect(first.panel.getByRole("status")).toContainText("1 scheduled");
+  const {scope} = (await first.calls())[0];
+  const preference = scope + ":windows";
+  const other = await context.newPage();
+  const second = await reminderPanel(other);
+  await expect(second.panel.getByRole("status")).toContainText("1 scheduled");
+  await other.evaluate(() => Reflect.set(window, "scheduleGate", new Promise<void>(() => {})));
+  await second.check.uncheck();
+  await expect.poll(async () => (await second.calls()).at(-1)?.times).toEqual([]);
+  await expect(first.check).not.toBeChecked();
+  await page.clock.fastForward(16000);
+  const locks = () => page.evaluate(async key => {
+    const {held, pending} = await navigator.locks.query();
+    return [held, pending].map(list => list?.filter(l => l.name === key).length);
+  }, preference);
+  await expect.poll(locks).toEqual([1, 0]);
+  expect(await first.calls()).toHaveLength(1);
+  await other.close();
+  await expect.poll(locks).toEqual([0, 0]);
+  await page.clock.fastForward(16000);
+  await expect.poll(async () => (await first.calls()).map(call => call.times.length)).toEqual([1, 0]);
+  await expect.poll(() => page.evaluate(key => localStorage.getItem(key), preference)).toBeNull();
+  await expect(first.panel.getByRole("status")).toHaveCount(0);
 });
 
 test("Windows retries a pending cancellation after restart even with unreadable reminders", async ({page}) => {

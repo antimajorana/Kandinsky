@@ -214,7 +214,7 @@
     const stopObsidianTheme = initObsidianTheme();
     const stopReminders = startCalendarReminders();
     const checkUpdates = () => {
-      if ((window as unknown as {__kandinskyNativeWeb?:boolean}).__kandinskyNativeWeb &&
+      if (!guest.info && (window as unknown as {__kandinskyNativeWeb?:boolean}).__kandinskyNativeWeb &&
           load("kandinsky.updates.weekly", false)) {
         void import("./lib/windows-updates").then(m => m.weeklyUpdate()).catch(() => {});
       }

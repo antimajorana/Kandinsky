@@ -1,22 +1,25 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api } from "../../lib/api";
+  import { api, ownCore } from "../../lib/api";
   import { desktopApp, nativeWeb } from "../../lib/web-links";
-  import { automatic, checkUpdate, releaseUrl, weeklyEnabled } from "../../lib/windows-updates";
+  import { checkUpdate, releaseUrl, newerStableTag } from "../../lib/windows-updates";
+  import { automatic, weeklyEnabled, downloadsEnabled, changePreference, download, stage, stopDownload, reveal } from "../../lib/windows-download.svelte";
+  import { guest } from "../../lib/guest.svelte";
   import { plugins, inPhoneApp } from "../../lib/plugin-registry.svelte";
   import Icon from "../Icon.svelte";
 
   const repo = "https://github.com/antimajorana/Kandinsky";
   let weekly = $state(weeklyEnabled());
+  let transfer = $state(downloadsEnabled());
   let preferenceError = $state(false);
-  function changeWeekly(box: HTMLInputElement) {
+  function changeWeekly(box: HTMLInputElement, downloads = false) {
     try {
-      if (box.checked) localStorage.setItem(automatic, "true");
-      else localStorage.removeItem(automatic);
-      weekly = box.checked;
+      changePreference(downloads ? weekly : box.checked, downloads && box.checked);
+      weekly = weeklyEnabled();
+      transfer = downloadsEnabled();
       preferenceError = false;
     } catch {
-      box.checked = weekly;
+      box.checked = downloads ? transfer : weekly;
       preferenceError = true;
     }
   }
@@ -39,15 +42,26 @@
   let loading = $state(true);
   let copied = $state<"yes" | "failed" | null>(null);
   onMount(() => {
-    void api.version().then((v) => { version = v; }, () => {}).finally(() => { loading = false; });
+    const local = desktopApp && nativeWeb ? ownCore<Awaited<ReturnType<typeof api.version>>>("GET", "/api/version") : api.version();
+    void local.then((v) => { version = v; }, () => {}).finally(() => { loading = false; });
     const refresh = (e: StorageEvent) => {
-      if (e.key === automatic || e.key === null) weekly = weeklyEnabled();
+      if (e.key === automatic || e.key === null) {
+        weekly = weeklyEnabled();
+        transfer = downloadsEnabled();
+      }
     };
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
   });
   // A connected server can include extra fields. Copy only recognizable build identifiers.
   const release = $derived(version && /^\d+\.\d+\.\d+(?:[-+][0-9a-z.-]+)*$/i.test(version.version) ? version.version : "");
+  const ready = $derived.by(() => {
+    const saved = download.ready?.tag;
+    if (!saved || !release || update === "current" || (tag && tag !== saved)) return "";
+    try {
+      return newerStableTag(release, saved) ?? "";
+    } catch { return ""; }
+  });
   const sourceRef = $derived(version?.commit && /^[0-9a-f]{7,40}$/i.test(version.commit) ? version.commit : "");
   const details = $derived([
     sourceRef && "commit " + sourceRef,
@@ -107,18 +121,30 @@
   {#if release.includes("-beta.")}
     <p class="advice">Try the beta with a copy of your notes. Keep a separate backup of important files.</p>
   {/if}
-  {#if desktopApp && nativeWeb}
+  {#if desktopApp && nativeWeb && !guest.info}
     <section class="updates" aria-label="Windows updates">
-      <button class="btn" type="button" disabled={update === "checking"} onclick={check}>Check for updates</button>
+      <button class="btn" type="button" disabled={update === "checking" || !!download.busy} onclick={check}>Check for updates</button>
       <label><input type="checkbox" checked={weekly} onchange={e => changeWeekly(e.currentTarget)} /> Check weekly</label>
+      {#if weekly}
+        <label><input type="checkbox" checked={transfer} onchange={e => changeWeekly(e.currentTarget, true)} /> Download automatically</label>
+      {/if}
       {#if preferenceError}<p role="alert">Couldn’t save your preference. Weekly checks are still {weekly ? "on" : "off"}.</p>{/if}
-      <p>Checks stable releases on GitHub. You decide when to download and install.</p>
+      <p>Checks stable releases on GitHub. {transfer ? "New installers download in the background. " : ""}You decide when to install.</p>
       <div role="status">
         {#if update === "checking"}Checking…
         {:else if update === "current"}No newer stable release found.
         {:else if update === "failed"}Couldn’t verify the latest Windows release. Try again or view releases below.
         {:else if update === "new"}<a href={releaseUrl(tag)} data-outside="" target="_blank" rel="noreferrer">View Kandinsky {tag} for Windows</a>{/if}
       </div>
+      {#if download.busy}
+        <p role="status">Downloading and verifying {download.busy}… <button class="btn" type="button" onclick={stopDownload}>Cancel</button></p>
+      {:else if ready}
+        <p>Checksum verified for {ready}. Save your work and close Kandinsky before running setup. Windows may warn about an unsigned installer.</p>
+        <button class="btn" type="button" onclick={() => void reveal()}>Show in folder</button>
+      {:else if update === "new"}
+        <button class="btn" type="button" onclick={() => void stage(tag)}>Download and verify</button>
+      {/if}
+      {#if download.error}<p role="alert">{download.error}</p>{/if}
     </section>
   {/if}
   <div class="links">

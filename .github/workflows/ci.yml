@@ -125,6 +125,9 @@ jobs:
       - name: Exercise Windows web tabs and their isolated profile
         if: runner.os == 'Windows'
         run: node scripts/dev/web-tabs-windows.mjs
+      - name: Check installer staging and verification
+        if: runner.os == 'Windows'
+        run: node scripts/dev/ci-annotate.mjs cargo test --locked -p kandinsky-app --bin kandinsky-app updates::tests
       - name: The core's tests
         run: node scripts/dev/ci-annotate.mjs cargo test --locked -p kandinsky-core
 

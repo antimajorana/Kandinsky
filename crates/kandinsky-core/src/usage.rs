@@ -52,26 +52,31 @@ pub fn record_at(ws: &Workspace, event: UsageEvent, t: i64) -> Result<()> {
 
 /// Every readable entry, oldest first (a malformed line is skipped, never fatal).
 pub fn read(ws: &Workspace) -> Vec<Entry> {
-    read_at(ws.root())
+    entries(&read_last(ws.root(), u64::MAX)).collect()
 }
 
-fn read_at(root: &Path) -> Vec<Entry> {
-    read_last(root, u64::MAX)
+// Walk backwards until the caller has enough distinct results. Parsing the
+// entire journal on every open grows slower throughout an editing session.
+fn entries(raw: &[u8]) -> impl DoubleEndedIterator<Item = Entry> + '_ {
+    raw.split(|b| *b == b'\n').filter(|line| !line.is_empty()).filter_map(|line| serde_json::from_slice(line).ok())
 }
 
 /// The entries in the journal's last `bytes` (the line cut at the start dropped), oldest first.
-fn read_last(root: &Path, bytes: u64) -> Vec<Entry> {
+fn read_last(root: &Path, bytes: u64) -> Vec<u8> {
     use std::io::{Read, Seek, SeekFrom};
     let Ok(mut f) = std::fs::File::open(crate::state_dir::join(root, JOURNAL)) else { return Vec::new() };
     let len = f.metadata().map_or(0, |m| m.len());
-    let from = len.saturating_sub(bytes);
+    // Include a preceding newline so a complete first entry is not discarded.
+    let from = len.saturating_sub(bytes.saturating_add(1));
     let mut raw = Vec::new();
     if f.seek(SeekFrom::Start(from)).and_then(|_| f.read_to_end(&mut raw)).is_err() {
         return Vec::new();
     }
-    let text = String::from_utf8_lossy(&raw);
-    let text = if from > 0 { text.split_once('\n').map_or("", |(_, rest)| rest) } else { &text };
-    text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
+    if from > 0 {
+        let start = raw.iter().position(|&b| b == b'\n').map_or(raw.len(), |i| i + 1);
+        raw.drain(..start);
+    }
+    raw
 }
 
 /// The user's files opened lately, newest first, once each, at most `limit`; gone files and the agent's own
@@ -79,12 +84,13 @@ fn read_last(root: &Path, bytes: u64) -> Vec<Entry> {
 pub fn opened(root: &Path, cfg: &Config, limit: usize) -> Vec<String> {
     // the `[[` list asks on every key: only the journal's end (thousands of its newest entries), not all 2 MB of it
     let mut out: Vec<String> = Vec::new();
-    for e in read_last(root, 256 * 1024).into_iter().rev() {
+    let mut seen = std::collections::HashSet::new();
+    for e in entries(&read_last(root, 256 * 1024)).rev() {
         if out.len() >= limit {
             break;
         }
         if let UsageEvent::Open { path } = e.event {
-            if !out.contains(&path) && !cfg.is_agent_file(&path) && root.join(&path).is_file() {
+            if seen.insert(path.clone()) && !cfg.is_agent_file(&path) && root.join(&path).is_file() {
                 out.push(path);
             }
         }
@@ -95,9 +101,9 @@ pub fn opened(root: &Path, cfg: &Config, limit: usize) -> Vec<String> {
 /// The commands run lately (`GET /api/recent/commands`: the palette lists them first), newest first, once each, at
 /// most `limit`.
 pub fn commands(ws: &Workspace, limit: usize) -> Vec<String> {
-    let newest = |entries: Vec<Entry>| {
+    let newest = |bytes| {
         let mut out: Vec<String> = Vec::new();
-        for e in entries.into_iter().rev() {
+        for e in entries(&read_last(ws.root(), bytes)).rev() {
             if out.len() >= limit {
                 break;
             }
@@ -110,8 +116,8 @@ pub fn commands(ws: &Workspace, limit: usize) -> Vec<String> {
         out
     };
     // asked each time the palette opens: the journal's end first, all 2 MB of it only when that holds too few
-    let out = newest(read_last(ws.root(), 256 * 1024));
-    if out.len() >= limit { out } else { newest(read(ws)) }
+    let out = newest(256 * 1024);
+    if out.len() >= limit { out } else { newest(u64::MAX) }
 }
 
 /// The files to come back to (`GET /api/recent`: the palette, the phone's Home): [`opened`], then the ones changed
@@ -134,6 +140,19 @@ pub fn recent(ws: &Workspace, limit: usize) -> Result<Vec<String>> {
 #[cfg(test)]
 mod recent_tests {
     use super::*;
+
+    #[test]
+    fn bounded_recent_reads_handle_exact_boundaries_and_partial_utf8() {
+        let t = tempfile::tempdir().unwrap();
+        let journal = crate::state_dir::join(t.path(), JOURNAL);
+        std::fs::create_dir_all(journal.parent().unwrap()).unwrap();
+        let last = "{\"t\":3,\"kind\":\"open\",\"path\":\"fin.md\"}\n";
+        std::fs::write(&journal, format!("invalid\n{{\"t\":2,\"kind\":\"open\",\"path\":\"café\"}}\n{last}")).unwrap();
+        for size in [last.len(), last.len() + 4] {
+            assert_eq!(read_last(t.path(), size as u64), last.as_bytes());
+        }
+        assert_eq!(entries(&read_last(t.path(), u64::MAX)).rev().map(|e| e.t).collect::<Vec<_>>(), [3, 2]);
+    }
 
     #[test]
     fn recent_puts_opened_files_first_then_changed_ones_and_skips_gone_files() {

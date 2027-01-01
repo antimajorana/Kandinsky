@@ -1,8 +1,13 @@
-# Kandinsky 1.0
+# Kandinsky 1.1
 
 [Windows download and setup](guides/WINDOWS.md) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/antimajorana/Kandinsky/issues/new?template=bug.yml) · [Give feedback](https://github.com/antimajorana/Kandinsky/issues/new?template=feedback.yml)
 
 ## In this release
+
+- Compare versions and restore selected edits in Recovery.
+- Preview a suggested note and find misspelled file names.
+- Name a custom theme in Appearance and share it as JSON.
+- Check and optionally download future Windows releases from About & feedback.
 
 - Get back to a note or PDF from Home. File loose notes and review captured links in Inbox.
 - Start a personal note from a template, set a writing goal or schedule a local reminder.

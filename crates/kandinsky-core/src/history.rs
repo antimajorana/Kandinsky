@@ -1,6 +1,6 @@
 //! Per-page local snapshot history (`.kandinsky/history/`) combined with in-process Git history (`gix`).
 use crate::api::{
-    FileWrite, HistorySource, Mtime, PageHistoryDetail, PageHistoryEntry, PageHistoryList, PageHistoryRestored,
+    FileWrite, HistorySource, Mtime, PageHistoryDetail, PageHistoryEntry, PageHistoryList, PageHistoryRestored, PageHistorySelection,
 };
 use crate::{files, key_lock::KeyLocks, state_dir, vault_write, Error, Result, Workspace};
 use serde::{Deserialize, Serialize};
@@ -12,6 +12,7 @@ const MAX_SNAPSHOTS: usize = 40;
 const COALESCE_MS: u64 = 30_000;
 const MAX_GIT_WALK: usize = 250;
 const MAX_GIT_COMMITS: usize = 30;
+const MAX_PARTS: usize = 512;
 
 static BUCKET_LOCKS: KeyLocks = KeyLocks::new();
 
@@ -316,7 +317,7 @@ fn read_historical_text(ws: &Workspace, rel: &str, source: HistorySource, id: &s
                 .map_err(|e| fail(&e))?
                 .ok_or_else(|| Error::NotFound(format!("{rel} in commit {id}")))?;
             let obj = repo.find_object(entry.object_id()).map_err(|e| fail(&e))?;
-            Ok(String::from_utf8_lossy(&obj.data).into_owned())
+            std::str::from_utf8(&obj.data).map(str::to_owned).map_err(|_| Error::NotText(rel.into()))
         }
     }
 }
@@ -333,6 +334,53 @@ pub fn entry_detail(ws: &Workspace, rel: &str, source: HistorySource, id: &str) 
     Ok(preview(ws, rel, source, id)?.0)
 }
 
+// Keep the full text available for preview or recovery even if computing a
+// line-by-line comparison would be disproportionate for a large file.
+fn comparison<'a>(saved: &'a str, current: &'a str) -> Option<similar::TextDiff<'a, 'a, 'a, str>> {
+    if saved == current || saved.len() + current.len() > 2 * 1024 * 1024
+        || saved.bytes().chain(current.bytes()).filter(|b| matches!(b, b'\r' | b'\n')).count() > 80_000 {
+        return None;
+    }
+    Some(similar::TextDiff::configure().timeout(std::time::Duration::from_millis(500)).diff_lines(saved, current))
+}
+
+fn changed_parts(diff: &similar::TextDiff<'_, '_, '_, str>) -> Vec<[u32; 4]> {
+    let mut parts = Vec::new();
+    for op in diff.ops().iter().filter(|op| op.tag() != similar::DiffTag::Equal) {
+        if parts.len() == MAX_PARTS {
+            return Vec::new();
+        }
+        let a = op.old_range();
+        let b = op.new_range();
+        parts.push([a.start as u32, a.end as u32, b.start as u32, b.end as u32]);
+    }
+    parts
+}
+
+// Accept an ordered subset of the actual changes only. Never apply arbitrary
+// offsets supplied by the UI or reconstruct text from a display patch.
+fn merge_parts(saved: &str, current: &str, selection: &[[u32; 4]]) -> Result<String> {
+    if selection.is_empty() || selection.len() > MAX_PARTS {
+        return Err(Error::BadRequest("Choose at least one valid change.".into()));
+    }
+    let diff = comparison(saved, current).ok_or_else(|| Error::BadRequest("No selectable changes.".into()))?;
+    let parts = changed_parts(&diff);
+    let mut available = parts.iter();
+    let mut merged = String::new();
+    let mut pos = 0;
+    for part in selection {
+        if !available.any(|valid| valid == part) {
+            return Err(Error::BadRequest("Invalid selection. Refresh the comparison.".into()));
+        }
+        let [a, b, c, d] = part.map(|i| i as usize);
+        merged.extend(diff.new_slices()[pos..c].iter().copied());
+        merged.extend(diff.old_slices()[a..b].iter().copied());
+        pos = d;
+    }
+    merged.extend(diff.new_slices()[pos..].iter().copied());
+    Ok(merged)
+}
+
 pub(crate) fn preview(ws: &Workspace, rel: &str, source: HistorySource, id: &str) -> Result<(PageHistoryDetail, String)> {
     let rel = normalize_rel(ws, rel)?;
     let old_text = read_historical_text(ws, &rel, source, id)?;
@@ -343,16 +391,15 @@ pub(crate) fn preview(ws: &Workspace, rel: &str, source: HistorySource, id: &str
     };
     let tag = preview_tag(&old_text, current.as_deref());
     let current_text = current.unwrap_or_default();
-    let diff = similar::TextDiff::from_lines(&old_text, &current_text);
-    let added = diff.iter_all_changes().filter(|c| c.tag() == similar::ChangeTag::Insert).count() as u32;
-    let removed = diff.iter_all_changes().filter(|c| c.tag() == similar::ChangeTag::Delete).count() as u32;
-    let unified_diff = if old_text == current_text {
-        String::new()
-    } else {
+    let (added, removed, unified_diff, parts) = if let Some(diff) = comparison(&old_text, &current_text) {
+        let added = diff.iter_all_changes().filter(|c| c.tag() == similar::ChangeTag::Insert).count() as u32;
+        let removed = diff.iter_all_changes().filter(|c| c.tag() == similar::ChangeTag::Delete).count() as u32;
         let body = diff.unified_diff().context_radius(3).header(&format!("a/{rel}"), &format!("b/{rel}")).to_string();
-        format!("diff --git a/{rel} b/{rel}\n{body}")
+        (added, removed, format!("diff --git a/{rel} b/{rel}\n{body}"), changed_parts(&diff))
+    } else {
+        (0, 0, String::new(), Vec::new())
     };
-    Ok((PageHistoryDetail { path: rel, id: id.to_string(), source, old_text, current_text, unified_diff, added, removed }, tag))
+    Ok((PageHistoryDetail { path: rel, id: id.to_string(), source, old_text, current_text, unified_diff, added, removed, parts }, tag))
 }
 
 pub fn restore(ws: &Workspace, rel: &str, source: HistorySource, id: &str) -> Result<PageHistoryRestored> {
@@ -360,6 +407,15 @@ pub fn restore(ws: &Workspace, rel: &str, source: HistorySource, id: &str) -> Re
 }
 
 pub(crate) fn restore_checked(ws: &Workspace, rel: &str, source: HistorySource, id: &str, tag: Option<&str>) -> Result<PageHistoryRestored> {
+    restore_version(ws, rel, source, id, tag, None)
+}
+
+pub(crate) fn restore_parts(ws: &Workspace, req: &PageHistorySelection, tag: &str) -> Result<PageHistoryRestored> {
+    let version = &req.version;
+    restore_version(ws, &version.path, version.source, &version.id, Some(tag), Some(&req.parts))
+}
+
+fn restore_version(ws: &Workspace, rel: &str, source: HistorySource, id: &str, tag: Option<&str>, parts: Option<&[[u32; 4]]>) -> Result<PageHistoryRestored> {
     let rel = normalize_rel(ws, rel)?;
     let old_text = read_historical_text(ws, &rel, source, id)?;
     let current = match files::read_text(ws, &rel) {
@@ -371,24 +427,103 @@ pub(crate) fn restore_checked(ws: &Workspace, rel: &str, source: HistorySource, 
     if tag.is_some_and(|expected| expected != preview_tag(&old_text, current.as_ref().map(|doc| doc.text.as_str()))) {
         return Err(Error::Conflict { current: base_mtime });
     }
-    if let Some(cur) = current {
-        if cur.text != old_text {
+    let text = match parts {
+        Some(selection) => merge_parts(&old_text, current.as_ref().map_or("", |doc| doc.text.as_str()), selection)?,
+        None => old_text,
+    };
+    if let Some(cur) = &current {
+        if cur.text != text {
             save_unthrottled(ws, &rel, &cur.text, "Before restore")?;
         }
     }
     // Guard the write as well: another writer might have saved during the backup.
-    let req = FileWrite { path: rel.clone(), text: old_text.clone(), base_mtime, only_new: base_mtime.is_none(), apply_here: false };
-    let written = files::write_text(ws, &req)?;
+    let req = FileWrite { path: rel.clone(), text, base_mtime, only_new: base_mtime.is_none(), apply_here: false };
+    let written = files::write_text_checked(ws, &req, current.as_ref().map(|doc| doc.text.as_str()))?;
     if !written.written {
         return Err(Error::Conflict { current: Some(written.mtime) });
     }
-    save_unthrottled(ws, &rel, &old_text, "Restored")?;
-    Ok(PageHistoryRestored { path: rel, text: old_text, mtime: written.mtime })
+    let label = if parts.is_some() { "Restored selected changes" } else { "Restored" };
+    // The file is already committed. Return its new contents so open editors
+    // refresh even when the extra history entry could not be recorded.
+    if let Err(e) = save_unthrottled(ws, &rel, &req.text, label) {
+        eprintln!("kandinsky: snapshot of {rel} after restore was not saved: {e}");
+    }
+    Ok(PageHistoryRestored { path: rel, text: req.text, mtime: written.mtime })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backup_failure_blocks_replacement_but_never_masks_a_committed_restore() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = Workspace::open(d.path()).unwrap();
+        let path = "plan.md";
+        let file = d.path().join(path);
+        std::fs::write(&file, "saved\n").unwrap();
+        let snap = create_snapshot(&ws, path, None).unwrap();
+        // A directory at index.json blocks history writes even with elevated permissions.
+        let index = bucket_dir(&ws, path).join("index.json");
+        std::fs::rename(&index, index.with_extension("bak")).unwrap();
+        std::fs::create_dir(&index).unwrap();
+        std::fs::write(&file, "new work\n").unwrap();
+        assert!(restore(&ws, path, snap.source, &snap.id).is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new work\n");
+
+        // Recreating a missing file requires no pre-restore snapshot.
+        std::fs::rename(&file, file.with_extension("bak")).unwrap();
+        let (detail, tag) = preview(&ws, path, snap.source, &snap.id).unwrap();
+        let version = crate::api::PageHistoryRestore { path: path.into(), source: snap.source, id: snap.id };
+        let req = PageHistorySelection { version, parts: detail.parts };
+        let restored = restore_parts(&ws, &req, &tag).unwrap();
+        let disk = files::read_text(&ws, path).unwrap();
+        assert_eq!(restored.text, "saved\n");
+        assert_eq!(disk.text, restored.text);
+        assert_eq!(disk.mtime, restored.mtime);
+    }
+
+    #[test]
+    fn selected_changes_use_saved_lines_and_leave_other_bytes_alone() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = Workspace::open(d.path()).unwrap();
+        let path = "plan.md";
+        let file = d.path().join(path);
+        let saved = "Café ☕\r\nKeep this.\r\nOld middle\r\nSame\nLast";
+        let current = "Title\r\nKeep this.\r\nNew middle\nSame\nLast\n";
+        std::fs::write(&file, saved).unwrap();
+        let snap = create_snapshot(&ws, path, None).unwrap();
+        std::fs::write(&file, current).unwrap();
+        let (detail, tag) = preview(&ws, path, snap.source, &snap.id).unwrap();
+        assert_eq!(detail.parts, [[0, 1, 0, 1], [2, 3, 2, 3], [4, 5, 4, 5]]);
+        assert_eq!(merge_parts(saved, current, &detail.parts).unwrap(), saved);
+        let version = crate::api::PageHistoryRestore { path: path.into(), source: snap.source, id: snap.id };
+        let req = PageHistorySelection { version, parts: vec![detail.parts[0], detail.parts[2]] };
+        let result = restore_parts(&ws, &req, &tag).unwrap();
+        assert_eq!(result.text, "Café ☕\r\nKeep this.\r\nNew middle\nSame\nLast");
+        assert!(matches!(restore_parts(&ws, &req, &tag), Err(Error::Conflict { .. })));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), result.text);
+        let entries = list(&ws, path).unwrap().entries;
+        assert_eq!(entries[0].label, "Restored selected changes");
+        assert_eq!(entries[1].label, "Before restore");
+        assert_eq!(read_historical_text(&ws, path, entries[1].source, &entries[1].id).unwrap(), current);
+    }
+
+    #[test]
+    fn selected_changes_support_insertions_and_deletions_only_at_real_boundaries() {
+        let old = "lost\r\nunchanged\n";
+        let now = "unchanged\nnew";
+        let a = [0, 1, 0, 0];
+        let b = [2, 2, 1, 2];
+        assert_eq!(merge_parts(old, now, &[a]).unwrap(), "lost\r\nunchanged\nnew");
+        assert_eq!(merge_parts(old, now, &[b]).unwrap(), "unchanged\n");
+        assert_eq!(merge_parts("", "x", &[[0, 0, 0, 1]]).unwrap(), "");
+        assert_eq!(merge_parts("x", "", &[[0, 1, 0, 0]]).unwrap(), "x");
+        for invalid in [vec![], vec![a, a], vec![b, a], vec![[0, 2, 0, 2]], vec![[u32::MAX; 4]]] {
+            assert!(matches!(merge_parts(old, now, &invalid), Err(Error::BadRequest(_))));
+        }
+        assert!(comparison("", &"\n".repeat(80_001)).is_none());
+    }
 
     #[test]
     fn restore_checks_both_sides_of_the_preview() {

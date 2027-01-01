@@ -150,6 +150,12 @@ fn read_open_text(file: std::fs::File, rel: &str) -> Result<(String, Mtime)> {
 /// Atomic (tmp + rename) write. With `base_mtime`, refuses to clobber a file changed since it was
 /// read — including one deleted meanwhile.
 pub fn write_text(ws: &Workspace, req: &FileWrite) -> Result<FileWritten> {
+    write_text_checked(ws, req, None)
+}
+
+/// A restore depends on the exact bytes that were compared and backed up.
+/// A second edit may have the same millisecond timestamp.
+pub(crate) fn write_text_checked(ws: &Workspace, req: &FileWrite, expected: Option<&str>) -> Result<FileWritten> {
     let guard = match (req.base_mtime, req.only_new) {
         (Some(_), true) => return Err(Error::BadRequest("base_mtime and only_new together".into())),
         (Some(m), false) => Guard::Mtime(m),
@@ -160,7 +166,7 @@ pub fn write_text(ws: &Workspace, req: &FileWrite) -> Result<FileWritten> {
     if req.text.len() as u64 > limit {
         return Err(Error::TooLarge(format!("{} would be {} bytes (limit {limit})", req.path, req.text.len())));
     }
-    write_bytes(ws, &req.path, req.text.as_bytes(), guard, None)
+    write_bytes(ws, &req.path, req.text.as_bytes(), guard, None, expected)
 }
 
 /// What a write checks before it replaces the file.
@@ -182,19 +188,32 @@ pub const ORIGINALS_DIR: &str = ".kandinsky/originals";
 /// `.kandinsky/originals/<rel>` — a hard link when possible, so it costs no space.
 pub fn write_raw(ws: &Workspace, rel: &str, bytes: &[u8], base_mtime: Option<Mtime>) -> Result<FileWritten> {
     let keep = crate::state_dir::join(ws.root(), ORIGINALS_DIR).join(rel);
-    write_bytes(ws, rel, bytes, base_mtime.map_or(Guard::None, Guard::Mtime), Some(&keep))
+    write_bytes(ws, rel, bytes, base_mtime.map_or(Guard::None, Guard::Mtime), Some(&keep), None)
 }
 
-fn write_bytes(ws: &Workspace, rel: &str, bytes: &[u8], guard: Guard, keep: Option<&std::path::Path>) -> Result<FileWritten> {
+fn write_bytes(ws: &Workspace, rel: &str, bytes: &[u8], guard: Guard, keep: Option<&std::path::Path>, expected: Option<&str>) -> Result<FileWritten> {
     let path = ws.resolve(rel)?;
     if path == ws.root() || path.is_dir() {
         return Err(Error::BadRequest(format!("{rel} is a directory")));
     }
     // the check and the write under the file's lock: a `modify` (a mark, a tick, a property) never lands between them
-    vault_write::locked(&path, || checked_write(&path, bytes, guard, keep))
+    vault_write::locked(&path, || checked_write(&path, bytes, guard, keep, expected))
 }
 
-fn checked_write(path: &std::path::Path, bytes: &[u8], guard: Guard, keep: Option<&std::path::Path>) -> Result<FileWritten> {
+// Compare in chunks so restoring a large drawing does not need another full copy.
+fn same_contents(path: &std::path::Path, mut expected: &[u8]) -> std::io::Result<bool> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let mut buf = [0; 16 * 1024];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 { return Ok(expected.is_empty()); }
+        let Some(rest) = expected.strip_prefix(&buf[..n]) else { return Ok(false) };
+        expected = rest;
+    }
+}
+
+fn checked_write(path: &std::path::Path, bytes: &[u8], guard: Guard, keep: Option<&std::path::Path>, expected: Option<&str>) -> Result<FileWritten> {
     let existing = std::fs::metadata(path).ok();
     match guard {
         Guard::None => {}
@@ -208,6 +227,11 @@ fn checked_write(path: &std::path::Path, bytes: &[u8], guard: Guard, keep: Optio
             if let Some(meta) = &existing {
                 return Ok(FileWritten { mtime: Mtime::of(meta)?, written: false, template: None });
             }
+        }
+    }
+    if let Some(text) = expected {
+        if existing.is_none() || !same_contents(path, text.as_bytes())? {
+            return Err(Error::Conflict { current: existing.as_ref().map(Mtime::of).transpose()? });
         }
     }
     if let Some(keep) = keep {
@@ -412,6 +436,24 @@ mod tests {
         assert_eq!(read_text(&w, "notes/n.md").unwrap().text, "two");
         // No temp files left behind.
         assert_eq!(std::fs::read_dir(w.root().join("notes")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn restore_checks_content_even_with_matching_mtime() {
+        let (_d, w) = ws();
+        let path = "restore.md";
+        let prefix = "x".repeat(16 * 1024);
+        let before = format!("{prefix}old");
+        let after = format!("{prefix}new");
+        std::fs::write(w.root().join(path), &after).unwrap();
+        let current = read_text(&w, path).unwrap().mtime;
+        let req = FileWrite { path: path.into(), text: "restored".into(), base_mtime: Some(current), only_new: false, apply_here: false };
+        for stale in [&before, &prefix, &format!("{after}more")] {
+            assert!(matches!(write_text_checked(&w, &req, Some(stale)), Err(Error::Conflict { current: Some(m) }) if m == current));
+        }
+        assert_eq!(read_text(&w, path).unwrap().text, after);
+        assert!(write_text_checked(&w, &req, Some(&after)).unwrap().written);
+        assert_eq!(read_text(&w, path).unwrap().text, req.text);
     }
 
     #[test]

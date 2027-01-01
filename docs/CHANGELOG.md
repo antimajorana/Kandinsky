@@ -8,6 +8,17 @@ upstream Atlas releases and keep the names that release used.
 
 ## [Unreleased]
 
+## [1.1.0] - 2027-01-01
+
+Kandinsky 1.1 helps you find a note, recover the part you need and make the workspace your own. Back up your vault and close Kandinsky before running the installer.
+
+- **Recovery** — Find file versions alongside drafts and layouts. Compare an older note with the current copy, choose individual changes and review the result before saving. Kandinsky keeps a backup of the current text and checks for newer edits.
+- **Search** — See a short note preview and find files even if you swap two letters, leave out an accent or remember the words in a different order. Suggested names stay separate from replacements.
+- **My themes** — Combine a layout, day and night colours, accent and density. Preview a named theme in Appearance, undo a change or share a small JSON file.
+- **Performance** — Large folders reuse a path index. Recent file lookups stop parsing activity when they have enough matches. The sidebar limits how many icons it keeps and reads only the beginning of most large notes.
+- **Windows** — Under About & feedback, choose whether to check weekly and whether to download future installers automatically. Kandinsky checks the file size and SHA-256 against GitHub and the release checksum. You open the installer yourself.
+- **Reminders** — Turning off Windows alerts in one window cancels scheduled reminders once. If that window closes mid-request, another window can finish the cancellation.
+
 ## [1.0.0] - 2026-12-31
 
 Kandinsky 1.0 brings the new workspace, Inbox, reading tools and import review from the public beta to the regular Windows release. Save your work, back up your vault and close Kandinsky before updating.

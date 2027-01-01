@@ -6,7 +6,9 @@
   // Command palette / quick open / URL prompt / generic picker — one fuzzy list, keyboard-first.
   import { tick } from "svelte";
   import { api } from "../lib/api";
-  import { besides, titledNotes, type Titled } from "../lib/titled-notes";
+  import { suggestionsFor, titledNotes } from "../lib/titled-notes";
+  import { rankNames } from "../lib/search-suggestions";
+  import SearchPreview from "./SearchPreview.svelte";
   import { Newest } from "../lib/newest";
   import { palette, closePalette, pickChosen, captureText, type PickItem } from "../lib/palette.svelte";
   import { open, openPath, activeEditorId, lastEditorId, getDock } from "../lib/dock";
@@ -61,7 +63,8 @@
   /** the text the search last finished for, found or failed: the capture row waits for it */
   let answered = $state("");
   let fileHits = $state<string[]>([]);
-  let titledHits = $state<Titled[]>([]); // notes found by their title (titled-notes.ts)
+  let titles = $state.raw(new Map<string, string>());
+  let suggestions = $state<string[]>([]);
   /** the text `fileHits` answers: "nothing matches" is only known once the search for it came back */
   let hitsFor = $state("");
   /** lines of notes holding the words typed: the bar is also the quick search ("In notes") */
@@ -183,22 +186,39 @@
   /** `tag:name` asks the core for a tag's notes, `key:value` for the notes with that property (search.rs
    *  `by_property`): its answer is the list, not something to match by name. The section says which. */
   const listedBy = (q: string): string | null => /^tag:/i.test(q.trim()) ? "Notes with this tag" : /^[\p{L}\p{N}_-]+:(?!\/\/)\S/u.test(q.trim()) ? "Notes with this property" : null;
-  const filesFor = (q: string) => fileItems(fileHits, listedBy(q) ? "" : q, listedBy(q) ?? "Files");
+  function filesFor(query: string) {
+    if (hitsFor !== query) return [];
+    if (suggestions.length) return fileItems(suggestions, "", "Similar filenames", true);
+    return fileItems(fileHits, listedBy(query) ? "" : query, listedBy(query) ?? "Files", true);
+  }
 
   // file search (server-side filename match), debounced
   const fileSearches = new Newest(110);
   $effect(() => {
     const query = q.trim();
     const mode = palette.mode;
-    if (!palette.open || (mode !== "all" && mode !== "files") || !query || isPrefixQuery(query)) { fileSearches.stop(); fileHits = []; lineHits = []; titledHits = []; hitsFor = ""; busy = false; return; } // one still answering is now stale; the same query typed again waits for its own answer (else "Create note" shows before the file is found)
+    // Hide the previous query, including "Create note", until this one answers.
+    hitsFor = answered = "";
+    if (!palette.open || (mode !== "all" && mode !== "files") || !query || isPrefixQuery(query)) {
+      fileSearches.stop(); fileHits = []; lineHits = []; titles = new Map(); suggestions = []; busy = false;
+      return;
+    }
+    busy = true;
     fileSearches.run(async (still) => {
-      busy = true;
       try {
         const namesOnly = !listedBy(query) && (mode === "files" || query.length < 3);
         const [r, t] = await Promise.all([api.search(query, namesOnly ? { names: true } : {}), titledNotes(query)]);
-        if (still()) { fileHits = r.files; lineHits = r.lines; hitsFor = query; titledHits = besides(t, r.files); }
+        if (!still()) return;
+        const ranked = rankNames(query, r.files, t, recentFiles());
+        const similar = ranked.files.length || r.lines.length ? [] : await suggestionsFor(query, still);
+        if (!still()) return;
+        fileHits = ranked.files;
+        titles = ranked.titles;
+        lineHits = r.lines;
+        suggestions = similar;
+        hitsFor = query;
       }
-      catch { if (still()) { fileHits = []; lineHits = []; titledHits = []; } }
+      catch { if (still()) { fileHits = []; lineHits = []; titles = new Map(); suggestions = []; } }
       finally { if (still()) { busy = false; answered = query; } }
     });
     return () => fileSearches.stop();
@@ -216,27 +236,25 @@
   /** Where a command stands among the ones run lately; the rest after them, in their order (the sort is stable). */
   const ranAt = (ran: string[], id: string) => { const i = ran.indexOf(id); return i < 0 ? ran.length : i; };
 
-  const titledItems = (): Item[] => titledHits.map((t) => ({
-    key: `t:${t.path}`, section: "By title", title: t.title, detail: shownName(t.path), icon: fileIcon(t.path), score: 0, hl: [],
-    run: () => openPath(t.path), beside: () => openPath(t.path, undefined, { beside: true }),
-  }));
-  function fileItems(paths: string[], query: string, section: string): Item[] {
-    // rank by basename first, full path as tiebreak
-    return paths
+  function fileItems(paths: string[], query: string, section: string, ranked = false): Item[] {
+    // A server hit can match words in any order. Only filter local lists with
+    // the subsequence matcher, otherwise "guide stars" loses "Stars guide".
+    return (ranked ? paths.slice(0, 40) : paths)
       .map((p) => {
         const base = basename(p);
         const mb = fuzzy(query, base), mp = fuzzy(query, p);
         const s = Math.max(mb ? mb.score + 50 : -Infinity, mp ? mp.score : -Infinity);
         return { p, base, s: query ? s : 0, hl: mb?.indices ?? [] };
       })
-      .filter((x) => x.s > -Infinity)
-      .sort((a, b) => (query ? b.s - a.s : 0))
+      .filter((x) => ranked || x.s > -Infinity)
+      .sort((a, b) => (query && !ranked ? b.s - a.s : 0))
       .slice(0, 40)
       .map(({ p, base, s, hl }) => {
         // Match the full filename, but lead with the title on narrow screens.
         const name = shownName(p);
-        const title = p.startsWith(folders[0]) && p.endsWith(".md") ? journalTitle(p) || name : name;
-        const detail = title === name ? dirOf(p) :
+        const alias = ranked && titles.get(p);
+        const title = alias || (p.startsWith(folders[0]) && p.endsWith(".md") ? journalTitle(p) || name : name);
+        const detail = alias ? name : title === name ? dirOf(p) :
           `${base.slice(0, 10)} ${base.slice(11, 19).replaceAll("-", ":")} · ${projectOf(p)}`;
         return {
           key: `f:${p}`, section, title, path: p, detail, icon: fileIcon(p), score: s,
@@ -284,7 +302,7 @@
         // has answered, so Enter typed early never creates what was about to be found
         const called = (f: Item) => !!f.path && [basename(f.path), shownName(f.path)].some((n) => n.toLowerCase() === query.toLowerCase());
         const create: Item[] = hitsFor !== query || found.some(called) || /[\\/]/.test(query) ? [] : [{ key: "f:new", section: "New", title: `Create note “${query}”`, icon: "plus", score: -1, hl: [], run: () => createNote(query) }];
-        return [...found, ...titledItems(), ...create];
+        return [...found, ...create];
       }
       case "all": {
         if (query.startsWith("#")) return headingItems(query.slice(1).trim());
@@ -328,7 +346,7 @@
           key: "cap", section: "Capture", title: `Capture “${query}”`, detail: `${captureWhat()} — or press ${keysOf("ui.palette") ?? keyText("Super+E")} again`, icon: "plus", score: -2, hl: [],
           run: () => captureNow(query),
         }] : [];
-        return query ? [...cmds.slice(0, 8), ...heads, ...files, ...titledItems(), ...lines, ...capture] : [...files, ...cmds];
+        return query ? [...cmds.slice(0, 8), ...heads, ...files, ...lines, ...capture] : [...files, ...cmds];
       }
     }
   });
@@ -583,7 +601,7 @@
           {#if i === 0 || items[i - 1].section !== it.section}
             {#if it.section}<div class="section">{it.section}</div>{/if}
           {/if}
-          <button class="item" class:sel={i === sel} onclick={() => choose(it)} onmousemove={(e) => { if (e.movementX || e.movementY) palette.sel = i; }} data-testid="palette-item" data-path={it.path} title={it.path}>
+          <button class="item" class:sel={i === sel} onclick={() => choose(it)} onfocus={() => palette.sel = i} onmousemove={(e) => { if (e.movementX || e.movementY) palette.sel = i; }} data-testid="palette-item" data-path={it.path} title={it.path}>
             <span class="ico"><Icon name={it.icon} size={15} /></span>
             <span class="title">{@html highlightMatch(it.title, it.hl)}</span>
             {#if it.detail}<span class="detail">{it.detail}</span>{/if}
@@ -594,6 +612,9 @@
           <div class="none">{palette.mode === "pick" && palette.pick?.typed ? palette.pick.placeholder : q.trim() ? (anyBusy ? "Searching…" : q.trim().startsWith("~") && !activeFilePath ? "Open a note first to inspect its backlinks" : "No matches") : palette.mode === "url" ? "Type an address" : "Start typing"}</div>
         {/each}
       </div>
+      {#if q.trim() && items[sel]?.path && items[sel].key.startsWith("f:")}
+        <SearchPreview path={items[sel].path!} />
+      {/if}
       <div class="foot">
         {#if items[sel]?.beside}<span class="keys-only"><kbd>Ctrl</kbd><kbd>Enter</kbd> open beside</span>{/if}
         {#if palette.mode === "all" || palette.mode === "files"}

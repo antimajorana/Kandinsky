@@ -141,6 +141,24 @@
     .filter(t => !navAppIds.has(t.id) && !isPinned(t.id)));
   const showPanes = $derived(tabs.layout === "vertical" && openPanes.length > 0);
 
+  // These lists keep clipped rows mounted. Only visible rows may subscribe
+  // to the icon cache, or evicting an off-screen icon requests it again.
+  const iconRows = new WeakMap<Element, (visible: boolean) => void>();
+  const iconObserver = new IntersectionObserver(entries => {
+    for (const entry of entries) iconRows.get(entry.target)?.(entry.isIntersecting);
+  });
+  function sidebarIcon() {
+    let visible = $state(false);
+    return {
+      observe(node: Element) {
+        iconRows.set(node, shown => { visible = shown; });
+        iconObserver.observe(node);
+        return () => { iconObserver.unobserve(node); iconRows.delete(node); };
+      },
+      read(path?: string) { return visible && path ? getNoteIcon(path) : null; },
+    };
+  }
+
   function onPaneMenu(e: MouseEvent, t: { id: string; path?: string; kind?: string }) {
     e.preventDefault();
     e.stopPropagation();
@@ -554,9 +572,11 @@
         {#if wide}<div class="sec-row"><span class="sec-label">Pinned</span></div>{/if}
         <div class="pins-list" role="listbox" aria-label="Pinned tabs" data-testid="pins">
           {#each pinnedItems as p (p.id)}
-            {@const customIcon = p.path ? getNoteIcon(p.path) : null}
+            {@const icon = sidebarIcon()}
+            {@const customIcon = icon.read(p.path)}
             <div class="pin-row" role="presentation">
               <button
+                {@attach icon.observe}
                 type="button"
                 class="pin"
                 class:active={p.active}
@@ -609,14 +629,15 @@
           {#if panesOpen}
             <div class="panes-list">
               {#each openPanes as t (t.id)}
-                {@const customIcon = t.path ? getNoteIcon(t.path) : null}
+                {@const icon = sidebarIcon()}
+                {@const customIcon = icon.read(t.path)}
                 {@const paneActive = t.id === tabs.active}
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <div class="pane-row" class:active={paneActive} class:split-shown={t.shown && !paneActive}
                   onmousedown={(e) => { if (e.button === 1) e.preventDefault(); }}
                   onauxclick={(e) => { if (e.button === 1) { e.preventDefault(); closeTab(t.id); } }}
                   oncontextmenu={(e) => onPaneMenu(e, t)}>
-                  <button type="button" class="pane-main" data-tab-id={t.id} aria-current={paneActive ? "page" : undefined}
+                  <button {@attach icon.observe} type="button" class="pane-main" data-tab-id={t.id} aria-current={paneActive ? "page" : undefined}
                     onclick={() => activate(t.id)} title={t.tip}>
                     <span class="nav-left">
                       {#if customIcon}<span class="fav-glyph">{customIcon}</span>{:else}<Icon name={t.icon} size={13} />{/if}
@@ -635,8 +656,9 @@
         {:else}
           <div class="panes-mini" role="group" aria-label="Open tabs">
             {#each openPanes as t (t.id)}
-              {@const customIcon = t.path ? getNoteIcon(t.path) : null}
-              <button type="button" class="pane-mini-btn" class:active={t.id === tabs.active} data-tab-id={t.id}
+              {@const icon = sidebarIcon()}
+              {@const customIcon = icon.read(t.path)}
+              <button {@attach icon.observe} type="button" class="pane-mini-btn" class:active={t.id === tabs.active} data-tab-id={t.id}
                 title={t.tip} aria-label={t.title} onclick={() => activate(t.id)} oncontextmenu={(e) => onPaneMenu(e, t)}>
                 {#if customIcon}<span class="fav-glyph">{customIcon}</span>{:else}<Icon name={t.icon} size={14} />{/if}
               </button>
@@ -655,10 +677,11 @@
         {#if favOpen}
           <div class="fav-list">
             {#each bookmarks.list as b, idx (`${idx}:${bookmarkDetail(b)}`)}
-              {@const customIcon = b.target.kind === "file" ? getNoteIcon(b.target.path) : null}
+              {@const icon = sidebarIcon()}
+              {@const customIcon = b.target.kind === "file" ? icon.read(b.target.path) : null}
               {@const favActive = b.target.kind === "file" && context.active?.path === b.target.path}
               <!-- svelte-ignore a11y_no_static_element_interactions -->
-              <div class="fav-item" ondragover={(e) => { if (draggedFavorite) e.preventDefault(); }} ondrop={(e) => dropFavorite(e, b)}><button class="nav-row fav-row" draggable="true" ondragstart={(e) => { draggedFavorite = b; e.dataTransfer?.setData("text/plain", bookmarkTitle(b)); }} ondragend={() => { draggedFavorite = null; }} class:active={favActive} onclick={() => void openBookmark(b)} oncontextmenu={(e) => onFavMenu(e, b)} title={bookmarkDetail(b)}>
+              <div class="fav-item" ondragover={(e) => { if (draggedFavorite) e.preventDefault(); }} ondrop={(e) => dropFavorite(e, b)}><button {@attach icon.observe} class="nav-row fav-row" draggable="true" ondragstart={(e) => { draggedFavorite = b; e.dataTransfer?.setData("text/plain", bookmarkTitle(b)); }} ondragend={() => { draggedFavorite = null; }} class:active={favActive} onclick={() => void openBookmark(b)} oncontextmenu={(e) => onFavMenu(e, b)} title={bookmarkDetail(b)}>
                 <span class="nav-left">
                   {#if customIcon}<span class="fav-glyph">{customIcon}</span>{:else}<Icon name={bookmarkIcon(b)} size={14} />{/if}
                   <span class="trunc">{bookmarkTitle(b)}</span>

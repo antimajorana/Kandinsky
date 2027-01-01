@@ -6,8 +6,8 @@ if (-not $IsWindows -or $env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'W
     throw 'The upgrade check requires a disposable Windows Actions runner.'
 }
 
-$baseline = '0.11.0-beta.3'
-$expectedHash = 'c474abea2ae8887f70b1230c1856f371c7eb01a5789d53adf24e34233bd3feac'
+$baseline = '1.0.0'
+$expectedHash = '64c53fc95371f60a7eefd231ed03ddc3ba646ce19bfd08b6ecc369343aea036a'
 $version = (Get-Content -Raw -LiteralPath 'ui/package.json' | ConvertFrom-Json).version
 if ($version -notmatch '^[1-9]\d*\.\d+\.\d+(-beta\.\d+)?$' -or
     ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version")) {
@@ -53,7 +53,7 @@ $url = "https://github.com/antimajorana/Kandinsky/releases/download/v$baseline/$
 curl.exe --fail --location --silent --show-error --proto '=https' --proto-redir '=https' `
     --connect-timeout 20 --max-time 120 --retry 3 --retry-all-errors --retry-max-time 240 --output $previous $url
 if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $previous -Algorithm SHA256).Hash -ne $expectedHash) {
-    throw 'Failed to download and verify the published beta. No installer was run.'
+    throw 'Failed to download and verify the previous stable release. No installer was run.'
 }
 Install-KandinskyPackage $previous $baseline
 $originalApp = (Get-FileHash -LiteralPath $desktop -Algorithm SHA256).Hash
@@ -81,7 +81,7 @@ Test-KandinskyWorkspace
 if ($LASTEXITCODE -ne 0) { throw 'The published CLI could not create a capture.' }
 $logs = @(Get-ChildItem -LiteralPath (Join-Path $vault 'journal/daily') -File -Filter '*.md' -Recurse)
 if ($logs.Count -ne 1 -or (Get-Content -LiteralPath $logs[0].FullName -Raw) -cnotmatch 'Check the train times') {
-    throw 'The custom log folder did not receive the beta capture.'
+    throw 'The custom log folder did not receive the previous capture.'
 }
 $before = @(
     foreach ($path in '.kandinsky/config.toml','notes/Current plans.md','notes/Packing.md','media/map.svg','Plans.base') {

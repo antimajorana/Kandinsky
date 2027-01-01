@@ -7,6 +7,8 @@ mod background;
 mod browser;
 #[cfg(windows)]
 mod web_tabs;
+#[cfg(windows)]
+mod updates;
 mod tray;
 #[cfg(target_os = "linux")]
 mod tablet;
@@ -663,7 +665,9 @@ fn main() -> anyhow::Result<()> {
 
     let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
     #[cfg(windows)]
-    let builder = builder.invoke_handler(tauri::generate_handler![webauthn_get, web_tabs::native_web, schedule_reminders]);
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        webauthn_get, web_tabs::native_web, schedule_reminders, updates::download_update, updates::cancel_update, updates::show_update,
+    ]);
     #[cfg(not(windows))]
     let builder = builder.invoke_handler(tauri::generate_handler![webauthn_get]);
     #[cfg(target_os = "macos")]
@@ -681,7 +685,10 @@ fn main() -> anyhow::Result<()> {
             webauthn_capability(app, "signin-*");
             browser::prepare(&handle, kandinsky_core::config::Config::load(&vault).map(|c| c.web).unwrap_or_default());
             #[cfg(windows)]
-            web_tabs::allow(app, &url)?;
+            {
+                web_tabs::allow(app, &url)?;
+                updates::allow(app, &core)?;
+            }
             let spec = MainSpec { home: url.clone(), core: core.clone(), vault: vault.clone(), frames };
             let open_main: background::OpenMain = Box::new(move |app, open| {
                 let mut to = fresh_link().and_then(|l| l.parse::<tauri::Url>().ok()).unwrap_or_else(|| spec.home.clone());
@@ -729,7 +736,10 @@ fn main() -> anyhow::Result<()> {
         })
         .on_window_event(|window, event| match (window.label(), event) {
             #[cfg(windows)]
-            (label, tauri::WindowEvent::Destroyed) => web_tabs::forget_window(label),
+            (label, tauri::WindowEvent::Destroyed) => {
+                updates::cancel_for(label);
+                web_tabs::forget_window(label);
+            }
             (MAIN_WINDOW, tauri::WindowEvent::CloseRequested { api, .. }) => {
                 if SHELL.get().is_some_and(|s| s.close_requested()) {
                     api.prevent_close();
@@ -862,6 +872,7 @@ impl MainSpec {
         #[cfg(windows)]
         let main = main.on_page_load(|view, load| {
             if load.event() == tauri::webview::PageLoadEvent::Started {
+                updates::cancel_for(view.label());
                 web_tabs::forget_window(view.label());
             }
         });

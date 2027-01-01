@@ -1,6 +1,7 @@
 // Notecraft-inspired custom folder colors (`.kandinsky/folder-colors.json`) + lightweight per-note `icon:`
 // frontmatter cache for the unified Notion-style vault page tree. Keeps Markdown syntax 100% untouched.
 import { SvelteMap } from "svelte/reactivity";
+import { untrack } from "svelte";
 import { api } from "./api";
 import { folderTint, type FolderTint } from "./oracle-explorer.svelte";
 import { reloadOnChange } from "./reload-on-change";
@@ -83,11 +84,13 @@ export function initFolderColors(): () => void {
     if (!e.paths.length) {
       noteIcons.clear();
       pendingIcons.clear();
+      refreshPending++;
       return;
     }
     for (const p of e.paths) {
       const np = normPath(p);
       if (touches([np], (x) => /\.(md|markdown)$/i.test(x))) {
+        if (pendingIcons.delete(np)) refreshPending++;
         noteIcons.delete(np);
       }
     }
@@ -136,7 +139,30 @@ export function resolveFolderTint(path: string | undefined): FolderTint | null {
 // --- Lightweight per-note `icon:` frontmatter cache ------------------------------------------------
 
 const noteIcons = new SvelteMap<string, string>(); // "" means checked & none
-const pendingIcons = new Set<string>();
+const pendingIcons = new Map<string, symbol>();
+let refreshPending = $state(0);
+const ICON_LIMIT = 2048;
+const HEADER_BYTES = 16 * 1024;
+
+function cacheIcon(path: string, value: string) {
+  untrack(() => {
+    if (noteIcons.size >= ICON_LIMIT && !noteIcons.has(path)) {
+      const oldest = noteIcons.keys().next().value;
+      if (oldest !== undefined) noteIcons.delete(oldest);
+    }
+    noteIcons.set(path, value);
+  });
+}
+
+async function loadIcon(path: string, size?: number) {
+  if (size === undefined || size > HEADER_BYTES) {
+    const { text, whole } = await api.rawHead(path, HEADER_BYTES);
+    // A very long YAML header still needs its closing marker.
+    if (whole || !/^---\r?\n/.test(text) || /\n(?:---|\.\.\.)\r?\n/.test(text)) return extractFrontmatterIcon(text);
+  }
+  // A tree row is already a known file. Avoid an existence probe on each read.
+  return extractFrontmatterIcon((await api.file(path)).text);
+}
 
 export function extractFrontmatterIcon(text: string): string {
   const m = /^---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)(?:\r?\n|$)/.exec(text);
@@ -153,27 +179,26 @@ export function extractFrontmatterIcon(text: string): string {
 export function setCachedNoteIcon(path: string, icon: string | null | undefined): void {
   const np = normPath(path);
   if (!np) return;
-  noteIcons.set(np, (icon ?? "").trim());
+  pendingIcons.delete(np);
+  cacheIcon(np, (icon ?? "").trim());
 }
 
 /** Reactive lookup of a Markdown note's `icon:` frontmatter property for tree rows. */
-export function getNoteIcon(path: string, load = true): string | null {
+export function getNoteIcon(path: string, load = true, size?: number): string | null {
   if (!/\.(md|markdown)$/i.test(path)) return null;
   const np = normPath(path);
   const cached = noteIcons.get(np);
   if (cached !== undefined) return cached || null;
+  // An in-flight first read has no map entry to invalidate on a file change.
+  void refreshPending;
   if (load && !pendingIcons.has(np) && pendingIcons.size < 64) {
-    pendingIcons.add(np);
-    void readText(np)
-      .then((txt) => {
-        noteIcons.set(np, txt ? extractFrontmatterIcon(txt) : "");
-      })
-      .catch(() => {
-        noteIcons.set(np, "");
-      })
-      .finally(() => {
-        pendingIcons.delete(np);
-      });
+    const token = Symbol();
+    pendingIcons.set(np, token);
+    void loadIcon(np, size).catch(() => "").then(icon => {
+      if (pendingIcons.get(np) !== token) return;
+      pendingIcons.delete(np);
+      cacheIcon(np, icon);
+    });
   }
   return null;
 }
