@@ -8,9 +8,11 @@
   import { saveDraftCopy } from "../lib/recovery-center";
   import { open, openPath } from "../lib/dock";
   import { shownPath } from "../lib/paths";
+  import { frontmatterOf } from "../lib/property-model";
   import { app, toast } from "../lib/state.svelte";
   import { bytes, errReason } from "../lib/text";
   import { pageHistoryModal, closePageHistory } from "../lib/page-history.svelte";
+  import { describeLines, historyLines, previewSelection } from "../lib/history-selection";
   import type { PageHistoryList } from "../lib/gen/PageHistoryList";
   import type { PageHistoryEntry } from "../lib/gen/PageHistoryEntry";
   import type { PageHistoryDetail } from "../lib/gen/PageHistoryDetail";
@@ -33,6 +35,8 @@
   let loadingDetail = $state(false);
   let savingSnapshot = $state(false);
   let restoring = $state(false);
+  let choosing = $state(false);
+  let chosen = $state<number[]>([]);
   let errorMsg = $state("");
 
   let listSeq = 0;
@@ -123,14 +127,38 @@
     return rows;
   }
 
+  // Avoid mounting tens of thousands of cells for large rewrites.
+  const largePatch = $derived((detail?.unified_diff.split("\n", 4001).length ?? 0) > 4000);
+  const canSplit = $derived(!!detail?.unified_diff && !largePatch);
+  const view = $derived(mode === "split" && !canSplit ? "unified" : mode);
   const splitRows = $derived(detail ? buildSplitRows(detail) : []);
-  const previewLines = $derived(detail ? detail.old_text.replace(/\r\n/g, "\n").split("\n") : []);
   const identical = $derived(detail ? detail.old_text === detail.current_text : false);
+  const locked = $derived(!!detail && /\.(md|markdown)$/i.test(detail.path) &&
+    String(frontmatterOf(detail.current_text)?.data?.locked ?? "").toLowerCase() === "true");
+  const savedLines = $derived(historyLines(detail?.old_text ?? ""));
+  const currentLines = $derived(historyLines(detail?.current_text ?? ""));
+  const parts = $derived(detail?.parts ?? []);
+  const picked = $derived(parts.filter((_, i) => chosen.includes(i)));
+  const previewText = $derived(choosing ? previewSelection(savedLines, currentLines, picked) : detail?.old_text ?? "");
+  const canSave = $derived(ready && (!choosing || picked.length > 0));
+  const busy = $derived(savingSnapshot || restoring || loadingList);
+  function choose(on: boolean) {
+    choosing = on;
+    chosen = [];
+    mode = "unified";
+  }
+  function resetComparison() {
+    detailSeq++;
+    warning = "";
+    detail = null;
+    loadingDetail = false;
+    if (choosing) choose(false);
+  }
 
   async function selectEntry(entry: PageHistoryEntry): Promise<void> {
     const path = pageHistoryModal.path;
     if (!path) return;
-    warning = "";
+    resetComparison();
     selectedKey = entryKey(entry);
     const seq = ++detailSeq;
     loadingDetail = true;
@@ -154,6 +182,7 @@
       const res = await api.pageHistory(path);
       if (seq !== listSeq) return;
       list = res;
+      if (preferKey) filter = "all";
       if (!res.git_repo && filter === "git") filter = "all";
       if (res.entries.length === 0) { selectedKey = null; detail = null; return; }
       if (preferKey) {
@@ -170,7 +199,7 @@
         if (seq !== listSeq || dSeq !== detailSeq) return;
         const zeroDiff = d0.added === 0 && d0.removed === 0 && d0.old_text === d0.current_text;
         if (zeroDiff && res.entries.length > 1) await selectEntry(res.entries[1]);
-        else detail = d0;
+        else { resetComparison(); detail = d0; }
       } finally {
         if (dSeq === detailSeq) loadingDetail = false;
       }
@@ -183,7 +212,11 @@
 
   async function saveSnapshotNow(): Promise<void> {
     const path = pageHistoryModal.path;
-    if (!path || savingSnapshot) return;
+    if (!path || busy) return;
+    if (hasUnsavedEdits(path)) {
+      toast("Save your edits first", "Snapshots capture the file on disk.", "info");
+      return;
+    }
     savingSnapshot = true;
     try {
       const snap = await api.createPageSnapshot(path);
@@ -196,19 +229,26 @@
     }
   }
 
+  function hasUnsavedEdits(path: string) {
+    return getDock()?.panels.some(panel => app.dirty[panel.id] && panel.params?.path === path);
+  }
+
   async function restoreSelected(): Promise<void> {
     const path = pageHistoryModal.path;
-    if (!path || !selected || !ready || !detail?.tag || warning) return;
-    if (getDock()?.panels.some(panel => app.dirty[panel.id] && panel.params?.path === path)) {
+    if (!path || !selected || !canSave || !detail?.tag || warning || locked) return;
+    if (hasUnsavedEdits(path)) {
       warning = "This note has unsaved edits. Save them before restoring a version.";
       return;
     }
     const cb = pageHistoryModal.onRestored;
     restoring = true;
     try {
-      const res = await api.restorePageHistory(path, selected.source, selected.id, detail.tag);
+      const { source, id } = selected;
+      const res = choosing
+        ? await api.restorePageChanges({version:{path,source,id}, parts:picked}, detail.tag)
+        : await api.restorePageHistory(path, source, id, detail.tag);
       cb?.(res);
-      toast("Version restored", `${shownPath(path)} (previous version snapshotted)`, "success");
+      toast(choosing ? "Selected changes restored" : "Version restored", shownPath(path), "success");
       handleClose();
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
@@ -220,10 +260,10 @@
   }
 
   async function savePreview() {
-    if (!ready || !detail) return;
+    if (!canSave || !detail) return;
     restoring = true;
     try {
-      const path = await saveDraftCopy(detail.path, detail.old_text);
+      const path = await saveDraftCopy(detail.path, previewText);
       handleClose();
       openPath(path);
       toast("Saved a copy", path, "success");
@@ -235,7 +275,8 @@
   function setFilter(next: FilterKind): void {
     filter = next;
     const vis = next === "all" ? (list?.entries ?? []) : (list?.entries ?? []).filter((e) => e.source === next);
-    if (vis.length > 0 && !vis.some((e) => entryKey(e) === selectedKey)) void selectEntry(vis[0]);
+    if (!vis.length) { selectedKey = null; resetComparison(); }
+    else if (!vis.some((e) => entryKey(e) === selectedKey)) void selectEntry(vis[0]);
   }
 
   function handleClose(): void { closePageHistory(); onclose?.(); }
@@ -249,20 +290,22 @@
 </script>
 
 {#if pageHistoryModal.open}
-  <Dialog label="Version history" center onclose={handleClose} testid="page-history-modal">
+  <Dialog label="Version history" center onclose={() => { if (!restoring) handleClose(); }} testid="page-history-modal">
     <div class="hist-modal">
       <header class="hist-top">
         <div class="hist-title">
           <Icon name="clock" size={16} />
-          <strong>Version History</strong>
+          <strong>Version history</strong>
           <span class="hist-path" title={pageHistoryModal.path}>{shownPath(pageHistoryModal.path)}</span>
         </div>
         <div class="hist-top-actions">
-          <button type="button" class="ghost-btn" onclick={() => { open({ kind: "git" }); handleClose(); }}>
+          {#if list?.git_repo}
+          <button type="button" class="ghost-btn git-pane" disabled={busy} onclick={() => { open({ kind: "git" }); handleClose(); }}>
             <Icon name="git" size={13} />
             <span>Open Git pane</span>
           </button>
-          <button type="button" class="icon-btn" aria-label="Close version history" onclick={handleClose}>
+          {/if}
+          <button type="button" class="icon-btn" disabled={restoring} aria-label="Close version history" onclick={handleClose}>
             <Icon name="close" size={15} />
           </button>
         </div>
@@ -272,18 +315,18 @@
         <!-- Left timeline column (260px) -->
         <aside class="hist-left">
           <div class="hist-left-bar">
-            <div class="filter-pills" role="tablist" aria-label="History source filter">
-              <button type="button" class="pill" class:active={filter === "all"} onclick={() => setFilter("all")}>All</button>
-              <button type="button" class="pill" class:active={filter === "snapshot"} onclick={() => setFilter("snapshot")}>Snapshots</button>
-              {#if list?.git_repo}
-                <button type="button" class="pill" class:active={filter === "git"} onclick={() => setFilter("git")}>Git</button>
-              {/if}
-            </div>
+            {#if list?.git_repo}
+              <div class="filter-pills" role="group" aria-label="History source filter">
+                <button type="button" class="pill" disabled={busy} aria-pressed={filter === "all"} onclick={() => setFilter("all")}>All</button>
+                <button type="button" class="pill" disabled={busy} aria-pressed={filter === "snapshot"} onclick={() => setFilter("snapshot")}>Snapshots</button>
+                <button type="button" class="pill" disabled={busy} aria-pressed={filter === "git"} onclick={() => setFilter("git")}>Git</button>
+              </div>
+            {/if}
             <button
               type="button"
               class="snap-btn"
               data-testid="history-save-snapshot-btn"
-              disabled={savingSnapshot || loadingList}
+              disabled={busy || choosing}
               onclick={() => void saveSnapshotNow()}
             >
               <Icon name="plus" size={13} />
@@ -299,9 +342,9 @@
             {:else}
               {#each filteredEntries as entry (entryKey(entry))}
                 {@const active = selectedKey === entryKey(entry)}
-                <button type="button" class="entry-row" class:active data-testid="history-entry-row" onclick={() => void selectEntry(entry)}>
+                <button type="button" class="entry-row" class:active disabled={busy} aria-pressed={active} data-testid="history-entry-row" onclick={() => void selectEntry(entry)}>
                   <div class="entry-top">
-                    <span class="src-badge" class:git={entry.source === "git"}>{entry.source === "git" ? "Git" : "Snapshot"}</span>
+                    <span class="src-badge" class:git={entry.source === "git"}>{entry.source === "git" ? "Git" : "Local"}</span>
                     <span class="entry-rel" title={formattedTime(entry.time)}>{relativeTime(entry.time)}</span>
                   </div>
                   <div class="entry-label">{entry.label || (entry.source === "git" ? entry.id.slice(0, 7) : "Local snapshot")}</div>
@@ -321,43 +364,34 @@
           <div class="diff-toolbar">
             <div class="diff-summary">
               {#if selected}
-                <span class="src-badge" class:git={selected.source === "git"}>
-                  {selected.source === "git" ? `Git ${selected.id.slice(0, 7)}` : "Snapshot"}
-                </span>
-                <span class="sel-label">{selected.label || formattedTime(selected.time)}</span>
-                {#if detail}
+                <span class="sel-label">{choosing ? "Restore selected changes" : selected.label || formattedTime(selected.time)}</span>
+                {#if choosing}
+                  <span class="muted-note" aria-live="polite">{picked.length} of {parts.length}</span>
+                {:else if detail?.unified_diff}
                   <span class="diff-stats"><span class="st-add">+{detail.added}</span> <span class="st-del">−{detail.removed}</span></span>
                 {/if}
               {:else}
-                <span class="muted-note">Select a version on the left</span>
+                <span class="muted-note">Select a version</span>
               {/if}
             </div>
 
-            <div class="toolbar-right">
+            {#if detail}
               <div class="seg-toggle" role="group" aria-label="Diff view mode">
-                <button type="button" class:active={mode === "unified"} data-testid="history-mode-unified" onclick={() => (mode = "unified")}>Unified</button>
-                <button type="button" class:active={mode === "split"} data-testid="history-mode-split" onclick={() => (mode = "split")}>Side-by-side</button>
-                <button type="button" class:active={mode === "preview"} data-testid="history-mode-preview" onclick={() => (mode = "preview")}>Preview text</button>
+                <button type="button" aria-pressed={view === "unified"} data-testid="history-mode-unified" onclick={() => (mode = "unified")}>{choosing ? "Choose changes" : "Unified"}</button>
+                {#if !choosing && canSplit}
+                  <button type="button" aria-pressed={mode === "split"} data-testid="history-mode-split" onclick={() => (mode = "split")}>Side-by-side</button>
+                {/if}
+                <button type="button" aria-pressed={mode === "preview"} data-testid="history-mode-preview" onclick={() => (mode = "preview")}>{choosing ? "Preview result" : "Preview text"}</button>
               </div>
-
-              <button
-                type="button"
-                class="restore-btn"
-                data-testid="history-restore-btn"
-                disabled={!ready || !detail?.tag || !!warning}
-                onclick={() => void restoreSelected()}
-              >
-                <Icon name="undo" size={13} />
-                <span>{restoring ? "Restoring…" : "Restore this version"}</span>
-              </button>
-            </div>
+            {/if}
           </div>
 
-          {#if detail && (warning || !detail.tag)}
+          {#if locked}
+            <div class="history-warning" role="status">This page is locked. Save a copy or unlock the page before restoring.</div>
+          {:else if detail && (warning || !detail.tag)}
             <div class="history-warning" role="alert">
               <span>{warning || "This comparison could not be verified. You can still save a separate copy."}</span>
               <button type="button" class="ghost-btn" disabled={!ready} onclick={() => selected && void selectEntry(selected)}>Refresh comparison</button>
-              <button type="button" class="ghost-btn" disabled={!ready} onclick={() => void savePreview()}>Save a copy</button>
             </div>
           {/if}
           <div class="diff-stage">
@@ -368,15 +402,46 @@
             {:else if !detail}
               <p class="empty-msg">Choose a snapshot or Git commit to compare with the current file on disk.</p>
             {:else if mode === "preview"}
-              <div class="preview-card">
-                {#each previewLines as line, idx (idx)}
-                  <div class="prev-line"><span class="ln">{idx + 1}</span><span class="code">{line}</span></div>
-                {/each}
-              </div>
+              <p class="hint">{choosing ? "Result after restoring the checked changes" : "Saved version"}</p>
+              {#if previewText}
+                <pre class="preview-card" data-testid="history-preview">{previewText}</pre>
+              {:else}
+                <p class="identical-card" data-testid="history-preview">Empty file</p>
+              {/if}
             {:else if identical}
               <div class="identical-card">Identical to current file on disk</div>
-            {:else if mode === "unified"}
-              <DiffView patch={ensureGitDiffHeader(detail.path, detail.unified_diff)} />
+            {:else if !detail.unified_diff}
+              <div class="identical-card">These versions are too large for line comparison. Preview the saved text or save it as a copy.</div>
+            {:else if choosing}
+              <p class="hint">Check the parts you want from the saved version. Everything else stays as it is on disk.</p>
+              {#each parts as [a,b,c,d], i}
+                <label class="change" class:checked={chosen.includes(i)}>
+                  <span class="change-title">
+                    <input type="checkbox" aria-label={`Restore change ${i+1}`} disabled={!ready} value={i} bind:group={chosen} />
+                    <strong>Change {i+1}</strong>
+                    <span>{a === b ? "Remove current lines" : c === d ? "Bring back missing lines" : "Replace current lines"}</span>
+                  </span>
+                  {#if c > 0 && currentLines[c-1]?.trim()}
+                    <span class="context">After {currentLines[c-1].trim().slice(0,140)}</span>
+                  {/if}
+                  <span class="comparison">
+                    <span class="change-side">
+                      <span class="lines">Saved · {describeLines(savedLines, a, b)}</span>
+                      <span class="excerpt">{savedLines.slice(a,b).join("")}</span>
+                    </span>
+                    <span class="change-side">
+                      <span class="lines">Current · {describeLines(currentLines, c, d)}</span>
+                      <span class="excerpt">{currentLines.slice(c,d).join("")}</span>
+                    </span>
+                  </span>
+                </label>
+              {/each}
+            {:else if view === "unified"}
+              {#if largePatch}
+                <pre class="preview-card">{detail.unified_diff}</pre>
+              {:else}
+                <DiffView patch={ensureGitDiffHeader(detail.path, detail.unified_diff)} />
+              {/if}
             {:else}
               <div class="split-card">
                 <div class="split-head">
@@ -406,6 +471,26 @@
               </div>
             {/if}
           </div>
+          {#if detail}
+            <footer>
+              {#if choosing}
+                <button type="button" class="ghost-btn" disabled={busy} onclick={() => choose(false)}>Cancel selection</button>
+              {:else if parts.length && detail.tag}
+                <button type="button" class="ghost-btn" disabled={!ready || !!warning} onclick={() => choose(true)}>Choose changes</button>
+              {/if}
+              <button type="button" class="ghost-btn copy-btn" disabled={!canSave} onclick={() => void savePreview()}>Save a copy</button>
+              <button
+                type="button"
+                class="restore-btn"
+                data-testid="history-restore-btn"
+                disabled={!canSave || !detail.tag || !!warning || locked}
+                onclick={() => void restoreSelected()}
+              >
+                <Icon name="undo" size={13} />
+                <span>{restoring ? "Saving…" : choosing ? "Restore selected" : "Restore this version"}</span>
+              </button>
+            </footer>
+          {/if}
         </section>
       </div>
     </div>
@@ -413,7 +498,9 @@
 {/if}
 
 <style>
-  .hist-modal { width: min(1080px, 95vw); height: min(760px, 86vh); display: flex; flex-direction: column; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-lg, 10px); box-shadow: var(--shadow-pop); overflow: hidden; }
+  .hist-modal { width: min(1080px, 100%); height: min(760px, 86dvh); display: flex; flex-direction: column; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); overflow: hidden; }
+  .hist-title strong { white-space:nowrap; }
+  button:disabled { opacity:.55; cursor:not-allowed; }
   .hist-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--bg-alt); }
   .hist-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--heading); font-size: 14px; }
   .hist-path { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 1px 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -428,7 +515,7 @@
   .filter-pills { display: flex; gap: 4px; }
   .pill { flex: 1; font-size: 11.5px; font-weight: 600; padding: 3px 7px; border-radius: 5px; color: var(--text-muted); border: 1px solid transparent; }
   .pill:hover { background: var(--bg-hover); color: var(--text); }
-  .pill.active { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+  .pill[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-strong); }
   .snap-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; width: 100%; padding: 5px 8px; border-radius: 5px; font-size: 12px; font-weight: 600; background: var(--bg-elev); color: var(--text); border: 1px solid var(--border-strong); }
   .snap-btn:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--accent); }
   .snap-btn:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -437,7 +524,7 @@
   .entry-row:hover { background: var(--bg-hover); }
   .entry-row.active { background: var(--bg-active); border-color: color-mix(in srgb, var(--accent) 42%, var(--border)); }
   .entry-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-  .src-badge { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; padding: 1px 6px; border-radius: 999px; background: var(--green-soft, rgba(60, 163, 149, 0.14)); color: var(--green); }
+  .src-badge { font-size: 11px; font-weight: 600; color: var(--text-muted); }
   .src-badge.git { background: var(--accent-soft); color: var(--accent); }
   .entry-rel { font-size: 11px; color: var(--text-faint); font-family: var(--font-mono); }
   .entry-label { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -451,13 +538,12 @@
   .st-add { color: var(--green); font-weight: 600; }
   .st-del { color: var(--red); font-weight: 600; }
   .muted-note { font-size: 12.5px; color: var(--text-muted); }
-  .toolbar-right { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .seg-toggle { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden; background: var(--bg); }
+  .seg-toggle { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden; background: var(--bg); max-width:100%; }
   .seg-toggle button { font-size: 12px; padding: 4px 9px; color: var(--text-muted); border-right: 1px solid var(--border); }
   .seg-toggle button:last-child { border-right: 0; }
   .seg-toggle button:hover { color: var(--text); background: var(--bg-hover); }
-  .seg-toggle button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-  .restore-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 6px; font-size: 12.5px; font-weight: 600; background: var(--accent); color: var(--accent-fg, #fff); }
+  .seg-toggle button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+  .restore-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 6px; font-size: 12.5px; font-weight: 600; background: var(--accent); color: var(--accent-fg); }
   .restore-btn:hover:not(:disabled) { opacity: 0.92; }
   .restore-btn:disabled { opacity: 0.5; cursor: not-allowed; }
   .history-warning { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 12px; background:var(--bg-hover); font-size:13px }
@@ -479,8 +565,48 @@
   .split-cell.del .sign { color: var(--red); }
   .split-cell.add { background: color-mix(in srgb, var(--green) 11%, transparent); }
   .split-cell.add .sign { color: var(--green); }
-  .prev-line { display: grid; grid-template-columns: 3.5em 1fr; }
+  .preview-card { padding:12px; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .hint { margin:0 0 12px; color:var(--text-muted); font-size:13px; line-height:1.55; }
+  .change { display:grid; min-width:0; gap:6px; padding:10px 12px; margin-bottom:10px; font-size:13px; cursor:pointer; border:1px solid var(--border); border-radius:var(--radius); }
+  .change:hover { background:var(--bg-hover); }
+  .change.checked { border-color:var(--accent); background:var(--accent-soft); }
+  .change-title { display:flex; flex-wrap:wrap; align-items:center; gap:8px; color:var(--text-muted); }
+  .change-title strong { color:var(--heading); }
+  .change-title input { accent-color:var(--accent); width:16px; height:16px; margin:0; }
+  .context { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:12px; color:var(--text-muted); }
+  .comparison { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:4px; }
+  .change-side { display:flex; flex-direction:column; gap:5px; min-width:0; }
+  .lines { color:var(--text-muted); font-size:12px; }
+  .excerpt { font:13px/1.5 var(--font-mono); max-height:16em; white-space:pre-wrap; overflow:auto; overflow-wrap:anywhere; }
+  footer { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 12px; border-top:1px solid var(--border); }
+  footer button { min-height:32px; }
+  .copy-btn { margin-left:auto; }
   .ln { color: var(--text-faint); text-align: right; padding-right: 8px; user-select: none; }
   .sign { text-align: center; color: var(--text-faint); user-select: none; }
   .code { white-space: pre; overflow-x: auto; padding-right: 12px; }
+  @media (max-width:760px) {
+    .hist-modal { height:calc(100dvh - 40px); }
+    .hist-columns { display:flex; flex-direction:column; }
+    .hist-right { flex:1; }
+    .hist-left { width:100%; border-right:none; border-bottom:1px solid var(--border); flex:none; }
+    .hist-left-bar { flex-direction:row; padding:5px 8px; flex-wrap:wrap; }
+    .snap-btn { width:auto; }
+    .hist-timeline { flex-direction:row; flex:auto; overflow-x:auto; }
+    .hist-timeline .empty-msg { margin:0; padding:4px; }
+    .entry-row { width:168px; flex-shrink:0; gap:3px; }
+    .entry-size,.git-pane,.diff-summary { display:none; }
+    .diff-toolbar,footer { padding:7px; gap:6px; }
+    .diff-toolbar:empty { display:none; }
+    .comparison { grid-template-columns:minmax(0,1fr); gap:8px; }
+    .hist-top { padding:7px 10px; }
+    .change { padding:10px; }
+    .change-title { gap:5px; }
+    .seg-toggle button { padding:6px; }
+  }
+  @media (max-height:520px) {
+    .hist-modal { height:calc(100dvh - 32px); }
+    .entry-meta,.entry-top { display:none; }
+    .hist-right { overflow:auto; display:block; }
+    footer { position:sticky; bottom:0; background:var(--bg); }
+  }
 </style>

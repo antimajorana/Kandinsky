@@ -35,15 +35,20 @@ test("the tree reads custom note icons when their rows come into view", async ({
   const dir = "icon-fixture";
   const notes = Array.from({length: 80}, (_,i) => `${dir}/row-${String(i).padStart(2,"0")}.md`);
   const read = new Set<string>();
+  const headersRead = new Map<string, string | undefined>();
   try {
     await put(request, notes[0]);
     await page.route("**/api/**", async route => {
       const url = new URL(route.request().url()), path = url.searchParams.get("path") ?? "";
       if (url.pathname === "/api/tree" && path === dir) {
-        return route.fulfill({ json: notes.map(p => ({name:p.slice(dir.length+1),path:p,kind:"file",ignored:false})) });
+        return route.fulfill({ json: notes.map((p,i) => ({name:p.slice(dir.length+1),path:p,kind:"file",ignored:false,size:i === 79 ? 900000 : 40})) });
       }
       if (notes.includes(path)) {
         if (url.pathname === "/api/exists") return route.fulfill({json:true});
+        if (url.pathname === "/api/raw") {
+          headersRead.set(path, route.request().headers().range);
+          return route.fulfill({status:206, headers:{"content-range":"bytes 0-16383/900000"}, body:"---\nicon: +\n---\n".padEnd(16384,"a")});
+        }
         if (url.pathname === "/api/file") {
           read.add(path);
           return route.fulfill({json:{path,text:"---\nicon: ★\n---\n",mtime:1}});
@@ -57,10 +62,39 @@ test("the tree reads custom note icons when their rows come into view", async ({
     await first.scrollIntoViewIfNeeded();
     await expect(first.locator(".custom-glyph")).toHaveText("★");
     expect(read.has(notes[79])).toBe(false);
+    expect(headersRead.has(notes[79])).toBe(false);
     await last.scrollIntoViewIfNeeded();
-    await expect(last.locator(".custom-glyph")).toHaveText("★");
+    await expect(last.locator(".custom-glyph")).toHaveText("+");
+    expect(headersRead.get(notes[79])).toBe("bytes=0-16383");
+    expect(read.has(notes[79])).toBe(false);
     expect(read.has(notes[40])).toBe(false);
   } finally { await request.post("/api/fs/trash", {headers,params:{path:dir}}); }
+});
+
+test("clipped favorites only request icons when scrolled into view", async ({page}) => {
+  const notes = Array.from({length: 96}, (_, i) => `favorite-icons/note-${i}.md`);
+  const reads: string[] = [];
+  await page.route(/\/api\/(exists|file|raw)\?/, async route => {
+    const url = new URL(route.request().url()), path = url.searchParams.get("path") ?? "";
+    if (path === ".kandinsky/bookmarks.yaml") {
+      if (url.pathname === "/api/exists") return route.fulfill({json: true});
+      return route.fulfill({json:{path, text: JSON.stringify({pins: [], bookmarks: notes}), mtime: 1}});
+    }
+    if (!notes.includes(path)) return route.continue();
+    reads.push(path);
+    return route.fulfill({status: 206, body: "---\nicon: ★\n---\n"});
+  });
+  await start(page);
+  const favorites = page.getByTestId("sidebar").locator(".fav-list .fav-row");
+  await expect(favorites).toHaveCount(notes.length);
+  await expect(favorites.first().locator(".fav-glyph")).toHaveText("★");
+  expect(reads).not.toContain(notes[95]);
+  await favorites.last().scrollIntoViewIfNeeded();
+  await expect(favorites.last().locator(".fav-glyph")).toHaveText("★");
+  expect(reads).not.toContain(notes[48]);
+  await favorites.first().scrollIntoViewIfNeeded();
+  await expect(favorites.first().locator(".fav-glyph")).toHaveText("★");
+  expect(reads.filter(path => path === notes[0])).toHaveLength(1);
 });
 
 test("the Files toolbar sorts siblings and keeps folders first", async ({ page, request }) => {

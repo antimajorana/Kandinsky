@@ -14,12 +14,32 @@ const entry = (name: string, full: string, kind: "dir" | "file") => ({ name, pat
 async function syntheticVault(page: Page) {
   const paths = Array.from({ length: COUNT }, (_, i) => path(i));
   const listing = paths.map((p) => entry(p.slice(DIR.length + 1), p, "file"));
-  await page.route("**/api/**", async (route) => {
+  // Keep the high-frequency note fixture in the browser. Routing every
+  // background request through Playwright made the driver itself grow over
+  // thousands of visits and masked the real time spent switching notes.
+  await page.addInitScript(dir => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const request = input instanceof Request ? input : undefined;
+      const url = new URL(request?.url ?? String(input), document.baseURI);
+      if (url.origin === location.origin && (init?.method ?? request?.method ?? "GET") === "GET") {
+        const path = url.searchParams.get("path") ?? "";
+        if (path.startsWith(dir + "/")) {
+          if (url.pathname === "/api/file") return Response.json({path, text: "# Synthetic " + path + "\n\nBenchmark note.\n", mtime: 1_700_000_000_000});
+          if (url.pathname === "/api/raw") {
+            const text = "# Synthetic " + path + "\n\nBenchmark note.\n";
+            return new Response(text, {status:206, headers:{"Content-Range":"bytes 0-" + (text.length-1) + "/" + text.length}});
+          }
+          if (url.pathname === "/api/exists") return Response.json(true);
+        }
+        if (url.pathname === "/api/exists" && path === ".kandinsky/cache/layout.json") return Response.json(false);
+      }
+      return fetch(input, init);
+    };
+  }, DIR);
+  await page.route(/\/api\/(tree|files|search)(?:\?|$)/, async (route) => {
     const request = route.request(), url = new URL(request.url());
     if (request.method() !== "GET") return route.continue();
-    // Both cases share the test vault. Don't restore editor tabs left behind
-    // by the first measurement when establishing the soak's baseline.
-    if (url.pathname === "/api/exists" && url.searchParams.get("path") === ".kandinsky/cache/layout.json") return route.fulfill({ json: false });
     if (url.pathname === "/api/tree") {
       const folder = url.searchParams.get("path") || "";
       if (folder === DIR) return route.fulfill({ json: listing });
@@ -34,11 +54,6 @@ async function syntheticVault(page: Page) {
       const original = await response.json() as string[];
       return route.fulfill({ response, json: [...original, ...paths] });
     }
-    if (url.pathname === "/api/file") {
-      const p = url.searchParams.get("path") || "";
-      if (p.startsWith(`${DIR}/`)) return route.fulfill({ json: { path: p, text: `# Synthetic ${p}\n\nBenchmark note.\n`, mtime: 1_700_000_000_000 } });
-    }
-    if (url.pathname === "/api/exists" && (url.searchParams.get("path") || "").startsWith(DIR)) return route.fulfill({ json: true });
     if (url.pathname === "/api/search") {
       const q = (url.searchParams.get("q") || "").toLowerCase();
       return route.fulfill({ json: { files: q ? paths.filter((p) => p.toLowerCase().includes(q)).slice(0, 100) : [], lines: [], counts: {} } });
@@ -127,6 +142,8 @@ test("50k synthetic entries: startup, navigation, search and tree scrolling", as
   await search.getByLabel("Search", { exact: true }).fill("record-00001");
   await expect(search.locator(".file-hit").filter({ hasText: "record-00001" }).first()).toBeVisible({ timeout: 60_000 });
   const searchTime = (await frame(page)) - beforeSearch;
+  await search.getByLabel("Search", {exact:true}).fill("recrod-49999");
+  await expect(search.locator(".suggestion.sel")).toHaveAttribute("data-path", path(49_999), {timeout: 60_000});
   console.log(`[perf] ${browserName} synthetic 50k (API fixture; ${cdp ? "CPU 4×" : "unthrottled"}; single run): ` +
     `Home ${startup.toFixed(0)} ms (JS heap ${startupHeap ?? "unavailable"} MiB); keyboard open ${open.toFixed(0)} ms; switch ${switching.toFixed(0)} ms; ` +
     `search UI ${searchTime.toFixed(0)} ms; 120 scroll frames ${scroll.elapsed.toFixed(0)} ms, ` +
@@ -155,6 +172,7 @@ test("long session in a 50k-note workspace", async ({page,context,browserName}, 
   const interval = Math.min(60_000, Math.max(1000, minutes * 6000));
   const initial: number[] = [], recent: number[] = [];
   const initialNodes: number[] = [], recentNodes: number[] = [];
+  const latency: number[] = [];
   try {
     do {
       // Batch repeated actions in the browser so a multi-hour run does not
@@ -164,7 +182,7 @@ test("long session in a 50k-note workspace", async ({page,context,browserName}, 
         const n = rounds + i;
         return { name: path(n % 2 ? (n * 7919) % COUNT : n % 5), click: n % 2 === 0 };
       });
-      rounds += await page.evaluate(async ({batch, remaining}) => {
+      const times = await page.evaluate(async ({batch, remaining}) => {
         const api = (window as unknown as {__kandinsky: {
           open(path: string): void; close(id: string): void; panes(): {id: string; active: boolean}[];
         }}).__kandinsky;
@@ -176,8 +194,9 @@ test("long session in a 50k-note workspace", async ({page,context,browserName}, 
           }
         };
         const deadline = performance.now() + remaining;
-        let done = 0;
+        const times: number[] = [];
         for (const {name, click} of batch) {
+          const begin = performance.now();
           const before = new Set(api.panes().map(p => p.id));
           if (click) {
             const row = () => document.querySelector<HTMLElement>(`.tree-scroll [data-path="${name}"]`);
@@ -192,11 +211,13 @@ test("long session in a 50k-note workspace", async ({page,context,browserName}, 
           if (!panel) throw new Error("Missing active editor tab for " + name);
           api.close(panel.id);
           await until(() => !editor() && api.panes().length === before.size, "Editor not released for " + name);
-          done++;
+          times.push(Math.round(performance.now() - begin));
           if (performance.now() >= deadline) break;
         }
-        return done;
+        return times;
       }, {batch, remaining: stop - Date.now()});
+      rounds += times.length;
+      latency.push(...times);
       await expect(page.getByText("Finish the GW notes.").first()).toBeVisible();
       const rows = await tree.locator("[data-path]").count();
       expect(rows).toBeLessThan(150);
@@ -206,7 +227,11 @@ test("long session in a 50k-note workspace", async ({page,context,browserName}, 
       await cdp?.send("HeapProfiler.collectGarbage");
       const heapMiB = cdp ? Math.round((await cdp.send("Runtime.getHeapUsage")).usedSize / 1048576) : null;
       const dom = await cdp?.send("Memory.getDOMCounters");
-      const sample = { elapsedMs: lastSample - started, rounds, rows, heapMiB, ...dom };
+      latency.sort((a,b) => a-b);
+      const sample = { elapsedMs: lastSample - started, rounds, rows, heapMiB, ...dom,
+        cycleMedianMs: latency[Math.floor(latency.length * .5)], cycleP95Ms: latency[Math.floor(latency.length * .95)],
+        driverMiB: Math.round(process.memoryUsage().rss / 1048576) };
+      latency.length = 0;
       appendFileSync(report, JSON.stringify(sample) + "\n");
       console.log("[perf] endurance", sample);
       if (dom) {

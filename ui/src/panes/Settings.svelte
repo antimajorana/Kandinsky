@@ -101,6 +101,7 @@
   const deviceOptions = $derived([
     ...(!phone.on ? [
       { title: "Workspace theme", terms: "workspace theme style layout appearance notion obsidian folio kandinsky icons rail design", target: ".workspace-themes input:checked" },
+      ...(!settings.config?.ui.obsidian_theme ? [{ title: "My themes", terms: "custom theme themes create save share import export appearance preset presets", target: ".my-themes" }] : []),
       { title: "Compact navigation", terms: "density compact sidebar tabs smaller navigation", target: "#compact-navigation" },
       { title: "Focus on one pane", terms: "focus on one pane split distraction free zen mode reading writing f11", target: "#focus-single-pane" },
     ] : []),

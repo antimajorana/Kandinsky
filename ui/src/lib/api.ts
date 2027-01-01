@@ -271,8 +271,8 @@ export const api = {
     return res.blob();
   },
   /** A file's first `n` bytes as text, and whether that is all of it (an empty file: an error, there is no range). */
-  rawHead: async (path: RelPath, n: number): Promise<{ text: string; whole: boolean }> => {
-    const res = await fetch(url("/api/raw", { path }), { headers: { "x-kandinsky": "1", range: `bytes=0-${n - 1}` } });
+  rawHead: async (path: RelPath, n: number, signal?: AbortSignal): Promise<{ text: string; whole: boolean }> => {
+    const res = await fetch(url("/api/raw", { path }), { headers: { "x-kandinsky": "1", range: `bytes=0-${n - 1}` }, signal });
     if (!res.ok) throw new ApiError(res.status, `GET /api/raw: ${res.status}`);
     const bytes = new Uint8Array(await res.arrayBuffer());
     const total = Number(res.headers.get("content-range")?.split("/")[1] ?? bytes.length);
@@ -504,6 +504,8 @@ export const api = {
   /** Restore `path` to a snapshot or Git commit (snapshots current text first). */
   restorePageHistory: (path: RelPath, source: import("./gen/HistorySource").HistorySource, id: string, ifMatch: string) =>
     request<import("./gen/PageHistoryRestored").PageHistoryRestored>("POST", "/api/history/restore", { body: { path, source, id }, ifMatch }),
+  restorePageChanges: (selection: import("./gen/PageHistorySelection").PageHistorySelection, ifMatch: string) =>
+    request<import("./gen/PageHistoryRestored").PageHistoryRestored>("POST", "/api/history/restore-parts", { body: selection, ifMatch }),
   /** Import a `.zip` / `.one` / `.html` / `.md` / `.csv` archive or file by raw bytes. */
   importArchive: async (data: Blob, opts: { format?: import("./gen/ImportFormat").ImportFormat; target_dir?: string; filename?: string } = {}) => {
     const res = await fetch(url("/api/import/archive", {

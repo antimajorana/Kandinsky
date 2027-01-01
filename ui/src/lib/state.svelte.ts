@@ -17,8 +17,9 @@ export const app = $state({
   vimMode: "",
   /** Diagnostics of the most recently focused code editor (null: not a code file). */
   problems: null as Problems | null,
-  /** Panel id → unsaved changes; drives the tab dots. */
-  dirty: {} as Record<string, boolean>,
+  /** Replace the set of unsaved panels as a whole. A deeply reactive record
+   * retains a signal for every clean file ever looked up in this window. */
+  dirty: Object.create(null) as Readonly<Record<string, boolean>>,
 });
 
 /** Applies a theme immediately (settings own the choice; this is the paint + a no-flash cache). */

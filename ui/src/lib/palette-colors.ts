@@ -13,6 +13,20 @@ const luminance = (hex: string): number => {
 /** Black or white on `hex`, whichever reads (threshold where both contrasts meet). */
 const onColour = (hex: string): string => (luminance(hex) > 0.179 ? "#0b0d12" : "#ffffff");
 const toHex = (r: number, g: number, b: number) => "#" + [r, g, b].map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255).toString(16).padStart(2, "0")).join("");
+/** A shared tint must still read when a system theme switches at night. The
+ * bounds target 4.5:1 on the built-in page and sidebar backgrounds.
+ * The original colour stays in the theme, so switching back is lossless. */
+export function themeAccent(hex: string, light: boolean): string {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return "";
+  // toHex and the interpolation both use normalized sRGB components.
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+  for (let i = 0; i <= 100; i++) {
+    const tint = (v: number) => v + ((light ? 0 : 1) - v) * i / 100;
+    const colour = toHex(tint(r), tint(g), tint(b));
+    if (light ? luminance(colour) <= 0.145 : luminance(colour) >= 0.31) return colour;
+  }
+  return "";
+}
 /** `#rrggbb` from hue (degrees), saturation and lightness (0–1). */
 const hsl = (h: number, s: number, l: number): string => {
   const k = (n: number) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);

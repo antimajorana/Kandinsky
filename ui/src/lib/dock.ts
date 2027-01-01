@@ -15,7 +15,7 @@ import {
   type AddPanelOptions,
   type IDockviewPanel,
 } from "dockview-core";
-import { mount, unmount } from "svelte";
+import { mount, unmount, untrack } from "svelte";
 import { basename, paneId, paneIcon, paneTitle, paneZone, specZone, type PaneKind, type PaneSpec, type SpecOf } from "./panes";
 import { getDock, setDock, kindOf, panelZone, zoneGroup } from "./dock-instance";
 import { besideActive, holdToolSizes, placement, reveal, hidePanel, setContentVisible, constrainTerminal, placeTerminalPanel, keepShape, nextTerminalN, noteToolSizes, paneElement } from "./dock-panels";
@@ -205,9 +205,12 @@ function watchDirty(id: string, fn: (d: boolean) => void): () => void {
   };
 }
 export function setDirty(id: string, dirty: boolean): void {
-  if (!!app.dirty[id] === dirty) return;
-  if (dirty) app.dirty[id] = true;
-  else delete app.dirty[id];
+  const previous = untrack(() => app.dirty);
+  if (!!previous[id] === dirty) return;
+  const next: Record<string, boolean> = Object.assign(Object.create(null), previous);
+  if (dirty) next[id] = true;
+  else delete next[id];
+  app.dirty = next;
   dirtyWatchers.get(id)?.forEach((fn) => fn(dirty));
 }
 

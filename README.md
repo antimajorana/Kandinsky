@@ -2,7 +2,7 @@
 
 Kandinsky is a workspace for Markdown notes, tasks, PDFs, and tables. Your **vault** is the folder that holds those files.
 
-**[Download Kandinsky 1.0 for Windows x64](https://github.com/antimajorana/Kandinsky/releases/download/v1.0.0/Kandinsky_1.0.0_x64-setup.exe)** · [Installation and upgrades](docs/guides/WINDOWS.md) · [First-run guide](docs/guides/FIRST-RUN.md) · [Give feedback](https://github.com/antimajorana/Kandinsky/issues/new?template=feedback.yml)
+**[Download Kandinsky 1.1 for Windows x64](https://github.com/antimajorana/Kandinsky/releases/download/v1.1.0/Kandinsky_1.1.0_x64-setup.exe)** · [Installation and upgrades](docs/guides/WINDOWS.md) · [First-run guide](docs/guides/FIRST-RUN.md) · [Give feedback](https://github.com/antimajorana/Kandinsky/issues/new?template=feedback.yml)
 
 [Roadmap and known issues](docs/ROADMAP.md) · [Privacy](docs/PRIVACY.md) · [Security](docs/SECURITY.md)
 
@@ -10,7 +10,9 @@ The installer updates an existing installation. Check the release notes for Wind
 
 On a fresh install, choose **Try a sample note** on the Welcome page. Choose **New vault…** when you're ready to keep notes in your own folder.
 
-Choose **Settings → Appearance → Workspace theme** for Kandinsky, Notion, Obsidian or Folio. These built-in layouts change the navigation and writing surface independently of light and dark colours. You can switch without reorganizing your notes.
+Choose **Settings → Appearance → Workspace theme** for Kandinsky, Notion, Obsidian or Folio. Use **My themes** to save and share a custom layout, colours and spacing without reorganizing your notes.
+
+Press **Ctrl+P** to preview a note by name, even if you misspell it. To recover part of a previous version, open **F1 → Recovery Center** and choose a file to compare.
 
 ## The missing socks casebook
 

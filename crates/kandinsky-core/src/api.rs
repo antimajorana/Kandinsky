@@ -2698,6 +2698,9 @@ pub struct PageHistoryDetail {
     pub unified_diff: String,
     pub added: u32,
     pub removed: u32,
+    // Changed blocks as zero-based, half-open line intervals [saved start, saved end, current start, current end].
+    #[serde(default)]
+    pub parts: Vec<[u32; 4]>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -2715,6 +2718,13 @@ pub struct PageHistoryRestore {
     pub path: String,
     pub source: HistorySource,
     pub id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PageHistorySelection {
+    pub version: PageHistoryRestore,
+    pub parts: Vec<[u32; 4]>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

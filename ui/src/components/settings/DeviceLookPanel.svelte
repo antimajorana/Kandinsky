@@ -3,6 +3,7 @@
   // colour schemes, the contrast, the shapes, the accent and the text size below are this device's own
   // (device-look.svelte.ts), the same in every vault here, and the vaults' files are left alone.
   import { MediaQuery } from "svelte/reactivity";
+  import { mount, unmount } from "svelte";
   import WorkspaceThemes from "./WorkspaceThemes.svelte";
   import { deviceChose, deviceLook, navigation, setCompactNavigation, setSinglePaneFocus, setDeviceColours, setOwnLook } from "../../lib/device-look.svelte";
   import { inPhoneApp } from "../../lib/eink";
@@ -10,7 +11,7 @@
   import { phone } from "../../lib/phone.svelte";
   import { change, settings } from "../../lib/settings.svelte";
   import { setValue, valueOf } from "../../lib/settings-schema";
-  import { app } from "../../lib/state.svelte";
+  import { app, toast } from "../../lib/state.svelte";
 
   let { hasThemeField }: { hasThemeField: boolean } = $props();
   // Hosts that omit the three-way theme field still get a system-theme switch.
@@ -33,11 +34,30 @@
     if (deviceLook.own) setDeviceColours(colours);
     else change("Colour preset", c => Object.assign(c.ui, colours));
   }
+  let loading = $state(false);
+  async function openThemes() {
+    if (loading) return;
+    loading = true;
+    try {
+      const { default: CustomThemes } = await import("./CustomThemes.svelte");
+      if (!settings.config) return;
+      const dialog = mount(CustomThemes, {
+        target: document.body,
+        props: { onclose: () => { void unmount(dialog); } },
+      });
+    } catch { toast("Couldn’t open My themes", "Try reopening Appearance.", "error"); }
+    finally { loading = false; }
+  }
 </script>
 
 <section class="settings-panel device-look">
   {#if !phone.on}<WorkspaceThemes />{/if}
-  <h3>Colour presets</h3>
+  <div class="presets-heading">
+    <h3>Colour presets</h3>
+    {#if !phone.on && !settings.config?.ui.obsidian_theme}
+      <button type="button" class="btn btn-ghost my-themes" aria-haspopup="dialog" aria-busy={loading} onclick={openThemes}>My themes</button>
+    {/if}
+  </div>
   {#if settings.config?.ui.obsidian_theme}
     <p class="desc">Choose the default workspace palette above to use presets.</p>
   {:else if inPhoneApp() && !deviceLook.own}
@@ -106,6 +126,7 @@
 
 <style>
   h3 { margin: 10px 0 2px; } /* its look: SettingsPage */
+  .presets-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
   .row { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 6px 0; }
   .what { min-width: 0; }
   label { font-weight: 500; }

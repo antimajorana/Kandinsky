@@ -160,6 +160,18 @@
   $effect(() => win.follow(scroller));
   // Defer off-screen rows and new icon requests until scrolling settles.
   const large = $derived(rows.length > 2000);
+  // With many files, index the expanded rows once per tree change. Opening
+  // different notes should not scan the whole folder on every visit.
+  const locations = $derived.by(() => {
+    if (!large) return null;
+    const index = new Map<string, number>();
+    rows.forEach((row, i) => {
+      if (row.kind !== "entry") return;
+      if (row.e.note && !index.has(row.e.note)) index.set(row.e.note, i);
+      index.set(row.e.path, i);
+    });
+    return index;
+  });
   // Keep cached icons while scrolling. Reading Markdown for every passing
   // row would issue thousands of file requests during a scrollbar drag.
   let stationaryAt = $state<number>();
@@ -197,7 +209,7 @@
   const visibleIcons = $derived(rendered.map((r, offset) => {
     if (r.kind !== "entry" || r.e.kind === "dir") return null;
     const load = stationaryAt === win.top && first + offset >= iconStart && first + offset < iconEnd;
-    return getNoteIcon(r.e.path, load);
+    return getNoteIcon(r.e.path, load, r.e.size);
   }));
   let listEl = $state<HTMLElement>();
   $effect(() => { void rows.length; void navigation.compact; win.measure(listEl?.querySelector<HTMLElement>(".row")); });
@@ -208,8 +220,8 @@
   $effect(() => {
     const p = revealed.path, ask = `${p}#${revealed.n}`;
     if (!p || ask === centred || !win.height || !scroller?.clientHeight) return;
-    let i = rows.findIndex((r) => r.kind === "entry" && r.e.path === p);
-    if (i < 0) i = rows.findIndex((r) => r.kind === "entry" && r.e.note === p);
+    let i = locations ? (locations.get(p) ?? -1) : rows.findIndex((r) => r.kind === "entry" && r.e.path === p);
+    if (i < 0 && !locations) i = rows.findIndex((r) => r.kind === "entry" && r.e.note === p);
     if (i < 0) return;
     centred = ask;
     const y = i * win.rowH;

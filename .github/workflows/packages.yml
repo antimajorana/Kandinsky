@@ -185,7 +185,7 @@ jobs:
         with:
           name: kandinsky-Windows-candidate
           path: ${{ runner.temp }}/candidate
-      - name: Upgrade the published beta and reopen its vault
+      - name: Upgrade the previous stable release and reopen its vault
         shell: pwsh
         run: ./scripts/dev/windows-upgrade.ps1
       - uses: actions/upload-artifact@v7

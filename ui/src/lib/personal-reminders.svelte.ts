@@ -38,8 +38,9 @@ function upcoming() {
 
 // Keep OS alerts anonymous. The same instant needs only one notification.
 // Schedule the next occurrence only, as recurrence advances when marked done.
-function syncAlerts(force = false) {
+function syncAlerts(reason: "change" | "explicit" | "recover" = "change") {
   if (!supportsSchedule || !app.workspace) return;
+  const force = reason === "explicit";
   const scope = key();
   const preference = scope + ":windows";
   let saved: string | null;
@@ -53,6 +54,15 @@ function syncAlerts(force = false) {
   if (enabled && reminders.error === readError && !force) return resetAlerts(readError);
   const id = JSON.stringify([scope, enabled, enabled ? upcoming() : []]);
   if (!force && requested?.id === id) return;
+  // The window that wrote "clear" owns the cancellation. A storage event
+  // invalidates our older work, but must not queue a second cancellation.
+  // Another renderer can still see "clear" just after the writer releases
+  // the lock. Startup and the periodic check recover an abandoned request.
+  if (!enabled && reason === "change") {
+    resetAlerts();
+    windowsAlerts.pending = true;
+    return;
+  }
   const task = { id };
   requested = task;
   const current = () => requested === task && scope === key();
@@ -73,17 +83,27 @@ function syncAlerts(force = false) {
     windowsAlerts.count = count;
     if (!enabled) localStorage.removeItem(preference);
   }
-  pendingDelivery = pendingDelivery.then(async () => {
+  async function schedule() {
     if (!current()) return;
     try {
-      if (navigator.locks) await navigator.locks.request(preference, deliver);
-      else await deliver();
+      if (!navigator.locks) await deliver();
+      else if (!enabled && reason === "recover") {
+        await navigator.locks.request(preference, { ifAvailable: true }, lock => {
+          if (lock) return deliver();
+          // A live writer already holds the lock. Let the next check retry
+          // only if its cancellation is still pending.
+          if (current()) requested = undefined;
+        });
+      } else await navigator.locks.request(preference, deliver);
     } catch {
       if (current()) windowsAlerts.error = "Windows couldn’t update alerts. Check notification permissions.";
     } finally {
       if (current()) windowsAlerts.pending = false;
     }
-  });
+  }
+  // A recovery probe must test the lock now, not after an older registration.
+  if (navigator.locks) void schedule();
+  else pendingDelivery = pendingDelivery.then(schedule);
 }
 
 export function setWindowsAlerts(enabled: boolean) {
@@ -97,12 +117,12 @@ export function setWindowsAlerts(enabled: boolean) {
     return resetAlerts(storageError);
   }
   unsaved = undefined;
-  syncAlerts(true);
+  syncAlerts("explicit");
 }
 
 export function retryWindowsAlerts() {
   if (unsaved?.scope === key()) setWindowsAlerts(unsaved.enabled);
-  else syncAlerts(true);
+  else syncAlerts("explicit");
 }
 
 function read(): boolean {
@@ -186,17 +206,17 @@ export function finish(original: Reminder, remove = false) {
 
 export function startPersonalReminders(): () => void {
   let last: string | null | undefined;
-  async function tick() {
+  async function tick(reason: "change" | "recover" = "change") {
     if (!app.workspace) return;
     try {
       const current = localStorage.getItem(key());
       if (current !== last || reminders.error === readError) {
         // A pending opt-out must survive damaged reminder data.
-        if (!read()) { syncAlerts(); return; }
+        if (!read()) { syncAlerts(reason); return; }
         last = current;
       }
-      syncAlerts();
-    } catch { read(); syncAlerts(); return; }
+      syncAlerts(reason);
+    } catch { read(); syncAlerts(reason); return; }
     if (document.hidden || !reminders.items.some(r => !r.notified && r.alert <= Date.now())) return;
     const due: Reminder[] = [];
     if (!await update(list => {
@@ -219,18 +239,19 @@ export function startPersonalReminders(): () => void {
   }
   const stop = $effect.root(() => {
     $effect(() => {
-      if (app.workspace?.root) untrack(() => { last = undefined; tick(); });
+      if (app.workspace?.root) untrack(() => { last = undefined; tick("recover"); });
     });
   });
-  const timer = setInterval(tick, 15000);
-  document.addEventListener("visibilitychange", tick);
-  window.addEventListener("focus", tick);
-  window.addEventListener("storage", tick);
+  const refresh = () => void tick();
+  const timer = setInterval(() => void tick("recover"), 15000);
+  document.addEventListener("visibilitychange", refresh);
+  window.addEventListener("focus", refresh);
+  window.addEventListener("storage", refresh);
   return () => {
     stop();
     clearInterval(timer);
-    document.removeEventListener("visibilitychange", tick);
-    window.removeEventListener("focus", tick);
-    window.removeEventListener("storage", tick);
+    document.removeEventListener("visibilitychange", refresh);
+    window.removeEventListener("focus", refresh);
+    window.removeEventListener("storage", refresh);
   };
 }

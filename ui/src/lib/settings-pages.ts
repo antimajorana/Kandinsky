@@ -157,7 +157,7 @@ export const PAGES: PageDef[] = [
     title: "About & feedback",
     group: "help",
     icon: "globe",
-    blurb: "Copy the Kandinsky version and build, report a bug, give feedback, or find beta releases and updates on GitHub.",
+    blurb: "Copy the version and build, report a bug, give feedback, or check for Windows updates and automatic downloads.",
     fields: [],
     features: [],
     panels: ["about"],
