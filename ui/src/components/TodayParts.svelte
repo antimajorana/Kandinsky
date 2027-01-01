@@ -34,7 +34,7 @@
 
   const ALL: TodayPart[] = ["greeting", "capture", "focus", "log", "tasks", "activity"];
   /** `day`: a day's log showing its own activity (fixed, no ‹ ›). */
-  let { panel, parts = ALL, day: fixedDay }: { panel?: DockviewPanelApi; parts?: TodayPart[]; day?: string } = $props();
+  let { panel, parts = ALL, day: fixedDay, home = false }: { panel?: DockviewPanelApi; parts?: TodayPart[]; day?: string; home?: boolean } = $props();
   const show = (p: TodayPart) => parts.includes(p);
   const full = $derived(parts.length === ALL.length);
 
@@ -298,12 +298,16 @@
   });
 </script>
 
-<div class="today" class:scroll={full} class:part={!full}>
+<div class="today" class:scroll={full} class:part={!full} class:home>
   <div class="today-inner">
     {#if show("greeting")}
     <header class="today-head">
       <div class="eyebrow">{greeting}{app.workspace ? ` · ${app.workspace.name}` : ""}</div>
-      <h1 class="today-date">{dateLabel || "Today"}</h1>
+      {#if home}
+        <time class="today-date" datetime={today?.date}>{dateLabel || "Today"}</time>
+      {:else}
+        <h1 class="today-date">{dateLabel || "Today"}</h1>
+      {/if}
       {#if greetingChips.length}
         <div class="greet-chips">
           {#each greetingChips as c (c.key)}
@@ -353,7 +357,7 @@
     <div class="today-grid">
       <div class="col">
         {#if show("focus")}
-        <section class="card">
+        <section class="card focus">
           <div class="card-head">
             <h2>Focus</h2>
             {#if today}
@@ -397,7 +401,7 @@
 
       <div class="col">
         {#if show("tasks")}
-        <section class="card">
+        <section class="card task-card">
           <div class="card-head"><h2>Open tasks</h2>
             <button class="triage-pill idle" onclick={openTasks} title="Every open task in a tab: due dates, priorities, done in place"><Icon name="check" size={12} />All</button>
             {#if today}<span class="count">{today.tasks.length}</span>{/if}</div>
@@ -500,6 +504,9 @@
   .today-date { font-size: calc(30px * var(--ui-scale, 1)); font-weight: 650; letter-spacing: -.02em; color: var(--heading); margin: 0; }
 
   .card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); padding: 16px 18px; margin-bottom: 16px; }
+  .home .focus { background: var(--journal-wash); box-shadow: none; }
+  .home .task-card { box-shadow: none; }
+  .home .task-card h2 { font: var(--journal-section); }
   .day-nav { display: inline-flex; align-items: center; gap: 2px; }
   .day-nav .icon-btn { font-size: calc(17px * var(--ui-scale, 1)); line-height: 1; }
   .day-nav .icon-btn:disabled { opacity: .35; }

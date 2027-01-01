@@ -9,6 +9,7 @@
   import { pdfPosition } from "../../lib/pdf-position";
   import { exists } from "../../lib/vault-files";
   import { openCaptures } from "../../lib/quick-capture.svelte";
+  import { phone } from "../../lib/phone.svelte";
   import { fileIcon } from "../../lib/panes";
   import Icon from "../Icon.svelte";
   import type { IconName } from "../../lib/panes";
@@ -20,7 +21,7 @@
   import { settings } from "../../lib/settings.svelte";
   import type { Available } from "../../lib/gen/Available";
 
-  let { doc }: { doc?: string } = $props();
+  let { doc, recentLayout = false }: { doc?: string; recentLayout?: boolean } = $props();
   const devMode = $derived(Boolean(settings.config?.developer_mode));
 
   /** The tour: what each does, in a line, and the command it runs. A command missing here (a phone) is left out. */
@@ -85,32 +86,63 @@
   }
 </script>
 
-<section class="welcome">
-  <div class="strip">
-    <div class="resume">
-      {#if recent.length}
-        <span class="caption">Continue</span>
-        {#each recent as path (path)}
-          {@const context = detail(path)}
-          <button class="quick" title={path} onclick={() => void resume(path)}>
-            <Icon name={fileIcon(path)} size={15}/><span>{path.startsWith(folders[0]) ? journalTitle(path) : shownName(path)}
-              {#if context}<small>{context}</small>{/if}
-            </span>
-          </button>
-        {/each}
-      {:else}
-        <button class="quick first" onclick={() => void askNewNote()}><Icon name="plus" size={15}/><span>Write a note</span></button>
-        {#each tour.filter(t => ["ui.quickOpen", "ui.capture"].includes(t.id)) as t}
-          <button class="quick" title={t.what} onclick={() => run(t.id)}><Icon name={t.icon} size={15}/><span>{t.title}</span></button>
-        {/each}
-      {/if}
+{#snippet recentFile(path: string)}
+  {@const context = detail(path)}
+  <button class="quick" title={path} onclick={() => void resume(path)}>
+    <Icon name={fileIcon(path)} size={16}/><span>{path.startsWith(folders[0]) ? journalTitle(path) : shownName(path)}
+      {#if context}<small>{context}</small>{/if}
+    </span>
+  </button>
+{/snippet}
+
+{#snippet tools()}
+  <button class="guide" title="Inbox" aria-label="Inbox" onclick={openCaptures}><Icon name="inbox" size={15}/><span>Inbox</span></button>
+  <button class="guide" title="Saved searches" aria-label="Saved searches" onclick={() => run("ui.search.saved")}><Icon name="bookmark" size={15}/><span>Saved searches</span></button>
+{/snippet}
+
+{#snippet startGuide()}
+  <button class="guide" aria-expanded={expanded} onclick={toggle}>
+    Getting started <Icon name={expanded ? "chevron-down" : "chevron"} size={14}/>
+  </button>
+{/snippet}
+
+<section class="welcome" class:recent-work={recentLayout}>
+  {#if recentLayout}
+    <div class="recent-head">
+      <h2>Recent work</h2>
+      <button class="guide" title="Open a file" aria-label="Open a file" onclick={() => run("ui.quickOpen")}>
+        <Icon name="search" size={15}/><span>Open a file</span>
+      </button>
     </div>
-    <button class="guide" title="Inbox" aria-label="Inbox" onclick={openCaptures}><Icon name="inbox" size={15}/><span>Inbox</span></button>
-    <button class="guide" title="Saved searches" aria-label="Saved searches" onclick={() => run("ui.search.saved")}><Icon name="bookmark" size={15}/><span>Saved searches</span></button>
-    <h2><button class="guide" aria-expanded={expanded} onclick={toggle}>
-      Getting started <Icon name={expanded ? "chevron-down" : "chevron"} size={14}/>
-    </button></h2>
-  </div>
+    {#if recent.length}
+      <ul class="recent-files">
+        {#each recent as path (path)}<li>{@render recentFile(path)}</li>{/each}
+      </ul>
+    {:else}
+      <p class="recent-empty">Open a file to find it here later</p>
+    {/if}
+    <div class="home-shortcuts">
+      {#if phone.on}<button class="guide" onclick={() => void askNewNote()}><Icon name="plus" size={15}/>New note</button>{/if}
+      {@render tools()}
+      {@render startGuide()}
+    </div>
+  {:else}
+    <div class="strip">
+      <div class="resume">
+        {#if recent.length}
+          <span class="caption">Continue</span>
+          {#each recent as path (path)}{@render recentFile(path)}{/each}
+        {:else}
+          {#if phone.on}<button class="quick first" onclick={() => void askNewNote()}><Icon name="plus" size={15}/><span>New note</span></button>{/if}
+          {#each tour.filter(t => ["ui.quickOpen", "ui.capture"].includes(t.id)) as t}
+            <button class="quick" title={t.what} onclick={() => run(t.id)}><Icon name={t.icon} size={15}/><span>{t.title}</span></button>
+          {/each}
+        {/if}
+      </div>
+      {@render tools()}
+      <h2>{@render startGuide()}</h2>
+    </div>
+  {/if}
   {#if expanded}
   <div class="tour">
     {#each tour as t (t.id)}
@@ -141,7 +173,7 @@
       {/each}
     </ul>
   {/if}
-  {#if doc}<footer><button class="link" onclick={removeFromHome}>Remove this guide from {doc}</button></footer>{/if}
+  {#if doc && !recentLayout}<footer><button class="link" onclick={removeFromHome}>Remove this guide from {doc}</button></footer>{/if}
   {/if}
 </section>
 
@@ -160,8 +192,20 @@
   .quick small { display: block; font-size: .86em; color: var(--text-muted); margin-top: 2px; }
   .quick :global(svg) { color: var(--accent-strong); }
   .guide:hover, .quick:hover { background: var(--bg-hover); color: var(--heading); }
+  .recent-work { gap: calc(10px * var(--ui-scale, 1)); }
+  .recent-head, .home-shortcuts { display: flex; align-items: center; gap: calc(4px * var(--ui-scale, 1)); flex-wrap: wrap; }
+  .recent-head { justify-content: space-between; }
+  .recent-head h2 { font: var(--journal-section); color: var(--heading); }
+  .recent-files { list-style: none; padding: 0; margin: 0; }
+  .recent-files li { border-top: 1px solid var(--border); }
+  .recent-files li:last-child { border-bottom: 1px solid var(--border); }
+  .recent-files .quick { width: 100%; min-height: calc(45px * var(--ui-scale, 1)); padding: 7px 8px; }
+  .recent-files .quick span { white-space: normal; overflow-wrap: anywhere; }
+  .recent-files .quick :global(svg) { flex: none; }
+  .recent-empty { color: var(--text-muted); margin: 3px 0; font-size: calc(13px * var(--ui-scale, 1)); }
+  .home-shortcuts .guide { min-height: calc(28px * var(--ui-scale, 1)); }
   @container (max-width: 850px) {
-    .guide span { display: none; }
+    .strip .guide span { display: none; }
   }
   @container (max-width: 670px) {
     .quick:nth-of-type(n+3), .caption { display: none; }
@@ -169,10 +213,10 @@
     .quick, .guide { min-height: 38px; padding: 5px 4px; gap: 4px; }
   }
   @container (max-width: 480px) { .quick:nth-of-type(n+2) { display: none; } .strip { gap: 4px; } }
-  @container (max-width: 365px) { .strip { flex-wrap: wrap; } .resume { flex: 1 1 100%; } .guide span { display: inline; } }
-  @container (max-width: 315px) { .guide span { display: none; } }
+  @container (max-width: 365px) { .strip { flex-wrap: wrap; } .resume { flex: 1 1 100%; } .strip .guide span { display: inline; } }
+  @container (max-width: 315px) { .strip .guide span { display: none; } }
   h3 { margin: 6px 0 0; font-size: .78em; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-faint); }
-  .tour { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+  .tour { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 8px; }
   .stop { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "icon name key" "what what what"; align-items: center; gap: 4px 8px;
     text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius, 8px); background: var(--bg); color: var(--text); cursor: pointer; }
   .stop:hover { border-color: var(--accent); background: var(--accent-soft); }
@@ -180,7 +224,7 @@
   .name { grid-area: name; font-weight: 600; }
   kbd { grid-area: key; font-family: var(--font-mono); font-size: .78em; padding: 1px 6px; border: 1px solid var(--border); border-radius: 5px; color: var(--text-muted); background: var(--bg-alt); white-space: nowrap; }
   .what { grid-area: what; color: var(--text-muted); font-size: .9em; line-height: 1.35; }
-  .plugins { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+  .plugins { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 6px; }
   .plugins li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius, 8px); }
   .plugins .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tier { font-size: .75em; color: var(--text-faint); border: 1px solid var(--border); border-radius: 8px; padding: 0 6px; }

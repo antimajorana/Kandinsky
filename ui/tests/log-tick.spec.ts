@@ -11,6 +11,7 @@ test("a to-do in today's log can be ticked from the panel", async ({ page, reque
   await request.put("/api/file", { headers: H, data: { path, text: `# ${path.split("/").pop()!.replace(/\.md$/, "")}\n\n- 09:00 a note\n- [ ] 09:05 buy milk for the log test\n` } });
   try {
     await page.goto("/");
+    await page.getByText("More on Home", { exact: true }).click();
     const row = page.locator(".log-md li", { hasText: "buy milk for the log test" });
     await expect(row).toBeVisible();
     await row.locator("input.task-checkbox").click();

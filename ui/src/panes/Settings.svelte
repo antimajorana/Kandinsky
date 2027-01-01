@@ -18,7 +18,7 @@
   import SettingsPage from "../components/settings/SettingsPage.svelte";
   import PluginPage from "../components/settings/PluginPage.svelte";
   import AccountsPage from "../components/settings/AccountsPage.svelte";
-  import { accountLists, refreshStatus, statuses } from "../lib/accounts.svelte";
+  import { accountLists, recordName, refreshStatus, savedRecords, statusOf } from "../lib/accounts.svelte";
   import { isIconName } from "../lib/icons";
   import { pluginBlocked } from "../lib/plugins.svelte";
   import { plugins, loadPlugins } from "../lib/plugins.svelte";
@@ -60,9 +60,10 @@
   $effect(() => { if (!navEl) return; const ro = new ResizeObserver(showLit); ro.observe(navEl); return () => ro.disconnect(); });
   // a plugin with no settings or when calm mode hides per-plugin sidebar rows: keep Extensions lit
   const navOn = (id: string): boolean => !words.length && (id === page?.page || (id === "plugins" && !!plugin && (!devMode || (!plugin.fields.length && !(sections[plugin.id]?.length)))));
-  const accountCount = $derived(accountLists().reduce((n, l) => n + (Array.isArray(l.plugin.settings?.[l.setting.key]) ? (l.plugin.settings[l.setting.key] as unknown[]).length : 0), 0));
+  const lists = $derived(accountLists());
+  const accountCount = $derived(lists.reduce((n, l) => n + savedRecords(l).length, 0));
   // an account in trouble shows on the Accounts entry: a red dot, without opening the page
-  const accountTrouble = $derived(Object.values(statuses).some((m) => Object.values(m).some((x) => x.state === "error")));
+  const accountTrouble = $derived(lists.some(l => savedRecords(l).some(r => statusOf(l, recordName(l, r))?.state === "error")));
   const pluginIcon = (p: { icon?: string | null }) => (isIconName(p.icon ?? "") ? p.icon : "plugin") as "plugin";
   const pluginTrouble = (p: (typeof plugins.list)[number]) => !!(p.error ?? plugins.errors[p.id] ?? (!isOff(p.id) && pluginBlocked(p)));
   // opened at a page from elsewhere (a plugin's openSettings(), the phone app): followed, and once
@@ -100,19 +101,23 @@
   };
   const deviceOptions = $derived([
     ...(!phone.on ? [
-      { title: "Workspace theme", terms: "workspace theme style layout appearance notion obsidian folio kandinsky icons rail design", target: ".workspace-themes input:checked" },
-      ...(!settings.config?.ui.obsidian_theme ? [{ title: "My themes", terms: "custom theme themes create save share import export appearance preset presets", target: ".my-themes" }] : []),
+      { title: "Workspace layout", terms: "workspace theme style layout appearance notion obsidian folio kandinsky design", target: ".workspace-themes input:checked" },
       { title: "Compact navigation", terms: "density compact sidebar tabs smaller navigation", target: "#compact-navigation" },
       { title: "Focus on one pane", terms: "focus on one pane split distraction free zen mode reading writing f11", target: "#focus-single-pane" },
     ] : []),
-    { title: "Colour presets", terms: "colour color presets warm paper monochrome light dark", target: ".presets button" },
-    { title: "Use one look across vaults", terms: "device look across vaults", target: "#device-look-own" },
+    ...(!settings.config?.ui.obsidian_theme ? [{ title: "My themes", terms: "my custom theme themes create save share import export appearance preset presets", target: ".my-themes" }] : []),
+    ...(devMode ? [{ title: "Hide agent plumbing in Explorer", terms: "hide agent plumbing explorer files index", target: "#oracle-hide-plumbing" }] : []),
+    { title: "Theme presets", terms: "theme appearance colour color presets warm paper monochrome system light dark", target: ".presets button" },
+    { title: "Use one look across vaults", terms: "use one device look across vaults appearance scope", target: "#device-look-own" },
+    { title: "Preview reading style", terms: "preview reading style typography note font text spacing appearance", target: ".reading-style" },
   ]);
   async function goToAppearance(target: string) {
     go("appearance");
     await tick();
-    const option = body?.querySelector<HTMLElement>(target) ?? body?.querySelector<HTMLElement>("#device-look-own");
-    option?.focus();
+    const option = body?.querySelector<HTMLElement>(target) ?? body?.querySelector<HTMLElement>(".community, #device-look-own");
+    const disclosure = option?.closest("details");
+    if (disclosure) disclosure.open = true;
+    option?.focus({ preventScroll: true });
     option?.scrollIntoView({ block: "nearest" });
   }
   function clearSearch() {
@@ -150,9 +155,19 @@
   }
   const changedIn = (fs: string[]) => fs.filter((f) => fieldVisible(f) && isModified(f)).length;
 
-  // the accounts' statuses once the plugins are known, for the sidebar's dot
-  let asked = false;
-  $effect(() => { if (plugins.loaded && !asked) { asked = true; for (const l of accountLists()) void refreshStatus(l); } });
+  // Follow the published settings. A file watcher may supersede the save's reload before it publishes.
+  let checkedAccounts = new Map<string, string>();
+  $effect(() => {
+    const checked = new Map<string, string>();
+    for (const l of lists) {
+      if (!l.spec.status) continue;
+      const key = `${l.plugin.id}/${l.setting.key}`;
+      const inputs = JSON.stringify([l.spec.status, l.plugin.settings]);
+      checked.set(key, inputs);
+      if (checkedAccounts.get(key) !== inputs) void refreshStatus(l);
+    }
+    checkedAccounts = checked;
+  });
 
   onMount(() => {
     forgetPaths();
@@ -272,10 +287,10 @@
   .back-ext:hover { background: var(--bg-hover); color: var(--text); }
   h1 { margin: 0 6px 16px; font: 500 calc(26px * var(--ui-scale, 1))/1.2 var(--journal-serif); color: var(--heading); letter-spacing: -.025em; }
   .muted { color: var(--text-muted); }
-  .hit { margin-top: 14px; padding: 6px 0 8px; border-top: 1px solid var(--border); }
+  .hit { margin-top: 14px; padding: 6px 0 8px; border-top: 1px solid var(--border); container-type: inline-size; }
   .hit-h { display: inline-flex; gap: 8px; align-items: center; margin: 8px 0 4px; font-size: calc(11px * var(--ui-scale, 1)); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
   .hit-h:hover { color: var(--accent); }
-  .feat { display: flex; gap: 8px; padding: 6px 0; color: var(--text); }
+  .feat { display: flex; align-items: baseline; gap: 8px; min-height: 28px; padding: 6px 0; color: var(--text); text-align: start; }
   .feat span { color: var(--accent); font-size: .85em; font-weight: 600; }
   @media (max-width: 640px) { nav { width: 150px; } }
   /* a phone (lib/phone.svelte.ts): the areas as a full-width list of finger-sized rows; one opens as its own page */

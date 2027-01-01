@@ -168,7 +168,8 @@ test("Base form, validation, rectangular paste, guarded undo",async({page})=>{
   await palette.getByRole("textbox").fill("ResearchRows.base");
   await palette.locator(".item.sel").filter({hasText:"ResearchRows"}).first().click();
   await page.locator(".base-pane").getByRole("button", { name: "View options" }).click();
-  await page.getByRole("menuitem", { name: "Data tools" }).click();
+  await page.getByRole("menuitem", { name: "Base tools…" }).click();
+  await page.getByRole("menuitem", { name: "Data tools…" }).click();
   const dialog=page.locator(".tools-body");
   await dialog.getByText("Form",{exact:true}).click();
   await dialog.getByText("+ Add field").click();
@@ -181,7 +182,8 @@ test("Base form, validation, rectangular paste, guarded undo",async({page})=>{
   expect(invalid.status()).toBe(400);
   expect(await read(page,"trials/A.md")).not.toContain("score");
   await page.locator(".base-pane").getByRole("button", { name: "View options" }).click();
-  await page.getByRole("menuitem", { name: "Data tools" }).click();
+  await page.getByRole("menuitem", { name: "Base tools…" }).click();
+  await page.getByRole("menuitem", { name: "Data tools…" }).click();
   await dialog.getByText("Validation",{exact:true}).click();
   await dialog.getByText("Validate view").click();
   await expect(dialog.getByText("2 rows checked · 2 with issues")).toBeVisible();
@@ -200,7 +202,7 @@ test("Base form, validation, rectangular paste, guarded undo",async({page})=>{
   expect(await read(page,"trials/A.md")).toContain("phase: open");
   expect(await read(page,"trials/B.md")).toBe("Other edit\n");
   await dialog.getByText("Close",{exact:true}).click();
-  await page.locator(".base-pane").getByRole("button",{name:"New",exact:true}).click();
+  await page.locator(".base-pane").getByRole("button", { name: "New note", exact: true }).click();
   const form=page.locator(".new-row");
   await form.getByLabel("Title",{exact:true}).fill("TrialC");
   await form.getByLabel("score *").fill("invalid");

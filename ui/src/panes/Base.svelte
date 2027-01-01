@@ -71,13 +71,15 @@
       {/if}
       <h1 class="phone-duplicate" dir="auto" title={title}>{title}</h1>
     </div>
-    <button class="file-actions" title="Base file actions" aria-label="Base file actions" aria-haspopup="menu" aria-expanded={!!menu} onclick={fileMenu} onkeydown={menuButtonKey}><Icon name="more" size={17} /></button>
+    <button type="button" class="file-actions" title="Base file actions" aria-label="Base file actions" aria-haspopup="menu" aria-expanded={!!menu} onclick={fileMenu} onkeydown={menuButtonKey}>
+      <Icon name="file" size={15} /><span>File actions</span><Icon name="chevron-down" size={11} />
+    </button>
   </header>
   {/if}
   <BaseTable {path} view={spec.view} bind:inspecting />
 </div>
 
-{#if menu}<ContextMenu {...menu} onclose={() => (menu = null)} />{/if}
+{#if menu}<ContextMenu {...menu} focusTriggerOnSelect onclose={() => (menu = null)} />{/if}
 
 <style>
   .base-pane { height: 100%; display: flex; flex-direction: column; background: var(--bg); container-type: inline-size; }
@@ -86,9 +88,10 @@
   .folder { display: inline-flex; gap: 6px; align-items: center; max-width: 100%; min-height: 26px; border-radius: var(--radius); color: var(--text-muted); font: inherit; }
   .folder span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   h1 { margin: 0; overflow-wrap: anywhere; font: 500 calc(clamp(29px, 4.2cqw, 43px) * var(--ui-scale, 1))/1.12 var(--journal-serif); letter-spacing: -.025em; color: var(--journal-ink); }
-  .file-actions { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: var(--radius); color: var(--text-muted); }
-  .file-actions:hover, .folder:hover { color: var(--journal-green); background: var(--journal-wash); }
+  .file-actions { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 34px; min-height: 34px; padding: 0 7px; flex: none; border-radius: var(--radius); color: var(--text-muted); }
+  .file-actions:hover, .file-actions[aria-expanded="true"], .folder:hover { color: var(--journal-green); background: var(--journal-wash); }
   .base-pane > :global(.base) { flex: 1; }
   :global(html.phone) .masthead { padding-block: 0; align-items: center; }
+  @container (max-width: 390px) { .file-actions span { display: none; } }
   @media (pointer: coarse) { .file-actions, .folder { min-height: 40px; } }
 </style>

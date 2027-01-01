@@ -38,14 +38,15 @@ const minContrast = (page: Page) => page.evaluate(() => {
   ));
 });
 
-test("the four presets keep readable contrast and respect device-only appearance", async ({ page }) => {
+test("the theme gallery keeps readable contrast and respects device-only appearance", async ({ page }) => {
   const writes: string[] = [];
   page.on("request", r => { if (r.method() === "PUT" && r.url().endsWith("/api/config")) writes.push(r.url()); });
   await appearance(page);
   const root = page.locator("html");
-  const group = page.getByRole("group", { name: "Colour presets" });
+  const group = page.getByRole("group", { name: "Theme presets" });
   for (const [name, theme, palette] of [
-    ["Light", "light", "plain"], ["Dark", "dark", "plain"], ["Warm paper", "light", "ink"], ["Monochrome", "light", "graphite"],
+    ["Light", "light", "plain"], ["Dark", "dark", "plain"], ["Warm paper", "light", "ink"],
+    ["System", "light", "plain"], ["Monochrome", "light", "graphite"],
   ]) {
     const button = group.getByRole("button", { name, exact: true });
     await button.click();
@@ -64,6 +65,7 @@ test("the four presets keep readable contrast and respect device-only appearance
 
 test("compact desktop navigation persists, and palette choices share one keyboard stop", async ({ page }) => {
   await appearance(page);
+  await page.getByTestId("settings-advanced").locator(":scope > summary").press("Enter");
   const compact = page.getByRole("switch", { name: "Compact navigation" });
   const home = page.getByTestId("sidebar").getByTestId("nav-home");
   const normal = (await home.boundingBox())!.height;
@@ -88,8 +90,9 @@ test("settings search finds device controls, handles synonyms and offers a way b
   await appearance(page);
   const search = page.getByRole("textbox", { name: "Search settings" });
   const theme = page.locator('[id="ui.theme"]');
-  await expect(theme).toBeVisible();
-  await expect(page.getByRole("switch", { name: "Follow the system's theme" })).toHaveCount(0);
+  await expect(theme).toBeHidden();
+  await expect(page.getByRole("group", { name: "Theme presets" })).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Follow the system’s theme" })).toHaveCount(0);
   await search.fill("dark mode");
   await expect(theme).toHaveCount(1);
   await search.fill("compact sidebar");

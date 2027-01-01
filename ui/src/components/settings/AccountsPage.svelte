@@ -94,7 +94,8 @@
     const f = forms[keyOf(l)];
     const name = editing ? nameOf(f, editing.card) : "";
     await runPluginCommand(l.plugin.id, command, { setting: l.setting.key, record: name });
-    void refreshStatus(l);
+    const current = accountLists(l.plugin.id).find(item => item.setting.key === l.setting.key);
+    if (current) void refreshStatus(current);
   }
 
   // a colour per account from its name: the avatar

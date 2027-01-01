@@ -331,12 +331,14 @@
   .seg button:hover { background: var(--bg-hover); color: var(--text); }
   .seg button:focus-visible { outline-offset: -2px; }
   .seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-  /* a phone: the words get the width; a control that does not fit beside them (a choice, a list, a text) goes under
-     them, a switch stays at the right — by size, not by kind */
-  :global(html.phone) .row { flex-wrap: wrap; gap: 10px 16px; }
-  :global(html.phone) .label { flex: 1 1 60%; }
-  :global(html.phone) .control { align-items: flex-start; max-width: 100%; }
-  :global(html.phone) .control :global(.select), :global(html.phone) .control :global(input:not([type="checkbox"]):not([type="color"]):not([type="range"])) { width: 100%; max-width: calc(100vw - 32px); }
+  /* Let wide controls wrap below their labels when this page sits in a narrow pane. */
+  @container (max-width: 470px) {
+    .row { flex-wrap: wrap; gap: 10px 16px; }
+    .label { flex: 1 1 58%; }
+    .control { align-items: flex-start; max-width: 100%; }
+    .control :global(.select), input:not([type="checkbox"]):not([type="color"]):not([type="range"]), textarea { max-width: 100%; }
+    .seg, .range { flex-wrap: wrap; }
+  }
   :global(html.phone) .seg button { padding: 8px 14px; }
   .icon-btn { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-sm); color: var(--text-muted); }
   .icon-btn:hover { background: var(--bg-active); color: var(--text); }

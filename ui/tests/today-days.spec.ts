@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 test("Today's log browses earlier days that have a log, and comes back", async ({ page }) => {
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
+  await page.getByText("More on Home", { exact: true }).click();
   const card = page.locator(".card", { has: page.getByRole("heading", { name: /log/i }) });
   await card.getByRole("button", { name: "Previous day" }).click();
   await expect(card.getByRole("heading")).toContainText("Log —");
@@ -23,6 +24,7 @@ test("Today's log reaches a day filed in a year/month folder and shows its Log s
   await request.put("/api/file", { headers: h, data: { path: old, text: "# Tuesday, 31 December 2019\n\n## Dreams\n\n## Log\n\n- 09:00 Last day of 2019.\n" } });
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
+  await page.getByText("More on Home", { exact: true }).click();
   const card = page.locator(".card", { has: page.getByRole("heading", { name: /log/i }) });
   for (let i = 0; i < 6 && !(await card.textContent())?.includes("Last day of 2019."); i++) await card.getByRole("button", { name: "Previous day" }).click();
   await expect(card).toContainText("Last day of 2019.");
@@ -66,6 +68,7 @@ test("a log task with inline code wraps as one paragraph, not as columns", async
   const log = (await (await request.get("/api/today", { headers: h })).json()).log.path;
   await request.put("/api/file", { headers: h, data: { path: log, text: "- [x] Submit the matched all-sector sweep (`runs/Outgoing/CDMFT_2x2_sb_irrep_allsec_4nsb_4nb_1PHS`) on iq\n  - a nested note\n" } });
   await page.goto("/");
+  await page.getByText("More on Home", { exact: true }).click();
   const li = page.locator(".log-md li.task-list-item").first();
   await li.waitFor();
   const lineH = parseFloat(await li.evaluate((e) => getComputedStyle(e).lineHeight));

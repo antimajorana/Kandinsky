@@ -34,18 +34,28 @@ export function summaryOf(spec: AccountSpec, r: Record<string, unknown>): string
   return spec.summary.split(/\s*·\s*/).map((part) => part.replace(/\{(\w+)\}/g, (_, k) => String(r[k] ?? ""))).filter((x) => x.trim()).join(" · ");
 }
 
-// statuses by `<plugin>/<setting>`, then card name; asked when the page shows and after a save
-export const statuses = $state<Record<string, Record<string, AccountStatus>>>({});
+// Statuses by `<plugin>/<setting>`, then card name.
+const statuses = $state<Record<string, Record<string, AccountStatus>>>({});
 const keyOf = (l: AccountList) => `${l.plugin.id}/${l.setting.key}`;
+const requests = new Map<string, symbol>();
 
 export async function refreshStatus(l: AccountList): Promise<void> {
   if (!l.spec.status) return;
+  const key = keyOf(l);
+  const request = Symbol();
+  requests.set(key, request);
+  const records = savedRecords(l);
+  let next: Record<string, AccountStatus> | undefined;
   try {
-    const r = await api.pluginHelper(l.plugin.id, l.spec.status, { setting: l.setting.key, records: savedRecords(l), settings: l.plugin.settings }, 30);
-    if (r && typeof r === "object") statuses[keyOf(l)] = r as Record<string, AccountStatus>;
+    const r = await api.pluginHelper(l.plugin.id, l.spec.status, { setting: l.setting.key, records, settings: l.plugin.settings }, 30);
+    if (r && typeof r === "object") next = r as Record<string, AccountStatus>;
   } catch (e) {
-    statuses[keyOf(l)] = Object.fromEntries(savedRecords(l).map((r) => [recordName(l, r), { state: "warn" as const, text: /no method/.test((e as Error).message) ? "status unknown (update the plugin)" : "status unknown" }]));
+    const text = /no method/.test((e as Error).message) ? "status unknown (update the plugin)" : "status unknown";
+    next = Object.fromEntries(records.map((r) => [recordName(l, r), { state: "warn" as const, text }]));
   }
+  if (requests.get(key) !== request) return;
+  requests.delete(key);
+  if (next) statuses[key] = next;
 }
 export const statusOf = (l: AccountList, name: string): AccountStatus | undefined => statuses[keyOf(l)]?.[name];
 
@@ -70,11 +80,8 @@ export async function recordsField(l: AccountList): Promise<RecordsField> {
 export const cardsOf = (f: RecordsField, l: AccountList): Card[] => shown(f, savedRecords(l)) as Card[];
 
 /** Writes the account list with `cards` (one edited, added or removed); the plugin's other settings stay. */
-export async function saveCards(l: AccountList, f: RecordsField, cards: Card[]): Promise<boolean> {
+export function saveCards(l: AccountList, f: RecordsField, cards: Card[]): Promise<boolean> {
   const next: Record<string, unknown> = { ...(l.plugin.settings ?? {}) };
   store(next, f, cards);
-  const ok = await savePluginSettings(l.plugin, next);
-  const now = accountLists(l.plugin.id).find((x) => x.setting.key === l.setting.key);
-  if (ok && now) void refreshStatus(now);
-  return ok;
+  return savePluginSettings(l.plugin, next);
 }

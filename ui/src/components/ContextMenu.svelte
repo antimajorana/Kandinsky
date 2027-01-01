@@ -7,7 +7,7 @@
   // leaves the window (it flips above / left of the pointer when there is no room).
   import Icon from "./Icon.svelte";
   import type { MenuItem } from "../lib/menu";
-  let { x, y, items, label, filter, trigger, onclose }: { x: number; y: number; items: MenuItem[]; label?: string; filter?: string; trigger?: HTMLElement; onclose: () => void } = $props();
+  let { x, y, items, label, filter, trigger, focusTriggerOnSelect = false, onclose }: { x: number; y: number; items: MenuItem[]; label?: string; filter?: string; trigger?: HTMLElement; focusTriggerOnSelect?: boolean; onclose: () => void } = $props();
   // Long lists share the same search control. Only launchers that ask for it take typing focus on open.
   const prompt = $derived(filter ?? (label !== "Recent tabs" && items.filter(it => it !== "sep" && "label" in it).length >= 8 ? "Find a command" : undefined));
   let query = $state("");
@@ -45,7 +45,7 @@
     place();
     const previousFocus = document.activeElement;
     if (filter && input) input.focus({ preventScroll: true });
-    else (rows()[0] ?? input)?.focus({ preventScroll: true });
+    else (rows()[0] ?? input ?? menu).focus({ preventScroll: true });
     const close = (e: Event) => {
       const target = e.target as Node;
       if (!menu?.contains(target) && !trigger?.contains(target)) onclose();
@@ -97,7 +97,7 @@
   });
 </script>
 
-<div class="menu" role="menu" aria-label={label ?? "Commands"} bind:this={menu} class:placed={at} class:filterable={!!prompt} class:launcher={!!filter} style:left="{at?.left ?? x}px" style:top="{at?.top ?? y}px">
+<div class="menu" role="menu" tabindex="-1" aria-label={label ?? "Commands"} bind:this={menu} class:placed={at} class:filterable={!!prompt} class:launcher={!!filter} style:left="{at?.left ?? x}px" style:top="{at?.top ?? y}px">
   {#if prompt}
     <label class="filter">
       <Icon name="search" size={15}/>
@@ -112,7 +112,13 @@
       <!-- a line that explains (what a chip means, a state), not a choice: readable, wrapping, never focused -->
       <div class="info">{#if icons}<span class="ic">{#if it.icon}<Icon name={it.icon} size={14} />{/if}</span>{/if}<span><b>{it.info}</b>{#if it.detail}<small>{it.detail}</small>{/if}</span></div>
     {:else}
-      <button type="button" role="menuitem" class:danger={it.danger} disabled={it.disabled} data-label={it.label} onmouseenter={(e) => { if (!input || input !== document.activeElement) e.currentTarget.focus({ preventScroll: true }); }} onclick={() => { onclose(); it.run(); }}>
+      <button type="button" role="menuitem" class:danger={it.danger} disabled={it.disabled} data-label={it.label} onmouseenter={(e) => { if (!input || input !== document.activeElement) e.currentTarget.focus({ preventScroll: true }); }} onclick={() => {
+        // The parent can clear the spread menu props synchronously on close.
+        const restore = focusTriggerOnSelect ? trigger : undefined;
+        onclose();
+        restore?.focus({ preventScroll: true });
+        it.run();
+      }}>
         {#if icons}<span class="ic">{#if it.icon}<Icon name={it.icon} size={14} />{/if}</span>{/if}
         <span class="label">{it.label}{#if it.detail}<small>{it.detail}</small>{/if}</span>{#if it.hint}<kbd>{it.hint}</kbd>{/if}
       </button>

@@ -457,19 +457,36 @@
     else if (e.key === "Delete") { e.preventDefault(); remove(row.dataset.path); }
   }
 
+  // Keep the last listing while folded. Coalesce changes until Files is visible
+  // again, including changes to the hidden-files preference.
+  const treeVisible = $derived(wide && pagesOpen);
+  let started = $state(false);
+  let pending = $state(true);
+  let listing = 0;
   async function refresh() {
-    try { roots = await api.tree(undefined, treeView.showAll); error = ""; }
-    catch (err) { error = errText(err); }
-    version++;
-    if (!document.hidden) void refreshGitTree();
+    if (!treeVisible) { pending = true; return; }
+    pending = false;
+    const request = ++listing;
+    try {
+      const next = await api.tree(undefined, treeView.showAll);
+      if (request !== listing) return;
+      roots = next;
+      error = "";
+    } catch (err) {
+      if (request !== listing) return;
+      error = errText(err);
+    }
+    if (started) version++;
+    started = true;
+    if (!document.hidden && treeVisible) void refreshGitTree();
   }
+  $effect(() => { if (pending && treeVisible) untrack(() => void refresh()); });
   let showAllSeen = untrack(() => treeView.showAll);
-  $effect(() => { if (treeView.showAll !== showAllSeen) { showAllSeen = treeView.showAll; void refresh(); } });
+  $effect(() => { if (treeView.showAll !== showAllSeen) { showAllSeen = treeView.showAll; pending = true; } });
 
   onMount(() => {
-    void refresh();
     void homeDoc().then((h) => { homePath = h.path; });
-    const offFiles = onFilesAddedOrRemoved(refresh, 500);
+    const offFiles = onFilesAddedOrRemoved(() => { pending = true; }, 500);
     const offGit = onGitWorthyChange(() => void refreshGitTree(), () => !collapsed || peek);
     const onFocus = () => void refreshGitTree();
     window.addEventListener("focus", onFocus);
@@ -542,11 +559,10 @@
     <nav class="nav-list" aria-label="Primary">
       <div class="quick">
         <button class="nav-row search-row" aria-label="Search" title={searchKey ? `Search notes & commands · ${searchKey}` : "Search notes & commands"} onclick={() => openPalette("all")}>
-          <span class="nav-left"><Icon name="search" size={16} />{#if wide}<span>Search</span>{/if}</span>
-          {#if wide && searchKey}<span class="kbd">{chordLabel(searchKey).join(" ")}</span>{/if}
+          <Icon name="search" size={17} />
         </button>
         <button class="nav-row new-note" aria-label="New note" title="New note" onclick={() => void askNewNote()}>
-          <Icon name="plus" size={17} />{#if wide}<span class="new-note-label">New note</span>{/if}
+          <Icon name="plus" size={17} />
         </button>
       </div>
       <div class="nav-apps" data-testid="apps">
@@ -556,15 +572,24 @@
             aria-label={a.title} title={a.command ? tipFor(a.title, a.command) : a.title}
             data-app-id={a.key === "home" ? "today" : a.ids[0] ?? a.key} data-testid={`nav-${a.key}`}
             onclick={() => launchApp(a)} oncontextmenu={e => onAppMenu(e, a)}>
-            <span class="nav-left">
-              <Icon name={a.icon} size={16}/>{#if wide}<span>{a.title}</span>{/if}
-            </span>
+            <Icon name={a.icon} size={17}/>
           </button>
         {/each}
       </div>
       {#if !wide}
         <button class="nav-row" aria-label="Open file explorer" title="Open file explorer" onclick={browseFiles}><Icon name="files" size={16}/></button>
       {/if}
+      <div class="side-foot">
+        <button class="nav-row tool-launcher" aria-label="More tools" aria-haspopup="menu" aria-expanded={!!menu?.filter} title="More tools" onclick={moreTools}>
+          <Icon name="grid" size={17}/>
+          {#if notificationsInbox.totalBadgeCount > 0}<span class="nav-badge">{notificationsInbox.totalBadgeCount}</span>{/if}
+        </button>
+        {#if wide}
+          <button class="nav-row foot-btn" aria-label="Customize sidebar" title="Customize sidebar" onclick={() => { navigation.customizing = true; }}><Icon name="sliders" size={15}/></button>
+        {/if}
+        <button class="nav-row foot-btn" aria-label="Trash" title="Trash" onclick={() => (trashOpen = true)}><Icon name="trash" size={15} /></button>
+        <button class="nav-row foot-btn" class:active={tabs.active === "settings"} aria-label="Settings" title={tipFor("Settings", "ui.settings")} onclick={() => open({ kind: "settings" })}><Icon name="settings" size={15} /></button>
+      </div>
     </nav>
 
     {#if pinnedItems.length > 0}
@@ -710,20 +735,12 @@
     <div class="tree-scroll wide-only" id="sidebar-files" hidden={!pagesOpen} bind:this={treeScroller} class:drop-root={dropDir === ""} oncontextmenu={onContext} onkeydown={onTreeKey}
       ondragstart={onDragStart} ondragover={onDragOver} ondragleave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) dropDir = null; }} ondrop={onDrop} ondragend={() => (dropDir = null)}>
       {#if error}<p class="err-msg">{error}</p>{/if}
-      <FileTree highlight={context.active?.kind === "explorer" || (!!context.active?.path && !navAppIds.has(tabs.active ?? ""))} bind:this={tree} {roots} {version} {sort} scroller={treeScroller} />
+      {#if started}
+        <FileTree visible={treeVisible} highlight={context.active?.kind === "explorer" || (!!context.active?.path && !navAppIds.has(tabs.active ?? ""))} bind:this={tree} {roots} {version} {sort} scroller={treeScroller} />
+      {/if}
     </div>
 
-    <footer class="side-foot">
-      <button class="nav-row tool-launcher" aria-label="More tools" aria-haspopup="menu" aria-expanded={!!menu?.filter} title="More tools" onclick={moreTools}>
-        <span class="nav-left"><Icon name="grid" size={16}/>{#if wide}<span>More tools</span>{/if}</span>
-        {#if notificationsInbox.totalBadgeCount > 0}<span class="nav-badge">{notificationsInbox.totalBadgeCount}</span>{/if}
-      </button>
-      {#if wide}
-        <button class="nav-row foot-btn" aria-label="Customize sidebar" title="Customize sidebar" onclick={() => { navigation.customizing = true; }}><Icon name="sliders" size={15}/></button>
-      {/if}
-      <button class="nav-row foot-btn" aria-label="Trash" title="Trash" onclick={() => (trashOpen = true)}><Icon name="trash" size={15} /></button>
-      <button class="nav-row foot-btn" class:active={tabs.active === "settings"} aria-label="Settings" title={tipFor("Settings", "ui.settings")} onclick={() => open({ kind: "settings" })}><Icon name="settings" size={15} /></button>
-    </footer>
+
 
     {#if !collapsed}<div class="edge" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" onpointerdown={resize} ondblclick={() => setSidebarWidth(252)}></div>{/if}
   </aside>
@@ -760,34 +777,27 @@
   .head-btns { display: inline-flex; align-items: center; gap: 2px; }
   .head-icon { width: 27px; height: 30px; border-radius: 5px; display: grid; place-items: center; color: var(--text-faint); }
   .head-icon:hover, .head-icon.on { background: var(--bg-hover); color: var(--text); }
-  .nav-list { display: flex; flex-direction: column; gap: 2px; flex: none; }
-  .wide .nav-list { padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
-  .notion-sidebar.wide { container: sidebar / inline-size; overflow-y: auto; scrollbar-width: thin; }
-  .quick { display: flex; flex-direction: column; gap: 3px; }
-  .wide .quick { flex-direction: row; gap: 6px; margin-bottom: 10px; }
-  .wide .quick .nav-row { min-height: 34px; min-width: 0; font-size: calc(12px * var(--ui-scale, 1)); }
-  .wide .quick .search-row { flex: 1; }
-  .wide .quick .new-note { width: auto; flex-shrink: 1; gap: 4px; padding-inline: 9px; }
-  .new-note-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  /* The rail shares a single keyboard order, independent of theme and density. */
+  .notion-sidebar.wide { padding: 6px 7px 10px 52px; container: sidebar / inline-size; overflow-y: auto; scrollbar-width: thin; }
+  .wide .vault-head { padding-inline: 3px; padding-bottom: 6px; }
+  .wide .brand-emblem { width: 18px; height: 18px; }
   .wide .tree-scroll { min-height: 100px; }
-  .wide .side-foot { margin-top: auto; position: sticky; bottom: -10px; padding-bottom: 10px; margin-bottom: -10px; background: var(--bg-side, var(--bg-alt)); }
-  .notion-sidebar.wide .nav-apps .nav-row.app.active { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
-  .wide .nav-row.app { min-width: 0; min-height: 35px; padding-inline: 7px; border-radius: var(--radius); }
-  .wide .nav-row.app .nav-left { gap: 7px; }
-  .wide .nav-row.app:not(.active) { color: var(--text); }
-  .wide .nav-row.app:hover { color: var(--heading); }
-  .nav-apps { display: flex; flex-direction: column; gap: 2px; }
-  .wide .nav-apps {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(101px * var(--ui-scale, 1))), 1fr));
-    max-height: min(25vh, 224px); overflow-y: auto; padding: 2px; margin: -2px;
+  .nav-list, .quick, .nav-apps, .side-foot {
+    display: flex; flex-direction: column; align-items: center; flex: none; gap: 4px;
   }
-  @container sidebar (max-width: 211px) {
-    .quick .kbd { display: none; }
-    .wide .quick .new-note { padding-inline: 6px; justify-content: center; }
-    .wide .side-foot .nav-row.foot-btn { width: 26px; padding: 0; }
-    .side-foot .nav-left { gap: 4px; }
+  .nav-list { gap: 8px; }
+  .wide .nav-list {
+    position: absolute; inset: 0 auto 0 0; width: var(--sb-collapsed-w);
+    padding-block: 8px; border-right: 1px solid var(--border);
+    background: color-mix(in srgb, var(--bg-side) 93%, var(--text)); overflow-y: auto; scrollbar-width: none;
   }
-  .notion-sidebar:not(.wide) .nav-list, .notion-sidebar:not(.wide) .nav-apps { align-items: center; width: 100%; }
+  .quick { padding-bottom: 8px; border-bottom: 1px solid var(--border-strong); }
+  .wide .side-foot { margin-top: auto; }
+  .side-foot { border-top: 1px solid var(--border); padding-top: 8px; }
+  .nav-list .nav-row { width: 32px; min-height: 32px; padding: 0; justify-content: center; border-radius: 7px; }
+  .nav-list .nav-row.active { color: var(--accent-strong); background: var(--accent-soft); }
+  .nav-list .nav-row:focus-visible { background: var(--bg-hover); }
+  @media (forced-colors: active) { .nav-list .nav-row.active { box-shadow: none; border: 2px solid Highlight; } }
   .notion-sidebar:not(.wide) .nav-list { margin-bottom: 8px; }
   .nav-row { display: flex; align-items: center; justify-content: space-between; flex: none; gap: 6px; width: 100%; min-height: 34px; padding: 5px 10px; border-radius: var(--radius); color: var(--text-muted); font-size: calc(13px * var(--ui-scale, 1)); text-align: left; transition: background .1s, color .1s; }
   .notion-sidebar:not(.wide) .nav-row { width: 32px; height: 30px; padding: 0; justify-content: center; }
@@ -798,10 +808,11 @@
   .nav-left :global(.icon) { color: var(--text-muted); flex: none; }
   .nav-row:hover .nav-left :global(.icon), .nav-row.active .nav-left :global(.icon) { color: currentColor; }
   .trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .wide .search-row { border: 1px solid var(--border); background: var(--bg); color: var(--text-muted); }
-  .wide .search-row:is(:hover, :focus-visible) { border-color: var(--border-strong); }
-  .kbd { flex: none; font-size: calc(10.5px * var(--ui-scale, 1)); padding: 1px 4px; border-radius: var(--radius-sm); background: var(--bg-hover); color: var(--text-muted); font-family: var(--font-mono); }
-  .nav-badge { flex: none; font-size: calc(10.5px * var(--ui-scale, 1)); font-weight: 600; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-variant-numeric: tabular-nums; }
+  .tool-launcher { position: relative; }
+  .nav-badge {
+    position: absolute; inset: 0 0 auto auto; border-radius: 999px; padding: 0 3px;
+    background: var(--accent); color: var(--accent-fg); font: 600 10px/1.35 var(--font-ui);
+  }
   .pins-sec, .panes-sec, .fav-sec { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; flex: none; }
   .notion-sidebar:not(.wide) :is(.pins-sec, .panes-sec) { align-items: center; width: 100%; border-top: 1px solid var(--border); padding-top: 6px; margin-bottom: 6px; }
   .pins-list { max-height: 112px; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 1px; }
@@ -857,12 +868,8 @@
   .file-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; flex: none; }
   .file-actions .sec-btn:disabled { background: transparent; opacity: .42; color: var(--text-muted); }
   .notion-sidebar button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  :global(html.compact-navigation:not(.phone)) .wide :is(.nav-apps, .quick) .nav-row { min-height: 28px; padding-block: 3px; }
-  :global(html.compact-navigation:not(.phone)) .wide .nav-list { padding-bottom: 6px; margin-bottom: 6px; }
-  :global(html.compact-navigation:not(.phone)) .wide .quick { margin-bottom: 5px; }
+  :global(html.compact-navigation:not(.phone)) .wide .nav-list .nav-row { min-height: 28px; }
   :global(html.compact-navigation:not(.phone)) .wide .fav-row { padding-block: 2px; min-height: 26px; }
-  .wide .app:not(.active) .nav-left :global(svg) { color: var(--text-muted); }
-  .wide .app:is(:hover, :focus-visible) .nav-left :global(svg) { color: currentColor; }
   @container sidebar (max-width: 219px) {
     .tree-head { flex-wrap: wrap; row-gap: 2px; }
     .file-actions { margin-inline-start: auto; }
@@ -871,15 +878,6 @@
   .tree-scroll.drop-root { box-shadow: inset 0 0 0 1px var(--accent); border-radius: 6px; }
   .tree-scroll :global(.row.drop-into) { box-shadow: inset 0 0 0 1px var(--accent); background: var(--bg-hover); }
   .err-msg { margin: 0; padding: 6px 8px; font-size: 12px; color: var(--red); }
-  .side-foot { border-top: 1px solid var(--border); padding-top: 7px; margin-top: 4px; display: flex; flex-direction: column; gap: 2px; flex: none; }
-  .notion-sidebar:not(.wide) .side-foot { margin-top: auto; width: 100%; align-items: center; }
-  .notion-sidebar.wide .side-foot { flex-direction:row; align-items:center; gap:4px; }
-  .notion-sidebar.wide .foot-btn { width:32px; justify-content:center; min-height:34px; }
-  .notion-sidebar.wide .tool-launcher { flex: 1; min-width: 0; padding-inline: 6px; }
-  .tool-launcher { position: relative; }
-  .notion-sidebar:not(.wide) .nav-badge { position: absolute; inset: 0 0 auto auto; font-size: 9px; padding: 0 3px; }
-  .nav-row.new-note { background: var(--bg-hover); color: var(--heading); font-weight: 600; }
-  .nav-row.new-note:hover { background: var(--bg-active); }
   .edge { position: absolute; top: 0; bottom: 0; right: -3px; width: 6px; cursor: col-resize; z-index: 2; }
   .edge:hover { background: linear-gradient(to right, transparent 2px, color-mix(in srgb, var(--accent) 45%, transparent) 2px 4px, transparent 4px); transition: background .12s .25s; }
 </style>

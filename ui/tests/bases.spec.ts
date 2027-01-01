@@ -91,15 +91,16 @@ test("bases: new note in the view, board with drag, hide and add a column", asyn
   const pane = page.locator(".base-pane");
   await expect(pane.locator("tbody tr")).toHaveCount(2);
 
-  await pane.getByRole("button", { name: "New", exact: true }).click();
+  await pane.getByRole("button", { name: "New note", exact: true }).click();
   await page.getByRole("dialog", { name: "New row" }).getByRole("button", { name: "Create row" }).click();
   await expect.poll(() => text("db/tasks/Untitled.md")).toBe("---\nkind: task\nstatus:\n---\n");
   await page.locator(".dv-tab", { hasText: "tasks.base" }).click();
   await expect(pane.locator("tbody tr")).toHaveCount(3);
 
   await pane.locator(".view-switch").click();
-  await page.getByRole("menuitem", { name: /New board view/ }).click();
-  await page.getByRole("menuitem", { name: "Board grouped by Status" }).click();
+  await page.getByRole("menuitem", { name: "New view…" }).click();
+  await page.getByRole("menuitem", { name: "Board…" }).click();
+  await page.getByRole("menu", { name: "Group the new board by" }).getByRole("menuitem", { name: "Status" }).click();
   await expect(pane.locator(".lane")).toHaveCount(3); // done, todo, No value
   await pane.locator(".lane", { hasText: "todo" }).locator(".card").dragTo(pane.locator(".lane", { hasText: "done" }));
   await expect.poll(() => text("db/tasks/a.md")).toContain("status: done");
@@ -156,10 +157,14 @@ test("a column's summary, groups in a table, a card's picture — each written t
   await expect(pane.locator("tr.group")).toHaveText([/north\s*2/, /south\s*1/]);
   await expect.poll(() => text("db/shop.base")).toMatch(/groupBy:\n\s+property: shop/);
 
-  await pane.locator(".view-switch").click();
-  await page.getByRole("menuitem", { name: "Show as cards" }).click();
+  const options = pane.getByRole("button", { name: "View options" });
+  await options.click();
+  await page.getByRole("menuitem", { name: /^Change layout/ }).click();
+  await page.getByRole("menu", { name: "Change layout" }).getByRole("menuitem", { name: "Cards" }).click();
   await expect(pane.locator("button.group")).toHaveCount(2);
-  await pane.locator(".view-switch").click();
+  await expect(pane.locator(".view-switch")).toHaveText("Items");
+  await expect.poll(() => text("db/shop.base")).toMatch(/type: cards\n\s+name: Items/);
+  await options.click();
   await page.getByRole("menuitem", { name: /Card picture/ }).click();
   await page.getByRole("menuitem", { name: "Cover" }).click();
   await expect(pane.locator(".card .cover img")).toHaveCount(1);

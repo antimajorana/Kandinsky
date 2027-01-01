@@ -767,21 +767,37 @@ async fn a_template_answer_says_when_a_rules_edit_is_merged_into_it() {
     std::fs::write(t.root().join("templates/movie.md"), "---\napply_when:\n  - property: { type: movie }\ntype: movie\ndirector:\n---\n").unwrap();
     std::fs::write(t.root().join("templates/book.md"), "---\napply_when:\n  - property: { type: book }\ntype: book\nauthor:\n---\n").unwrap();
     let on_disk = |rel: &str| Mtime::of(&std::fs::metadata(t.root().join(rel)).unwrap()).unwrap().0;
+    let url = format!("{}/api/file", t.base);
     let save = |rel: &'static str, ty: &str| {
         std::fs::write(t.root().join(rel), "---\ntype: idea\n---\nbody\n").unwrap();
-        t.send(reqwest::Method::PUT, "/api/file", json!({"path": rel, "text": format!("---\ntype: {ty}\n---\nbody\n"), "base_mtime": on_disk(rel), "apply_here": true}))
+        t.http.put(&url).header("x-kandinsky", "1")
+            .json(&json!({"path": rel, "text": format!("---\ntype: {ty}\n---\nbody\n"), "base_mtime": on_disk(rel), "apply_here": true}))
+            .send()
     };
-    let (s, v) = save("notes/heat.md", "movie").await;
-    assert_eq!(s, StatusCode::OK, "{v}");
+    let response = save("notes/heat.md", "movie").await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let tag = response.headers().get(reqwest::header::ETAG).unwrap().clone();
+    let v: Value = response.json().await.unwrap();
     assert_eq!((v["template"]["template"].as_str(), v["template"]["automation"].as_bool()), (Some("movie"), Some(true)), "{v}");
     let text = v["template"]["text"].as_str().unwrap();
     assert!(text.contains("director:") && text.contains("seen: true"), "{text}");
     let disk = std::fs::read_to_string(t.root().join("notes/heat.md")).unwrap();
     assert!(disk.contains("seen: true") && !disk.contains("director:"), "{disk}");
     assert_eq!(v["mtime"].as_u64(), Some(on_disk("notes/heat.md")));
+
+    let current = t.http.get(&url).header("x-kandinsky", "1")
+        .query(&[("path", "notes/heat.md")]).send().await.unwrap();
+    assert_eq!(current.headers().get(reqwest::header::ETAG), Some(&tag));
+    let persisted = t.http.put(&url).header("x-kandinsky", "1").header(reqwest::header::IF_MATCH, tag)
+        .json(&json!({"path": "notes/heat.md", "text": text, "base_mtime": v["mtime"], "apply_here": true}))
+        .send().await.unwrap();
+    assert_eq!(persisted.status(), StatusCode::OK);
+    assert_eq!(std::fs::read_to_string(t.root().join("notes/heat.md")).unwrap(), text);
+
     // no rule fires for a book: the answer is the template alone
-    let (s, v) = save("notes/dune.md", "book").await;
-    assert_eq!(s, StatusCode::OK, "{v}");
+    let response = save("notes/dune.md", "book").await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let v: Value = response.json().await.unwrap();
     assert_eq!(v["template"]["template"], "book", "{v}");
     assert!(v["template"].get("automation").is_none(), "{v}");
     t.stop().await;

@@ -10,28 +10,33 @@ async function settings(page: Page) {
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Appearance" }).click();
 }
 
-test("workspace themes change navigation without losing tabs, files or keyboard access", async ({page}) => {
+test("all workspace themes share one icon rail without losing tabs, files or keyboard access", async ({page}) => {
   await home(page);
   await settings(page);
-  const choices = page.getByRole("group", {name: "Workspace theme"});
+  const choices = page.getByRole("group", {name: "Workspace layout"});
+  const reveal = async () => {
+    if (!await choices.isVisible()) await page.getByTestId("settings-advanced").locator("> summary").click();
+  };
+  await reveal();
   const sidebar = page.getByTestId("sidebar");
   const apps = sidebar.getByTestId("apps");
   const homeTab = sidebar.getByTestId("nav-home");
   const style = page.locator("html");
-  for (const name of ["Notion", "Folio", "Obsidian"]) {
+  for (const name of ["Kandinsky", "Notion", "Folio", "Obsidian"]) {
     await choices.getByRole("radio", {name,exact:true}).check();
     await expect(style).toHaveAttribute("data-workspace-theme", name.toLowerCase());
     await expect(sidebar.getByRole("tree")).toBeVisible();
     await expect(sidebar.getByRole("button",{name:"Search",exact:true})).toBeVisible();
     await expect(page.getByTestId("recent-tabs")).toBeVisible();
     await expect(homeTab).toBeVisible();
-    if (name === "Obsidian") {
-      await expect(homeTab.locator("svg").first()).toBeVisible();
-      expect((await apps.boundingBox())!.width).toBeLessThan(55);
-    } else {
-      expect((await apps.boundingBox())!.width).toBeGreaterThan(100);
-      await expect(homeTab.getByText("Home",{exact:true})).toBeVisible();
-    }
+    await expect(homeTab).toHaveAccessibleName("Home");
+    await expect(homeTab.locator("svg:visible")).toHaveCount(1);
+    await expect(homeTab).toHaveAttribute("title", /Home/);
+    expect((await apps.boundingBox())!.width).toBeLessThan(55);
+    await expect(homeTab.getByText("Home", {exact:true})).toHaveCount(0);
+    const rail = sidebar.getByRole("navigation", {name:"Primary"});
+    expect((await rail.boundingBox())!.width).toBeLessThan(55);
+    await expect(rail.getByRole("button", {name:"More tools"})).toBeVisible();
   }
   await page.reload();
   await expect(style).toHaveAttribute("data-workspace-theme", "obsidian");
@@ -39,6 +44,7 @@ test("workspace themes change navigation without losing tabs, files or keyboard 
   await homeTab.press("Enter");
   await page.getByText("Finish the GW notes.").waitFor();
   await settings(page);
+  await reveal();
   await choices.getByRole("radio", {name:"Obsidian"}).press("ArrowRight");
   await expect(style).toHaveAttribute("data-workspace-theme","folio");
   await choices.getByRole("radio", {name:"Kandinsky"}).check();
@@ -65,6 +71,9 @@ test("the icon rail keeps named keyboard controls with forced colours and at nar
   await toggle.press("Enter");
   await expect(tree).toBeVisible();
   await settings(page);
+  if (!await page.getByRole("radio", {name:"Obsidian"}).isVisible()) {
+    await page.getByTestId("settings-advanced").locator("> summary").click();
+  }
   await expect(page.getByRole("radio", {name:"Obsidian"})).toBeChecked();
 });
 

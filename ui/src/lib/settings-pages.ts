@@ -14,7 +14,7 @@ export type PageId =
   | "about";
 
 export type Panel =
-  | "about" | "device" | "preview" | "apps" | "snippets" | "keys" | "plugins"
+  | "about" | "device" | "display" | "apps" | "snippets" | "keys" | "plugins"
   | "scripts" | "drafts" | "openwith" | "capturekey" | "server" | "agents" | "templates" | "file"
   | "libraries" | "webdata" | "vaultssync" | "vaults" | "syncconflicts" | "signins";
 
@@ -61,16 +61,18 @@ export const PAGES: PageDef[] = [
     group: "workspace",
     icon: "sun",
     blurb: keyText("Theme, accent palette, typography, and reading measure."),
-    fields: [
-      "ui.theme", "ui.tabs", "ui.palette", "ui.palette_dark", "ui.contrast", "ui.shape", "ui.accent",
-      "ui.font_size", "ui.ui_font", "ui.motion", "ui.notices",
+    fields: ["ui.font_size", "ui.contrast"],
+    advancedLabel: "Display, reading and navigation",
+    advancedFields: [
+      "ui.theme", "ui.palette", "ui.palette_dark", "ui.accent", "ui.shape",
+      "ui.tabs", "ui.ui_font", "ui.motion", "ui.notices",
       "editor.prose_font", "editor.prose_font_size", "editor.prose_line_height", "editor.prose_width",
-      "editor.inline_title",
+      "editor.inline_title", "editor.code_font", "editor.code_font_size", "ui.obsidian_theme",
+      "ui.eink", "ui.eink_refresh", "ui.gpu_rendering", "ui.one_tab", "ui.new_tabs_first",
+      "ui.share_place", "ui.restore_layout", "ui.tab_preview", "ui.tab_switcher", "ui.sleep_after_min", "ui.awake_tabs",
     ],
-    advancedLabel: "Tabs, code fonts and display options",
-    advancedFields: ["editor.code_font", "editor.code_font_size", "ui.obsidian_theme", "ui.eink", "ui.eink_refresh", "ui.gpu_rendering", "ui.one_tab", "ui.new_tabs_first", "ui.share_place", "ui.restore_layout", "ui.tab_preview", "ui.tab_switcher", "ui.sleep_after_min", "ui.awake_tabs"],
-    features: ["ui.customizeSidebar", "ui.theme", "ui.zoomIn", "ui.zoomOut", "ui.zoomReset", "ui.resetLayout"],
-    panels: ["device", "preview", "snippets"],
+    features: ["ui.customizeSidebar", "ui.zoomIn", "ui.zoomOut", "ui.zoomReset", "ui.resetLayout"],
+    panels: ["device", "display", "snippets"],
     next: [{ label: "Custom CSS snippet", why: "Restyle any element in .kandinsky/snippets/.", run: "settings.newSnippet" }],
   },
   {

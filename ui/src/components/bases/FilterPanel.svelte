@@ -17,28 +17,43 @@
 
   type Scope = "view" | "all";
   let scope = $state<Scope>("view");
+  const id = $props.id();
+  const tabNodes: Partial<Record<Scope, HTMLButtonElement>> = {};
   const tabs = $derived([
     { id: "all" as Scope, label: "All views", n: countConditions(base) },
     { id: "view" as Scope, label: "This view", n: countConditions(view) },
   ]);
+
+  function tabKey(e: KeyboardEvent) {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.key === "Home") scope = "all";
+    else if (e.key === "End") scope = "view";
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") scope = scope === "all" ? "view" : "all";
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+    tabNodes[scope]?.focus();
+  }
 </script>
 
 <div class="scopes kandinsky-seg" role="tablist" aria-label="Which notes the filter applies to">
   {#each tabs as t (t.id)}
-    <button type="button" role="tab" class:on={scope === t.id} aria-selected={scope === t.id} onclick={() => (scope = t.id)}>
+    <button type="button" role="tab" bind:this={tabNodes[t.id]} id={`${id}-${t.id}`} aria-controls={`${id}-filters`} class:on={scope === t.id} aria-selected={scope === t.id} tabindex={scope === t.id ? 0 : -1} onclick={() => (scope = t.id)} onkeydown={tabKey}>
       {t.label}{#if t.n}<span class="n">{t.n}</span>{/if}
     </button>
   {/each}
 </div>
-<p class="hint">{scope === "all" ? "Every view of this base shows only the notes these let in." : `Only “${viewName}”; the filters of all views apply too.`}</p>
-{#key scope}
-  {#if scope === "all"}
-    <FilterGroup group={asGroup(base)} {props} {typeOf} onchange={(g) => onedit({ op: "base_filters", filters: topFilter(g) })} />
-  {:else}
-    <FilterGroup group={asGroup(view)} {props} {typeOf} onchange={(g) => onedit({ op: "filters", filters: topFilter(g) })}
-      empty={countConditions(base) ? "No filters of its own: the view shows every note the filters of all views let in." : "No filters: every note is in."} />
-  {/if}
-{/key}
+<div role="tabpanel" id={`${id}-filters`} aria-labelledby={`${id}-${scope}`}>
+  <p class="hint">{scope === "all" ? "These filters apply to every view in this base." : `“${viewName}” uses these filters and the filters in All views.`}</p>
+  {#key scope}
+    {#if scope === "all"}
+      <FilterGroup group={asGroup(base)} {props} {typeOf} onchange={(g) => onedit({ op: "base_filters", filters: topFilter(g) })} />
+    {:else}
+      <FilterGroup group={asGroup(view)} {props} {typeOf} onchange={(g) => onedit({ op: "filters", filters: topFilter(g) })}
+        empty={countConditions(base) ? "This view uses the filters in All views." : "No filters applied."} />
+    {/if}
+  {/key}
+</div>
 
 <style>
   .scopes { width: auto; margin-bottom: 6px; }

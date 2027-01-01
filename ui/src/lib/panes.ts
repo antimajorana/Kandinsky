@@ -118,7 +118,7 @@ export const blockType = (src: string) => /^\s*type:\s*["']?([\w.:-]+)/m.exec(sr
 
 export function paneTitle(s: PaneSpec): string {
   switch (s.kind) {
-    case "today": return "Today";
+    case "today": return "Home";
     case "calendar": return s.date ? `Calendar · ${s.date}` : "Calendar";
     case "files": return "Files";
     case "explorer": return s.materials ? (s.project || (s.path && basename(s.path)) || "Files & Bases") : s.path ? basename(s.path) : s.place || "Files";
@@ -166,7 +166,7 @@ export type IconName =
 
 export function paneIcon(s: PaneSpec): IconName {
   switch (s.kind) {
-    case "today": return "today";
+    case "today": return "home";
     case "calendar": return "calendar";
     case "files": return "files";
     case "explorer": return s.materials ? "table" : s.source === "vault" ? "folder-open" : "server";
@@ -183,7 +183,7 @@ export function paneIcon(s: PaneSpec): IconName {
     case "table":
     case "base":
       return "table";
-    case "page": return "today";
+    case "page": return s.path === "Home.page" ? "home" : "today";
     case "notebook": return "sigma";
     case "excalidraw":
       return "edit";

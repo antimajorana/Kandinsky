@@ -1,6 +1,6 @@
 //! Pages (`.page`, docs/guides/MALLEABLE.md): a layout file that is not markdown — rows of blocks and
 //! columns of blocks, each block a Today part, a view, an embedded note, a base or free text. The
-//! home screen is one (`Home.page`), so the dashboard the user liked is a file they can reshape.
+//! home screen is one (`Home.page`), a file the user can reshape.
 //! ```yaml
 //! title: Today
 //! rows:
@@ -75,35 +75,24 @@ pub fn parse(src: &str) -> Result<PageDoc> {
     Ok(PageDoc { title: raw.title, rows })
 }
 
-/// The home page Kandinsky writes once: the Today dashboard, as a file.
-pub const HOME_TEMPLATE: &str = r#"# Your home screen, as a file: reorder, remove or add blocks and save — it updates at once.
-# A block is a name (welcome, greeting, capture, focus, log, deadlines, tasks, activity, suggestions, calendar, list,
-# table), or { view: calendar, from: tasks, dated: true, title: … }, { view: settings, page: appearance },
-# { note: path.md }, { base: x.base }, { text: "markdown" }. A row is a list of blocks, or `columns:`
-# (a list of block lists).
-title: Today
-rows:
-  - [welcome]
-  - [greeting]
-  - [capture]
-  - columns:
-      - [focus, log]
-      - [deadlines, tasks, activity, { view: suggestions, title: Drafted for you }]
-"#;
+/// The home page Kandinsky writes once.
+pub const HOME_TEMPLATE: &str = include_str!("home-default.page");
+pub const LEGACY_HOME_TEMPLATE: &str = include_str!("home-legacy.page");
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn the_home_template_is_the_today_dashboard() {
+    fn the_home_template_puts_recent_work_and_tasks_before_optional_blocks() {
         let p = parse(HOME_TEMPLATE).unwrap();
-        assert_eq!(p.title.as_deref(), Some("Today"));
+        assert_eq!(p.title.as_deref(), Some("Home"));
         assert_eq!(p.rows.len(), 4);
-        assert!(matches!(&p.rows[0].columns[0][0], PageBlock::View { view, .. } if view == "welcome"));
-        assert_eq!(p.rows[3].columns.len(), 2);
-        assert!(matches!(&p.rows[3].columns[1][0], PageBlock::View { view, .. } if view == "deadlines"), "what is due, above the open tasks");
-        assert!(matches!(&p.rows[3].columns[1][1], PageBlock::View { view, .. } if view == "tasks"));
+        assert!(matches!(&p.rows[0].columns[0][0], PageBlock::View { view, .. } if view == "greeting"));
+        assert!(matches!(&p.rows[1].columns[0][0], PageBlock::View { view, .. } if view == "capture"));
+        assert!(matches!(&p.rows[2].columns[0][0], PageBlock::View { view, .. } if view == "welcome"));
+        assert!(matches!(&p.rows[2].columns[1][1], PageBlock::View { view, .. } if view == "tasks"));
+        assert!(matches!(&p.rows[3].columns[1][0], PageBlock::View { view, .. } if view == "deadlines"));
     }
 
     #[test]

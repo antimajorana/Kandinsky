@@ -235,7 +235,7 @@
 
   async function restoreSelected(): Promise<void> {
     const path = pageHistoryModal.path;
-    if (!path || !selected || !canSave || !detail?.tag || warning || locked) return;
+    if (!path || !selected || !canSave || !detail?.tag || warning || locked || list?.local_unavailable) return;
     if (hasUnsavedEdits(path)) {
       warning = "This note has unsaved edits. Save them before restoring a version.";
       return;
@@ -386,7 +386,9 @@
             {/if}
           </div>
 
-          {#if locked}
+          {#if list?.local_unavailable}
+            <div class="history-warning" role="alert">Local version history is unreadable. Restore is disabled. You can still save a separate copy of a Git version.</div>
+          {:else if locked}
             <div class="history-warning" role="status">This page is locked. Save a copy or unlock the page before restoring.</div>
           {:else if detail && (warning || !detail.tag)}
             <div class="history-warning" role="alert">
@@ -483,7 +485,7 @@
                 type="button"
                 class="restore-btn"
                 data-testid="history-restore-btn"
-                disabled={!canSave || !detail.tag || !!warning || locked}
+                disabled={!canSave || !detail.tag || !!warning || locked || list?.local_unavailable}
                 onclick={() => void restoreSelected()}
               >
                 <Icon name="undo" size={13} />

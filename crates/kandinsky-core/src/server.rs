@@ -196,19 +196,37 @@ fn required_path(q: PathQuery) -> Result<String> {
     q.path.filter(|p| !p.is_empty()).ok_or_else(|| Error::BadRequest("missing ?path=".into()))
 }
 
-async fn file_get(State(st): S, Query(q): Query<PathQuery>) -> Result<Json<FileText>> {
-    let rel = required_path(q)?;
-    Ok(Json(with_ws(&st, move |ws| files::read_text(&ws, &rel)).await?))
+// A timestamp alone can miss an edit on a synced or coarse-clock filesystem.
+fn file_tag(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("\"file-{:x}\"", Sha256::digest(text.as_bytes()))
 }
 
-async fn file_put(State(st): S, Json(req): Json<FileWrite>) -> Result<Json<FileWritten>> {
+async fn file_get(State(st): S, Query(q): Query<PathQuery>) -> Result<Response> {
+    let rel = required_path(q)?;
+    let (doc, tag) = with_ws(&st, move |ws| {
+        let doc = files::read_text(&ws, &rel)?;
+        let tag = file_tag(&doc.text);
+        Ok((doc, tag))
+    }).await?;
+    Ok(([(header::ETAG, tag), (header::CACHE_CONTROL, "no-store".to_string())], Json(doc)).into_response())
+}
+
+async fn file_put(State(st): S, headers: HeaderMap, Json(req): Json<FileWrite>) -> Result<Response> {
     let path = req.path.clone();
-    let (written, extra_paths) = with_ws(&st, move |ws| {
+    let expected = headers.get(header::IF_MATCH).map(|v| v.to_str().map(str::to_owned).map_err(|e| Error::BadRequest(e.to_string()))).transpose()?;
+    let (written, extra_paths, tag) = with_ws(&st, move |ws| {
         let track_hist = !crate::state_dir::is_state_rel(&req.path) && !files::is_write_tmp(&req.path);
-        let before = (req.path.ends_with(".md") || track_hist)
+        let before = (req.path.ends_with(".md") || track_hist || expected.is_some())
             .then(|| ws.resolve(&req.path).ok().and_then(|p| std::fs::read_to_string(p).ok()))
             .flatten();
-        let mut written = files::write_text(&ws, &req)?;
+        if expected.is_some() && before.as_deref().map(file_tag) != expected {
+            let current = ws.resolve(&req.path)?.metadata().ok().and_then(|m| Mtime::of(&m).ok());
+            return Err(Error::Conflict { current });
+        }
+        // Check the bytes again under the file's write lock before committing.
+        let mut written = files::write_text_checked(&ws, &req, expected.as_ref().and(before.as_deref()))?;
+        let mut tag = (req.apply_here && written.written).then(|| file_tag(&req.text));
         let mut extra = Vec::new();
         if written.written {
             written = apply_template(&ws, &req, before.as_deref(), written)?;
@@ -226,13 +244,20 @@ async fn file_put(State(st): S, Json(req): Json<FileWrite>) -> Result<Json<FileW
                 }
                 // an editor holds the note: it gets the property edits to merge and the rewritten mtime (no conflict next);
                 // a log line written into the note is not in its copy, so the old mtime stays and the editor reloads
-                let held = req.apply_here.then(|| written.template.as_ref().and_then(|t| t.text.clone()).unwrap_or_else(|| req.text.clone()));
-                let ran = crate::bases::automations::on_note_saved(&ws, &req.path, before.as_deref(), held.as_deref());
+                let ran = if req.apply_here {
+                    let held = written.template.as_ref().and_then(|t| t.text.as_deref()).unwrap_or(&req.text);
+                    crate::bases::automations::on_editor_saved(&ws, &req.path, before.as_deref(), &req.text, held)
+                } else {
+                    crate::bases::automations::on_note_saved(&ws, &req.path, before.as_deref(), None)
+                };
                 let rewritten = (req.apply_here && !ran.unheld && ran.touched.contains(&req.path))
                     .then(|| ws.resolve(&req.path).ok().and_then(|p| std::fs::metadata(p).ok()).and_then(|m| Mtime::of(&m).ok()))
                     .flatten();
                 if let Some(mtime) = rewritten {
                     written.mtime = mtime;
+                    if let Some(committed) = ran.committed_text.as_deref() {
+                        tag = Some(file_tag(committed));
+                    }
                     if let Some(text) = ran.held {
                         let merged = match written.template.take() {
                             Some(t) => TemplateMerged { added: t.added.into_iter().chain(ran.set).collect(), text: Some(text), automation: true, ..t },
@@ -258,11 +283,15 @@ async fn file_put(State(st): S, Json(req): Json<FileWrite>) -> Result<Json<FileW
         }) {
             extra.push(note);
         }
-        Ok((written, extra))
+        Ok((written, extra, tag))
     })
     .await?;
     st.bus.publish(Event::Fs { paths: std::iter::once(path).chain(extra_paths).collect() });
-    Ok(Json(written))
+    let mut response = Json(written).into_response();
+    if let Some(tag) = tag {
+        response.headers_mut().insert(header::ETAG, HeaderValue::from_str(&tag).expect("quoted file digest"));
+    }
+    Ok(response)
 }
 
 /// A template the save brings (template_apply.rs): answered as text to an editor that applies it itself, else written
@@ -2103,7 +2132,7 @@ async fn home_get(State(st): S) -> Result<Json<HomeDoc>> {
         let path = crate::home::ensure(&ws)?;
         let title = path.as_deref().filter(|p| p.ends_with(".page"))
             .and_then(|p| files::read_text(&ws, p).ok())
-            .and_then(|f| crate::page::parse(&f.text).ok()?.title);
+            .and_then(|f| crate::home::page_title(&f.text));
         Ok(HomeDoc { path, title })
     }).await?))
 }
@@ -2620,22 +2649,26 @@ async fn history_snapshot_post(State(st): S, Json(req): Json<PageSnapshotRequest
     Ok(Json(with_ws(&st, move |ws| crate::history::create_snapshot(&ws, &req.path, req.label.as_deref())).await?))
 }
 
-async fn history_restore_post(State(st): S, headers: HeaderMap, Json(req): Json<PageHistoryRestore>) -> Result<Json<PageHistoryRestored>> {
+fn restored_response(res: PageHistoryRestored) -> Response {
+    ([(header::ETAG, file_tag(&res.text))], Json(res)).into_response()
+}
+
+async fn history_restore_post(State(st): S, headers: HeaderMap, Json(req): Json<PageHistoryRestore>) -> Result<Response> {
     let path = req.path.clone();
     let tag = headers.get(header::IF_MATCH).map(|v| v.to_str().map_err(|e| Error::BadRequest(e.to_string()))).transpose()?.map(str::to_owned);
     let res = with_ws(&st, move |ws| crate::history::restore_checked(&ws, &req.path, req.source, &req.id, tag.as_deref())).await?;
     st.bus.publish(Event::Fs { paths: vec![path] });
-    Ok(Json(res))
+    Ok(restored_response(res))
 }
 
 // Keep a separate route so a server without partial restore support can never
 // interpret a selection as a request to replace the entire file.
-async fn history_parts_post(State(st): S, headers: HeaderMap, Json(req): Json<PageHistorySelection>) -> Result<Json<PageHistoryRestored>> {
+async fn history_parts_post(State(st): S, headers: HeaderMap, Json(req): Json<PageHistorySelection>) -> Result<Response> {
     let tag = headers.get(header::IF_MATCH).and_then(|v| v.to_str().ok()).filter(|v| !v.is_empty())
         .ok_or_else(|| Error::BadRequest("Refresh the comparison before restoring changes.".into()))?.to_owned();
     let res = with_ws(&st, move |ws| crate::history::restore_parts(&ws, &req, &tag)).await?;
     st.bus.publish(Event::Fs { paths: vec![res.path.clone()] });
-    Ok(Json(res))
+    Ok(restored_response(res))
 }
 
 #[derive(serde::Deserialize)]

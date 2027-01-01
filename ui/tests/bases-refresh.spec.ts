@@ -88,7 +88,7 @@ views:
     await openFile(page, "refresh-orders.base");
     const viewSwitch = page.locator(".base-pane .view-switch");
     await expect(viewSwitch).toHaveText("Orders");
-    await viewSwitch.click();
+    await page.locator(".base-pane").getByRole("button", { name: "View options" }).click();
     const editing = page.waitForRequest(r => new URL(r.url()).pathname === "/api/base/view");
     await page.getByRole("menuitem", { name: "Duplicate view" }).click();
     await editing;
@@ -109,5 +109,47 @@ views:
       return copied;
     }).toBe(true);
     await expect(viewSwitch).toHaveText("Large orders");
+  } finally { release(); }
+});
+
+test("a pending view choice sends one request and a failed switch can be retried", async ({ page, request }) => {
+  const write = await request.put("/api/file", { headers, data: { path, text: `filters: 'file.inFolder("db/orders-refresh")'
+views:
+  - name: Orders
+  - name: Large orders
+` } });
+  expect(write.ok()).toBe(true);
+
+  const isSwitch = (url: URL) => url.pathname === "/api/base" && url.searchParams.get("path") === path &&
+    url.searchParams.get("active") === "Large orders";
+  let release!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  let attempts = 0;
+  await page.route(isSwitch, async route => {
+    if (++attempts === 1) {
+      await blocked;
+      await route.fulfill({ status: 503, json: { error: "Temporarily unavailable" } });
+    } else await route.continue();
+  });
+  try {
+    await page.goto("/");
+    await openFile(page, "refresh-orders.base");
+    const views = page.locator(".base-pane .view-switch");
+    const choose = async () => {
+      await views.click();
+      await page.getByRole("menuitem", { name: /^Large orders/ }).click();
+    };
+    const started = page.waitForRequest(r => isSwitch(new URL(r.url())));
+    await choose();
+    await started;
+    await choose();
+    await expect(views).toHaveText("Orders");
+    release();
+    await expect(page.getByText("Could not switch views", { exact: true })).toBeVisible();
+    expect(attempts).toBe(1);
+    await expect(views).toHaveText("Orders");
+    await choose();
+    await expect(views).toHaveText("Large orders");
+    expect(attempts).toBe(2);
   } finally { release(); }
 });

@@ -2685,6 +2685,8 @@ pub struct PageHistoryList {
     pub path: String,
     pub git_repo: bool,
     pub entries: Vec<PageHistoryEntry>,
+    #[serde(default)]
+    pub local_unavailable: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

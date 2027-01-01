@@ -7,6 +7,7 @@
 //     - [greeting]                              # a row: a list of blocks
 //     - columns: [[focus, log], [tasks]]        # or columns, each a list of blocks
 //       widths: [2, 1]                          # optional relative widths
+//       collapsed: More on Home                # optional disclosure label
 //
 // A block is a name (`tasks`), or `{ view: <type>, …options, title: … }`. Older shorthands still
 // read: `{ note: x.md }`, `{ base: x.base }`, `{ text: "markdown" }`.
@@ -20,7 +21,7 @@ export interface PageBlock {
   /** Everything else the block says (`path`, `from`, `height`…). */
   options: Record<string, unknown>;
 }
-export interface PageRow { columns: PageBlock[][]; widths?: number[] }
+export interface PageRow { columns: PageBlock[][]; widths?: number[]; collapsed?: string }
 export interface PageModel {
   title?: string;
   icon?: string;
@@ -95,10 +96,11 @@ export function parsePage(src: string): { model: PageModel; doc: Document } {
   const raw = (doc.toJS() ?? {}) as Record<string, unknown>;
   const props = readPageProps(doc);
   const rows = (Array.isArray(raw.rows) ? raw.rows : []).map((r): PageRow => {
-    const cols = r && typeof r === "object" && !Array.isArray(r) ? (r as { columns?: unknown; widths?: unknown }) : null;
+    const cols = r && typeof r === "object" && !Array.isArray(r) ? (r as { columns?: unknown; widths?: unknown; collapsed?: unknown }) : null;
     if (cols && Array.isArray(cols.columns)) {
       const widths = Array.isArray(cols.widths) && cols.widths.length === cols.columns.length && cols.widths.every((w) => typeof w === "number" && w > 0) ? (cols.widths as number[]) : undefined;
-      return { columns: cols.columns.map(readBlocks), widths };
+      const collapsed = typeof cols.collapsed === "string" ? cols.collapsed.trim() || undefined : undefined;
+      return { columns: cols.columns.map(readBlocks), widths, collapsed };
     }
     return { columns: [readBlocks(r)] };
   });
@@ -128,9 +130,9 @@ export function writePage(m: PageModel, doc: Document): string {
   }
   const rows = m.rows.filter((r) => r.columns.some((c) => c.length)).map((r) => {
     const cols = r.columns.filter((c) => c.length);
-    if (cols.length === 1) return cols[0].map(writeBlock);
+    if (cols.length === 1 && !r.collapsed) return cols[0].map(writeBlock);
     const widths = r.widths && r.widths.length === r.columns.length ? r.widths.filter((_, i) => r.columns[i].length) : undefined;
-    return { columns: cols.map((c) => c.map(writeBlock)), ...(widths ? { widths } : {}) };
+    return { columns: cols.map((c) => c.map(writeBlock)), ...(widths ? { widths } : {}), ...(r.collapsed ? { collapsed: r.collapsed } : {}) };
   });
   const node = doc.createNode(rows);
   // one line per list of blocks: a page reads (and diffs) as its layout

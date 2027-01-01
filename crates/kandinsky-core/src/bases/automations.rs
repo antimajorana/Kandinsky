@@ -111,27 +111,33 @@ pub struct Ran {
     pub touched: Vec<String>,
     /// The caller's own copy of the note (`held`) with the property edits made to the note, when there were any.
     pub held: Option<String>,
+    /// Bytes written by the property edits, before the editor applies any offered template.
+    pub(crate) committed_text: Option<String>,
     /// The properties set on the note, and the rule that set the first one (for a notice).
     pub set: Vec<String>,
     pub rule: Option<String>,
-    /// An action other than a property edit (a log line) wrote the note itself: `held` lacks that write.
+    /// A log action or another writer changed the note in a way that `held` does not include.
     pub unheld: bool,
 }
 
 /// Runs enabled `.base` automations matching `rel_path` after it is created (`created`), or written with its previous
 /// text unknown (every property then counts as just set). Returns the paths the actions wrote (the note, today's log).
 pub fn on_note_written(ws: &Workspace, rel_path: &str, created: bool) -> Vec<String> {
-    run(ws, rel_path, created, None, None).touched
+    run(ws, rel_path, created, None, None, None).touched
 }
 
 /// Runs enabled `.base` automations after `rel_path` was written over `before` (`None`: it did not exist). `held`: the
 /// note as a caller that applies the edits itself holds it (an editor); the property edits are made to it as well.
 pub fn on_note_saved(ws: &Workspace, rel_path: &str, before: Option<&str>, held: Option<&str>) -> Ran {
-    run(ws, rel_path, before.is_none(), before, held)
+    run(ws, rel_path, before.is_none(), before, held, None)
 }
 
-fn run(ws: &Workspace, rel_path: &str, created: bool, before: Option<&str>, held: Option<&str>) -> Ran {
-    let ran = Ran::default();
+pub(crate) fn on_editor_saved(ws: &Workspace, rel_path: &str, before: Option<&str>, saved: &str, held: &str) -> Ran {
+    run(ws, rel_path, before.is_none(), before, Some(held), Some(saved))
+}
+
+fn run(ws: &Workspace, rel_path: &str, created: bool, before: Option<&str>, held: Option<&str>, saved: Option<&str>) -> Ran {
+    let mut ran = Ran::default();
     let Ok(cfg) = ws.config() else { return ran };
     if !rel_path.ends_with(".md") || cfg.index_excluded(rel_path) {
         return ran;
@@ -159,6 +165,7 @@ fn run(ws: &Workspace, rel_path: &str, created: bool, before: Option<&str>, held
     let Ok(abs) = ws.resolve(rel_path) else { return ran };
     // the note as written now, not the index's copy, which may not have seen this write yet
     let Ok(text) = std::fs::read_to_string(&abs) else { return ran };
+    ran.unheld = saved.is_some_and(|saved| saved != text);
     let mut after = Props::from_markdown(&text);
     // a save made over a half-typed property line has no readable old values: the last ones seen here stand in (taking
     // them as absent would fire again a rule whose value never changed); none seen, every property counts as just set
@@ -225,6 +232,9 @@ fn run(ws: &Workspace, rel_path: &str, created: bool, before: Option<&str>, held
     execution.ran.touched.sort();
     execution.ran.touched.dedup();
     execution.ran.held = execution.held.filter(|h| Some(h.as_str()) != held);
+    if saved.is_some() && !execution.ran.unheld && execution.ran.touched.iter().any(|path| path == rel_path) {
+        execution.ran.committed_text = Some(execution.text);
+    }
     execution.ran
 }
 
@@ -267,9 +277,11 @@ impl Execution<'_> {
     }
 
     fn set_current(&mut self, base: &str, rule: &str, property: &str, value: &serde_yaml::Value) -> Result<bool> {
-        let (next, changed) = edit_property(self.abs, property, value)?;
-        self.text = next;
-        if changed {
+        let expected = self.held.as_ref().map(|_| self.text.as_str());
+        let edit = edit_property(self.abs, property, value, expected)?;
+        self.text = edit.text;
+        self.ran.unheld |= edit.diverged;
+        if edit.changed {
             if let Some(held) = self.held.as_mut() {
                 *held = crate::frontmatter::set_property(held, property, value);
             }
@@ -278,7 +290,7 @@ impl Execution<'_> {
             }
             self.ran.rule.get_or_insert_with(|| format!("{rule} ({base})"));
         }
-        Ok(changed)
+        Ok(edit.changed)
     }
 
     fn step(&mut self, base: &str, fields: &[crate::api::BaseField], rule: &str, step: &AutomationAction, now: NaiveDateTime, files: &mut Vec<String>) -> Result<()> {
@@ -350,7 +362,7 @@ impl Execution<'_> {
                     let changed = if target == self.rel {
                         self.set_current(base, rule, key, &value)?
                     } else {
-                        edit_property(&self.ws.resolve(&target)?, key, &value)?.1
+                        edit_property(&self.ws.resolve(&target)?, key, &value, None)?.changed
                     };
                     if changed {
                         record_file(files, target);
@@ -371,20 +383,27 @@ fn property_value(template: &str, rendered: String) -> serde_yaml::Value {
     }
 }
 
-fn edit_property(abs: &Path, key: &str, value: &serde_yaml::Value) -> Result<(String, bool)> {
-    let mut next = String::new();
-    let mut changed = false;
+#[derive(Default)]
+struct PropertyEdit {
+    text: String,
+    changed: bool,
+    diverged: bool,
+}
+
+fn edit_property(abs: &Path, key: &str, value: &serde_yaml::Value, expected: Option<&str>) -> Result<PropertyEdit> {
+    let mut result = PropertyEdit::default();
     vault_write::modify(abs, |raw| {
         let text = if Props::from_markdown(raw).get(key) == Some(value) {
             raw.to_string()
         } else {
             crate::frontmatter::set_property(raw, key, value)
         };
-        changed = text != raw;
-        next.clone_from(&text);
+        result.diverged = expected.is_some_and(|expected| expected != raw);
+        result.changed = text != raw;
+        result.text.clone_from(&text);
         Ok(text)
     })?;
-    Ok((next, changed))
+    Ok(result)
 }
 
 fn record_file(files: &mut Vec<String>, file: String) {
@@ -880,12 +899,20 @@ views:
         let path = d.path().join("Task.md");
         std::fs::write(&path, &saved).unwrap();
         let ws = Workspace::open(d.path()).unwrap();
-        let ran = on_note_saved(&ws, "Task.md", Some(before), Some(&saved));
+        let ran = on_editor_saved(&ws, "Task.md", Some(before), &saved, &saved);
         let disk = std::fs::read_to_string(&path).unwrap();
         assert!(disk.contains("archived: true") && disk.contains("phase: complete") && disk.contains("Keep this."));
         assert_eq!(ran.held.as_deref(), Some(disk.as_str()));
+        assert_eq!(ran.committed_text.as_deref(), Some(disk.as_str()));
         assert_eq!(ran.set, ["phase", "archived"]);
         assert!(on_note_saved(&ws, "Task.md", Some(&disk), Some(&disk)).touched.is_empty());
+
+        let concurrent = d.path().join("Concurrent.md");
+        std::fs::write(&concurrent, saved.replace("Keep this.", "Newer body.")).unwrap();
+        let ran = on_editor_saved(&ws, "Concurrent.md", Some(before), &saved, &saved);
+        assert!(ran.unheld);
+        assert!(ran.committed_text.is_none(), "the editor’s held text lacks the newer body");
+        assert!(std::fs::read_to_string(concurrent).unwrap().contains("Newer body."));
     }
 
     const LOG_DONE: &str = r#"filters: 'type == "task"'

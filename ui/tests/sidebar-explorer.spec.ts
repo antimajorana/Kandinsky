@@ -13,6 +13,28 @@ async function start(page: Page) {
   await page.getByText("Finish the GW notes.").waitFor();
 }
 
+test("folded Files defers remembered folders until they are shown", async ({ page, request }) => {
+  const dir = "deferred-folder", note = dir + "/Plans.md";
+  let listings = 0;
+  try {
+    await put(request, note);
+    await page.addInitScript((name) => {
+      localStorage.setItem("kandinsky.sidebar.v1", JSON.stringify({ width: 252, collapsed: false, folded: ["pages"] }));
+      localStorage.setItem("kandinsky.tree.expanded", JSON.stringify([name]));
+    }, dir);
+    page.on("request", (req) => {
+      const url = new URL(req.url());
+      if (url.pathname === "/api/tree" && url.searchParams.get("path") === dir) listings++;
+    });
+    await start(page);
+    await expect(action(page, "Files")).toHaveAttribute("aria-expanded", "false");
+    expect(listings).toBe(0);
+    await action(page, "Files").click();
+    await expect(row(page, note)).toBeVisible();
+    expect(listings).toBe(1);
+  } finally { await request.post("/api/fs/trash", { headers, params: { path: dir } }); }
+});
+
 test("New note follows the current folder and preserves an existing note with the same title", async ({ page, request }) => {
   const dir = "sidebar-near-note", original = `${dir}/Plans.md`, next = `${dir}/Plans 2.md`;
   try {

@@ -6,8 +6,8 @@ if (-not $IsWindows -or $env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'W
     throw 'The upgrade check requires a disposable Windows Actions runner.'
 }
 
-$baseline = '1.0.0'
-$expectedHash = '64c53fc95371f60a7eefd231ed03ddc3ba646ce19bfd08b6ecc369343aea036a'
+$baseline = '1.1.0'
+$expectedHash = '28978bf8c211c219c3d9a8e0242b32217169dbd1131c9837e82dc5b3131345c2'
 $version = (Get-Content -Raw -LiteralPath 'ui/package.json' | ConvertFrom-Json).version
 if ($version -notmatch '^[1-9]\d*\.\d+\.\d+(-beta\.\d+)?$' -or
     ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version")) {

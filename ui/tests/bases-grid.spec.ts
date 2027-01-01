@@ -21,7 +21,7 @@ test("a Base view saves a default template and uses its prompts when creating a 
     expect((await put(request, template, '---\ntemplate_title: Project brief\ncreate_in: elsewhere\nstatus: Closed\nestimate: {{prompt:Estimate | number}}\n---\n# {{title}}\n\n## Goals\n')).ok()).toBe(true);
     const pane = await openBase(page, "row-templates.base");
     const dialog = page.getByRole("dialog", { name: "New row" });
-    await pane.getByRole("button", { name: "New", exact: true }).click();
+    await pane.getByRole("button", { name: "New note", exact: true }).click();
     await expect(dialog.getByLabel("Title")).toBeFocused();
     await dialog.getByLabel("Title").fill("Build a prototype");
     await dialog.getByRole("button", { name: "Template", exact: true }).click();
@@ -33,7 +33,7 @@ test("a Base view saves a default template and uses its prompts when creating a 
     expect(await text(request, base)).toContain("rowTemplate: row-brief");
 
     const reopened = await openBase(page, "row-templates.base");
-    await reopened.getByRole("button", { name: "New", exact: true }).click();
+    await reopened.getByRole("button", { name: "New note", exact: true }).click();
     await dialog.getByLabel("Title").fill("Build a prototype");
     await expect(dialog.getByRole("button", { name: "Template", exact: true })).toHaveText("Project brief");
     await dialog.getByRole("spinbutton", { name: "Estimate" }).fill("2.5");
@@ -48,7 +48,7 @@ test("a Base view saves a default template and uses its prompts when creating a 
     await openFile(page, "row-templates.base");
     await reopened.locator(".view-switch").click();
     await page.getByRole("menuitem", { name: /^All briefs/ }).click();
-    await reopened.getByRole("button", { name: "New", exact: true }).click();
+    await reopened.getByRole("button", { name: "New note", exact: true }).click();
     await expect(dialog.getByRole("button", { name: "Template", exact: true })).toHaveText("Blank note");
   } finally {
     for (const path of [base, template, note]) {
@@ -67,6 +67,7 @@ test("run a manual automation, create and update rows in another Base, and see t
     expect((await put(request, followups, 'filters: \'file.inFolder("db/manual-followups")\'\nviews: [{type: table, name: Open, filters: \'status == "Open"\'}]\n')).ok()).toBe(true);
     const pane = await openBase(page, "manual-inbox.base");
     await pane.getByRole("button", { name: "View options" }).click();
+    await page.getByRole("menuitem", { name: "Base tools…" }).click();
     await page.getByRole("menuitem", { name: /^Automations/ }).click();
     const panel = page.getByTestId("base-automations-popover");
     await panel.getByLabel("Name", { exact: true }).fill("Schedule review");
@@ -121,6 +122,7 @@ views:
 `)).ok()).toBe(true);
     const pane = await openBase(page, "ordered-rule.base");
     await pane.getByRole("button", { name: "View options" }).click();
+    await page.getByRole("menuitem", { name: "Base tools…" }).click();
     await page.getByRole("menuitem", { name: /^Automations/ }).click();
     const panel = page.getByTestId("base-automations-popover");
     await panel.getByRole("button", { name: "Edit Complete" }).click();
@@ -211,7 +213,7 @@ test("a board card opens with Enter and moves a lane over with Alt+arrows, the f
 test("the filter popover's own view, empty, says the base's filters still apply", async ({ page }) => {
   const pane = await openBase(page, "all.base");
   await pane.getByRole("button", { name: "Filter" }).click();
-  await expect(page.getByText("No filters of its own", { exact: false })).toBeVisible();
+  await expect(page.getByText("This view uses the filters in All views.")).toBeVisible();
 });
 
 test("a formula is written, changed and removed from the Properties popover, its column following", async ({ page, request }) => {
@@ -344,7 +346,8 @@ test("Base bulk undo and redo survive reopening and skip a newer revision", asyn
   async function tools() {
     await openFile(page, "bulk-history.base");
     await page.locator(".base-pane").getByRole("button", {name: "View options"}).click();
-    await page.getByRole("menuitem", {name: "Data tools"}).click();
+    await page.getByRole("menuitem", { name: "Base tools…" }).click();
+    await page.getByRole("menuitem", {name: "Data tools…"}).click();
     return page.getByRole("dialog", {name: "Data tools"});
   }
   try {

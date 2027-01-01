@@ -56,7 +56,7 @@ test("Notifications links to one Inbox with a keyboard-accessible empty state", 
   await expect(tabs.first()).toBeFocused();
 });
 
-test("file and Base menus share keyboard search and restore the trigger", async ({ page }) => {
+test("file and Base menus support keyboard navigation and restore the trigger", async ({ page }) => {
   await start(page);
   await page.getByTestId("sidebar").getByRole("button", { name: "Open file explorer" }).click();
   const explorer = page.locator(".explorer:visible");
@@ -79,19 +79,33 @@ test("file and Base menus share keyboard search and restore the trigger", async 
   await expect(folder).toHaveAttribute("aria-expanded", "false");
 
   await openFile(page, "all.base");
-  const views = page.locator(".base-pane .view-switch");
-  await views.press("ArrowDown");
-  await expect(views).toHaveAttribute("aria-expanded", "true");
-  await search.fill("delete view");
+  const pane = page.locator(".base-pane");
+  const fileActions = pane.getByRole("button", { name: "Base file actions" });
+  await fileActions.press("ArrowDown");
+  await search.fill("move to trash");
   await search.press("Enter");
-  await expect(page.getByRole("menuitem", { name: /Delete view/ })).toBeFocused();
+  await expect(page.getByRole("menuitem", { name: /Move to Trash/ })).toBeFocused();
+  await expect(page.getByRole("menuitem", { name: /Remove view/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(views).toBeFocused();
+  await expect(fileActions).toBeFocused();
+
+  const options = pane.getByRole("button", { name: "View options" });
+  await options.press("ArrowDown");
+  await page.keyboard.press("c");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menu", { name: "Change layout" })).toBeVisible();
+  await expect(options).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(options).toBeFocused();
+  await expect(options).toHaveAttribute("aria-expanded", "false");
+
+  const views = pane.locator(".view-switch");
   await views.press("ArrowDown");
-  await expect(search).toHaveValue("");
-  await search.fill("Early");
-  await search.press("Enter");
+  await page.keyboard.press("e");
+  await expect(page.getByRole("menuitem", { name: /^Early/ })).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(views).toHaveText("Early");
+  await expect(views).toBeFocused();
 });
 
 test("advanced editor settings load on demand and remain searchable when folded", async ({ page }) => {

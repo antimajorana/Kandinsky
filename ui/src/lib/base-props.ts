@@ -62,7 +62,15 @@ export function propLabel(id: string, view: BaseView | null): string {
  *  base's formulas and the file properties; each once. */
 export function allProps(view: BaseView, res: BaseResult): string[] {
   const out: string[] = [];
-  const add = (id: string) => { if (!out.some((x) => sameProp(x, id))) out.push(id); };
+  const seen = new Set<string>();
+  const add = (id: string) => {
+    const note = noteKey(id);
+    const key = note === null ? id : `note.${note}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(id);
+    }
+  };
   view.columns.forEach((c) => add(c.id));
   view.properties.forEach(add);
   Object.keys(res.kinds).sort((a, b) => a.localeCompare(b)).forEach(add);

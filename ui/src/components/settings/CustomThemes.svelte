@@ -3,8 +3,9 @@
   import { MediaQuery } from "svelte/reactivity";
   import Dialog from "../Dialog.svelte";
   import Icon from "../Icon.svelte";
-  import { checkedTheme, maxFileSize, readThemes, saveTheme, schemes, useTheme, type CustomTheme } from "../../lib/custom-themes";
+  import { checkedTheme, maxFileSize, readThemes, saveTheme, schemes, useTheme, type CustomTheme, type ThemeScope } from "../../lib/custom-themes";
   import { deviceLook, lookOf, navigation, workspaceThemes } from "../../lib/device-look.svelte";
+  import { inPhoneApp } from "../../lib/eink";
   import { themeAccent } from "../../lib/palette-colors";
   import { settings } from "../../lib/settings.svelte";
   import { toast } from "../../lib/state.svelte";
@@ -24,6 +25,10 @@
   }
   let themes = $state.raw<CustomTheme[]>([]);
   let draft = $state<CustomTheme>(current());
+  const activeShape = current().shape;
+  const nativePhone = inPhoneApp();
+  const canApplyToVault = $derived(!deviceLook.own && !nativePhone);
+  let scope = $state<ThemeScope | null>(null);
   let selected = $state<number>(-1);
   let nameBox: HTMLInputElement, file: HTMLInputElement;
   let error = $state(""), hint = $state("");
@@ -35,8 +40,12 @@
   const mode = $derived(draft.mode === "system" ? (systemDark.current ? "dark" : "light") : draft.mode);
   const palette = $derived((mode === "dark" && draft.night) || draft.palette);
   const tint = $derived(themeAccent(draft.accent, mode === "light"));
+  const layout = $derived(scope === "vault" ? navigation.theme : draft.layout);
+  const shape = $derived(scope === "vault" ? activeShape : draft.shape);
+  const compact = $derived(scope === "vault" ? navigation.compact : draft.compact);
+  const previewAccent = $derived(tint && scope === "vault" ? draft.accent.toLowerCase() : tint);
   const edited = $derived(draft.name.trim());
-  const serif = $derived(draft.layout === "folio" || draft.layout === "kandinsky");
+  const serif = $derived(layout === "folio" || layout === "kandinsky");
   let preview = $state<HTMLDivElement>();
   let picker = $state("#000000");
   $effect(() => {
@@ -86,19 +95,22 @@
   }
 
   async function apply() {
-    if (busy || deleting) return;
+    if (busy || deleting || !scope || (scope === "vault" && !canApplyToVault)) return;
     hint = error = "";
     if (!edited) { nameBox.focus(); error = "Give this theme a name."; return; }
+    const target = scope;
     busy = true;
     try {
       const entry = checkedTheme(draft);
-      themes = await saveTheme(original, entry);
-      selected = themes.findIndex(t => t.name === entry.name);
-      const undo = useTheme(entry);
+      if (!unchanged) {
+        themes = await saveTheme(original, entry);
+        selected = themes.findIndex(t => t.name === entry.name);
+      }
+      const undo = await useTheme(entry, target);
       onclose();
-      toast("Applied " + entry.name, "Across vaults on this device.", "success", 12000, {
-        label: "Undo", run: () => {
-          try { undo(); } catch (e) { toast("Couldn’t restore your previous look", errText(e), "error"); }
+      toast("Applied " + entry.name, target === "vault" ? "Colours saved in this vault." : "Across vaults on this device.", "success", 12000, {
+        label: "Undo", run: async () => {
+          try { await undo(); } catch (e) { toast("Couldn’t restore your previous look", errText(e), "error"); }
         },
       });
     } catch (e) { error = errText(e); busy = false; }
@@ -111,7 +123,7 @@
     try {
       themes = await saveTheme(original, null);
       choose(-1);
-      hint = "Removed “" + name + "” from this device. Your current appearance is unchanged.";
+      hint = "Removed “" + name + "” from saved themes.";
       busy = false;
       await tick();
       nameBox.focus();
@@ -143,12 +155,11 @@
           </select>
         </label>
       {/if}
-      <div bind:this={preview} class="pal-sample mock wide" class:cards={draft.shape === "cards"} class:compact={draft.compact}
-        data-theme={mode} data-palette={palette} data-layout={draft.layout} aria-hidden="true"
-        style:--accent={tint || undefined}>
+      <div bind:this={preview} class="pal-sample mock wide" class:cards={shape === "cards"} class:compact
+        data-theme={mode} data-palette={palette} data-layout={layout} aria-hidden="true"
+        style:--accent={previewAccent || undefined}>
         <div class="rail"><i></i><i></i><i></i></div>
         <div class="side">
-          <div class="shortcuts"><i></i><i></i><i></i><i></i></div>
           <div class="paths"><i></i><i></i><i></i></div>
         </div>
         <div class="page">
@@ -204,10 +215,9 @@
     </fieldset>
     {#if draft.accent && !tint}
       <p class="hint">Enter a six-digit hex colour, including the #.</p>
-    {:else if tint && tint !== draft.accent.toLowerCase()}
+    {:else if scope !== "vault" && tint && tint !== draft.accent.toLowerCase()}
       <p class="hint">The preview adjusts this accent for readability in {mode} mode.</p>
     {/if}
-    <p class="hint">Applying a theme uses one look across vaults on this device. Exports contain only the name and appearance.</p>
     {#if error}<p role="alert">{error}</p>{:else if hint}<p role="status">{hint}</p>{/if}
     {#if deleting && original}
       <footer>
@@ -216,12 +226,30 @@
         <button type="button" class="btn btn-ghost danger" disabled={busy} onclick={remove}>Delete theme</button>
       </footer>
     {:else}
+      <label class="apply-scope">Apply theme to
+        <select bind:value={scope} disabled={busy} aria-describedby={scope === "vault" || !canApplyToVault ? "theme-scope-hint" : undefined}>
+          <option value={null} disabled>Choose where to apply</option>
+          <option value="device">All vaults on this device</option>
+          <option value="vault" disabled={!canApplyToVault}>This vault’s colours</option>
+        </select>
+      </label>
+      {#if scope === "vault" || !canApplyToVault}
+        <p class="hint" id="theme-scope-hint">
+          {#if scope === "vault" && canApplyToVault}
+            The mode, palettes and accent are saved in this vault. Use the device option for the full theme.
+          {:else if nativePhone}
+            This phone supports the device-wide look.
+          {:else}
+            Turn off “Use one look across vaults” in Appearance to apply colours to this vault.
+          {/if}
+        </p>
+      {/if}
       <footer>
         {#if original}
           <button type="button" class="btn delete" disabled={busy} onclick={() => { deleting = true; error = hint = ""; }}>Delete…</button>
         {/if}
         <button type="button" class="btn btn-ghost" disabled={busy} onclick={onclose}>Cancel</button>
-        <button type="submit" class="btn primary" disabled={busy}>{unchanged ? "Apply" : "Save and apply"}</button>
+        <button type="submit" class="btn primary" disabled={busy || !scope || (scope === "vault" && !canApplyToVault)}>{unchanged ? "Apply" : "Save and apply"}</button>
       </footer>
     {/if}
   </form>
@@ -255,6 +283,7 @@
   .colour button { display:grid; place-items:center; height:34px; width:26px; flex:none; border-radius:var(--radius); }
   p { line-height:1.5; margin:10px 0 0; overflow-wrap:anywhere; }
   .hint { color:var(--text-muted); font-size:.94em; }
+  .apply-scope { margin-top:16px; }
   footer { margin-top:16px; justify-content:flex-end; }
   footer b,.delete { margin-right:auto; overflow-wrap:anywhere; }
   .danger,[role=alert] { color:var(--red); }
@@ -264,31 +293,28 @@
   }
   .mock i { display:block; height:4px; background:currentColor; opacity:.2; border-radius:3px; }
   .side { width:27%; box-sizing:border-box; padding:12px; }
-  .rail,.paths,.shortcuts { display:grid; align-content:start; gap:8px; }
-  .rail { display:none; }
-  .shortcuts { margin:2px 0 16px; }
-  .paths { margin-left:12%; }
+  .rail,.paths { display:grid; align-content:start; gap:8px; }
+  .rail { padding:12px 8px; border-right:1px solid var(--border); }
+  .rail i { width:9px; height:9px; }
   .paths i:nth-child(2) { width:75%; }
   .paths i:first-child,.rail i:first-child { opacity:1; background:var(--accent); }
-  .compact :is(.shortcuts,.paths) { gap:5px; }
-  .mock[data-layout=kandinsky] .shortcuts { grid-template-columns:1fr 1fr; }
-  .mock[data-layout=kandinsky] .shortcuts i { height:11px; }
-  .mock[data-layout=obsidian] .shortcuts { display:none; }
-  .mock[data-layout=obsidian] .rail { display:grid; padding:12px 8px; border-right:1px solid var(--border); }
-  .mock[data-layout=obsidian] .rail i { width:9px; height:9px; }
+  .compact .paths { gap:5px; }
   .page { background:var(--bg); border-left:1px solid var(--border); flex:1; min-width:0; }
-  .cards .page,.mock[data-layout=folio] .page { margin:6px 6px 6px 0; border:1px solid var(--border); border-radius:6px; }
+  .cards .page,.mock[data-layout=folio] .page { margin:6px 6px 6px 0; border:1px solid var(--border); border-radius:var(--radius-sm); }
   .mock[data-layout=folio] .page { margin-right:12%; font-family:"Source Serif 4",Georgia,serif; }
   .tabs { display:flex; gap:10%; padding:8px; border-bottom:1px solid var(--border); }
   .tabs i { width:21%; }
+  .mock[data-layout=notion] .tabs i:first-child { border-radius:0; opacity:1; background:var(--heading); }
+  .mock[data-layout=obsidian] .tabs i:first-child { height:7px; border-radius:var(--radius-sm) var(--radius-sm) 0 0; }
   .note { padding:clamp(4px,1.3vh,16px) 9%; }
   .note b { display:block; color:var(--heading); margin-bottom:5px; font-size:1.35em; letter-spacing:-.025em; }
-  .note b.serif { font:500 1.4em var(--journal-serif); }
+  .note b.serif { font:500 1.4em "Source Serif 4",Georgia,serif; }
   .line { display:flex; align-items:center; gap:6px; line-height:1.55; }
   .line i { background:transparent; color:var(--accent); border:1px solid currentColor; width:10px; height:10px; opacity:1; }
   .line:last-child i { background:var(--accent); }
   @media(max-width:440px) {
     fieldset { grid-template-columns:minmax(0,1fr); gap:8px; }
+    input:not([type=checkbox]),select { font-size:max(16px,1em); }
     .mock { font-size:11px; }
     .note { padding-inline:5%; }
     .side { padding:10px; }
