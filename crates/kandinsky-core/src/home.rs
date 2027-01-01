@@ -67,9 +67,11 @@ mod tests {
 
     #[test]
     fn the_title_tracks_the_displayed_home_template() {
-        let legacy = crate::page::LEGACY_HOME_TEMPLATE;
-        assert_eq!(super::page_title(legacy).as_deref(), Some("Home"));
-        assert_eq!(super::page_title(&legacy.replace('\n', "\r\n")).as_deref(), Some("Home"));
-        assert_eq!(super::page_title(&format!("# My layout\n{legacy}")).as_deref(), Some("Today"));
+        // include_str! preserves checkout line endings, which may already be CRLF.
+        let legacy = crate::page::LEGACY_HOME_TEMPLATE.replace("\r\n", "\n");
+        for sample in [legacy.clone(), legacy.replace('\n', "\r\n")] {
+            assert_eq!(super::page_title(&sample).as_deref(), Some("Home"));
+            assert_eq!(super::page_title(&format!("# My layout\n{sample}")).as_deref(), Some("Today"));
+        }
     }
 }

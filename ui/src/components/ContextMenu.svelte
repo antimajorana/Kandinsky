@@ -113,8 +113,10 @@
       <div class="info">{#if icons}<span class="ic">{#if it.icon}<Icon name={it.icon} size={14} />{/if}</span>{/if}<span><b>{it.info}</b>{#if it.detail}<small>{it.detail}</small>{/if}</span></div>
     {:else}
       <button type="button" role="menuitem" class:danger={it.danger} disabled={it.disabled} data-label={it.label} onmouseenter={(e) => { if (!input || input !== document.activeElement) e.currentTarget.focus({ preventScroll: true }); }} onclick={() => {
+        // The parent can clear the spread menu props synchronously on close.
+        const restore = focusTriggerOnSelect ? trigger : undefined;
         onclose();
-        if (focusTriggerOnSelect) trigger?.focus({ preventScroll: true });
+        restore?.focus({ preventScroll: true });
         it.run();
       }}>
         {#if icons}<span class="ic">{#if it.icon}<Icon name={it.icon} size={14} />{/if}</span>{/if}
