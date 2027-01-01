@@ -32,6 +32,7 @@ import { enhanceNotionProperties, scanExtraEquations } from "./pigment-pills";
 import { highlightCode } from "../highlight";
 import { blockHtml, inlineHtml } from "../markdown";
 import { resolveLink, resolveOrBeside, vaultReady } from "../vault";
+import { vaultFileDrag, VAULT_DRAG } from "../explorer/drag";
 import { propertiesChip, propertiesElement } from "../properties";
 import { propertySpec, watchPropertySpec } from "../property-spec.svelte";
 import { blobUrlNow, warm, PLACEHOLDER } from "../raw";
@@ -376,8 +377,25 @@ export function noteExtensions(
           void files.then((f) => attachAt(view, path, f, at));
           return true;
         },
+        dragover: (e, view) => {
+          if (view.state.readOnly || !vaultFileDrag(e.dataTransfer)) return false;
+          e.dataTransfer.dropEffect = "copy";
+          return true;
+        },
         drop: (e, view) => {
           if (view.state.readOnly) return false;
+          if (vaultFileDrag(e.dataTransfer)) {
+            const file = e.dataTransfer.getData(VAULT_DRAG);
+            if (!file || /[\r\n\0]/.test(file)) return true;
+            // Full vault paths disambiguate notes with the same name. Keep the
+            // path verbatim on Shift or if it would introduce link syntax.
+            const target = file.replace(/\.md$/, "");
+            const insert = e.shiftKey || /[\[\]#|%]/.test(file) ? file : `[[${target.includes(".") ? file : target}]]`;
+            const from = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.selection.main.head;
+            view.dispatch({ changes: { from, insert }, selection: { anchor: from + insert.length }, userEvent: "input.drop" });
+            view.focus();
+            return true;
+          }
           const uriHint = extractDropUriHint(e);
           const files = takeFiles(e);
           if (!files) return false;

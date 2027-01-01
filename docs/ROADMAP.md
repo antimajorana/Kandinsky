@@ -2,11 +2,13 @@
 
 [Windows download and setup](guides/WINDOWS.md) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/antimajorana/Kandinsky/issues/new?template=bug.yml) · [Give feedback](https://github.com/antimajorana/Kandinsky/issues/new?template=feedback.yml)
 
-## In review
+## Available in 1.3
 
 - Keep verified ZIP backups outside the vault and protect drafts during continuous typing or slow saves.
 - Pause UI plugins in a single window for troubleshooting.
 - Find the first search result while the index builds, and resume work from a simpler Home.
+- Save a personal layout with Ctrl+Alt+W, rename it and undo an update or deletion. Previous personal layouts still open.
+- Review changed settings, keep selections in unchanged notes and drag table records into notes as links.
 
 ## Available in 1.2
 

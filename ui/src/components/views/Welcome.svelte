@@ -28,18 +28,24 @@
   const tour = $derived.by(() => {
     const known = new Set(allCommands().map((c) => c.id));
     const items: { id: string; icon: IconName; title: string; what: string }[] = [
-      { id: "ui.palette", icon: "command", title: "Commands", what: "Everything Kandinsky does, by name: type a few letters" },
+      { id: "ui.palette", icon: "command", title: "Commands", what: "Find an action by typing a few letters" },
       { id: "ui.quickOpen", icon: "file", title: "Open a file", what: "Any note, PDF or drawing, by a part of its name" },
-      { id: "ui.search", icon: "search", title: "Search", what: "The words inside every note" },
+      { id: "ui.search", icon: "search", title: "Search", what: "Find a phrase inside your notes" },
       { id: "ui.note.new", icon: "file-text", title: "Use a template", what: "Create a note from a saved template" },
       { id: "ui.capture", icon: "inbox", title: "Capture", what: "A thought, a task or a link into today's log, without leaving what you do" },
       { id: "ui.sidePanel", icon: "panel-left", title: "Side panel", what: devMode ? "Files, search, outline and git, beside the page" : "Toggle the workspace navigation sidebar" },
       { id: "ui.libraries", icon: "library", title: "Library", what: "Browse your collections of books, drawings and papers" },
-      { id: "ui.terminal.new", icon: "terminal", title: "Terminal", what: "A shell in the vault; AI agents run here too" },
-      { id: "ui.settings", icon: "settings", title: "Settings", what: "Personalize themes, writing, calendar and extensions" },
+      { id: "ui.terminal.new", icon: "terminal", title: "Terminal", what: "Open a shell in this folder" },
+      { id: "ui.bases", icon: "table", title: "Bases", what: "Organize notes in a table or board" },
+      { id: "ui.workspace.switch", icon: "columns", title: "Workspaces", what: "Save or reopen a group of tabs and splits" },
+      { id: "ui.recovery", icon: "clock", title: "Recovery Center", what: "Recover drafts and compare saved versions" },
+      { id: "ui.settings", icon: "settings", title: "Settings", what: "Change the theme, text size or shortcuts" },
     ];
-    // Recent work already offers Open a file above the guide.
-    return items.filter((t) => known.has(t.id) && !(recentLayout && t.id === "ui.quickOpen"));
+    // Keep the full tour for a standalone welcome page. On Home, skip the
+    // actions already visible alongside the guide and the specialist tools.
+    const home = new Set(["ui.palette", "ui.search", "ui.bases", "ui.workspace.switch", "ui.recovery", "ui.settings"]);
+    return items.filter(t => known.has(t.id) && (!recentLayout || home.has(t.id)) &&
+      !(phone.on && t.id === "ui.workspace.switch"));
   });
   const run = (id: string) => void allCommands().find((c) => c.id === id)?.run();
 

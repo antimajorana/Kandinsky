@@ -74,6 +74,10 @@ test("a restored session reopens a closed file and can return to an earlier layo
     await expect(tab("journal")).toBeVisible();
     await runCommand(page,"Recovery Center","Recovery Center");
     const dialog = page.getByRole("dialog",{name:"Recovery Center"});
+    const earlier = dialog.locator("summary").filter({hasText:"Earlier layouts"});
+    await expect(earlier).toBeVisible();
+    await expect(dialog.getByRole("button",{name:"Restore layout"})).toHaveCount(0);
+    await earlier.press("Enter");
     // The same note may also have an unsaved draft listed above its layouts.
     await dialog.locator(".entry").filter({hasText:"hubbard.md",hasNotText:"journal.md"})
       .getByRole("button",{name:"Restore layout"}).first().click();
@@ -121,8 +125,13 @@ test("Recovery Center saves a draft without replacing an earlier copy", async ({
     await page.goto("/");
     await runCommand(page,"Recovery Center","Recovery Center");
     const dialog = page.getByRole("dialog",{name:"Recovery Center"});
-    await dialog.locator(".entry").filter({hasText:"Inbox/Lost draft.md"}).getByRole("button",{name:"Review"}).click();
+    const review = dialog.locator(".entry").filter({hasText:"Inbox/Lost draft.md"}).getByRole("button",{name:"Review"});
+    await review.press("Enter");
+    await expect(dialog.getByLabel("Draft preview")).toBeFocused();
     await expect(dialog.getByLabel("Draft preview")).toHaveValue("Second version");
+    await dialog.getByRole("button",{name:"Back",exact:true}).press("Enter");
+    await expect(review).toBeFocused();
+    await review.press("Enter");
     await dialog.getByRole("button",{name:"Save a copy"}).click();
     await expect(dialog).toBeHidden();
     expect(await read(request,first)).toBe("First version");

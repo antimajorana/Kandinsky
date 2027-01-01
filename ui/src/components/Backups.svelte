@@ -30,25 +30,25 @@
       {:else if status?.last}<span>{new Date(status.last.time * 1000).toLocaleDateString()}</span>{/if}
     </summary>
     {#if status}
-      <p>Save an unencrypted ZIP outside this vault. It includes saved files and hidden files, excluding links, .git and Kandinsky’s internal folders.</p>
+      <p>Save an unencrypted ZIP outside this vault. It includes saved and hidden files. Links, .git and Kandinsky’s internal folders are excluded.</p>
       {#if status.last}
         {@const copy = status.last}
         <p class="location">{status.folder}<br />{copy.name}</p>
         <p>{new Date(copy.time * 1000).toLocaleString()} · {copy.files} {copy.files === 1 ? "file" : "files"} · {formatFileSize(copy.bytes)}</p>
         <div class="actions">
           <button class="btn primary" disabled={busy} onclick={() => run("run")}>Back up now</button>
-          <button class="btn" disabled={busy} onclick={() => run("verify")}>Verify ZIP</button>
-          <button class="btn" disabled={busy} onclick={() => run("reveal")}>Show in folder</button>
-          <button class="btn btn-ghost" disabled={busy} onclick={() => run("choose")}>Change folder…</button>
+          <button class="btn btn-ghost" disabled={busy} onclick={() => run("verify")}>Verify ZIP</button>
+          <button class="btn btn-ghost" disabled={busy} onclick={() => run("reveal")}>Show in folder</button>
+          <button class="btn" disabled={busy} onclick={() => run("choose")}>Change folder…</button>
         </div>
         <label><input type="checkbox" checked={status.daily} disabled={busy} onclick={(e) => {
           e.preventDefault();
           void run(status?.daily ? "disable" : "enable");
-        }} /> Back up daily while this vault is running</label>
+        }} /> <span>Back up daily while this vault is running</span></label>
         <p>Keep seven automatic copies and all manual copies. Choosing another folder starts a new manual backup with daily backups off.</p>
         <p>To restore, extract the ZIP into an empty folder and open it as a separate vault.</p>
       {:else}
-        <button class="btn" disabled={busy} onclick={() => run("choose")}>Choose folder and back up…</button>
+        <button class="btn primary" disabled={busy} onclick={() => run("choose")}>Choose folder and back up…</button>
       {/if}
     {:else}
       <button class="btn" disabled={busy} onclick={() => run()}>Retry</button>
@@ -59,12 +59,12 @@
 {/if}
 
 <style>
-  details { margin-top: 16px; }
-  summary { cursor: pointer; font-size: 13px; font-weight: 600; }
-  span { font-size: 12px; color: var(--text-muted); font-weight: 400; margin-left: 8px; }
-  p { color: var(--text-muted); margin: 7px 0; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+  summary span { color: var(--text-muted); font-weight: 400; margin-inline-start: 8px; }
+  p { color: var(--text-muted); margin: 6px 0 10px; line-height: 1.5; overflow-wrap: anywhere; }
   .location { color: inherit; }
-  .actions, label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
-  label { font-size: 13px; cursor: pointer; }
+  .actions, label { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+  .actions { flex-wrap: wrap; }
+  label { cursor: pointer; min-height: 28px; }
+  @media (any-pointer:coarse) { label { min-height: 44px; } }
   .problem { color: var(--red); }
 </style>

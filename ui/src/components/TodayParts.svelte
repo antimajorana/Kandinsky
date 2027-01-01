@@ -335,7 +335,7 @@
   <div class="today-inner">
     {#if show("greeting")}
     <header class="today-head">
-      <div class="eyebrow">{greeting}{app.workspace ? ` · ${app.workspace.name}` : ""}</div>
+      <div class="eyebrow">{greeting}{full && app.workspace ? ` · ${app.workspace.name}` : ""}</div>
       {#if home}
         <time class="today-date" datetime={today?.date}>{dateLabel || "Today"}</time>
       {:else}
@@ -569,6 +569,10 @@
   .hint { color: var(--text-faint); }
   .save-capture { display: inline-flex; gap: 5px; align-items: center; margin-left: 12px; padding: 6px 12px; border-radius: var(--radius); font-weight: 600; background: var(--accent); color: var(--accent-fg); }
   .capture-foot:has(.save-capture) .hint { display: none; }
+  @container (max-width: 560px) { .capture-foot .hint { display: none; } }
+  @media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+    .home .capture:not(:hover):not(:focus-within) .hint { visibility:hidden; }
+  }
   :global(html.phone) .save-capture { min-height: 42px; }
   .capture-foot .what { min-width: 0; overflow-wrap: anywhere; }
   .capture-ok { color: var(--green); display: inline-flex; align-items: center; gap: 5px; animation: fade-in .18s ease-out; }

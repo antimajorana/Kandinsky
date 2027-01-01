@@ -42,6 +42,12 @@
   let busy = $state(false);
   let error = $state("");
   let input: HTMLInputElement;
+  // Restored and pasted queries arrive in one piece. Only debounce typing.
+  let typing = false;
+  function onQuery(e: Event) {
+    typing = !(e instanceof InputEvent) || e.isComposing ||
+      (!["insertFromPaste", "insertFromDrop"].includes(e.inputType) && (e.data?.length ?? 0) <= 1);
+  }
   let sel = $state(0);
   let navigating = $state(false);
   let replacing = $state(false);
@@ -54,6 +60,7 @@
     if (text && text.length <= 256) history = [text, ...history.filter(h => h !== text)].slice(0, 8);
   }
   function searchAgain(text: string) {
+    typing = false;
     q = text;
     opts = { case:false, word:false, regex:false, agent:false, pdf:false, all:false };
     toggleReplace(false);
@@ -128,6 +135,8 @@
     res = null;
     if (!query) { searches.stop(); stopReading(); busy = false; return; }
     busy = true;
+    const delay = typing ? undefined : 0;
+    typing = false;
     searches.run(async (still) => {
       // Each source can finish first. A late name-only answer must never erase text hits.
       let r: SearchResult = { files: [], lines: [], counts: {} };
@@ -176,7 +185,7 @@
       } finally {
         if (still()) busy = false;
       }
-    });
+    }, delay);
     return () => searches.stop();
   });
 
@@ -316,7 +325,7 @@
 <div class="side-pane search-pane">
   <div class="search-box">
     <button class="opt toggle" class:on={replacing} aria-pressed={replacing} disabled={opts.pdf} title={opts.pdf ? "Replace works on the files, not the PDFs' text" : "Replace in files (Ctrl+Shift+H)"} aria-label="Toggle replace" onclick={() => toggleReplace()}><Icon name="chevron" size={12} /></button>
-    <input bind:this={input} bind:value={q} {onkeydown} placeholder={opts.pdf ? "Search only the PDFs' text…" : "Search…"} spellcheck="false" aria-label="Search" />
+    <input bind:this={input} bind:value={q} oninput={onQuery} {onkeydown} placeholder={opts.pdf ? "Search only the PDFs' text…" : "Search…"} spellcheck="false" aria-label="Search" />
     {#if busy}<span class="spin"></span>{/if}
     {#if q.trim() && !replacing}
       <button class="opt save-search" class:on={!!favorite} aria-pressed={!!favorite}

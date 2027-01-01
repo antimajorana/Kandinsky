@@ -1395,18 +1395,16 @@ async fn ui_state_put(State(st): S, Json(mut state): Json<UiState>) -> StatusCod
     StatusCode::NO_CONTENT
 }
 
-async fn config_get(State(st): S) -> Result<Json<ConfigDoc>> {
-    Ok(Json(
-        with_ws(&st, |ws| {
-            Ok(ConfigDoc {
-                config: ws.config()?,
-                schema: crate::config::Config::schema(),
-                defaults: crate::config::Config::default(),
-                path: crate::config::CONFIG_FILE.into(),
-            })
+async fn config_get(State(st): S) -> Result<Response> {
+    let doc = with_ws(&st, |ws| {
+        Ok(ConfigDoc {
+            config: ws.config()?,
+            schema: crate::config::Config::schema(),
+            defaults: crate::config::Config::default(),
+            path: crate::config::CONFIG_FILE.into(),
         })
-        .await?,
-    ))
+    }).await?;
+    Ok(([(header::ETAG, doc.config.revision()?), (header::CACHE_CONTROL, "no-store".to_string())], Json(doc)).into_response())
 }
 
 async fn config_suggestions_get(State(st): S) -> Result<Json<Suggestions>> {
@@ -1808,13 +1806,26 @@ async fn fs_move_preview(State(st): S, Query(m): Query<MoveRequest>) -> Result<J
     Ok(Json(with_ws(&st, move |ws| crate::relink::preview_move(&ws, &m.from, &m.to)).await?))
 }
 
+#[derive(serde::Deserialize)]
+struct CheckedMove {
+    #[serde(flatten)]
+    request: MoveRequest,
+    #[serde(default)]
+    undo: bool,
+}
+
 /// A move with local link targets preserved (relink.rs), reporting the links it rewrote.
-async fn fs_move(State(st): S, Json(m): Json<MoveRequest>) -> Result<Json<Moved>> {
+async fn fs_move(State(st): S, headers: HeaderMap, Json(CheckedMove { request: m, undo }): Json<CheckedMove>) -> Result<Response> {
     let mut paths = vec![m.from.clone(), m.to.clone()];
-    let relinked = with_ws(&st, move |ws| crate::relink::move_with_links(&ws, &m.from, &m.to)).await?;
+    let expected = headers.get(header::IF_MATCH).map(|v| v.to_str().map(str::to_owned).map_err(|e| Error::BadRequest(e.to_string()))).transpose()?;
+    let (relinked, tag) = with_ws(&st, move |ws| crate::relink::move_with_undo(&ws, &m.from, &m.to, undo, expected.as_deref())).await?;
     paths.extend(relinked.notes.iter().cloned());
     st.bus.publish(Event::Fs { paths });
-    Ok(Json(Moved { links: relinked.links as u32, notes: relinked.notes }))
+    let mut res = Json(Moved { links: relinked.links as u32, notes: relinked.notes }).into_response();
+    if let Some(tag) = tag.and_then(|s| HeaderValue::from_str(&s).ok()) {
+        res.headers_mut().insert(header::ETAG, tag);
+    }
+    Ok(res)
 }
 
 /// A tag renamed across the vault.
@@ -1824,10 +1835,29 @@ async fn tags_rename(State(st): S, Json(r): Json<TagRename>) -> Result<Json<TagR
     Ok(Json(TagRenamed { tags: tags as u32, notes }))
 }
 
-async fn fs_trash(State(st): S, Query(q): Query<PathQuery>) -> Result<Json<Trashed>> {
-    let path = required_path(q)?;
+#[derive(serde::Deserialize)]
+struct TrashQuery {
+    path: Option<String>,
+    #[serde(default)]
+    vault: bool,
+}
+
+async fn fs_trash(State(st): S, headers: HeaderMap, Query(q): Query<TrashQuery>) -> Result<Json<Trashed>> {
+    let path = required_path(PathQuery { path: q.path })?;
     let p2 = path.clone();
-    let to = with_ws(&st, move |ws| files::trash(&ws, &p2)).await?;
+    let expected = headers.get(header::IF_MATCH).cloned();
+    let to = with_ws(&st, move |ws| {
+        let Some(expected) = expected else { return files::trash_with_undo(&ws, &p2, q.vault) };
+        // Use the same lock as editor saves so another window's write
+        // cannot slip between checking its content and moving it to Trash.
+        crate::vault_write::locked(&ws.resolve(&p2)?, || {
+            let current = files::read_text(&ws, &p2)?;
+            if expected.as_bytes() != file_tag(&current.text).as_bytes() {
+                return Err(Error::Conflict { current: Some(current.mtime) });
+            }
+            files::trash_with_undo(&ws, &p2, q.vault)
+        })
+    }).await?;
     st.bus.publish(Event::Fs { paths: vec![path.clone()] });
     Ok(Json(Trashed { path, to }))
 }
@@ -2584,17 +2614,18 @@ async fn pen_shape(Json(s): Json<PenStroke>) -> Json<serde_json::Value> {
     Json(serde_json::json!({ "wire": kandinsky_pen::recognize(&xyt, s.openink) }))
 }
 
-async fn config_put(State(st): S, Json(body): Json<serde_json::Value>) -> Result<StatusCode> {
+async fn config_put(State(st): S, headers: HeaderMap, Json(body): Json<serde_json::Value>) -> Result<Response> {
     // GET's whole answer sent back ({config, schema, …}) would read as a config of defaults (unknown keys are ignored):
     // refused, never written over the vault's settings (the phone app's plugin switch did that, 2026-10-18)
     if body.get("config").is_some() && body.get("schema").is_some() {
         return Err(Error::BadRequest("send the config itself, not the {config, schema} answer of GET /api/config".into()));
     }
     let cfg: crate::config::Config = serde_json::from_value(body).map_err(|e| Error::BadRequest(format!("not a config: {e}")))?;
+    let expected = headers.get(header::IF_MATCH).map(|v| v.to_str().map(str::to_owned).map_err(|e| Error::BadRequest(e.to_string()))).transpose()?;
+    let revision = cfg.revision()?;
     let cfg_save = cfg.clone();
     let was_dev = with_ws(&st, move |ws| {
-        let prev = ws.config().map(|c| c.developer_mode).unwrap_or(false);
-        crate::config::Config::save(ws.root(), &cfg_save).map_err(|e| Error::BadRequest(format!("{e:#}")))?;
+        let prev = cfg_save.save_from_editor(ws.root(), expected.as_deref())?;
         crate::shell::config_saved(ws.root(), &cfg_save); // the desktop shell applies [desktop] at once
         Ok(prev)
     })
@@ -2609,7 +2640,7 @@ async fn config_put(State(st): S, Json(body): Json<serde_json::Value>) -> Result
         .await;
     }
     st.bus.publish(Event::Fs { paths: vec![crate::config::CONFIG_FILE.into()] });
-    Ok(StatusCode::NO_CONTENT)
+    Ok((StatusCode::NO_CONTENT, [(header::ETAG, revision)]).into_response())
 }
 
 async fn git_log_get(State(st): S, Query(q): Query<GitLogQuery>) -> Result<Json<Vec<Commit>>> {

@@ -576,13 +576,25 @@ fn comments_dropped(ws: &Workspace, dir: bool, rel: &str) {
 
 /// `Note.md` → `note.md` on a case-insensitive file system (Windows, macOS): `to` "exists" because it is `from` itself.
 fn case_only(a: &std::path::Path, b: &std::path::Path) -> bool {
+    if a == b || a.to_string_lossy().to_lowercase() != b.to_string_lossy().to_lowercase() { return false; }
+    // Windows' file_id is the creation timestamp. In a case-sensitive directory
+    // two different files can have the same timestamp. Require the same actual
+    // on-disk spelling before allowing a non-exclusive case change there.
+    #[cfg(windows)]
+    if !matches!((crate::paths::real(a), crate::paths::real(b)), (Ok(x), Ok(y)) if x == y) { return false; }
     let id = |p: &std::path::Path| std::fs::symlink_metadata(p).ok().map(|m| crate::platform::proc::file_id(&m)).filter(|n| *n != 0);
-    a != b && a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase() && id(a).is_some() && id(a) == id(b)
+    matches!((id(a), id(b)), (Some(left), Some(right)) if left == right)
 }
 
 /// Delete = to the desktop Trash (platform/trash.rs: gio, Finder, the Recycle Bin; recoverable from the file manager);
 /// without one, into `.kandinsky/trash/<timestamp>/` (still recoverable). Never a hard delete.
 pub fn trash(ws: &Workspace, rel: &str) -> Result<String> {
+    trash_with_undo(ws, rel, false)
+}
+
+/// In-app Undo needs the actual recovery path, which the operating system
+/// does not return. Guest folders and the app's own files keep their normal policy.
+pub(crate) fn trash_with_undo(ws: &Workspace, rel: &str, vault: bool) -> Result<String> {
     left_twin(ws, rel)?;
     let p = ws.resolve(rel)?;
     // the resolved path, not the text: `.` or `./` is the vault itself
@@ -591,7 +603,8 @@ pub fn trash(ws: &Workspace, rel: &str) -> Result<String> {
     }
     let dir = p.is_dir();
     // tests never touch the user's desktop Trash (KANDINSKY_VAULT_TRASH: the e2e server, whose vault may sit on the home disk)
-    if !cfg!(test) && crate::env::var_os("VAULT_TRASH").is_none() {
+    let recoverable = vault && !crate::guest::is_guest(ws.root()) && !crate::state_dir::is_state_rel(rel);
+    if !recoverable && !cfg!(test) && crate::env::var_os("VAULT_TRASH").is_none() {
         let kind = if dir { vault_write::WriteKind::RemoveDir } else { vault_write::WriteKind::Remove };
         // no system Trash, or one that refused, is an error, not a success: the guard then hands the mirror's lease back
         // with the file as it is, instead of telling the server it is gone (the vault's trash below would then be
@@ -623,7 +636,9 @@ pub fn trash(ws: &Workspace, rel: &str) -> Result<String> {
 /// rename would replace it.
 pub(crate) fn to_vault_trash(root: &std::path::Path, rel: &str) -> Result<String> {
     let to = trash_slot(root, rel)?;
-    vault_write::rename(&crate::state_dir::join(root, rel), &crate::state_dir::join(root, &to))?;
+    // Two windows can pick the same slot. Never replace a recovery copy
+    // that appeared after the lookup, or follow a redirected Trash outside the vault.
+    vault_write::rename_new(&crate::state_dir::join(root, rel), &crate::paths::safe_join(root, &to)?)?;
     Ok(to)
 }
 
@@ -682,6 +697,39 @@ mod manage_tests {
         let twice: Vec<String> = ["one", "two"].iter().map(|t| { std::fs::write(d.path().join("c.md"), t).unwrap(); to_vault_trash(d.path(), "c.md").unwrap() }).collect();
         assert_ne!(twice[0], twice[1]);
         assert_eq!([0, 1].map(|i| std::fs::read_to_string(d.path().join(&twice[i])).unwrap()), ["one", "two"]);
+    }
+
+    #[test]
+    fn vault_trash_keeps_hidden_contents_and_refuses_a_replacement() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = Workspace::open(d.path()).unwrap();
+        mkdir(&ws, "notes").unwrap();
+        let path = d.path().join("notes/.private.md");
+        std::fs::write(&path, "original").unwrap();
+        let stamp = trash_with_undo(&ws, "notes", true).unwrap();
+        assert!(stamp.starts_with(".kandinsky/trash/"));
+        let from = format!("{stamp}/notes");
+        mkdir(&ws, "notes").unwrap();
+        std::fs::write(&path, "replacement").unwrap();
+        assert!(matches!(move_path(&ws, &from, "notes"), Err(Error::Conflict { .. })));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "replacement");
+        assert_eq!(std::fs::read_to_string(d.path().join(from).join(".private.md")).unwrap(), "original");
+    }
+
+    #[test]
+    fn case_change_never_replaces_a_distinct_sibling() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = Workspace::open(d.path()).unwrap();
+        std::fs::write(d.path().join("note.md"), "first").unwrap();
+        if d.path().join("NOTE.md").exists() {
+            move_path(&ws, "note.md", "NOTE.md").unwrap();
+            assert_eq!(std::fs::read_to_string(d.path().join("NOTE.md")).unwrap(), "first");
+        } else {
+            std::fs::write(d.path().join("NOTE.md"), "second").unwrap();
+            assert!(matches!(move_path(&ws, "note.md", "NOTE.md"), Err(Error::Conflict { .. })));
+            assert_eq!(std::fs::read_to_string(d.path().join("note.md")).unwrap(), "first");
+            assert_eq!(std::fs::read_to_string(d.path().join("NOTE.md")).unwrap(), "second");
+        }
     }
 
     #[test]

@@ -5,6 +5,7 @@ use crate::error::{Error, Result};
 use crate::links::{self, Names};
 use crate::vault_write;
 use crate::workspace::Workspace;
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::path::Path;
@@ -53,11 +54,73 @@ pub fn preview_move(ws: &Workspace, from: &str, to: &str) -> Result<MovePreview>
 
 /// Move and preserve local link targets. The window and an agent's `kandinsky mcp` both come here.
 pub fn move_with_links(ws: &Workspace, from: &str, to: &str) -> Result<Relinked> {
+    move_with_undo(ws, from, to, false, None).map(|(changes, _)| changes)
+}
+
+/// A single-note Undo is another link-aware move. Bind it to the exact notes
+/// changed by this move, including the moved note if its own links changed.
+pub(crate) fn move_with_undo(
+    ws: &Workspace, from: &str, to: &str, capture: bool, expected: Option<&str>,
+) -> Result<(Relinked, Option<String>)> {
     let vault = MOVES.get(ws.root());
     let _held = vault.lock().unwrap_or_else(|e| e.into_inner());
     let plan = prepare(ws, from, to)?;
-    crate::files::move_path(ws, from, to)?;
-    Ok(apply(ws, &plan))
+    let checked = if let Some(tag) = expected {
+        // The inverse preview names files *after* the planned move. Read them
+        // at their current paths. Refuse newly affected notes as well as edits.
+        let notes: Vec<_> = plan.preview.notes.iter().map(|p| if p == to { from } else { p.as_str() }).collect();
+        vault_write::locked(&ws.resolve(from)?, || {
+            let (_, revisions) = move_tag(ws, from, to, plan.preview.links, notes)
+                .filter(|(actual, _)| actual == tag).ok_or(Error::Conflict { current: None })?;
+            crate::files::move_path(ws, from, to)?;
+            Ok(Some(revisions))
+        })?
+    } else {
+        crate::files::move_path(ws, from, to)?;
+        None
+    };
+    let changes = apply(ws, &plan, checked.as_ref());
+    let tag = if capture && changes.links == plan.preview.links && changes.notes == plan.preview.notes {
+        move_tag(ws, to, from, changes.links, changes.notes.iter().map(String::as_str).collect()).map(|(tag, _)| tag)
+    } else { None };
+    Ok((changes, tag))
+}
+
+type Revisions = HashMap<String, [u8; 32]>;
+
+fn revision(meta: &std::fs::Metadata, bytes: &[u8]) -> Option<[u8; 32]> {
+    if !meta.is_file() || bytes.len() as u64 != meta.len() { return None; }
+    let mut hash = Sha256::new();
+    hash.update(crate::platform::proc::file_id(meta).to_le_bytes());
+    hash.update(meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos().to_le_bytes());
+    hash.update(bytes);
+    Some(hash.finalize().into())
+}
+
+/// Keep undo work bounded and never turn a completed move into a reported failure.
+/// A folder, drawing companion or unreadable revision gets no instant Undo.
+fn move_tag<'a>(ws: &Workspace, current: &'a str, original: &str, links: usize, mut notes: Vec<&'a str>) -> Option<(String, Revisions)> {
+    use std::io::Read;
+    if ![current, original].iter().all(|p| p.to_ascii_lowercase().ends_with(".md")) { return None; }
+    notes.push(current);
+    notes.sort_unstable();
+    notes.dedup();
+    let mut hash = Sha256::new();
+    hash.update(serde_json::to_vec(&(ws.root(), current, original, links, &notes)).ok()?);
+    let mut remaining = 10 * 1024 * 1024_u64;
+    let mut revisions = Revisions::new();
+    for path in notes {
+        let abs = ws.resolve(path).ok()?;
+        let meta = abs.symlink_metadata().ok()?;
+        if !meta.is_file() || meta.len() > remaining { return None; }
+        remaining -= meta.len();
+        let mut bytes = Vec::new();
+        std::fs::File::open(&abs).ok()?.take(meta.len() + 1).read_to_end(&mut bytes).ok()?;
+        let digest = revision(&meta, &bytes)?;
+        hash.update(digest);
+        revisions.insert(path.to_owned(), digest);
+    }
+    Some((format!("\"move-{:x}\"", hash.finalize()), revisions))
 }
 
 fn prepare(ws: &Workspace, from: &str, to: &str) -> Result<Plan> {
@@ -108,13 +171,19 @@ fn plan(root: &Path, cfg: &Config, from: &str, to: &str) -> Result<Plan> {
 }
 
 /// Read the planned notes again so that edits since planning are kept.
-fn apply(ws: &Workspace, plan: &Plan) -> Relinked {
+fn apply(ws: &Workspace, plan: &Plan, checked: Option<&Revisions>) -> Relinked {
     let mut out = Relinked::default();
     for src_old in &plan.sources {
         let src_new = plan.destination(src_old);
         let Ok(abs) = ws.resolve(src_new) else { continue };
         let mut n = 0;
         let done = vault_write::modify(&abs, |text| {
+            // A linked note may have been saved after undo preflight. Compare
+            // it again under its own edit lock before touching any links.
+            if let Some(checked) = checked {
+                let current = revision(&abs.symlink_metadata()?, text.as_bytes()).ok_or(Error::Conflict { current: None })?;
+                if checked.get(src_old) != Some(&current) { return Err(Error::Conflict { current: None }); }
+            }
             let (next, changed) = rewrite(text, src_old, src_new, plan)?;
             n = changed;
             Ok(next)
@@ -335,6 +404,45 @@ mod tests {
 
     fn read(ws: &Workspace, p: &str) -> String {
         std::fs::read_to_string(ws.resolve(p).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn undo_verifies_the_moved_note_and_every_rewritten_link() {
+        let (_d, ws) = vault(&[("a.md", "body"), ("other.md", "see [[a]]")]);
+        let (_, receipt) = move_with_undo(&ws, "a.md", "b.md", true, None).unwrap();
+        let tag = receipt.expect("small Markdown move");
+        assert_eq!(read(&ws, "other.md"), "see [[b]]");
+        move_with_undo(&ws, "b.md", "a.md", false, Some(&tag)).unwrap();
+        assert_eq!(read(&ws, "a.md"), "body");
+        assert_eq!(read(&ws, "other.md"), "see [[a]]");
+
+        for (path, new_text) in [
+            ("a.md", "replacement at original path"),
+            ("b.md", "new body"),
+            ("other.md", "edited since the rename, still [[b]]"),
+            ("new.md", "a new [[b]] link"),
+        ] {
+            let (dir, ws) = vault(&[("a.md", "body"), ("other.md", "see [[a]]")]);
+            let (_, receipt) = move_with_undo(&ws, "a.md", "b.md", true, None).unwrap();
+            let tag = receipt.unwrap();
+            std::fs::write(dir.path().join(path), new_text).unwrap();
+            let result = move_with_undo(&ws, "b.md", "a.md", false, Some(&tag));
+            assert!(matches!(result, Err(Error::Conflict { .. })), "{path}: {result:?}");
+            assert_eq!(read(&ws, path), new_text);
+            assert!(dir.path().join("b.md").is_file());
+        }
+    }
+
+    #[test]
+    fn late_edit_after_undo_preflight_is_skipped_during_relink() {
+        let (dir, ws) = vault(&[("b.md", "body"), ("other.md", "see [[b]]")]);
+        let plan = prepare(&ws, "b.md", "a.md").unwrap();
+        let (_, revisions) = move_tag(&ws, "b.md", "a.md", 1, vec!["other.md"]).unwrap();
+        crate::files::move_path(&ws, "b.md", "a.md").unwrap();
+        std::fs::write(dir.path().join("other.md"), "edited [[b]]").unwrap();
+        let changes = apply(&ws, &plan, Some(&revisions));
+        assert_eq!(changes.links, 0);
+        assert_eq!(read(&ws, "other.md"), "edited [[b]]");
     }
 
     #[test]

@@ -9,7 +9,7 @@
   import { open, type PaneProps } from "../lib/dock";
   import { confirmDialog } from "../lib/confirm";
   import { setZenMode } from "../lib/zen.svelte";
-  import { api } from "../lib/api";
+  import { notifyTrashed, trashForUndo } from "../lib/trash";
   import { errText } from "../lib/text";
   import { printWithPictures } from "../lib/visible-images";
   import { toast } from "../lib/state.svelte";
@@ -36,10 +36,9 @@
   }
 
   async function trash(): Promise<void> {
-    if (!await confirmDialog(`Move “${title}” to Trash?`, "", "Move to Trash")) return;
+    if (!await confirmDialog(`Move “${title}” to Trash?`, "Restore it later from Vault Trash.", "Move to Trash")) return;
     try {
-      await api.trash(path);
-      toast("Moved to Trash", title);
+      notifyTrashed([await trashForUndo(path)], () => open({ kind: "base", path }));
     } catch (e) {
       toast("Could not move to Trash", errText(e), "error");
     }

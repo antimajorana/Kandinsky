@@ -1511,6 +1511,29 @@ impl Config {
         crate::vault_write::locked(&path, || Ok(Self::save_now(root, &path, new)))?
     }
 
+    pub(crate) fn revision(&self) -> crate::Result<String> {
+        use sha2::{Digest, Sha256};
+        let bytes = serde_json::to_vec(self).map_err(anyhow::Error::from)?;
+        Ok(format!("\"config-{:x}\"", Sha256::digest(bytes)))
+    }
+
+    /// Settings submits the whole document. Compare under the same lock as
+    /// the write so a reset cannot revert edits made in another window.
+    pub(crate) fn save_from_editor(&self, root: &Path, expected: Option<&str>) -> crate::Result<bool> {
+        let path = crate::state_dir::join(root, CONFIG_FILE);
+        crate::vault_write::locked(&path, || {
+            parsed::forget(&path);
+            let current = Self::load(root)?;
+            if let Some(tag) = expected {
+                if current.revision()? != tag {
+                    return Err(crate::Error::Conflict { current: None });
+                }
+            }
+            Self::save_now(root, &path, self).map_err(|e| crate::Error::BadRequest(format!("{e:#}")))?;
+            Ok(current.developer_mode)
+        })
+    }
+
     fn save_now(root: &Path, path: &Path, new: &Config) -> anyhow::Result<()> {
         parsed::forget(path);
         let text = match std::fs::read_to_string(path) {
@@ -1869,6 +1892,19 @@ mod tests {
         let text = std::fs::read_to_string(crate::state_dir::join(dir.path(), CONFIG_FILE)).unwrap();
         assert!(!text.contains("latex_snippet") && text.contains("[latex]") && text.contains("# mine"), "{text}");
         assert_eq!(Config::load(dir.path()).unwrap(), c);
+    }
+
+    #[test]
+    fn editor_rejects_a_stale_settings_document() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut a = Config::load(dir.path()).unwrap();
+        let old = a.revision().unwrap();
+        let mut b = a.clone();
+        a.vim = !a.vim;
+        a.save_from_editor(dir.path(), Some(&old)).unwrap();
+        b.ui.font_size = 15;
+        assert!(matches!(b.save_from_editor(dir.path(), Some(&old)), Err(crate::Error::Conflict { .. })));
+        assert_eq!(Config::load(dir.path()).unwrap(), a);
     }
 
     #[test]

@@ -297,7 +297,7 @@ export const api = {
   rawUrl: (path: RelPath) => url("/api/raw", { path }),
   /** What the user is looking at, for Claude via `kandinsky mcp` (kandinsky_context). */
   putUiState: (state: UiState) => request<void>("PUT", "/api/ui/state", { body: state }),
-  config: () => request<ConfigDoc>("GET", "/api/config"),
+  config: (onTag?: (tag: string) => void) => request<ConfigDoc>("GET", "/api/config", { onTag }),
   /** Raw bytes in the body; the server picks a free name in the note's attachment folder. */
   /** The desktop clipboard's picture (the core reads it: core/clipboard.rs); null when it holds none. */
   clipboardImage: async (): Promise<Blob | null> => {
@@ -453,10 +453,16 @@ export const api = {
   /** The declared settings of a plugin (`[[setting]]`), written into its plugin.toml; null takes a key out. */
   pluginSettings: (id: string, values: Record<string, unknown>) => request<void>("PUT", `/api/plugins/${encodeURIComponent(id)}/settings`, { body: values }),
   /** A move; the core rewrites every link to what moved (relink.rs) and the notice says how many — wherever it started. */
-  move: async (from: string, to: string) => {
-    const r = await request<import("./gen/Moved").Moved | null>("POST", "/api/fs/move", { body: { from, to } });
+  move: async (from: string, to: string, options?: { onTag?: (tag: string) => void; ifMatch?: string }) => {
+    let receipt = "";
+    const r = await request<import("./gen/Moved").Moved | null>("POST", "/api/fs/move", {
+      body: { from, to, ...(options?.onTag ? { undo: true } : {}) },
+      ifMatch: options?.ifMatch,
+      onTag: tag => { if (options?.onTag && /^"move-[0-9a-f]{64}"$/.test(tag)) receipt = tag; },
+    });
+    if (receipt) options?.onTag?.(receipt);
     emitPluginEvent({ type: "file:rename", from, to });
-    if (r?.links) {
+    if (r?.links && !receipt && !options?.ifMatch) {
       const n = r.notes.length, show = r.notes.slice(0, 6).map((p) => basename(p).replace(/\.md$/i, "")).join(", ");
       void import("./state.svelte").then((m) => m.toast(`${r.links} link${r.links === 1 ? "" : "s"} updated in ${n} note${n === 1 ? "" : "s"}`, `${show}${n > 6 ? ` and ${n - 6} more` : ""}`, "success"));
     }
@@ -464,8 +470,10 @@ export const api = {
   },
   /** The Syncthing conflict copies left for the user (core sync_merge.rs `left_copies`): all, or `of` one file's. */
   syncConflicts: (of?: RelPath) => request<import("./gen/ConflictCopy").ConflictCopy[]>("GET", "/api/sync/conflicts", { query: { path: of || undefined } }),
-  trash: async (path: string) => {
-    const t = await request<import("./types").Trashed>("POST", "/api/fs/trash", { query: { path } });
+  trash: async (path: string, options?: { vault: true; ifMatch?: string }) => {
+    const t = await request<import("./types").Trashed>("POST", "/api/fs/trash", {
+      query: { path, vault: options?.vault ? "true" : undefined }, ifMatch: options?.ifMatch,
+    });
     emitPluginEvent({ type: "file:delete", path });
     return t;
   },
@@ -489,7 +497,8 @@ export const api = {
   snippets: () => request<{ sources: string[]; variables: string }>("GET", "/api/snippets"),
   configSuggestions: () => request<Record<string, { value: string; label: string }[]>>("GET", "/api/config/suggestions"),
   uiLog: (level: string, message: string) => request<void>("POST", "/api/ui/log", { body: { level, message } }),
-  putConfig: (c: WorkspaceConfig) => request<void>("PUT", "/api/config", { body: c }),
+  putConfig: (c: WorkspaceConfig, ifMatch?: string, onTag?: (tag: string) => void) =>
+    request<void>("PUT", "/api/config", { body: c, ifMatch, onTag }),
   gitLog: (skip = 0, limit = 100) => request<GitCommit[]>("GET", "/api/git/log", { query: { skip: String(skip), limit: String(limit) } }),
   gitCommit: (hash: string) => request<CommitDetail>("GET", "/api/git/commit", { query: { hash } }),
   gitStatus: () => request<GitStatus>("GET", "/api/git/status"),

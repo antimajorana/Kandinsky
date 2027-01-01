@@ -6,6 +6,43 @@ async function start(page: Page) {
   await page.getByText("Finish the GW notes.").waitFor();
 }
 
+test("Home keeps navigation history without repeating its own destination", async ({ page }) => {
+  await start(page);
+  const home = page.locator(".page-pane:visible").first();
+  const top = home.locator(".kandinsky-pane-topbar");
+  await expect(home.locator(".today-head .eyebrow").first()).toHaveText(/^(Late night|Good morning|Good afternoon|Good evening)$/);
+  await expect(page.getByTestId("nav-home")).toBeVisible();
+  const rename = home.getByRole("button", {name: "Rename page title"});
+  await rename.press("Enter");
+  await home.getByRole("textbox", {name:"Page title", exact:true}).press("Escape");
+  await expect(rename).toBeFocused();
+  await expect(top.getByRole("button", {name: /Open .* home|Page location/})).toHaveCount(0);
+  await openFile(page, "aids.md");
+  const editor = page.locator(".editor-pane:visible").first();
+  await expect(editor.getByRole("button", {name:"Show notes in the explorer"})).toBeVisible();
+  await editor.getByRole("button", {name:"Go back", exact:true}).click();
+  await expect(top.getByRole("button", {name: /Open .* home|Page location/})).toHaveCount(0);
+  await top.getByRole("button", {name:"Go forward", exact:true}).click();
+  await expect(editor.getByRole("button", {name:"Contents of aids"})).toBeVisible();
+});
+
+test("a narrow Recovery Center keeps keyboard access to hidden layouts and wraps focus", async ({page}) => {
+  await start(page);
+  await page.setViewportSize({width:390,height:680});
+  await runCommand(page,"Recovery Center","Recovery Center");
+  const dialog = page.getByRole("dialog", {name:"Recovery Center"});
+  const close = dialog.getByRole("button", {name:"Close", exact:true});
+  const layouts = dialog.locator("summary").filter({hasText:"Earlier layouts"});
+  await expect(layouts).toBeVisible();
+  await close.press("Shift+Tab");
+  await expect(layouts).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+  await layouts.press("Enter");
+  await expect(layouts.locator("..")).toHaveJSProperty("open",true);
+  expect(await dialog.locator(".body").evaluate(el=>el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test("idle editor controls reappear on hover, keyboard focus and forced colours", async ({ page }) => {
   await start(page);
   await openFile(page, "aids.md");
@@ -32,6 +69,7 @@ test("idle editor controls reappear on hover, keyboard focus and forced colours"
   await editor.focus();
   await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
   await expect(contents).toHaveCSS("opacity", "1");
+  await expect(contents).toHaveCSS("transition-duration", "0s");
   await expect(status.locator(".conn-label")).not.toHaveCSS("width", "1px");
 });
 

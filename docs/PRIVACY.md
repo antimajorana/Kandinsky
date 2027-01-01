@@ -2,6 +2,8 @@
 
 Kandinsky can open a folder of notes on your computer without an account. When you use a local folder, creating, editing and searching notes works locally. The app can write a Home page, settings, indexes, version history and recovery data in the folder. Other people with access to the folder or device may be able to read them.
 
+**Vault Trash** keeps deleted items, including hidden files inside folders, in `.kandinsky/trash` until restored or removed. A copy or sync of the whole folder can include these files. The app’s optional ZIP backups skip Kandinsky’s internal folders.
+
 Desktop vault backups are optional. The ZIP files are **unencrypted** and include hidden files and files you exclude from search. Anyone with access to the destination can read them. A cloud or shared folder may send them to other devices. Kandinsky keeps the destination path, schedule and verification records in your local app settings. Turning off daily copies leaves existing archives in place.
 
 ## What stays in the app profile

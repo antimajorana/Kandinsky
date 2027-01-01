@@ -7,7 +7,7 @@ use ts_rs::TS;
 
 const COMMENTS_DIR: &str = ".kandinsky/comments";
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CommentReply {
     pub id: String,
@@ -16,7 +16,7 @@ pub struct CommentReply {
     pub text: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CommentThread {
     pub id: String,
@@ -219,29 +219,42 @@ fn rekey(root: &Path, old: &Path, to: &str) -> Result<()> {
     if old == dest {
         return Ok(());
     }
-    let to = clean(to);
-    let mut threads = vault_write::locked(old, || {
-        if !old.is_file() {
-            return Ok(Vec::new());
-        }
-        let mut threads = read_file(old)?;
-        for t in &mut threads {
-            t.path = to.clone();
-        }
-        vault_write::remove_file(old)?;
-        Ok(threads)
-    })?;
-    if threads.is_empty() {
+    // Keep the original until the merged copy is safely written. Serialize
+    // opposite moves while taking only one file lock at a time.
+    static REKEYS: crate::key_lock::KeyLocks = crate::key_lock::KeyLocks::new();
+    let vault = REKEYS.get(root);
+    let _held = vault.lock().unwrap_or_else(|e| e.into_inner());
+    let original = read_file(old)?;
+    if original.is_empty() {
         return Ok(());
     }
-    if let Some(dir) = dest.parent() {
-        vault_write::mkdir(dir)?;
-    }
+    let to = clean(to);
     vault_write::locked(&dest, || {
         let mut merged = read_file(&dest)?;
-        merged.append(&mut threads);
+        let mut ids: std::collections::HashMap<_, _> =
+            merged.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
+        for thread in &original {
+            let mut next = thread.clone();
+            next.path.clone_from(&to);
+            // A previous attempt may have committed the copy but failed to
+            // remove the source. Never discard a differing set of replies.
+            match ids.get(&next.id) {
+                Some(&i) if merged[i] != next => return Err(Error::Conflict { current: None }),
+                Some(_) => continue,
+                None => {
+                    ids.insert(next.id.clone(), merged.len());
+                    merged.push(next);
+                }
+            }
+        }
         let json = serde_json::to_string_pretty(&merged).map_err(|e| Error::Other(e.into()))?;
         vault_write::write(&dest, json.as_bytes())
+    })?;
+    vault_write::locked(old, || {
+        if read_file(old)? != original {
+            return Err(Error::Conflict { current: None });
+        }
+        vault_write::remove_file(old)
     })
 }
 
@@ -272,6 +285,53 @@ fn drop_sidecar(old: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_move_preserves_comments_and_retry_keeps_both_threads_once() {
+        let d = tempfile::tempdir().unwrap();
+        let (from, to) = ("A.md", "B.md");
+        let add = |path: &str| {
+            let action = CommentAction::Add {
+                from: 0,
+                to: 1,
+                quote: "q".into(),
+                anchor_line: 1,
+                text: path.into(),
+                author: "".into(),
+            };
+            mutate(d.path(), &CommentMutation { path: path.into(), action }).unwrap()
+        };
+        let original = add(from);
+        let src = file_for(d.path(), from);
+        let dest = file_for(d.path(), to);
+        let bytes = std::fs::read(&src).unwrap();
+        std::fs::write(&dest, "broken").unwrap();
+        assert!(moved(d.path(), from, to).is_err());
+        assert_eq!(std::fs::read(&src).unwrap(), bytes);
+        assert_eq!(std::fs::read_to_string(&dest).unwrap(), "broken");
+
+        std::fs::remove_file(&dest).unwrap();
+        let existing = add(to);
+        moved(d.path(), from, to).unwrap();
+        // Simulate interruption between writing the destination and removing the source.
+        std::fs::write(&src, &bytes).unwrap();
+        moved(d.path(), from, to).unwrap();
+        let merged = list(d.path(), to).unwrap();
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0], existing[0]);
+        assert_eq!(merged[1].id, original[0].id);
+        assert_eq!(merged[1].path, to);
+        assert!(!src.exists());
+
+        // A reply on one copy makes the interrupted move ambiguous.
+        std::fs::write(&src, &bytes).unwrap();
+        let action =
+            CommentAction::Reply { thread_id: original[0].id.clone(), text: "New reply".into(), author: "".into() };
+        let edited = mutate(d.path(), &CommentMutation { path: to.into(), action }).unwrap();
+        assert!(matches!(moved(d.path(), from, to), Err(Error::Conflict { .. })));
+        assert_eq!(list(d.path(), to).unwrap(), edited);
+        assert_eq!(std::fs::read(&src).unwrap(), bytes);
+    }
 
     #[test]
     fn threads_persist_and_follow_note_rename_then_remove() {

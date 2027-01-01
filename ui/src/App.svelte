@@ -215,7 +215,7 @@
     void loadKeymap().catch(() => {});
     initCssSnippets();
     const stopObsidianTheme = initObsidianTheme();
-    const stopReminders = startCalendarReminders();
+    const stopReminders = startCalendarReminders(settled);
     const checkUpdates = () => {
       if (!guest.info && (window as unknown as {__kandinskyNativeWeb?:boolean}).__kandinskyNativeWeb &&
           load("kandinsky.updates.weekly", false)) {

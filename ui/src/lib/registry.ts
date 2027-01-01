@@ -8,6 +8,8 @@ export interface EditorHandle {
   insertBlock(text: string): void;
   /** Save now if dirty (a search's replace, which works on the files on disk). */
   flush(): Promise<void>;
+  /** Disk version displayed by this editor. Other panes can check it before moving the note to Trash. */
+  savedRevision(): string;
   /** The tab goes away (closed, the window closing or reloading, another workspace): a note is saved; a code
    *  file that saves only by Ctrl+S keeps its unsaved text in its recovery copy instead. */
   park(): Promise<void>;

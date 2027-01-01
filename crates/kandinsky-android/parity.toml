@@ -146,9 +146,6 @@
 "ui.plugins" = "page"
 "ui.properties.audit" = "page"
 "ui.quickSwitcher" = "page"
-"ui.workspace.preset.derivation" = "page"
-"ui.workspace.preset.focus" = "page"
-"ui.workspace.preset.quad" = "page"
 "ui.zen" = "page"
 "core:properties-audit" = "page"
 

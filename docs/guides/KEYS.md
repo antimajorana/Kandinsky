@@ -87,6 +87,8 @@ The rule: Super is the main key for the app, Ctrl is for the classic things (tex
 
 **Kept on Ctrl** (text editing and the universal editor keys): Ctrl+W (also Super+Q), Ctrl+Tab, Ctrl+1…9, Ctrl+S, Ctrl+F, Ctrl+Z / Y / C / V / X / A, and in a note Ctrl+B / I / K / L / Q; zoom Ctrl+Plus / Minus / 0; Ctrl+` (focus the terminal). Commands not in the table keep their keys (Ctrl+Shift+H replace, Ctrl+Alt+O open with, Ctrl+Alt+P pin, Ctrl+Shift+A find a tab, Ctrl+Alt+Enter send to Claude, the Ctrl+Alt zoom-all keys).
 
+Ctrl+Alt+W opens [Workspaces](SHELL.md#layout-and-workspaces). Press Enter to accept the suggested name for a new workspace, or type a name first. Give a saved workspace its own shortcut in Settings → Shortcuts.
+
 Ctrl+Shift+T reopens the most recently closed local file. Alt+Shift+Enter on a note link opens the linked section in the reading margin. Escape closes the margin.
 
 In the default Top tab position, Ctrl+1 through Ctrl+8 select a tab in the active document group's visible order and Ctrl+9 selects its last tab. In Sidebar position the keys follow the sidebar order, with pins first. Ctrl+Shift+A opens Recent tabs when a top header is available, with open tabs and recently closed local files. Otherwise it opens the palette's tab finder.

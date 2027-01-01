@@ -66,10 +66,63 @@ test("several rows picked with Ctrl move together through one Move to…", async
   await page.getByRole("menuitem", { name: /Move 2 items to…/ }).click();
   await page.keyboard.type("pk-to");
   await page.getByTestId("palette").getByText("pk-to", { exact: true }).first().click();
+  const plan = page.getByRole("region", {name: "Batch move"});
+  await expect(plan.getByLabel("Move preview")).toContainText("pk/a.md → pk-to/a.md");
+  await expect(plan.getByLabel("Move preview")).toContainText("pk/b.md → pk-to/b.md");
+  expect((await request.get("/api/file?path=pk/a.md", {headers:H})).status()).toBe(200);
+  await plan.getByRole("button", {name: "Move items"}).click();
   for (const f of ["a.md", "b.md"]) await expect.poll(async () => (await request.get(`/api/file?path=pk-to/${f}`, { headers: H })).status()).toBe(200);
   expect((await request.get("/api/file?path=pk/c.md", { headers: H })).status()).toBe(200); // not picked: stays
 });
 
+
+test("a late destination collision leaves the entire selection unmoved", async ({page,request}) => {
+  const from = "late-from", to = "late-to";
+  await put(request, from + "/first.md", "one");
+  await put(request, from + "/second.md", "two");
+  await put(request, to + "/stay.md");
+  await explorerAt(page, from + "/first.md", from);
+  await xrow(page,"first.md").click();
+  await xrow(page,"second.md").click({modifiers:["Control"]});
+  await xrow(page,"second.md").click({button:"right"});
+  await page.getByRole("menuitem", {name: /Move 2 items to…/}).click();
+  await page.keyboard.type(to);
+  await page.getByTestId("palette").getByText(to, {exact:true}).first().click();
+  const plan = page.getByRole("region", {name:"Batch move"});
+  const apply = plan.getByRole("button", {name:"Move items"});
+  await expect(apply).toBeEnabled();
+  await put(request, to + "/second.md", "replacement");
+  await apply.click();
+  await expect(plan.getByRole("alert")).toContainText("already exists");
+  await expect(apply).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(plan).toHaveCount(0);
+  const read = async (path:string) => (await (await request.get("/api/file", {headers:H,params:{path}})).json()).text;
+  expect(await read(from + "/first.md")).toBe("one");
+  expect(await read(from + "/second.md")).toBe("two");
+  expect(await read(to + "/second.md")).toBe("replacement");
+});
+
+test("one Undo restores a selection from Trash while leaving a replacement alone", async ({page,request}) => {
+  const folder = "trash-batch";
+  await put(request, folder + "/keep.md");
+  await put(request, folder + "/a.md", "one");
+  await put(request, folder + "/b.md", "two");
+  await explorerAt(page, folder + "/keep.md", folder);
+  await xrow(page,"a.md").click();
+  await xrow(page,"b.md").click({modifiers:["Control"]});
+  await xrow(page,"b.md").click({button:"right"});
+  await page.getByRole("menuitem", {name:"Move 2 items to Trash…"}).click();
+  await page.getByRole("alertdialog").getByRole("button", {name:"Move to Trash"}).click();
+  const undo = page.getByRole("status").filter({hasText:"2 items · Vault Trash"}).getByRole("button", {name:"Undo",exact:true});
+  await expect(undo).toBeVisible();
+  await put(request, folder + "/b.md", "replacement");
+  await undo.click();
+  await expect(page.getByRole("alert").filter({hasText:"Could not restore 1 of 2"})).toContainText("The original is still in Trash.");
+  const read = async (path:string) => (await (await request.get("/api/file", {headers:H,params:{path}})).json()).text;
+  expect(await read(folder + "/a.md")).toBe("one");
+  expect(await read(folder + "/b.md")).toBe("replacement");
+});
 
 test("the folder menu remains usable while a background listing is in flight", async ({ page, request }) => {
   await put(request, "menu-refresh/note.md");

@@ -95,6 +95,72 @@ restore_layout = false
     Get-FileHash -LiteralPath $logs[0].FullName -Algorithm SHA256
 }
 
+# Exercise the installed desktop service in temporary folders. Supply only
+# the destination normally saved by its interactive folder picker.
+function Test-DesktopBackup([object[]] $Files) {
+    $copies = (New-Item -ItemType Directory -Path (Join-Path $root 'Copies')).FullName
+    $plans = (New-Item -ItemType Directory -Path (Join-Path $root 'backups')).FullName
+    $restored = Join-Path $root 'Recovered'
+    foreach ($folder in @($vault, $restored)) {
+        $key = [guid]::NewGuid().ToString('N')
+        $start = [Diagnostics.ProcessStartInfo]::new($desktop)
+        $start.UseShellExecute = $false
+        $start.ArgumentList.Add('--background')
+        $start.ArgumentList.Add($folder)
+        $start.Environment['KANDINSKY_VAULTS'] = Join-Path $root "vaults-$key.toml"
+        $start.Environment['KANDINSKY_LOCAL_LOCK'] = '1'
+        $start.Environment['KANDINSKY_LOCAL_KEY'] = $key
+        $start.Environment['KANDINSKY_NO_NOTIFY'] = '1'
+        $app = [Diagnostics.Process]::Start($start)
+        try {
+            $info = Join-Path $folder '.kandinsky/cache/server.json'
+            $address = $null
+            for ($n = 0; $n -lt 200; $n++) {
+                if ($app.HasExited) { throw 'The installed desktop exited before opening the test vault.' }
+                if (Test-Path -LiteralPath $info) {
+                    $candidateInfo = Get-Content -Raw -LiteralPath $info | ConvertFrom-Json
+                    if ($candidateInfo.pid -eq $app.Id) { $address = $candidateInfo; break }
+                }
+                Start-Sleep -Milliseconds 150
+            }
+            if (!$address -or $address.path -notmatch '^/v/[^/]+$') { throw 'Desktop vault did not start.' }
+            $base = "http://127.0.0.1:$($address.port)$($address.path)/api"
+            $headers = @{ Authorization = "Bearer $key"; 'x-kandinsky' = '1' }
+            if ($folder -eq $vault) {
+                $bytes = [Text.Encoding]::UTF8.GetBytes($address.root)
+                $id = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+                $canonical = [IO.Path]::Combine([IO.Path]::GetDirectoryName($address.root), 'Copies')
+                $plan = @{ folder = $canonical; daily = $false; automatic = @(); last = $null; failure = $null }
+                [IO.File]::WriteAllText((Join-Path $plans "$id.json"), ($plan | ConvertTo-Json))
+                $post = @{ Uri = "$base/backups"; Headers = $headers; Method = 'Post'; ContentType = 'application/json'; TimeoutSec = 30 }
+                $saved = Invoke-RestMethod @post -Body '"run"'
+                $check = Invoke-RestMethod @post -Body '"verify"'
+                $zip = Join-Path $copies $saved.last.name
+                if (!$check.last.digest -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $check.last.digest) {
+                    throw 'The installed desktop could not verify its own backup.'
+                }
+                [IO.Compression.ZipFile]::ExtractToDirectory($zip, $restored)
+                if (Test-Path -LiteralPath (Join-Path $restored '.kandinsky')) { throw 'Private vault state in archive.' }
+                foreach ($file in $Files) {
+                    $rel = [IO.Path]::GetRelativePath($vault, $file.Path)
+                    if ($rel.StartsWith('.kandinsky')) { continue }
+                    if ((Get-FileHash -LiteralPath (Join-Path $restored $rel) -Algorithm SHA256).Hash -ne $file.Hash) {
+                        throw "Different bytes restored for $rel."
+                    }
+                }
+            } else {
+                $note = Invoke-RestMethod -Uri "$base/file?path=notes%2FCurrent%20plans.md" -Headers $headers -TimeoutSec 15
+                if (!$note.text.Contains('[[Packing]]')) { throw 'The reopened copy lost a link.' }
+                Write-Host 'Verified installed desktop backup, independent extraction and reopening with notes, attachment and base intact.'
+            }
+        } finally {
+            # Only the background process started by this test, before rolling back its installer.
+            if (!$app.HasExited) { $app.Kill($true); $app.WaitForExit() }
+            $app.Dispose()
+        }
+    }
+}
+
 foreach ($baseline in $baselines) {
     $programs = Join-Path $root "Programs-$baseline"
     $cli = Join-Path $programs 'kandinsky.exe'
@@ -122,6 +188,7 @@ foreach ($baseline in $baselines) {
     }
     Test-KandinskyWorkspace
     Assert-UnchangedFiles $before "upgrade from $baseline"
+    if ($baseline -eq $baselines[-1]) { Test-DesktopBackup $before }
 
     Install-KandinskyPackage $previous $baseline $expectedHash
     Assert-UnchangedFiles $original "rollback to $baseline"

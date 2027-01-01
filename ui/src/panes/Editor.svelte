@@ -8,7 +8,7 @@
   import { showReadingStyle } from "../lib/reading-style";
   import { shownName, shownPath } from "../lib/paths";
   import { keepRecovery as rescueCopy, recoveryPath } from "../lib/recovery";
-  import { trashUndo } from "../lib/trash";
+  import { notifyTrashed, trashForUndo } from "../lib/trash";
   import { openLintPanel } from "@codemirror/lint";
   import { workspaceSymbols } from "../lib/editor/lsp";
   import { settings, setPropertiesView } from "../lib/settings.svelte";
@@ -696,17 +696,24 @@
 
   async function trashThisNote(): Promise<void> {
     if (trashed) return;
+    if (autosave() && (inflight || current() !== saved)) await save(false);
+    if (disposed || trashed) return;
+    if (conflict || inflight || current() !== saved) {
+      toast("Save your changes first", "Resolve open edits before moving this file to Trash.", "error");
+      return;
+    }
     clearTimeout(timer);
     trashed = true;
     try {
-      const res = await api.trash(path);
-      saved = current();
+      const res = await trashForUndo(path, revision);
       isNew = false;
-      setDirty(panel.id, false);
-      toast("Moved to Trash", `${shownPath(path)} → ${res.to}`, "info", 7000, trashUndo(res, () => openPath(path)));
-      await closePanel(panel);
+      notifyTrashed([res], () => openPath(path));
+      // The tab might already have closed while Trash was on the wire.
+      // Teardown keeps edits made during the request, even if it later fails.
+      if (!disposed) await closePanel(panel);
     } catch (err) {
       trashed = false;
+      if (!disposed && current() !== saved) protectDraft();
       toast(`Could not move ${shownPath(path)} to Trash`, errText(err), "error");
     }
   }
@@ -935,6 +942,7 @@
         parent: host,
         doc: text,
         path,
+        savedRevision: (content) => content === saved ? revision : "",
         vim: vimHere(),
         line,
         onChange: (typed, keys, edit) => {
@@ -989,6 +997,7 @@
           ed.view.dispatch({ changes: { from: at, insert }, selection: { anchor: at + insert.length }, scrollIntoView: true, userEvent: "input" });
         },
         flush: () => save(),
+        savedRevision: () => revision,
         park: async () => { if (!trashed && autosave()) await save(); else if (!trashed && current() !== saved) parked = true; },
         vimMode: () => ed?.vimMode() ?? "",
         snapshot: () => ({ text: ed?.view.state.doc.toString() ?? "", ranges: ed?.view.state.selection.ranges.map((r) => ({ from: r.from, to: r.to })) ?? [] }),
@@ -1052,8 +1061,8 @@
     // Flush the debounce before a WebView is suspended. A hidden code tab
     // still gets a recovery draft, leaving manual-save preferences intact.
     const checkpoint = (event: Event) => {
-      if ((event.type !== "pagehide" && !document.hidden) || disposed || !ed || trashed || !app.dirty[panel.id]) return;
-      if (inflight) protectDraft();
+      if ((event.type !== "pagehide" && !document.hidden) || disposed || !ed || !app.dirty[panel.id]) return;
+      if (inflight || trashed) protectDraft();
       else if (autosave()) void save();
       else keepRecovery(true);
     };
@@ -1121,6 +1130,9 @@
       // Undoing back to the last saved text is still an edit if a different
       // revision is about to reach disk. Queue the final buffer behind it.
       const pending = textAtClose !== saved || inflight ? textAtClose : null;
+      // A late edit is absent from the archived file. Capture it here, before
+      // the editor disappears, without recreating the note at the old path.
+      if (trashed && pending !== null) rescue(pending);
       // read now too: the room goes below, and out of it this pane would count as the writer
       if (!trashed && pending !== null && autosave() && (live?.writes() ?? true)) {
         if (inflight && pending !== saved && recovered === null) {

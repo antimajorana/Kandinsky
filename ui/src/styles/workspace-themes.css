@@ -32,11 +32,15 @@ html[data-workspace-theme="obsidian"][data-auto-width]:not(.phone) .editor-pane:
 
 /* Folio leaves a writing page between quiet margins. Code and source keep
    their monospace font. A deliberate full-width choice takes precedence. */
+html[data-workspace-theme="folio"]:not(.phone) {
+  --journal-serif: "Source Serif 4", Georgia, "Liberation Serif", serif;
+  --journal-title: 500 calc(36px * var(--ui-scale, 1))/1.18 var(--journal-serif);
+}
 html[data-workspace-theme="folio"][data-auto-width]:not(.phone) .editor-pane:not(.full-width) .live-cm.cm-editor:not(.is-source-mode) {
   --prose-width: 660px;
 }
 html[data-workspace-theme="folio"][data-auto-font]:not(.phone) .editor-pane .live-cm.cm-editor:not(.is-source-mode) {
-  --prose-font: "Source Serif 4", Georgia, serif;
+  --prose-font: var(--journal-serif);
 }
 html[data-workspace-theme="folio"][data-auto-spacing]:not(.phone) .editor-pane .live-cm.cm-editor:not(.is-source-mode) {
   --prose-line-height: 1.8;
@@ -47,7 +51,22 @@ html[data-workspace-theme="folio"]:not(.phone) .editor-pane:not(.full-width) .li
 html[data-workspace-theme="folio"]:not(.phone) .editor-pane:not(.full-width) .live-cm:not(.is-source-mode) .cm-content {
   background: var(--bg); box-shadow: 0 0 0 1px var(--border), var(--shadow-card);
 }
+/* A set of weights keeps the title distinct from subheads without extra
+   separators. Keep the same rhythm for file-name titles and Markdown titles. */
+html[data-workspace-theme="folio"]:not(.phone) .editor-pane .live-cm:not(.is-source-mode) .markdown :is(.inline-title, .cm-page-title-h1.cm-header-1) {
+  font-weight: 600; letter-spacing: -.025em; line-height: 1.18;
+}
+html[data-workspace-theme="folio"]:not(.phone) .editor-pane .live-cm:not(.is-source-mode) .markdown .cm-header-2 {
+  font-size: 1.48em; letter-spacing: -.015em;
+}
+html[data-workspace-theme="folio"]:not(.phone) .editor-pane .live-cm:not(.is-source-mode) .markdown .cm-quote {
+  border-left-color: color-mix(in srgb, var(--accent) 45%, var(--border)); color: var(--text-muted);
+}
+html[data-workspace-theme="folio"]:not(.phone) .home-style .today.home .task-card {
+  background: transparent; border-color: var(--border);
+}
 html[data-workspace-theme="folio"] .document-group .dv-tab { border: none; }
-html[data-workspace-theme="folio"] .document-group .kandinsky-tab-title { font: 500 14px var(--journal-serif); }
+html[data-workspace-theme="folio"] .document-group .kandinsky-tab-title { font: 500 calc(14px * var(--ui-scale, 1))/1.2 var(--journal-serif); }
+html[data-workspace-theme="folio"] .document-group .dv-active-tab .kandinsky-tab-title { font-weight: 600; }
 html[data-workspace-theme="folio"] .dockview-theme-kandinsky .document-group.dv-active-group .dv-tab.dv-active-tab::before { left: 14px; right: 14px; height: 2px; }
 html[data-workspace-theme="folio"] .document-group .dv-tab.dv-active-tab::after { display: none; }

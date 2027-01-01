@@ -58,6 +58,9 @@ test("Home offers a first note, recents and Journal without requiring a notebook
   const guide = page.getByRole("button", { name: "Getting started" });
   await guide.click();
   await expect(page.locator('.tour [data-command="ui.settings"]')).toBeVisible();
+  await expect(page.locator('.tour [data-command="ui.workspace.switch"]')).toBeVisible();
+  await expect(page.locator('.tour [data-command="ui.recovery"]')).toBeVisible();
+  await expect(page.locator('.tour [data-command="ui.terminal.new"]')).toHaveCount(0);
   await expect(page.locator(".recent-work").getByRole("button", { name: "Open a file" })).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Optional extensions" })).toHaveCount(0);
   await guide.click();

@@ -432,3 +432,51 @@ views: [{type: table}]
     for (const path of [journal, base, a, b]) await request.post(`/api/fs/trash?path=${encodeURIComponent(path)}`, {headers:H});
   }
 });
+
+test("bulk writes protect both the preview and its journal when timestamps collide", async ({page,request}) => {
+  const base = "db/bulk-tag.base", note = "db/bulk-tag/a.md";
+  const journal = `.kandinsky/cache/base-bulk/${base}/history.json`;
+  const replacement = "---\npoints: 3\n---\nExternal edit.\n";
+  try {
+    expect((await put(request,note,"---\npoints: 1\n---\nFirst draft.\n")).ok()).toBe(true);
+    expect((await put(request,base,`filters: 'file.inFolder("db/bulk-tag")'
+form: [{key: points, kind: number}]
+views: [{type: table}]
+`)).ok()).toBe(true);
+    const pane = await openBase(page, "bulk-tag.base");
+    await pane.getByRole("button", {name:"View options"}).click();
+    await page.getByRole("menuitem", {name:"Base tools…"}).click();
+    await page.getByRole("menuitem", {name:"Data tools…"}).click();
+    const dialog = page.getByRole("dialog", {name:"Data tools"});
+    await dialog.getByRole("button", {name:"Select visible"}).click();
+    await dialog.getByLabel("Properties").fill("points");
+    await dialog.getByPlaceholder("New value").fill("12");
+    await dialog.getByRole("button", {name:"Preview changes"}).click();
+
+    let noteTag = "", journalTag = "";
+    await page.route("**/api/file", async route => {
+      const req = route.request();
+      if (req.method() !== "PUT") return route.continue();
+      const data = req.postDataJSON();
+      if (data.path === note) {
+        noteTag = req.headers()["if-match"];
+        await put(request,note,replacement);
+        const current = await (await request.get("/api/file", {headers:H,params:{path:note}})).json();
+        // Mimic a filesystem with coarse timestamps. Only the content tag can reject this stale write.
+        return route.continue({postData: JSON.stringify({...data, base_mtime: current.mtime})});
+      }
+      if (data.path === journal && data.base_mtime !== undefined) journalTag = req.headers()["if-match"];
+      return route.continue();
+    });
+
+    await dialog.getByRole("button", {name:"Apply 1 changes"}).click();
+    await expect(dialog.getByText("0 rows updated.")).toBeVisible();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    expect(await text(request,note)).toBe(replacement);
+    expect(noteTag).toMatch(/^"file-/);
+    expect(journalTag).toMatch(/^"file-/);
+    await expect(dialog.getByRole("button", {name:/Undo last edit/})).toHaveCount(0);
+  } finally {
+    for (const path of [journal,base,note]) await request.post("/api/fs/trash",{headers:H,params:{path}});
+  }
+});

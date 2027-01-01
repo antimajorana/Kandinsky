@@ -266,6 +266,38 @@ test("a stalled save has a recovery copy before it finishes and clears it on suc
   await expect(dialog.locator(".entry").filter({hasText: NOTE}).getByRole("button", {name:"Review"})).toHaveCount(0);
 });
 
+test("after a renderer crash a fresh window can restore the checkpoint of a stalled save", async ({page, browser, browserName, baseURL, request}) => {
+  test.skip(browserName !== "chromium", "Crash only the disposable Chromium renderer via CDP");
+  test.setTimeout(60_000);
+  const context = await browser.newContext({baseURL, storageState: await page.context().storageState()});
+  const draft = await context.newPage();
+  let writing = false;
+  try {
+    // Keep the main write in the renderer. There is deliberately no unload
+    // handler, normal close or successful save to rescue the text.
+    await draft.route("**/api/file", async route => {
+      const req = route.request();
+      if (req.method() === "PUT" && req.postDataJSON().path === NOTE) {
+        writing = true;
+        return;
+      }
+      await route.continue();
+    });
+    await editDraft(draft, await openNote(draft));
+    await expect.poll(() => read(request, RECOVERY), {timeout: 10000}).toContain(DRAFT_WORDS);
+    expect(writing).toBe(true);
+    const cdp = await context.newCDPSession(draft);
+    const crashed = draft.waitForEvent("crash");
+    void cdp.send("Page.crash").catch(() => {});
+    await crashed;
+  } finally { await context.close(); }
+  expect(await read(request, NOTE)).toBe(INITIAL);
+  const content = await openNote(page);
+  await page.getByTestId("editor-recovered").getByRole("button", {name: "Restore", exact:true}).click();
+  await expect(content).toContainText(DRAFT_WORDS);
+  await expect.poll(() => read(request, NOTE)).toContain(DRAFT_WORDS);
+});
+
 test("continuous typing checkpoints before the save debounce can fire", async ({page, request}) => {
   const content = await openNote(page);
   await page.clock.install();

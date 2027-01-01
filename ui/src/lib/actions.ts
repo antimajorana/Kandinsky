@@ -26,7 +26,7 @@ import { vaultActions } from "./vaults";
 import { sidebarActions } from "./sidebar.svelte";
 import { notesActions } from "./notes-system";
 import { paperActions } from "./papers";
-import { applyWorkspacePreset, askManageWorkspaces, askSaveWorkspace } from "./workspaces";
+import { showWorkspaces } from "./workspaces";
 import type { IconName, PaneSpec } from "./panes";
 import { openSettingsAt } from "./settings-nav.svelte";
 import { setHomeSpec } from "./apps.svelte";
@@ -381,11 +381,8 @@ export const actions: Action[] = [
   { id: "web.forgetSiteData", title: "Web tabs: forget sign-ins and site data", icon: "globe", run: () => void import("./web-links").then((m) => m.forgetWebData()) },
   { id: "ui.openWith", title: "Open with… (this file in another view)", keys: "Ctrl+Alt+O", run: () => openWith() },
   { id: "ui.focusFile", title: "Edit FOCUS.md", run: () => openPath(app.workspace?.config.focus ?? "FOCUS.md") },
-  { id: "ui.workspace.preset.quad", title: "Workspace: Research Quad (PDF + Note + Notebook + Journal)", icon: "grid", label: "Research Quad", run: () => void applyWorkspacePreset("research-quad") },
-  { id: "ui.workspace.preset.derivation", title: "Workspace: Derivation Studio (Note + Notebook + Terminal)", icon: "sigma", label: "Derivation Studio", run: () => void applyWorkspacePreset("derivation-studio") },
-  { id: "ui.workspace.preset.focus", title: "Workspace: Focus Sheet (Distraction-free writing)", icon: "file-text", label: "Focus Sheet", run: () => void applyWorkspacePreset("focus-sheet") },
-  { id: "ui.workspace.save", title: "Workspace: Save current layout…", icon: "panel-left", run: () => askSaveWorkspace() },
-  { id: "ui.workspace.switch", title: "Workspace: Load / manage saved workspaces…", keys: "Ctrl+Alt+W", icon: "grid", run: () => askManageWorkspaces() },
+  { id: "ui.workspace.save", title: "Workspace: Save current layout…", icon: "columns", run: () => showWorkspaces(true) },
+  { id: "ui.workspace.switch", title: "Workspaces…", keys: "Ctrl+Alt+W", icon: "columns", run: () => showWorkspaces() },
   { id: "ui.resetLayout", title: "Reset layout", run: () => resetLayout() },
   { id: "ui.python.env", title: "Python: choose the environment (for the Python server and new terminals)", icon: "terminal", developerOnly: true, run: () => void import("./python-env").then((m) => m.choosePythonEnv()) },
   { id: "ui.elsewhere", title: "Open what another device shows", icon: "eye", run: () => void import("./where.svelte").then((m) => m.openElsewhere()) },

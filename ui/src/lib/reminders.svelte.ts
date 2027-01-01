@@ -33,7 +33,7 @@ function notifyReminder(title: string, detail: string): void {
   }
 }
 
-export function startCalendarReminders(): () => void {
+export function startCalendarReminders(settingsReady: Promise<unknown>): () => void {
   const stopPersonal = startPersonalReminders();
   const notified = new Set<string>();
   let lastDay = todayLocal();
@@ -69,7 +69,7 @@ export function startCalendarReminders(): () => void {
   const tick = async () => {
     const today = todayLocal();
     if (today !== lastDay) { notified.clear(); lastDay = today; }
-    if (settings.config?.notifications?.calendar_reminders === false) return;
+    if (!settings.config || settings.config.notifications?.calendar_reminders === false) return;
     const now = new Date();
     const nowMin = now.getHours() * 60 + now.getMinutes();
 
@@ -112,7 +112,14 @@ export function startCalendarReminders(): () => void {
     }
   };
 
-  void tick();
-  const timer = setInterval(() => { void tick(); }, 60_000);
-  return () => { clearInterval(timer); stopPersonal(); };
+  // An immediate scan before settings load ignores opt-out and starts
+  // indexing the vault while Home is still opening.
+  let stopped = false;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  void settingsReady.then(() => {
+    if (stopped) return;
+    void tick();
+    timer = setInterval(() => { void tick(); }, 60_000);
+  });
+  return () => { stopped = true; clearInterval(timer); stopPersonal(); };
 }

@@ -14,9 +14,9 @@ export class Newest {
   }
 
   /** Once typing has paused, `fn` runs with its check (to test after each await); a newer ask first skips it. */
-  run(fn: (still: () => boolean) => unknown): void {
+  run(fn: (still: () => boolean) => unknown, delay = this.wait): void {
     const still = this.ask();
-    this.#timer = setTimeout(() => { if (still()) void fn(still); }, this.wait);
+    this.#timer = setTimeout(() => { if (still()) void fn(still); }, delay);
   }
 
   /** For an ask that must pause midway: waits `wait` ms and says whether it is still the newest. */

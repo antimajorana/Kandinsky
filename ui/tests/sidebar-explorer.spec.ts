@@ -57,6 +57,7 @@ test("the tree reads custom note icons when their rows come into view", async ({
   const dir = "icon-fixture";
   const notes = Array.from({length: 80}, (_,i) => `${dir}/row-${String(i).padStart(2,"0")}.md`);
   const read = new Set<string>();
+  let inFlight = 0, peak = 0;
   const headersRead = new Map<string, string | undefined>();
   try {
     await put(request, notes[0]);
@@ -73,6 +74,9 @@ test("the tree reads custom note icons when their rows come into view", async ({
         }
         if (url.pathname === "/api/file") {
           read.add(path);
+          peak = Math.max(peak, ++inFlight);
+          await new Promise(resolve => setTimeout(resolve, 50));
+          inFlight--;
           return route.fulfill({json:{path,text:"---\nicon: ★\n---\n",mtime:1}});
         }
       }
@@ -83,6 +87,8 @@ test("the tree reads custom note icons when their rows come into view", async ({
     const first = row(page,notes[0]), last = row(page,notes[79]);
     await first.scrollIntoViewIfNeeded();
     await expect(first.locator(".custom-glyph")).toHaveText("★");
+    await expect(row(page,notes[4]).locator(".custom-glyph")).toHaveText("★");
+    expect(peak).toBeLessThanOrEqual(3);
     expect(read.has(notes[79])).toBe(false);
     expect(headersRead.has(notes[79])).toBe(false);
     await last.scrollIntoViewIfNeeded();

@@ -59,15 +59,19 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 .4em; height: 1.55em; 
 .small { font-size: calc(12px * var(--ui-scale, 1)); }
 
 .icon-btn { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: var(--radius-sm); color: var(--text-faint); transition: background .12s, color .12s; }
-.icon-btn:hover { background: var(--bg-hover); color: var(--text); }
+.icon-btn:where(:hover, :focus-visible):where(:not(:disabled)) { background: var(--bg-hover); color: var(--text); }
 .icon-btn.on { color: var(--accent); background: var(--accent-soft, var(--bg-hover)); } /* a toggle that is on */
 /* A control drawn smaller than the 24 px a pointer needs (a section head's 20 px buttons, a task's box) takes the
    24 px all the same: an invisible ::before around it (::after is the tooltip's on .tipped), the layout untouched. */
 .icon-btn.small-btn { flex: none; width: 20px; height: 20px; position: relative; }
 .icon-btn.small-btn::before { content: ""; position: absolute; inset: -2px; }
 .btn { height: 28px; padding: 0 12px; border-radius: var(--radius-sm); font-size: calc(12.5px * var(--ui-scale, 1)); font-weight: 500; transition: background .12s, border-color .12s; }
+/* Quiet actions need a visible affordance on focus and hover. Let component
+   styles, including destructive and selected states, take precedence. */
+:where(button.btn:enabled:not(.primary)):is(:hover, :focus-visible) { background-color: var(--bg-hover); }
+:where(button.btn, button.icon-btn):disabled { opacity: .5; cursor: default; }
 .btn-ghost { border: 1px solid var(--border-strong); }
-.btn-ghost:hover { background: var(--bg-hover); }
+.btn-ghost:enabled:is(:hover, :focus-visible) { background: var(--bg-hover); color: var(--heading); }
 /* The one primary button, for every pane and dialog (components keep only their layout). `button.` outranks a
    component's scoped `.btn` border and hover. */
 button.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; font-weight: 600; }
@@ -80,7 +84,10 @@ button.btn.primary:disabled { opacity: .45; cursor: default; }
 .kandinsky-seg { display: flex; flex-wrap: wrap; gap: 2px; /* too narrow for its labels: a second row, never labels over each other */ width: fit-content; max-width: 100%; padding: 2px; background: var(--bg-app); border-radius: var(--radius-sm); }
 .kandinsky-seg > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; white-space: nowrap; font: inherit;
   font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text-muted); background: transparent; border: none; border-radius: calc(var(--radius-sm) - 2px); padding: 3px 10px; cursor: pointer; }
-.kandinsky-seg > button:hover { color: var(--text); }
+.kandinsky-seg > button:enabled:is(:hover, :focus-visible) { color: var(--text); }
+@media (prefers-reduced-motion: no-preference) {
+  .kandinsky-seg > button, .btn-ghost { transition: background-color .12s, color .12s, border-color .12s; }
+}
 .kandinsky-seg > button.on { color: var(--heading); background: var(--bg-elev); box-shadow: var(--shadow-sm); outline: 1px solid var(--card-border); }
 .kandinsky-seg .n, .kandinsky-seg .count { font-variant-numeric: tabular-nums; color: var(--text-faint); background: transparent; padding: 0; }
 .link:hover { text-decoration: underline; }

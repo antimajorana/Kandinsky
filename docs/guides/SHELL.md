@@ -6,7 +6,7 @@ Phase 3 of the shell overhaul. Before it, what was open and where lived in the b
 |---|---|---|
 | the list of vaults | `~/.config/kandinsky/vaults.toml` (the only Kandinsky file outside a vault; `$KANDINSKY_VAULTS` overrides) | the desktop app when it opens a vault; the vault chooser |
 | the current layout (tabs, splits) | `<vault>/.kandinsky/cache/layout.json` — per machine, deletable | the UI, 0.4 s after a change and when the window closes |
-| named workspaces | `<vault>/.kandinsky/workspaces/<name>.json` | "Workspace: save the current tabs as…" |
+| named workspaces | `<vault>/.kandinsky/workspaces/<name>.json` | **Workspaces** beside the vault name, or Ctrl+Alt+W |
 | pinned tabs and bookmarks | `<vault>/.kandinsky/bookmarks.yaml` | pinning a tab; "Bookmark: add…"; the user, as text |
 | the sidebar's content | `<vault>/.kandinsky/sidebar.page` (a built-in default until the file exists) | "Sidebar: arrange its blocks…"; the user, as text |
 | recently opened files | the usage journal `<vault>/.kandinsky/cache/usage.jsonl` (`GET /api/recent`) — every window and device that opens a file in the vault, deletable | the core, when a pane shows a file |
@@ -38,8 +38,10 @@ How the app binary is found when opening a vault: `$KANDINSKY_APP`, else the run
 
 - **The current layout** is restored when Kandinsky starts and saved as it changes. Setting **Appearance → Reopen the tabs of the last session** (`[ui] restore_layout`, on by default) turns the restore off for fresh starts; a *reload* of the same window keeps its tabs either way (a per-window marker in `sessionStorage`).
 - The old `localStorage` layout is read once (so nothing is lost on the first start after this change), then dropped.
-- **A workspace** is a named copy of the layout. **Workspace: save the current tabs as…** writes it; **Workspace: switch to…** (Ctrl+Alt+W) lists them; each saved workspace is also its own command (**Workspace: Read paper**), so it can be given a shortcut in Settings → Keyboard. Switching saves unsaved text first, then replaces what is open.
-- Because workspaces are plain JSON files in the vault, they can be versioned, copied to another vault, or written by a script.
+- **Save a workspace.** Arrange your tabs, splits and sidebar. Select **Workspaces** beside the vault name or press Ctrl+Alt+W. Choose **New workspace**. The first time, the name field opens automatically. Press Enter to accept the suggested name or type a name of your own. The saved layout belongs to this vault.
+- **Reopen a workspace.** Select its name in **Workspaces**. The list shows only layouts you saved or imported. You can also give each layout a keyboard shortcut in **Settings → Shortcuts**. Switching checks unsaved edits first. Select **Undo** in the notification to return to the previous layout.
+- **Change a workspace.** Open the menu beside its name to update it from the current layout, rename it or delete it. Updating and deleting require confirmation and offer **Undo**. Deleting a layout leaves the notes and open tabs alone.
+- **Transfer a layout.** Choose **Import or export** in Workspaces and [review the portable copy](RESEARCH.md). Copy the files separately.
 
 Code: `ui/src/lib/workspaces.ts` (`restoreLayout`, `autosaveLayout`, `saveWorkspace`, `switchWorkspace`, the commands); `ui/src/lib/dock.ts` exposes the layout as data (`currentLayout`, `applyLayout`, `onLayoutChange`) and no longer touches storage.
 
@@ -139,10 +141,10 @@ On macOS a click on the Dock icon brings a hidden window back too.
 ## What to watch out for
 
 - **Two windows on one vault** (the desktop app and a browser tab, or two tabs) share `layout.json`. Each window also keeps its own layout in `sessionStorage` and a reload restores *that*, so one window's tabs no longer replace the other's when it reloads (reported: moving things in one moved them in the other). The file is what a fresh start reads: the last window to change wins there.
-- **Switching workspace closes the terminals of the old layout** (their shells end with their tabs). Obsidian's workspaces behave the same; keeping terminals alive across a switch is not done.
+- **Switching workspaces closes open terminals** and can start terminals in the saved layout. Kandinsky asks first. Finish running jobs before switching.
 - **The save must survive the window closing**: it is sent with `keepalive` (a normal request in flight is cancelled by a reload — this was a real bug while building it). Browsers cap such bodies at ~64 kB; a larger layout falls back to a normal request.
 - **Tests**: the fixture vault sets `restore_layout = false`, because the layout is now a file of the vault and every test must start clean; the test server gets its own `KANDINSKY_VAULTS` file and `KANDINSKY_APP=true` so "open a vault" starts nothing.
-- **Missing folders must not log 404s** on start: `workspaces.ts` asks through the parents' listings (`exists`) before reading.
+- **Missing folders** are checked with `api.exists` before reading. An unreadable workspace index leaves individually saved layouts available.
 - **Bookmarks, pins and the sidebar file are shared by every test** (they are files of the fixture vault): specs that pin reset `.kandinsky/bookmarks.yaml` first; the sidebar spec puts the default back.
 - **A block element stops key events** (lib/blocks.ts), so the sidebar's j/k handler is attached inside the `pins` and `tabs` blocks, not on the frame.
 - **Global class names**: the shared styles of the sidebar's blocks are in `styles/chrome.css` under `side-` names (`.side-tool`, `.side-toolbar`, `.side-row`, `.side-head`); a first version called one `.tool` and broke the page header's buttons, which use that name locally.

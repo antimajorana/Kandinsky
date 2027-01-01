@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +15,10 @@ const target = "notes/section-99/record-9999.md";
 const focus = "Review the shoreline measurements.";
 
 function populate(vault: string) {
+  // Calendar reminders issue a full-text date search at startup. Keep
+  // indexing cold until the measured search, even on fast machines.
+  mkdirSync(join(vault, ".kandinsky"), { recursive: true });
+  writeFileSync(join(vault, ".kandinsky/config.toml"), "[notifications]\ncalendar_reminders = false\n");
   // A settled vault. Freshly generated mtimes would deliberately invalidate the walk on rapid edits.
   const modified = new Date(Date.now() - 60_000);
   for (let folder = 0; folder < 100; folder++) {
@@ -46,7 +50,7 @@ async function unusedPort() {
   return address.port;
 }
 
-test("10k Markdown files on disk, cold Home, content search and reopening", async ({ page }, testInfo) => {
+test("10k Markdown files on disk, cold Home, content search and reopening", async ({ page, browserName }, testInfo) => {
   test.setTimeout(240_000);
   const port = await unusedPort();
   const origin = `http://127.0.0.1:${port}`;
@@ -135,13 +139,48 @@ test("10k Markdown files on disk, cold Home, content search and reopening", asyn
     await frame();
     record("reopenNoteMs", reopen);
     await expect(editor).toContainText("harborwindow");
+    // Sample main-thread activity separately from the CLI and the OS.
+    if (browserName === "chromium") {
+      const session = await page.context().newCDPSession(page);
+      try {
+        await session.send("Performance.enable");
+        const tasks = async () => (await session.send("Performance.getMetrics")).metrics
+          .find(m => m.name === "TaskDuration")!.value;
+        await page.waitForTimeout(1000);
+        const started = now(), baseline = await tasks();
+        await page.waitForTimeout(4000);
+        timings.idleRendererBusyPercent = Number(((await tasks() - baseline) * 100000 / (now() - started)).toFixed(2));
+      } finally { await session.detach(); }
+    }
+    await editor.focus();
+    await page.keyboard.press("Control+End");
+    const sample = await editor.evaluateHandle(el => {
+      const ms: number[] = [];
+      el.addEventListener("keydown", event => {
+        if ((event as KeyboardEvent).key.length !== 1) return;
+        const t = performance.now();
+        requestAnimationFrame(() => ms.push(performance.now() - t));
+      }, {capture:true});
+      return ms;
+    });
+    const sentence = "observations saved here";
+    await page.keyboard.type(sentence, {delay: 35});
+    await expect(editor).toContainText(sentence);
+    await frame();
+    const delays = (await sample.jsonValue()).sort((a,b) => a - b);
+    expect(delays.length).toBeGreaterThanOrEqual(20);
+    timings.keyToFrameMedianMs = Number(delays[Math.floor(delays.length / 2)].toFixed(1));
+    timings.keyToFrameP95Ms = Number(delays[Math.floor(delays.length * 0.95)].toFixed(1));
+    await expect.poll(() => readFileSync(join(vault, target), "utf8"), {timeout: 10000}).toContain(sentence);
     await page.getByTestId("nav-home").click();
     await page.getByRole("heading", { name: "Recent work" }).waitFor();
     await page.goto("about:blank");
     await stop();
     await start("reopen");
     expect(errors).toEqual([]);
-    console.log(`[perf] 10k on disk ${JSON.stringify(timings)}`);
+    console.log(`[perf] 10k on disk (calendar scans off) ${JSON.stringify(timings)}`);
+    const targets = {coldLaunchToHomeMs:2000, openNoteMs:100, indexedSearchMs:150, keyToFrameMedianMs:16, idleRendererBusyPercent:1};
+    console.log("[perf] 10k above target", Object.entries(targets).filter(([k, limit]) => timings[k] > limit).map(([k]) => k).join(", ") || "none");
     await testInfo.attach("real-vault-timings", { body: JSON.stringify(timings, null, 2), contentType: "application/json" });
   } finally {
     await stop();

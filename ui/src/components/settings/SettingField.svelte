@@ -152,7 +152,7 @@
       <p>Scale text and controls across the app. The default is 14 px.</p>
     {:else if s.description}<p>{plain(s.description)}</p>{/if}
     {#if modified}
-      <button class="reset" onclick={() => resetValue(path)} title="Default: {shownDefault}">modified · reset to {shownDefault}</button>
+      <button class="reset" onclick={() => void resetValue(path, label)} title="Default: {shownDefault}">modified · reset to {shownDefault}</button>
     {/if}
   </div>
   <div class="control">

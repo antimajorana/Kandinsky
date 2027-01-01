@@ -16,7 +16,7 @@ export function holdFocus(): () => void {
   });
 }
 
-export const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+export const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), details > summary:first-of-type, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
 /** A horizontal toolbar has one Tab stop. Arrows move between buttons without activating them. */
 export function toolbarKeys(root: HTMLElement) {
@@ -68,6 +68,15 @@ export function radioKeys(e: KeyboardEvent) {
   buttons[index].click();
 }
 
+// Chromium can report layout rectangles for controls inside closed details.
+// Only their first summary can receive focus, including for nested disclosures.
+function insideClosedSection(el: HTMLElement): boolean {
+  for (let d = el.closest("details:not([open])"); d; d = d.parentElement?.closest("details:not([open])") ?? null) {
+    if (!d.querySelector(":scope > summary")?.contains(el)) return true;
+  }
+  return false;
+}
+
 /** Tab and Shift+Tab kept inside `root` (a modal): from its last control to its first and back, never out into the page
  *  behind it. Call from the root's keydown; true when it moved the focus. */
 export function trapTab(e: KeyboardEvent, root: HTMLElement): boolean {
@@ -75,7 +84,7 @@ export function trapTab(e: KeyboardEvent, root: HTMLElement): boolean {
   // A deliberately skipped radio, hidden control or inert panel cannot be a tab boundary.
   // Fixed-position controls have no offsetParent even when they are visible.
   const all = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) =>
-    !el.matches(':disabled, [tabindex="-1"]') && !el.closest("[inert]") &&
+    !el.matches(':disabled, [tabindex="-1"]') && !el.closest("[inert]") && !insideClosedSection(el) &&
     el.getClientRects().length && getComputedStyle(el).visibility === "visible");
   if (!all.length) { e.preventDefault(); root.focus(); return true; }
   const first = all[0], last = all[all.length - 1], at = document.activeElement;
