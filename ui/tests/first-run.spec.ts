@@ -105,7 +105,10 @@ test("an untouched former Home shows the new layout without rewriting the file",
     const custom = `# A comment added to my Home\r\n${windows}`;
     writeFileSync(path, custom);
     await page.goto(url);
-    await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
+    // The greeting also reads "Today" until its date loads. Verify the file's title.
+    const title = page.locator("h1.page-title");
+    await expect(title).toBeVisible();
+    await expect(title).toHaveText("Today");
     await expect(page.getByRole("heading", { name: "Today's log" })).toBeVisible();
     await expect(page.getByText("More on Home", { exact: true })).toHaveCount(0);
     expect(readFileSync(path, "utf8")).toBe(custom);
