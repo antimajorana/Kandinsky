@@ -2,7 +2,7 @@
   // A compact choice inside a Bases popover: a button that says the current choice and opens the app's menu under it
   // (fixed, so a long list of properties is never clipped by the popover's scroll). Arrows, a letter and Enter work.
   import ContextMenu from "../ContextMenu.svelte";
-  import { below, type MenuAt } from "../../lib/menu";
+  import { buttonMenu, menuButtonKey, type MenuAt } from "../../lib/menu";
 
   type Option = { value: T; label: string; detail?: string };
   let { value, options, onchange, label, mono = false }: {
@@ -16,15 +16,16 @@
   let menu = $state<MenuAt | null>(null);
   const current = $derived(options.find((o) => o.value === value));
   function show(e: MouseEvent) {
-    menu = below(e, options.map((o) => ({ label: o.label, detail: o.detail, icon: o.value === value ? "check" as const : undefined, run: () => { if (o.value !== value) onchange(o.value); } })));
+    if (menu) { menu = null; return; }
+    menu = buttonMenu(e, label, options.map((o) => ({ label: o.label, detail: o.detail, icon: o.value === value ? "check" : undefined, run: () => { if (o.value !== value) onchange(o.value); } })));
   }
 </script>
 
-<button type="button" class="picker" class:mono aria-label={label} aria-haspopup="menu" aria-expanded={!!menu} title={current?.label ?? value} onclick={show}>
+<button type="button" class="picker" class:mono aria-label={label} aria-haspopup="menu" aria-expanded={!!menu} title={current?.label ?? value} onclick={show} onkeydown={menuButtonKey}>
   <span class="cur">{current?.label ?? value}</span>
   <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
 </button>
-{#if menu}<ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />{/if}
+{#if menu}<ContextMenu {...menu} focusTriggerOnSelect onclose={() => (menu = null)} />{/if}
 
 <style>
   .picker { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; height: 26px; padding: 0 8px; border-radius: var(--radius-sm);

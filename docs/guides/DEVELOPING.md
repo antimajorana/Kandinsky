@@ -880,13 +880,15 @@ Each top header has a New button and a Recent tabs menu (`components/EditorTabAc
 
 ## Everyday features and performance checks
 
-The desktop workspace theme in `device-look.svelte.ts` sets `data-workspace-theme` on the document. All layouts reuse the same navigation buttons, tab groups and tree. Colour palettes remain independent. Check keyboard navigation, collapsed sidebars and split panes when adding a layout.
+The desktop workspace layout in `device-look.svelte.ts` sets `data-workspace-theme` on the document. Every layout uses the same icon rail in `NotionSidebar.svelte`. Keep tooltips and accessible names on all shortcuts. Layouts can change typography, spacing and tab styling. Colour palettes remain independent. Check keyboard navigation, collapsed sidebars and split panes when adding a layout.
+
+An editor reads the file revision from the ETag returned with its text and sends that value in If-Match on save. The server checks the bytes under the file lock as well as the timestamp. Return the revision of the actual write on save or restore, including edits made by an automation. A template offered for a later edit belongs to the editor buffer until it is saved.
 
 The file progress listener in `file-progress.ts` handles successful application moves. It flushes pending readers and moves positions, goals and recent entries for the exact path and any descendants. Markdown counts use the plain prose extractor after resolving labels.
 
 On Windows the editor may send a schedule of upcoming times through the desktop-only `schedule_reminders` command. The vault scope is hashed for the notification identifier. The text of a personal reminder is never sent. The web tests use a mock bridge. Test delivery and cancellation separately on a Windows desktop with notification permission and a new vault. Check the weekly update option with a simulated offline connection and an older stable release.
 
-The Windows packaging workflow upgrades a clean installation of the pinned, checksum-verified 1.0.0 Windows release in a disposable runner. It checks the programs and a temporary vault before making the installer available for release. Check both the clean install and upgrade jobs when changing the package. Update the baseline deliberately when retiring an upgrade path.
+The Windows packaging workflow upgrades a clean installation of the pinned, checksum-verified 1.1.0 Windows release in a disposable runner. It checks the programs and a temporary vault before making the installer available for release. Check both the clean install and upgrade jobs when changing the package. Update the baseline deliberately when retiring an upgrade path.
 
 The Windows updater keeps one device preference for manual checks, weekly checks or weekly checks with downloads. The local editor asks `updates.rs` to stage a tag. Native code independently checks the installed version, GitHub's latest stable tag, exact asset name, size, SHA-256 digest and the release checksum. Transfers use a temporary file with a 512 MiB limit. Successful files retain the Windows Internet zone. The reveal command checks the cached bytes again and selects the file in Explorer. It never runs setup. These checks cover release integrity. Windows publisher trust requires Authenticode signing.
 

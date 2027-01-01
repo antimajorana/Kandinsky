@@ -171,11 +171,12 @@ export async function loadSettings(): Promise<void> {
 // Writes run one after another, each on the result of the previous: two quick toggles used to
 // both start from the same old config, so "on, off" saved "off" twice (found by the UX audit).
 let queue: Promise<void> = Promise.resolve();
-export function updateSettings(mut: (c: WorkspaceConfig) => void): Promise<void> {
+export function updateSettings(mut: (c: WorkspaceConfig) => void, { fresh = false } = {}): Promise<void> {
   const run = queue.then(async () => {
     if (!settings.config) return;
-    const prevShape = settings.config.ui.shape;
-    const next = structuredClone($state.snapshot(settings.config)) as WorkspaceConfig;
+    const current = fresh ? (await api.config()).config : $state.snapshot(settings.config);
+    const prevShape = current.ui.shape;
+    const next = structuredClone(current) as WorkspaceConfig;
     mut(next);
     if (next.ui.shape !== prevShape) save(SHAPE_CHOICE_KEY, next.ui.shape);
     await api.putConfig(next);

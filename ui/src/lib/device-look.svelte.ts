@@ -21,9 +21,9 @@ const DENSITY = "kandinsky.compact-navigation";
 const FOCUS = "kandinsky.focus-single-pane";
 const WORKSPACE = "kandinsky.workspace-theme";
 export const workspaceThemes = [
-  {id: "kandinsky", name: "Kandinsky", hint: "Balanced shortcuts with a book-style title."},
-  {id: "notion", name: "Notion", hint: "Stacked navigation and a spacious, sans-serif page."},
-  {id: "obsidian", name: "Obsidian", hint: "An icon rail leaves more height for the file tree."},
+  {id: "kandinsky", name: "Kandinsky", hint: "Book-style headings and a balanced writing column."},
+  {id: "notion", name: "Notion", hint: "A spacious, sans-serif page with underlined tabs."},
+  {id: "obsidian", name: "Obsidian", hint: "Wider notes, rounded tabs and a file selection marker."},
   {id: "folio", name: "Folio", hint: "A narrow reading column with serif text and quiet tabs."},
 ] as const;
 export type WorkspaceTheme = (typeof workspaceThemes)[number]["id"];

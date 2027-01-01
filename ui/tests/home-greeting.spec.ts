@@ -41,6 +41,7 @@ test("plugins put chips under the date; Activity says what was made; the map is 
   await expect(focus.locator(".focus-md h1")).toHaveCount(0);
 
   // Activity: what was made first, what else changed beside it, day by day
+  await page.getByText("More on Home", { exact: true }).click();
   const activity = page.locator(".card", { has: page.getByRole("heading", { name: /^Activity/ }) });
   await expect(activity.getByRole("tab", { name: /Created/ })).toHaveAttribute("aria-selected", "true");
   await expect(activity.locator(".changed-row", { hasText: "fresh idea" }).first()).toBeVisible();
@@ -84,6 +85,7 @@ test("the log card's one button makes today's log from the template, then opens 
   const today = (await (await request.get("/api/today", { headers: H })).json()).log.path as string;
   await request.post(`/api/fs/trash?path=${today}`, { headers: H });
   await page.goto("/");
+  await page.getByText("More on Home", { exact: true }).click();
   const log = page.locator(".card", { has: page.getByRole("heading", { name: "Today's log" }) });
   await log.getByRole("button", { name: "Create today's log" }).click();
   await expect(page.locator(".cm-content")).toContainText(/date\s+type\s+log/); // the template's properties, in the note's property list

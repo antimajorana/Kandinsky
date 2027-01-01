@@ -81,6 +81,7 @@ test("folder, inspector, comparison and saved Base all refer to the same files",
   await put(request, dir + "/New run.md", "# New run\n");
   await expect(base.locator("tbody")).toContainText("New run");
   await base.getByRole("button", { name: "View options" }).click();
+  await page.getByRole("menuitem", { name: "Base tools…" }).click();
   await page.getByRole("menuitem", { name: "Inspect files" }).click();
   await expect(base.locator(".entry")).toHaveCount(5);
   await page.setViewportSize({ width: 390, height: 800 });

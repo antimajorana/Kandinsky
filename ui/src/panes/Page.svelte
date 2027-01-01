@@ -11,6 +11,9 @@
   // reshapes it by hand (drag, add, resize, remove; each gesture is one write of the file) and
   // "Edit as text" opens the same YAML in the editor. Saving either way redraws the page at once.
   import { onMount } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
+  import defaultHome from "../../../crates/kandinsky-core/src/home-default.page?raw";
+  import legacyHome from "../../../crates/kandinsky-core/src/home-legacy.page?raw";
   import type { Document } from "yaml";
   import { api, ApiError } from "../lib/api";
   import { closePanel, open, openPath, type PaneProps } from "../lib/dock";
@@ -25,7 +28,7 @@
   import { settings } from "../lib/settings.svelte";
   import {
     parsePage, writePage, readPageProps, setPageProp, blockSrc, newBlock, findBlock, blockAt, insertBlock, insertRow, insertColumn, moveBlock, removeBlock, setWidths,
-    type BlockAt, type Drop, type PageBlock, type PageModel,
+    type BlockAt, type Drop, type PageBlock, type PageModel, type PageRow,
   } from "../lib/page-doc";
   import ContextMenu from "../components/ContextMenu.svelte";
   import EmptyState from "../components/EmptyState.svelte";
@@ -56,9 +59,16 @@
   let newPropKey = $state("");
   let newPropVal = $state("");
   let pickerDrop = $state<((b: PageBlock) => void) | null>(null);
+  const viewedRows = new SvelteSet<PageRow>();
+
+  const normalizeLines = (src: string) => src.replaceAll("\r\n", "\n").replace(/\n$/, "");
+  const stockHome = normalizeLines(legacyHome);
 
   function show(src: string): void {
-    const p = parsePage(src);
+    // Keep an untouched previous default on disk. A layout edit is saved only when made by the user.
+    const isLegacyHome = path === (settings.config?.home ?? "Home.page") && normalizeLines(src) === stockHome;
+    const p = parsePage(isLegacyHome ? defaultHome : src);
+    viewedRows.clear();
     doc = p.doc;
     page.title = p.model.title;
     page.icon = p.model.icon;
@@ -144,7 +154,7 @@
 
   // --- arranging: add any block (the picker's "More blocks…") --------------------------------------
   const SECTIONS: [string, (type: string) => boolean][] = [
-    ["Today", (t) => ["greeting", "capture", "focus", "log", "tasks", "activity"].includes(t)],
+    ["Home", (t) => ["greeting", "capture", "focus", "log", "tasks", "activity"].includes(t)],
     ["Widgets", (t) => ["chart", "progress", "countdown", "pomodoro", "habits", "clock", "weather", "button"].includes(t)],
     ["Content", (t) => ["note", "text", "base", "editor", "pdf", "image", "file-table", "excalidraw", "canvas", "web"].includes(t)],
     ["From plugins", (t) => t.includes(".")],
@@ -285,8 +295,9 @@
   const devMode = $derived(Boolean(settings.config?.developer_mode));
   const pageTitle = $derived(page.title || shownName(path));
   // Pair the stock date block with the editable title. Custom rows and layout editing keep file order.
+  const homeStyle = $derived(page.rows[0]?.columns[0]?.[0]?.type === "greeting" && page.rows[0].columns[0][0].options.home === true);
   const dayHeader = $derived.by(() => {
-    if (arranging || editingTitle || showPageProps || pageTitle !== "Today") return -1;
+    if (arranging || editingTitle || showPageProps || (!homeStyle && pageTitle !== "Today")) return -1;
     const single = (i: number, type: string) => {
       const row = page.rows[i]?.columns;
       return row?.length === 1 && row[0].length === 1 && row[0][0].type === type && !row[0][0].title;
@@ -297,7 +308,7 @@
   const pageProps = $derived(page.props ?? null);
   const isFullWidth = $derived(pageProps?.width === "full");
   const rawIcon = $derived(typeof pageProps?.icon === "string" ? pageProps.icon.trim() : "");
-  const emblemGlyph = $derived(rawIcon.toLowerCase() === "none" ? "" : rawIcon || (isNotionShell() ? "◎" : ""));
+  const emblemGlyph = $derived(rawIcon.toLowerCase() === "none" ? "" : rawIcon || (isNotionShell() && !homeStyle ? "◎" : ""));
   const editedLabel = $derived.by(() => {
     if (!mtime) return "";
     const diffSec = Math.max(0, Math.floor((nowTick - mtime) / 1000));
@@ -472,6 +483,26 @@
   </div>
 {/snippet}
 
+{#snippet pageRow(row: PageRow, i: number)}
+  <div class="row" class:date-row={i === dayHeader} style:grid-template-columns={cols(row)}>
+    {#each row.columns as col, j (j)}
+      <div class="col">
+        {#each col as b, k (b.id)}
+          {#if arranging}{@render slot({ kind: "at", at: { row: i, col: j, index: k } }, `b${i}.${j}.${k}`, "between")}{/if}
+          {@render block(b)}
+        {/each}
+        {#if arranging}
+          {@render slot({ kind: "at", at: { row: i, col: j, index: col.length } }, `b${i}.${j}.end`, "between")}
+          {#if j < row.columns.length - 1}
+            <div class="col-resize" role="separator" aria-orientation="vertical" aria-label="Resize columns" onpointerdown={(e) => resizeColumns(e, i, j)}></div>
+          {/if}
+        {/if}
+      </div>
+    {/each}
+    {#if arranging}{@render slot({ kind: "column", row: i }, `c${i}`, "column")}{/if}
+  </div>
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="page-pane" bind:this={pageRootEl} onkeydown={onKey}>
   <PaneTopbar
@@ -507,7 +538,7 @@
         onToggleProperties={() => (showPageProps = !showPageProps)}
       />
     {/if}
-    <div class="inner" class:full-width={isFullWidth} class:daily={dayHeader >= 0}>
+    <div class="inner" class:full-width={isFullWidth} class:daily={dayHeader >= 0} class:home-style={homeStyle && !arranging}>
       {#if error}
         <section class="pb card err"><strong>{shownPath(path)} could not be read.</strong><pre>{error}</pre>
           <button class="link" onclick={() => open({ kind: "editor", path })}>Open it to fix it</button></section>
@@ -560,23 +591,16 @@
 
         {#each page.rows as row, i (i)}
           {#if arranging}{@render slot({ kind: "row", row: i }, `r${i}`, "row")}{/if}
-          <div class="row" class:date-row={i === dayHeader} style:grid-template-columns={cols(row)}>
-            {#each row.columns as col, j (j)}
-              <div class="col">
-                {#each col as b, k (b.id)}
-                  {#if arranging}{@render slot({ kind: "at", at: { row: i, col: j, index: k } }, `b${i}.${j}.${k}`, "between")}{/if}
-                  {@render block(b)}
-                {/each}
-                {#if arranging}
-                  {@render slot({ kind: "at", at: { row: i, col: j, index: col.length } }, `b${i}.${j}.end`, "between")}
-                  {#if j < row.columns.length - 1}
-                    <div class="col-resize" role="separator" aria-orientation="vertical" aria-label="Resize columns" onpointerdown={(e) => resizeColumns(e, i, j)}></div>
-                  {/if}
-                {/if}
-              </div>
-            {/each}
-            {#if arranging}{@render slot({ kind: "column", row: i }, `c${i}`, "column")}{/if}
-          </div>
+          {#if row.collapsed && !arranging}
+            {#key row}
+              <details class="folded-row" ontoggle={(e) => { if (e.currentTarget.open) viewedRows.add(row); }}>
+                <summary>{row.collapsed}<Icon name="chevron-down" size={14}/></summary>
+                {#if viewedRows.has(row)}{@render pageRow(row, i)}{/if}
+              </details>
+            {/key}
+          {:else}
+            {@render pageRow(row, i)}
+          {/if}
         {/each}
         {#if arranging}{@render slot({ kind: "row", row: page.rows.length }, "rend", "row")}{/if}
         {#if !page.rows.length && !arranging}
@@ -657,12 +681,22 @@
   .page:not(.arranging) .pb[data-block="welcome"] { background: none; border: 0; padding: 0; }
   .page:not(.arranging) .pb[data-block="suggestions"]:has(:global(.drafts.is-empty)) { display: none; }
   .daily { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; }
-  .daily .row { grid-column: 1 / -1; min-width: 0; }
+  .daily .row, .daily .folded-row { grid-column: 1 / -1; min-width: 0; }
   .daily .date-row { grid-area: 1 / 2; justify-self: stretch; text-align: right; max-width: 100%; }
   .daily .date-row :global(.today-date) { font-size: calc(17px * var(--ui-scale,1)); font-weight: 550; letter-spacing: -.01em; }
   .daily .date-row :global(.eyebrow) { margin: 0; }
   .daily .date-row :global(.today-head) { margin: 0; }
   .daily .page-head { margin: 0 16px 16px 0; grid-area: 1 / 1; }
+  .home-style { max-width: 960px; padding-top: calc(20px * var(--ui-scale, 1)); }
+  .home-style .page-title { font: var(--journal-title); }
+  .home-style.daily .page-head { margin-bottom: 20px; }
+  .home-style.daily .date-row :global(.today-date) { font: var(--journal-section); }
+  .folded-row { border-top: 1px solid var(--border); }
+  .folded-row summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; min-height: 36px;
+    list-style: none; color: var(--text-muted); cursor: pointer; font-size: calc(13px * var(--ui-scale, 1)); }
+  .folded-row summary::-webkit-details-marker { display: none; }
+  .folded-row summary:hover { color: var(--heading); }
+  .folded-row[open] summary :global(svg) { rotate: 180deg; }
   @container (max-width: 550px) {
     .daily .date-row :global(.eyebrow) { display: none; }
     .daily .date-row :global(.today-date) { font-size: 14px; color: var(--text-muted); }

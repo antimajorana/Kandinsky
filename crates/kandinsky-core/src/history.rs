@@ -96,18 +96,47 @@ fn bucket_dir(ws: &Workspace, rel: &str) -> PathBuf {
     history_root(ws).join(format!("{clean_stem}-{hex16}"))
 }
 
-fn load_index(bucket: &Path) -> SnapshotIndex {
-    std::fs::read_to_string(bucket.join("index.json"))
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+fn load_index(bucket: &Path, rel: &str) -> Result<SnapshotIndex> {
+    let mut missing = 0;
+    for name in ["index.json", "index.backup.json"] {
+        let bytes = match std::fs::read(bucket.join(name)) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                if e.kind() == std::io::ErrorKind::NotFound { missing += 1; }
+                continue;
+            }
+        };
+        if let Ok(index) = serde_json::from_slice::<SnapshotIndex>(&bytes) {
+            if index.path == rel && !index.entries.is_empty() && index.entries.iter().all(|m| is_safe_snap_id(&m.id)) {
+                return Ok(index);
+            }
+        }
+    }
+    if missing == 2 { return Ok(SnapshotIndex::default()); }
+    Err(Error::BadRequest("The history index could not be read. The saved versions have been left in place.".into()))
+}
+
+fn verified_bytes(bucket: &Path, meta: &SnapshotMeta) -> Result<Vec<u8>> {
+    let path = bucket.join(format!("{}.snap", meta.id));
+    let file = std::fs::symlink_metadata(&path)?;
+    if file.is_file() && file.len() == meta.bytes {
+        let bytes = std::fs::read(path)?;
+        if sha256_hex(&bytes) == meta.sha256 {
+            return Ok(bytes);
+        }
+    }
+    Err(Error::BadRequest("This snapshot failed its integrity check. Try another version.".into()))
 }
 
 fn append_entry(bucket: &Path, index: &mut SnapshotIndex, rel: &str, text: &str, label: &str, desired_ms: u64) -> Result<SnapshotMeta> {
     let min_next = index.entries.last().map_or(0, |e| e.time_ms.saturating_add(1));
     let time_ms = desired_ms.max(min_next);
-    let id = next_snap_id(time_ms);
-    vault_write::write(&bucket.join(format!("{id}.snap")), text.as_bytes())?;
+    let id = loop {
+        let id = next_snap_id(time_ms);
+        if vault_write::create(&bucket.join(format!("{id}.snap")), text.as_bytes())? == vault_write::Created::New {
+            break id;
+        }
+    };
     let meta = SnapshotMeta {
         id,
         time_ms,
@@ -121,16 +150,23 @@ fn append_entry(bucket: &Path, index: &mut SnapshotIndex, rel: &str, text: &str,
     Ok(meta)
 }
 
-fn prune_and_save(bucket: &Path, index: &mut SnapshotIndex) -> Result<()> {
-    while index.entries.len() > MAX_SNAPSHOTS {
-        let removed = index.entries.remove(0);
-        let snap = bucket.join(format!("{}.snap", removed.id));
-        if snap.exists() {
-            let _ = vault_write::remove_file(&snap);
+fn prune_and_save(bucket: &Path, index: &mut SnapshotIndex, replaced: Option<SnapshotMeta>) -> Result<()> {
+    let excess = index.entries.len().saturating_sub(MAX_SNAPSHOTS);
+    let retired: Vec<_> = index.entries.drain(..excess).chain(replaced).collect();
+    let json = serde_json::to_vec_pretty(index).map_err(|e| Error::Other(e.into()))?;
+    // Both indexes refer to immutable snapshots. A failed write must never
+    // invalidate the last published set, even when replacing an autosave.
+    vault_write::write(&bucket.join("index.json"), &json)?;
+    if let Err(e) = vault_write::write(&bucket.join("index.backup.json"), &json) {
+        eprintln!("kandinsky: could not refresh the secondary history index: {e}");
+        return Ok(());
+    }
+    for old in retired {
+        if !index.entries.iter().any(|e| e.id == old.id) {
+            let _ = vault_write::remove_file(&bucket.join(format!("{}.snap", old.id)));
         }
     }
-    let json = serde_json::to_vec_pretty(index).map_err(|e| Error::Other(e.into()))?;
-    vault_write::write(&bucket.join("index.json"), &json)
+    Ok(())
 }
 
 fn save_unthrottled(ws: &Workspace, rel: &str, text: &str, label: &str) -> Result<SnapshotMeta> {
@@ -138,9 +174,10 @@ fn save_unthrottled(ws: &Workspace, rel: &str, text: &str, label: &str) -> Resul
     let bucket = bucket_dir(ws, rel);
     let lock = BUCKET_LOCKS.get(&bucket);
     let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
-    let mut index = load_index(&bucket);
+    let mut index = load_index(&bucket, rel)?;
     let meta = append_entry(&bucket, &mut index, rel, text, label, now_ms())?;
-    prune_and_save(&bucket, &mut index)?;
+    verified_bytes(&bucket, &meta)?;
+    prune_and_save(&bucket, &mut index, None)?;
     Ok(meta)
 }
 
@@ -174,7 +211,7 @@ pub fn record_edit(ws: &Workspace, rel: &str, before_text: Option<&str>, after_t
     let lock = BUCKET_LOCKS.get(&bucket);
     let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
 
-    let mut index = load_index(&bucket);
+    let mut index = load_index(&bucket, &rel)?;
     index.path = rel.clone();
     let now = now_ms();
     let mut dirty = false;
@@ -193,23 +230,15 @@ pub fn record_edit(ws: &Workspace, rel: &str, before_text: Option<&str>, after_t
 
     let after_hash = sha256_hex(after_text.as_bytes());
     if index.entries.last().is_some_and(|l| l.sha256 == after_hash) {
-        return if dirty { prune_and_save(&bucket, &mut index) } else { Ok(()) };
+        return if dirty { prune_and_save(&bucket, &mut index, None) } else { Ok(()) };
     }
 
     let coalesce = index.entries.len() >= 2
         && index.entries.last().is_some_and(|l| l.label == "Auto-saved" && now.saturating_sub(l.time_ms) < COALESCE_MS);
-    if coalesce {
-        let min_prev = index.entries[index.entries.len() - 2].time_ms.saturating_add(1);
-        let last = index.entries.last_mut().expect("len >= 2");
-        vault_write::write(&bucket.join(format!("{}.snap", last.id)), after_text.as_bytes())?;
-        last.time_ms = now.max(last.time_ms).max(min_prev);
-        last.sha256 = after_hash;
-        last.bytes = after_text.len() as u64;
-        last.lines = count_lines(after_text);
-    } else {
-        append_entry(&bucket, &mut index, &rel, after_text, "Auto-saved", now)?;
-    }
-    prune_and_save(&bucket, &mut index)
+    let replaced = if coalesce { index.entries.pop() } else { None };
+    let time = replaced.as_ref().map_or(now, |last| now.max(last.time_ms));
+    append_entry(&bucket, &mut index, &rel, after_text, "Auto-saved", time)?;
+    prune_and_save(&bucket, &mut index, replaced)
 }
 
 pub fn create_snapshot(ws: &Workspace, rel: &str, label: Option<&str>) -> Result<PageHistoryEntry> {
@@ -278,15 +307,19 @@ fn git_entries(ws: &Workspace, rel: &str) -> (bool, Vec<PageHistoryEntry>) {
 pub fn list(ws: &Workspace, rel: &str) -> Result<PageHistoryList> {
     let rel = normalize_rel(ws, rel)?;
     let bucket = bucket_dir(ws, &rel);
-    let snaps: Vec<PageHistoryEntry> = {
+    let local = {
         let lock = BUCKET_LOCKS.get(&bucket);
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
-        load_index(&bucket).entries.iter().rev().map(to_api_entry).collect()
+        load_index(&bucket, &rel)
     };
+    // Damaged local metadata must not hide independent Git versions. Restore
+    // still requires a successful pre-restore snapshot.
+    let local_unavailable = local.is_err();
+    let snaps = local.iter().flat_map(|idx| idx.entries.iter().rev().map(to_api_entry));
     let (git_repo, git) = git_entries(ws, &rel);
-    let mut entries: Vec<PageHistoryEntry> = snaps.into_iter().chain(git).collect();
+    let mut entries: Vec<PageHistoryEntry> = snaps.chain(git).collect();
     entries.sort_by_key(|a| std::cmp::Reverse(a.time));
-    Ok(PageHistoryList { path: rel, git_repo, entries })
+    Ok(PageHistoryList { path: rel, git_repo, entries, local_unavailable })
 }
 
 fn read_historical_text(ws: &Workspace, rel: &str, source: HistorySource, id: &str) -> Result<String> {
@@ -295,8 +328,12 @@ fn read_historical_text(ws: &Workspace, rel: &str, source: HistorySource, id: &s
             if !is_safe_snap_id(id) {
                 return Err(Error::BadPath(format!("invalid snapshot id: {id}")));
             }
-            let bytes = std::fs::read(bucket_dir(ws, rel).join(format!("{id}.snap")))
-                .map_err(|_| Error::NotFound(format!("snapshot {id}")))?;
+            let bucket = bucket_dir(ws, rel);
+            let lock = BUCKET_LOCKS.get(&bucket);
+            let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
+            let index = load_index(&bucket, rel)?;
+            let meta = index.entries.iter().find(|m| m.id == id).ok_or_else(|| Error::NotFound(format!("snapshot {id}")))?;
+            let bytes = verified_bytes(&bucket, meta)?;
             String::from_utf8(bytes).map_err(|_| Error::NotText(rel.into()))
         }
         HistorySource::Git => {
@@ -322,8 +359,7 @@ fn read_historical_text(ws: &Workspace, rel: &str, source: HistorySource, id: &s
     }
 }
 
-// A coalesced snapshot can change contents without changing its id. Check both
-// sides of a comparison, including the distinction between absent and empty.
+// Check both sides of a comparison, including the distinction between absent and empty.
 fn preview_tag(old_text: &str, current: Option<&str>) -> String {
     let old = sha256_hex(old_text.as_bytes());
     let latest = current.map_or_else(|| "missing".to_owned(), |text| sha256_hex(text.as_bytes()));
@@ -526,6 +562,41 @@ mod tests {
     }
 
     #[test]
+    fn a_broken_primary_index_uses_the_mirror_and_two_bad_copies_are_not_overwritten() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = Workspace::open(d.path()).unwrap();
+        let path = "notes.md";
+        std::fs::write(d.path().join(path), "saved").unwrap();
+        let snap = create_snapshot(&ws, path, None).unwrap();
+        let dir = bucket_dir(&ws, path);
+        std::fs::write(dir.join("index.json"), "{").unwrap();
+        assert_eq!(entry_detail(&ws, path, snap.source, &snap.id).unwrap().old_text, "saved");
+        create_snapshot(&ws, path, None).unwrap();
+        assert_eq!(load_index(&dir, path).unwrap().entries.len(), 2);
+        std::fs::write(dir.join("index.json"), "[]").unwrap();
+        std::fs::write(dir.join("index.backup.json"), "{}").unwrap();
+        assert!(list(&ws, path).unwrap().local_unavailable);
+        assert!(create_snapshot(&ws, path, None).is_err());
+        assert_eq!(std::fs::read_to_string(dir.join("index.json")).unwrap(), "[]");
+        assert!(dir.join(format!("{}.snap", snap.id)).exists());
+    }
+
+    #[test]
+    fn a_failed_coalesced_save_leaves_the_previous_version_intact() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = Workspace::open(d.path()).unwrap();
+        let path = "notes.md";
+        record_edit(&ws, path, Some("start"), "next").unwrap();
+        let dir = bucket_dir(&ws, path);
+        let old = load_index(&dir, path).unwrap().entries.pop().unwrap();
+        std::fs::remove_file(dir.join("index.json")).unwrap();
+        std::fs::create_dir(dir.join("index.json")).unwrap();
+        assert!(record_edit(&ws, path, Some("next"), "latest").is_err());
+        assert_eq!(verified_bytes(&dir, &old).unwrap(), b"next");
+        assert_eq!(load_index(&dir, path).unwrap().entries.last().unwrap().id, old.id);
+    }
+
+    #[test]
     fn restore_checks_both_sides_of_the_preview() {
         let d = tempfile::tempdir().unwrap();
         let ws = Workspace::open(d.path()).unwrap();
@@ -541,13 +612,16 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
         let previewed = tag();
         let snapshot = bucket_dir(&ws, path).join(format!("{}.snap", snap.id));
-        std::fs::write(snapshot, "changed snapshot").unwrap();
-        assert!(matches!(apply(&previewed), Err(Error::Conflict { .. })));
+        std::fs::write(&snapshot, "bad").unwrap();
+        assert!(apply(&previewed).unwrap_err().to_string().contains("integrity check"));
+        assert!(preview(&ws, path, HistorySource::Snapshot, &snap.id).is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
+        std::fs::write(&snapshot, "old").unwrap();
         std::fs::remove_file(&file).unwrap();
         let missing = tag();
         std::fs::write(&file, "").unwrap();
         assert!(matches!(apply(&missing), Err(Error::Conflict { .. })));
-        assert_eq!(apply(&tag()).unwrap().text, "changed snapshot");
+        assert_eq!(apply(&tag()).unwrap().text, "old");
     }
 
     #[test]

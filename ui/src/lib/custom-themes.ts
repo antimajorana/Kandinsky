@@ -3,7 +3,10 @@
 import type { Palette } from "./gen/Palette";
 import type { Shape } from "./gen/Shape";
 import type { Theme } from "./gen/Theme";
-import { applyDesktopLook, desktopLook, workspaceThemes, type DesktopLook, type WorkspaceTheme } from "./device-look.svelte";
+import { applyDesktopLook, desktopLook, deviceLook, workspaceThemes, type DesktopLook, type WorkspaceTheme } from "./device-look.svelte";
+import { inPhoneApp } from "./eink";
+import { updateSettings } from "./settings.svelte";
+import type { WorkspaceConfig } from "./types";
 
 const key = "kandinsky.custom-themes.v1";
 const limit = 32;
@@ -85,14 +88,33 @@ export async function saveTheme(selected: CustomTheme | undefined, draft: Custom
   return navigator.locks ? navigator.locks.request(key, commit) : commit();
 }
 
-export function useTheme(theme: CustomTheme) {
+export type ThemeScope = "device" | "vault";
+const coloursOf = ({ theme, palette, palette_dark, accent }: WorkspaceConfig["ui"]) =>
+  ({ theme, palette, palette_dark: palette_dark ?? null, accent });
+
+export async function useTheme(theme: CustomTheme, scope: ThemeScope) {
+  const colours = { theme: theme.mode, palette: theme.palette, palette_dark: theme.night, accent: theme.accent };
+  if (scope === "vault") {
+    let previous: ReturnType<typeof coloursOf> | undefined;
+    // The device-own switch and the native phone's system mode can both mask vault colours.
+    await updateSettings(c => {
+      if (deviceLook.own || inPhoneApp()) throw Error("Turn off the device look in Appearance to apply colours to this vault.");
+      if (c.ui.obsidian_theme) throw Error("Choose the workspace palette before applying a theme.");
+      previous = coloursOf(c.ui);
+      Object.assign(c.ui, colours);
+    }, { fresh: true });
+    return () => updateSettings(c => {
+      if (!previous || !same(coloursOf(c.ui), colours)) {
+        throw Error("This vault’s colours have changed since the theme was applied.");
+      }
+      Object.assign(c.ui, previous);
+    }, { fresh: true });
+  }
+
   const previous = desktopLook();
   const next: DesktopLook = {
     layout: theme.layout, compact: theme.compact,
-    look: { own: true, ui: {
-      ...(previous.look.own ? previous.look.ui : {}), theme: theme.mode, palette: theme.palette,
-      palette_dark: theme.night, accent: theme.accent, shape: theme.shape,
-    }, tint: !!theme.accent },
+    look: { own: true, ui: { ...previous.look.ui, ...colours, shape: theme.shape }, tint: !!theme.accent },
   };
   applyDesktopLook(next);
   // The saved preferences also guard against a stale Undo from another window.

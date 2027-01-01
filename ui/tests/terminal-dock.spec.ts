@@ -63,7 +63,7 @@ test("closing the last editor tab and opening one keeps the layout", async ({ pa
   const before = { files: await box(".side-pane"), term: { height: await panelHeight() } };
   await page.getByText("Finish the GW notes.").click();
   await page.keyboard.press("Control+w");
-  await expect(page.locator(".dv-tab", { hasText: "Today" })).toHaveCount(0);
+  await expect(page.locator(".dv-tab", { hasText: /^Home$/ })).toHaveCount(0);
   await page.keyboard.press("Meta+e");
   await page.keyboard.type("Home (your home");
   await page.getByTestId("palette").getByText("Home (your home document)").first().waitFor();

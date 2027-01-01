@@ -83,6 +83,49 @@ test("an expression the words cannot state stays an editable expression", async 
   await expect.poll(() => text(request, "db/exprs.base")).toContain("prio * 2 > 5");
 });
 
+test("quick filter changes survive a pending save and keep the two scopes separate", async ({ page, request }) => {
+  const file = "db/filters-pending.base";
+  await put(request, file, "filters: 'file.inFolder(\"db/empty-filter-test\")'\nviews:\n  - name: First\n  - name: Second\n");
+  let release!: () => void;
+  const firstSave = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/base/view", async route => {
+    await firstSave;
+    await route.continue();
+  });
+  try {
+    const pane = await openBase(page, "filters-pending.base");
+    const filter = pane.getByRole("button", { name: "Filter" });
+    await filter.press("Enter");
+    const pop = page.getByRole("dialog", { name: "Filter" });
+    const scope = pop.getByRole("tab", { name: "This view" });
+    await expect(scope).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(pop.getByRole("tab", { name: /All views/ })).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ArrowRight");
+    await expect(scope).toBeFocused();
+    await expect(scope).toHaveAttribute("aria-selected", "true");
+
+    const add = pop.getByRole("button", { name: "Add filter group" }).last();
+    const started = page.waitForRequest(r => new URL(r.url()).pathname === "/api/base/view");
+    await add.click();
+    await started;
+    await add.click();
+    await expect(pop.getByRole("button", { name: "Remove this group" })).toHaveCount(2);
+    await page.keyboard.press("Escape");
+    await filter.press("Enter");
+    await expect(pop.getByRole("button", { name: "Remove this group" })).toHaveCount(2);
+
+    release();
+    await expect.poll(async () => (await text(request, file)).match(/- and: \[\]/g)?.length).toBe(2);
+    const saved = await text(request, file);
+    expect(saved).toContain('file.inFolder("db/empty-filter-test")');
+    expect(saved).toMatch(/name: First\n\s+filters:[\s\S]*name: Second\s*$/);
+  } finally {
+    release();
+    await request.post(`/api/fs/trash?path=${encodeURIComponent(file)}`, { headers: H });
+  }
+});
+
 test("sort and properties popovers, the view menu: sort keys, columns shown, renamed, views added and deleted", async ({ page, request }) => {
   await chores(request, "db/house");
   const pane = await openBase(page, "house.base");
@@ -92,7 +135,7 @@ test("sort and properties popovers, the view menu: sort keys, columns shown, ren
 
   await pane.getByRole("button", { name: "View options" }).click();
   await page.getByRole("menuitem", { name: /^Sort/ }).click();
-  const sort = page.getByRole("dialog", { name: "Sort" });
+  const sort = page.getByRole("dialog", { name: "Sort and group" });
   await sort.getByRole("button", { name: "Add sort" }).click();
   await sort.getByRole("button", { name: "Sort by", exact: true }).click();
   await page.getByRole("menuitem", { name: /^Prio/ }).click();
@@ -120,21 +163,26 @@ test("sort and properties popovers, the view menu: sort keys, columns shown, ren
   await expect.poll(base).toMatch(/properties:\n\s+note\.prio:\n\s+displayName: Priority/);
   await page.keyboard.press("Escape");
 
-  // the view menu: a new cards view, renamed, deleted
-  await pane.locator(".view-switch").click();
-  await page.getByRole("menuitem", { name: "New cards view" }).click();
-  await expect(pane.locator(".view-switch")).toHaveText("Cards");
+  const views = pane.locator(".view-switch");
+  const options = pane.getByRole("button", { name: "View options" });
+  await views.click();
+  const switcher = page.getByRole("menu", { name: "Base views" });
+  await expect(switcher.getByRole("menuitem", { name: /Change layout/ })).toHaveCount(0);
+  await switcher.getByRole("menuitem", { name: "New view…" }).click();
+  await page.getByRole("menu", { name: "New view", exact: true }).getByRole("menuitem", { name: "Cards" }).click();
+  await expect(views).toHaveText("Cards");
   await expect(pane.locator(".card")).toHaveCount(3);
-  await expect.poll(base).toMatch(/type: cards\n\s+name: Cards/);
-  await pane.locator(".view-switch").click();
+  await expect.poll(base).toMatch(/type: table\n\s+name: Chores[\s\S]*type: cards\n\s+name: Cards/);
+
+  await options.click();
   await page.getByRole("menuitem", { name: "Rename view…" }).click();
   await page.getByRole("dialog", { name: "Name of the view" }).getByRole("textbox").fill("Gallery");
   await page.keyboard.press("Enter");
-  await expect(pane.locator(".view-switch")).toHaveText("Gallery");
-  await pane.locator(".view-switch").click();
-  await page.getByRole("menuitem", { name: "Delete view…" }).click();
-  await page.getByRole("button", { name: "Delete view" }).click();
-  await expect(pane.locator(".view-switch")).toHaveText("Chores");
+  await expect(views).toHaveText("Gallery");
+  await options.click();
+  await page.getByRole("menuitem", { name: "Remove view…" }).click();
+  await page.getByRole("button", { name: "Remove view" }).click();
+  await expect(views).toHaveText("Chores");
   const after = await base();
   expect(after).not.toContain("Gallery");
   expect(after).toContain('file.inFolder("db/house")');

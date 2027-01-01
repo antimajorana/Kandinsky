@@ -144,6 +144,7 @@ test("bases: guided formula builder inline typing autocomplete, function search,
     await expect(pane.locator("tbody tr")).toHaveCount(2);
 
     await pane.getByRole("button", { name: "View options" }).click();
+    await page.getByRole("menuitem", { name: "Base tools…" }).click();
     await page.getByRole("menuitem", { name: /^Formulas/ }).click();
     const pop = page.getByTestId("formula-editor-popover");
     await expect(pop).toBeVisible();

@@ -12,9 +12,9 @@ test("a popover opened by keyboard is reachable, keeps Tab, and Esc returns to i
   const options = page.locator(".base-pane").getByRole("button", { name: "View options" });
   await options.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("menuitem", { name: "Sort", exact: true })).toBeFocused();
+  await expect(page.getByRole("menuitem", { name: "Sort and group…", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
-  const pop = page.getByRole("dialog", { name: "Sort" });
+  const pop = page.getByRole("dialog", { name: "Sort and group" });
   await expect(pop).toBeVisible();
   const inside = () => page.evaluate(() => !!document.activeElement?.closest(".popover"));
   await expect.poll(inside).toBe(true);

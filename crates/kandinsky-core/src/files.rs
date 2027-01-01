@@ -94,20 +94,21 @@ pub fn tree(ws: &Workspace, rel: &str, all_hidden: bool) -> Result<Vec<TreeEntry
         if name == ".git" || is_write_tmp(&name) || (hidden && !cfg.files.show_hidden && !all_hidden) {
             continue;
         }
-        let path = ws.rel(&entry.path());
+        let abs = entry.path();
+        let path = ws.rel(&abs);
         let ignored = cfg.is_ignored(&path);
         if ignored && !cfg.files.show_ignored {
             continue;
         }
         // metadata() follows symlinks, so a link to a dir lists as a dir.
-        let Ok(meta) = entry.path().metadata() else { continue }; // dangling symlink
+        let Ok(meta) = abs.metadata() else { continue }; // dangling symlink
         let kind = if meta.is_dir() { EntryKind::Dir } else { EntryKind::File };
         let size = (kind == EntryKind::File).then_some(meta.len());
         let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64);
         let note = (kind == EntryKind::Dir)
             .then(|| format!("{path}/{}", crate::companion::file_name(&name)))
             .filter(|n| ws.resolve(n).is_ok_and(|p| p.is_file()));
-        let unshown = kind == EntryKind::File && name.ends_with(".md") && unshown_cached(&entry.path(), &meta);
+        let unshown = kind == EntryKind::File && name.ends_with(".md") && unshown_cached(&abs, &meta);
         out.push(TreeEntry { name, path, kind, ignored, size, modified, note, unshown });
     }
     out.sort_by_cached_key(|e| (e.kind != EntryKind::Dir, e.name.to_lowercase()));

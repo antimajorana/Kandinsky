@@ -290,7 +290,7 @@ export const actions: Action[] = [
   { id: "ui.back", title: "Go back (in the pane, else the previous pane)", keys: "Super+[", run: () => { navigate(-1); } },
   { id: "ui.history", title: "History: the tabs visited, to go back to one…", run: () => historyList() },
   { id: "ui.forward", title: "Go forward", keys: "Super+]", run: () => { navigate(1); } },
-  { id: "ui.today", title: "Home (your home document)", icon: "today", label: "Home", keys: "Super+H", run: () => void openHome() },
+  { id: "ui.today", title: "Home (your home document)", icon: "home", label: "Home", keys: "Super+H", run: () => void openHome() },
   { id: "ui.capture", title: "Capture (a popup over the current pane)", icon: "inbox", label: "Quick capture", keys: "Super+C", alsoKeys: ["Ctrl+Alt+N"], run: () => openQuickCapture() },
   // the bar as a capture box, wherever one is: the same completions (task fields, [[notes, #tags, @days)
   { id: "ui.capture-bar", title: "Capture in the bar", run: () => openPalette("capture") },

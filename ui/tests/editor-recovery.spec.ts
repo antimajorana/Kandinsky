@@ -48,6 +48,40 @@ test.afterEach(() => {
   for (const path of [NOTE, COPY, COPY_2, RECOVERY, NEW_NOTE, NEW_RECOVERY, CODE, CODE_RECOVERY]) rmSync(join(WS, path), { force: true });
 });
 
+test("the editor detects a changed file even when the file clock matches", async ({page,request}) => {
+  const original = await request.get("/api/file", {headers:H, params:{path:NOTE}});
+  const tag = original.headers().etag;
+  expect(tag).toMatch(/^"file-[a-f0-9]{64}"$/);
+  let guarded = false;
+  await page.route("**/api/file", async route => {
+    const req = route.request();
+    if (req.method() !== "PUT" || req.postDataJSON().path !== NOTE || guarded) return route.continue();
+    guarded = req.headers()["if-match"] === tag;
+    const changed = await request.put("/api/file", {headers:H, data:{path:NOTE, text:EXTERNAL}});
+    // Simulate the coarse clock case without relying on filesystem timing.
+    await route.continue({postData: JSON.stringify({...req.postDataJSON(), base_mtime:(await changed.json()).mtime})});
+  });
+  const content = await openNote(page);
+  await editDraft(page, content);
+  await expect(page.getByTestId("editor-conflict")).toBeVisible();
+  expect(guarded).toBe(true);
+  await expect.poll(() => read(request, RECOVERY)).toContain(DRAFT_WORDS);
+  expect(await read(request, NOTE)).toBe(EXTERNAL);
+});
+
+test("suspending the window flushes a pending edit before its autosave timer", async ({page,request}) => {
+  const content = await openNote(page);
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 2000));
+  await editDraft(page,content);
+  expect(await read(request, NOTE)).toBe(INITIAL);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", {configurable:true, value:true});
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => read(request, NOTE)).toContain(DRAFT_WORDS);
+});
+
 test("an editor's first save preserves a note created after the editor opened", async ({ page, request }) => {
   let createdOutside = false;
   await page.route("**/api/file", async (route) => {

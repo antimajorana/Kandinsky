@@ -25,7 +25,8 @@
   import { dirOf } from "../lib/paths";
   import { RowWindow } from "../lib/windowed.svelte";
 
-  let { roots, version, scroller, highlight = true, sort }: {
+  let { roots, version, scroller, highlight = true, sort, visible = true }: {
+    visible?: boolean;
     highlight?: boolean; roots: TreeEntry[]; version: number; scroller: HTMLElement | undefined; sort?: TreeSort;
   } = $props();
   const explorer = $derived(sort !== undefined);
@@ -46,6 +47,7 @@
   // an open folder is fetched once it is reachable — its parent drawn open (a folder named only by a remembered or
   // revealed path that is gone was asked for and 404'd; the old tree asked only for what it drew)
   $effect(() => {
+    if (!visible) return;
     const { want, expanded } = walked;
     untrack(() => {
       // Discard a collapsed branch immediately, including any late responses.
@@ -58,7 +60,7 @@
   // files appeared or went: every folder fetched so far again (the open ones; a closed one is dropped, fetched on opening)
   let seen = untrack(() => version);
   $effect(() => {
-    if (version === seen) return;
+    if (!visible || version === seen) return;
     seen = version;
     // the open folders still drawn (the roots were just re-read: a folder gone is not asked for); the rest forgotten
     untrack(() => {
@@ -131,8 +133,8 @@
       if (open) walkFolder(src, place, sub, depth + 1, out, want);
     }
   }
-  $effect(() => { void sources.list.length; wantPlaces(); });
-  $effect(() => { for (const [src, place, path] of walked.remote) void listFolder(src, place, path); });
+  $effect(() => { if (visible) { void sources.list.length; wantPlaces(); } });
+  $effect(() => { if (visible) for (const [src, place, path] of walked.remote) void listFolder(src, place, path); });
   // a server row's own menu (the vault's, Files.svelte, acts on data-path rows): open it, or go there in the explorer,
   // where a server's files are renamed, uploaded and deleted
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);

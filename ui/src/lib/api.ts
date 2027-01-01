@@ -138,6 +138,14 @@ const papersHere = (): Promise<boolean> => referencesPlugin().then((id) => id !=
 /** A call to the desktop's own core, whatever vault this page shows (a server vault's page goes through its bridge). */
 export const ownCore = <T>(method: string, path: string, body?: unknown): Promise<T> => request<T>(method, path, { body, base: "" });
 
+const fileTag = (tag: string) => /^"file-[0-9a-f]{64}"$/.test(tag) ? tag : "";
+
+async function versioned<T>(read: (onTag: (tag: string) => void) => Promise<T>) {
+  let tag = "";
+  const doc = await read(value => { tag = fileTag(value); });
+  return { ...doc, tag };
+}
+
 export const api = {
   vaults: () => request<VaultList>("GET", "/api/vaults"),
   /** A vault's sync state in plain words (core sync_state.rs): this window's, or with `path` another vault on the list. */
@@ -214,12 +222,16 @@ export const api = {
   /** One folder's entries; `hidden`: dotfiles too, whatever `[files] show_hidden` says. */
   tree: (path?: RelPath, hidden = false) => request<TreeEntry[]>("GET", "/api/tree", { query: { path: path || undefined, hidden: hidden ? "true" : undefined } }),
   file: (path: RelPath) => request<FileDoc>("GET", "/api/file", { query: { path } }),
+  editorFile: (path: RelPath) =>
+    versioned(onTag => request<FileDoc>("GET", "/api/file", { query: { path }, onTag })),
   /** 409 (ApiError.status) when `base_mtime` is given and the file changed on disk (or, in a mirrored vault, this copy
    *  is behind the server's: core mirror_guard.rs). */
   /** `applyHere`: the caller (an editor holding the note) applies a template the save brings itself — the answer's
    *  `template.text` (core template_apply.rs). */
-  putFile: (path: RelPath, text: string, base_mtime?: number, applyHere = false, keepalive = false, onlyNew = false) =>
-    request<PutFileResult>("PUT", "/api/file", { body: { path, text, ...(base_mtime === undefined ? (onlyNew ? { only_new: true } : {}) : { base_mtime }), ...(applyHere ? { apply_here: true } : {}) }, keepalive })
+  putFile: (path: RelPath, text: string, base_mtime?: number, applyHere = false, keepalive = false, onlyNew = false,
+            version?: { ifMatch?: string; onTag: (tag: string) => void }) =>
+    request<PutFileResult>("PUT", "/api/file", { body: { path, text, ...(base_mtime === undefined ? (onlyNew ? { only_new: true } : {}) : { base_mtime }), ...(applyHere ? { apply_here: true } : {}) }, keepalive,
+      ifMatch: version?.ifMatch, onTag: tag => version?.onTag(fileTag(tag)) })
       .then((r) => { if (r.written) emitPluginEvent({ type: "file:save", path }); return r; }),
   /** `template` merged into `text` (the note at `path` as an editor holds it): only what it lacks is added. */
   mergeTemplate: (path: RelPath, template: string, text: string, atCursor = false) =>
@@ -503,9 +515,9 @@ export const api = {
     request<import("./gen/PageHistoryEntry").PageHistoryEntry>("POST", "/api/history/snapshot", { body: { path, ...(label ? { label } : {}) } }),
   /** Restore `path` to a snapshot or Git commit (snapshots current text first). */
   restorePageHistory: (path: RelPath, source: import("./gen/HistorySource").HistorySource, id: string, ifMatch: string) =>
-    request<import("./gen/PageHistoryRestored").PageHistoryRestored>("POST", "/api/history/restore", { body: { path, source, id }, ifMatch }),
+    versioned(onTag => request<import("./gen/PageHistoryRestored").PageHistoryRestored>("POST", "/api/history/restore", { body: { path, source, id }, ifMatch, onTag })),
   restorePageChanges: (selection: import("./gen/PageHistorySelection").PageHistorySelection, ifMatch: string) =>
-    request<import("./gen/PageHistoryRestored").PageHistoryRestored>("POST", "/api/history/restore-parts", { body: selection, ifMatch }),
+    versioned(onTag => request<import("./gen/PageHistoryRestored").PageHistoryRestored>("POST", "/api/history/restore-parts", { body: selection, ifMatch, onTag })),
   /** Import a `.zip` / `.one` / `.html` / `.md` / `.csv` archive or file by raw bytes. */
   importArchive: async (data: Blob, opts: { format?: import("./gen/ImportFormat").ImportFormat; target_dir?: string; filename?: string } = {}) => {
     const res = await fetch(url("/api/import/archive", {

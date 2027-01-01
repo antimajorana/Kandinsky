@@ -1,0 +1,16 @@
+# Your home screen, as a file: reorder, remove or add blocks and save.
+# A block is a name or a mapping such as { view: calendar, from: tasks, dated: true }.
+# You can also use { note: path.md }, { base: x.base }, or { text: "Markdown" }.
+# A row can have columns, relative widths, and a label that folds it away until opened.
+title: Home
+rows:
+  - [{ view: greeting, home: true }]
+  - [capture]
+  - columns:
+      - [{ view: welcome, layout: recent-work }]
+      - [{ view: focus, home: true }, { view: tasks, home: true }]
+    widths: [1, 1.3]
+  - columns:
+      - [log]
+      - [{ view: deadlines, title: Deadlines }, activity, { view: suggestions, title: Drafted for you }]
+    collapsed: More on Home

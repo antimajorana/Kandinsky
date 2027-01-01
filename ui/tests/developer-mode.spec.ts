@@ -109,6 +109,7 @@ test("calm default (developer_mode = false) hides developer chrome and reveals i
     }
 
     await nav(page).getByRole("button", { name: /^Appearance/ }).click();
+    await page.getByTestId("settings-advanced").locator(":scope > summary").click();
     const dayPalettes = page.locator('[id="ui.palette"]');
     await expect(dayPalettes.getByRole("radio")).toHaveCount(6);
     await expect(dayPalettes.getByRole("radio", { name: /plain/i })).toHaveAttribute("aria-checked", "true");

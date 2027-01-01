@@ -213,6 +213,8 @@
   let disposed = false;
 
   let mtime = $state<number | undefined>(undefined);
+  let revision = "";
+  let diskRead = 0;
   let nowTick = $state(Date.now());
   let saved = ""; // text as last known on disk
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -244,8 +246,12 @@
   let textAtClose: string | undefined;
   let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
   let recoveryWrites = Promise.resolve();
+  let recoveryFailed = false;
   function writeRecovery(text: string): Promise<void> {
-    const write = recoveryWrites.then(async () => { await api.putFile(RECOVERY, text); });
+    const write = recoveryWrites.then(async () => {
+      await api.putFile(RECOVERY, text);
+      recoveryFailed = false;
+    });
     recoveryWrites = write.catch(() => {});
     return write;
   }
@@ -255,7 +261,11 @@
     const write = () => {
       if (recovered !== null) return;
       const text = textAtClose ?? current();
-      void writeRecovery(text === saved ? "" : text).catch(() => {});
+      void writeRecovery(text === saved ? "" : text).catch(() => {
+        if (recoveryFailed || text === saved) return;
+        recoveryFailed = true;
+        toast("Could not keep a recovery copy", "Save your edits or copy them before closing this tab.", "error", 15000);
+      });
     };
     if (now) write(); else recoveryTimer = setTimeout(write, 600);
   };
@@ -278,7 +288,7 @@
   }
 
   /** `closing`: the tab's last text, the editor already gone — saved all the same, or kept (rescue), never dropped. */
-  async function save(force = false, closing?: string): Promise<void> {
+  async function save(force = false, closing?: string, retriedTouch = false): Promise<void> {
     if (trashed) return;
     clearTimeout(timer);
     while (inflight) await inflight; // the text is read after: what was typed meanwhile goes too
@@ -298,13 +308,19 @@
     inflight = (async () => {
       try {
         const creating = !force && isNew;
-        const res = await api.putFile(path, toDisk(text), force || creating ? undefined : mtime, true, false, creating);
+        ++diskRead;
+        let nextTag = "";
+        const res = await api.putFile(path, toDisk(text), force || creating ? undefined : mtime, true, false, creating, {
+          ifMatch: force || creating ? undefined : revision,
+          onTag: value => { nextTag = value; },
+        });
         if (!res.written) {
           flagConflict();
           if (closing !== undefined) rescue(text);
           return;
         }
         mtime = res.mtime;
+        revision = nextTag;
         saved = text;
         if (!autosave() || (rescued && current() !== text)) keepRecovery(true);
         else clearDraftCopy();
@@ -320,13 +336,13 @@
         // it): the shared text goes on top once it has — asked again each second, a while (core mirror_guard.rs)
         if (err instanceof ApiError && err.status === 409 && live && live.others() > 0 && behindTries++ < 30) {
           await new Promise((r) => setTimeout(r, 1000));
-          const f = await api.file(path).catch(() => null);
-          if (f) { mtime = f.mtime; again = true; return; }
+          const f = await api.editorFile(path).catch(() => null);
+          if (f) { mtime = f.mtime; revision = f.tag; again = true; return; }
         }
         // the file was only touched (Syncthing rewrote what we last saved, a new mtime on the same text): ours goes on top
         if (err instanceof ApiError && err.status === 409) {
-          const f = await api.file(path).catch(() => null);
-          if (f && lf(f.text) === saved) { mtime = f.mtime; again = true; return; }
+          const f = !retriedTouch && !isNew && await api.editorFile(path).catch(() => null);
+          if (f && lf(f.text) === saved) { mtime = f.mtime; revision = f.tag; again = true; return; }
           flagConflict();
         } else if (closing === undefined) {
           saveFailure = errText(err);
@@ -339,7 +355,7 @@
       }
     })();
     await inflight;
-    if (again) return save(force, closing);
+    if (again) return save(force, closing, true);
   }
 
   /** A template this save brought (a property set to a value a template applies to, core template_apply.rs), merged
@@ -417,9 +433,10 @@
 
   async function reloadFromDisk(expected = current()): Promise<void> {
     try {
-      const f = await api.file(path);
+      const f = await api.editorFile(path);
       if (!ed || disposed || current() !== expected) return;
       mtime = f.mtime;
+      revision = f.tag;
       saved = fromDisk(f.text);
       isNew = false;
       conflict = false;
@@ -629,7 +646,9 @@
   async function showPageHistory(): Promise<void> {
     if (autosave() && current() !== saved) await save(false);
     openPageHistory(path, (res) => {
+      ++diskRead;
       mtime = res.mtime;
+      revision = res.tag;
       saved = fromDisk(res.text);
       docText = saved;
       ed?.setDoc(saved, { keepUndo: true, fromDisk: true });
@@ -862,7 +881,8 @@
         // A slow vault listing need not block typing. createEditor refreshes
         // link decorations on index publication; follows still await vaultReady.
         void vaultReady();
-        const f = await api.file(path);
+        const f = await api.editorFile(path);
+        revision = f.tag;
         if (isMarkdown(path) && /\$|\\[([]/.test(f.text)) await loadMath().catch(() => null);
         text = fromDisk(f.text);
         mtime = f.mtime;
@@ -994,20 +1014,38 @@
       }
     })();
 
-    let diskRead = 0;
+    // Flush the debounce before a WebView is suspended. A hidden code tab
+    // still gets a recovery draft, leaving manual-save preferences intact.
+    const checkpoint = () => {
+      if (!document.hidden || disposed || !ed || trashed || !app.dirty[panel.id]) return;
+      if (autosave()) void save();
+      else keepRecovery(true);
+    };
+    document.addEventListener("visibilitychange", checkpoint);
     const offFs = on("fs", (e) => {
       if (isMarkdown(path) && touches(e.paths, (p) => p.endsWith(".md"))) refreshUpstream();
       if (!touches(e.paths, (p) => p === path || p.endsWith(`/${path}`))) return;
       if (inflight || !ed) return;
       // shared live: the others' edits arrive as edits, not as a reload of the file under the shared text
-      if (live && live.others() > 0) { void api.file(path).then((f) => { mtime = f.mtime; saved = lf(f.text) === current() ? lf(f.text) : saved; markDirty(); }, () => {}); return; }
       const read = ++diskRead;
-      void api.file(path).then((f) => {
-        if (disposed || !ed || inflight || read !== diskRead || f.mtime === mtime) return;
+      void api.editorFile(path).then((f) => {
+        if (disposed || !ed || inflight || read !== diskRead) return;
         const text = lf(f.text);
         const draft = current();
+        if (live && live.others() > 0) {
+          mtime = f.mtime;
+          revision = f.tag;
+          if (text === draft) saved = text;
+          markDirty();
+          return;
+        }
+        if (f.mtime === mtime && (!revision || !f.tag || revision === f.tag) && text === saved) {
+          revision = f.tag;
+          return;
+        }
         if (draft !== saved && text !== draft && text !== saved) { flagConflict(); return; }
         mtime = f.mtime;
+        revision = f.tag;
         isNew = false;
         if (text === saved && draft !== saved) return; // the file was touched, but its text is the same
         saved = fromDisk(f.text);
@@ -1035,6 +1073,7 @@
       host.removeEventListener(PIN_LINK_PREVIEW, pinPreview);
       clearInterval(tickInterval);
       window.removeEventListener("kandinsky-toggle-source", onToggleSource);
+      document.removeEventListener("visibilitychange", checkpoint);
       offFs();
       offActive.dispose();
       // Remember the buffer for recovery writes that finish after the editor is destroyed.
@@ -1043,9 +1082,12 @@
       // read now too: the room goes below, and out of it this pane would count as the writer
       if (!trashed && pending !== null && autosave() && (live?.writes() ?? true)) void save(false, pending);
       if (!trashed && pending !== null && !autosave()) {
-        keepRecovery(true);
-        // closed by hand: say where the changes went (a reload or the window closing reopens it with the offer)
-        if (parked) toast(`${shownPath(path)} was not saved`, "Its changes are kept: open it again to restore them.", "info");
+        // Only say a draft was kept after the write has succeeded.
+        if (recovered === null) {
+          void writeRecovery(pending).then(() => {
+            if (parked) toast(`${shownPath(path)} was not saved`, "Its changes are kept: open it again to restore them.", "info");
+          }, () => toast("Could not keep a recovery copy", shownPath(path), "error", 15000));
+        }
       }
       clearTimeout(recoveryTimer);
       clearTimeout(textTimer);

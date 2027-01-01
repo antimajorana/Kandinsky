@@ -8,8 +8,9 @@
   import type { SortDir } from "../../lib/gen/SortDir";
   import type { FieldType } from "../../lib/base-filter";
   import { reorder } from "../../lib/base-drag";
+  import { noteKey, sameProp } from "../../lib/base-props";
 
-  let { sort, props, typeOf, onsort, group, board, ongroup }: {
+  let { sort, props, typeOf, onsort, group, board, subItemsBy, ongroup, onsubitems }: {
     sort: SortKey[];
     props: { id: string; label: string }[];
     typeOf: (id: string) => FieldType;
@@ -18,12 +19,24 @@
     group: string | null;
     /** a board: always grouped */
     board: boolean;
+    subItemsBy: string | null;
     ongroup: (property: string | null) => void;
+    onsubitems: (property: string | null) => void;
   } = $props();
-  const groupOptions = $derived([
-    ...(board ? [] : [{ value: "", label: "None" }]),
-    ...props.filter((p) => !/^(file|formula)\./.test(p.id) || p.id === group).map((p) => ({ value: p.id, label: p.label })),
+  const groupOptions = $derived.by(() => {
+    const options = board ? [] : [{ value: "", label: "None" }];
+    for (const { id, label } of props) {
+      if (group && sameProp(group, id)) options.push({ value: group, label });
+      else if (board ? noteKey(id) !== null : id !== "file.name") options.push({ value: id, label });
+    }
+    if (group && !options.some((p) => p.value === group)) options.push({ value: group, label: group });
+    return options;
+  });
+  const subOptions = $derived([
+    { value: "", label: "Off (flat rows)" },
+    ...props.filter((p) => !p.id.startsWith("file.")).map((p) => ({ value: noteKey(p.id) ?? p.id, label: p.label })),
   ]);
+  const currentSubItems = $derived(subItemsBy ? noteKey(subItemsBy) ?? subItemsBy : "");
 
   const WORDS: Record<FieldType, [string, string]> = {
     text: ["A → Z", "Z → A"], folder: ["A → Z", "Z → A"], number: ["1 → 9", "9 → 1"], date: ["Old → new", "New → old"],
@@ -37,9 +50,17 @@
   let over = $state<number | null>(null);
 </script>
 
-<div class="group-by">
-  <span class="lbl">Group by</span>
-  <Picker label="Group by" value={group ?? ""} options={groupOptions} onchange={(p) => ongroup(p || null)} />
+<div class="grouping">
+  <div class="setting">
+    <span class="lbl">Group by</span>
+    <Picker label="Group by" value={group ?? ""} options={groupOptions} onchange={(p) => ongroup(p || null)} />
+  </div>
+  {#if !board}
+    <div class="setting">
+      <span class="lbl">Sub-items (parent link)</span>
+      <Picker label="Sub-items (parent link)" value={currentSubItems} options={subOptions} onchange={(p) => onsubitems(p || null)} />
+    </div>
+  {/if}
 </div>
 <div class="keys">
   {#each sort as k, i (k.property)}
@@ -65,9 +86,10 @@
 {/if}
 
 <style>
-  .group-by { display: flex; align-items: center; gap: 8px; padding: 0 2px 8px; margin-bottom: 8px; border-bottom: 1px solid var(--border); }
-  .group-by .lbl { flex: none; color: var(--text-muted); font-size: .92em; }
-  .group-by > :global(.picker) { flex: 1; }
+  .grouping { display: grid; gap: 6px; padding: 0 2px 8px; margin-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .setting { display: flex; align-items: center; gap: 8px; }
+  .setting .lbl { flex: 0 1 11em; color: var(--text-muted); font-size: .92em; }
+  .setting > :global(.picker) { flex: 1; }
   .keys { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
   .key { display: flex; align-items: center; gap: 6px; padding: 2px; border-radius: var(--radius-sm); border: 1px solid transparent; }
   .key.over { border-color: var(--accent); background: var(--accent-soft); }

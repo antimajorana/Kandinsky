@@ -7,7 +7,7 @@ function trackErrors(page: Page): string[] {
   return errs;
 }
 
-test("Today shows focus (comments hidden), tasks and the capture box", async ({ page }) => {
+test("Home shows focus (comments hidden), tasks and the capture box", async ({ page }) => {
   const errs = trackErrors(page);
   await page.goto("/");
   await expect(page.getByText("Finish the GW notes.")).toBeVisible();
@@ -54,8 +54,9 @@ test("editor selection reaches /api/ui/state (what kandinsky_context returns)", 
   }).toMatchObject({ active: { kind: "editor", path: "notes/hubbard.md" }, path: "notes/hubbard.md", line: 5, text: expect.stringContaining("check the sign") });
 });
 
-test("Today activity separates Created and Changed without Git/Commits jargon", async ({ page }) => {
+test("Home activity separates Created and Changed without Git/Commits jargon", async ({ page }) => {
   await page.goto("/");
+  await page.getByText("More on Home", { exact: true }).click();
   const tabs = page.getByRole("tablist", { name: "Activity" });
   await expect(tabs.getByRole("tab", { name: /^Created/ })).toBeVisible();
   await expect(tabs.getByRole("tab", { name: /^Changed/ })).toBeVisible();

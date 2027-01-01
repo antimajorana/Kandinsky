@@ -5,6 +5,7 @@ import { test, expect } from "@playwright/test";
 test("Home's activity names a file and its folder with a spaced separator", async ({ page }) => {
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
+  await page.getByText("More on Home", { exact: true }).click();
   const activity = page.locator(".card", { has: page.getByRole("heading", { name: /^Activity/ }) });
   const row = activity.locator(".changed-row", { has: page.locator(".n") }).first();
   await expect(row).toBeVisible();

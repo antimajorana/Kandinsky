@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WS } from "../playwright.config";
@@ -30,16 +30,30 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => { core?.kill(); rmSync(BASE, { recursive: true, force: true }); });
 
-test("Home offers a first note, recents and Journal without requiring a notebook", async ({ page }) => {
+test("Home offers a first note, recents and Journal without requiring a notebook", async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("response", (r) => { if (r.status() >= 500) errors.push(`HTTP ${r.status()} ${r.url()}`); });
   await page.goto(`http://127.0.0.1:${PORT}/`);
-  const first = page.getByRole("button", { name: "Write a note", exact: true });
+  const first = page.getByRole("button", { name: "New note", exact: true });
   await expect(first).toBeVisible({ timeout: 20_000 });
+  await expect(first).toHaveCount(1);
+  await expect(page.getByTestId("sidebar").getByRole("button", { name: "New note", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent work" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Open tasks" })).toBeVisible();
+  await expect(page.getByTestId("capture")).toBeVisible();
   await expect(page.getByTestId("daybook")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add today’s priorities…" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Today's log" })).toBeHidden();
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.screenshot({ path: testInfo.outputPath(`home-${colorScheme}.png`) });
+  }
+  await page.getByText("More on Home", { exact: true }).click();
   await expect(page.getByText("Nothing captured yet today.")).toBeVisible();
+  await page.getByText("More on Home", { exact: true }).click();
+  await expect(page.getByRole("button", { name: "Getting started" })).toBeVisible();
   await page.waitForTimeout(1500);
   await expect(page.locator("body")).not.toContainText(/invalid date|\bundefined\b|\bNaN\b/i);
   await expect(page.locator(".toast[data-kind=error]")).toHaveCount(0);
@@ -69,6 +83,41 @@ test("Home offers a first note, recents and Journal without requiring a notebook
   await expect(page.getByRole("heading", { name: /Installed & Core Plugins/ })).toBeVisible();
   await expect(page.locator(".toast[data-kind=error]")).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test("an untouched former Home shows the new layout without rewriting the file", async ({ page }) => {
+  const url = `http://127.0.0.1:${PORT}/`;
+  await page.request.get(`${url}api/home`, { headers: { "x-kandinsky": "1" } });
+  const path = join(VAULT, "Home.page");
+  const before = readFileSync(path, "utf8");
+  const legacy = readFileSync(new URL("../../crates/kandinsky-core/src/home-legacy.page", import.meta.url), "utf8");
+  try {
+    // Test the shipped layout with Windows newlines.
+    const windows = legacy.replace(/\r?\n/g, "\r\n");
+    writeFileSync(path, windows);
+    await page.goto(url);
+    await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Recent work" })).toBeVisible();
+    await page.getByRole("button", { name: "Layout", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Block menu: Today's log" })).toBeVisible();
+    expect(readFileSync(path, "utf8")).toBe(windows);
+
+    const custom = `# A comment added to my Home\r\n${windows}`;
+    writeFileSync(path, custom);
+    await page.goto(url);
+    await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Today's log" })).toBeVisible();
+    await expect(page.getByText("More on Home", { exact: true })).toHaveCount(0);
+    expect(readFileSync(path, "utf8")).toBe(custom);
+  } finally { writeFileSync(path, before); }
+});
+
+test("the phone layout keeps New note on Home", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`http://127.0.0.1:${PORT}/`);
+  const first = page.locator(".recent-work").getByRole("button", { name: "New note", exact: true });
+  await first.click();
+  await expect(page.getByRole("dialog", { name: "New note" })).toBeVisible();
 });
 
 test("the vaults block offers a new vault and an existing folder, as the vault switcher does", async ({ page }) => {

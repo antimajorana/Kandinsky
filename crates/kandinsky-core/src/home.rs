@@ -1,5 +1,5 @@
 //! The home document (docs/guides/MALLEABLE.md, "everything is a file"): the first screen is a file the user
-//! reshapes — by default `Home.page`, the Today dashboard as a layout (page.rs); a `.md` works too. Kandinsky writes it once, from the
+//! reshapes — by default `Home.page`, a layout (page.rs); a `.md` works too. Kandinsky writes it once, from the
 //! template below, when it does not exist; after that it is the user's note and never rewritten.
 use crate::{Result, Workspace};
 
@@ -27,7 +27,7 @@ type: tasks
 ```
 "#;
 
-/// The home document's path, created from [`TEMPLATE`] if missing; None when `home` is off.
+/// The home document's path, created from its template if missing; None when `home` is off.
 pub fn ensure(ws: &Workspace) -> Result<Option<String>> {
     let home = ws.config()?.home;
     if home.trim().is_empty() {
@@ -35,12 +35,18 @@ pub fn ensure(ws: &Workspace) -> Result<Option<String>> {
     }
     let path = ws.resolve(&home)?;
     if !path.exists() {
-        // a `.page` (the default): the Today dashboard as a layout file; a `.md`: blocks in a note. Made only if still
+        // A `.page` (the default) is a layout file and a `.md` has blocks in a note. Made only if still
         // missing: two windows starting at once never replace one the user already changed
         let t = if home.ends_with(".page") { crate::page::HOME_TEMPLATE } else { MD_TEMPLATE };
         let _ = crate::vault_write::create(&path, t.as_bytes())?;
     }
     Ok(Some(home))
+}
+
+/// Match only the untouched previous template, including on Windows checkouts with CRLF.
+pub fn page_title(text: &str) -> Option<String> {
+    let text = if text.lines().eq(crate::page::LEGACY_HOME_TEMPLATE.lines()) { crate::page::HOME_TEMPLATE } else { text };
+    crate::page::parse(text).ok()?.title
 }
 
 #[cfg(test)]
@@ -50,12 +56,20 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let ws = crate::Workspace::open(d.path()).unwrap();
         assert_eq!(super::ensure(&ws).unwrap().as_deref(), Some("Home.page"));
-        assert!(std::fs::read_to_string(d.path().join("Home.page")).unwrap().contains("title: Today"));
+        assert_eq!(std::fs::read_to_string(d.path().join("Home.page")).unwrap(), crate::page::HOME_TEMPLATE);
         std::fs::write(d.path().join("Home.page"), "mine").unwrap();
         super::ensure(&ws).unwrap();
         assert_eq!(std::fs::read_to_string(d.path().join("Home.page")).unwrap(), "mine", "never rewritten");
         std::fs::create_dir_all(d.path().join(".kandinsky")).unwrap();
         std::fs::write(d.path().join(".kandinsky/config.toml"), "home = \"\"\n").unwrap();
         assert_eq!(super::ensure(&ws).unwrap(), None);
+    }
+
+    #[test]
+    fn the_title_tracks_the_displayed_home_template() {
+        let legacy = crate::page::LEGACY_HOME_TEMPLATE;
+        assert_eq!(super::page_title(legacy).as_deref(), Some("Home"));
+        assert_eq!(super::page_title(&legacy.replace('\n', "\r\n")).as_deref(), Some("Home"));
+        assert_eq!(super::page_title(&format!("# My layout\n{legacy}")).as_deref(), Some("Today"));
     }
 }

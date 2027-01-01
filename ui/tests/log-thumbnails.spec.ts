@@ -20,6 +20,7 @@ test("a captured picture is a thumbnail on Home and in the log note; the log lin
 
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
+  await page.getByText("More on Home", { exact: true }).click();
   const card = page.locator(".card", { has: page.getByRole("heading", { name: /log/i }) });
   const entry = card.locator("li.log-entry", { hasText: "Screen" });
   await expect(entry.locator(".log-time")).toHaveText(/^\d{1,2}:\d{2}$/);

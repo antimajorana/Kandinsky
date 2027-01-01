@@ -126,7 +126,9 @@ const lazyBlock = (type: string, title: string, load: () => Promise<{ default: u
 const TODAY_PARTS: Record<TodayPart, string> = { greeting: "Greeting", capture: "Capture", focus: "Focus", log: "Today's log", tasks: "Open tasks", activity: "Activity" };
 /** A day's log (its name or path has the day): its Activity block shows that day, as the old Obsidian log's base did. */
 const dayOfDoc = (doc?: string) => /(\d{4}-\d{2}-\d{2})[^/]*\.md$/.exec(doc ?? "")?.[1];
-for (const [p, title] of Object.entries(TODAY_PARTS)) registerBlock(svelteBlock(p, title, TodayParts as Component<never>, (c) => ({ parts: [p], day: p === "activity" ? dayOfDoc(c.doc) : undefined })));
+for (const [p, title] of Object.entries(TODAY_PARTS)) registerBlock(svelteBlock(p, title, TodayParts as Component<never>, (c) => ({
+  parts: [p], home: c.options.home === true, day: p === "activity" ? dayOfDoc(c.doc) : undefined,
+})));
 registerBlock(lazyBlock("settings", "Settings page", () => import("../components/settings/SettingsBlock.svelte"), (c) => ({ src: c.src })));
 registerBlock(lazyBlock("search", "Saved search", () => import("../components/views/SearchBlock.svelte"), (c) => ({ src: c.src, doc: c.doc })));
 registerBlock({ ...lazyBlock("review", "Review (notes waiting, one at a time)", () => import("../components/views/Review.svelte"), (c) => ({ src: c.src, doc: c.doc })), icon: "check", card: true });
@@ -140,7 +142,9 @@ registerBlock({
 });
 registerBlock(lazyBlock("tags", "Tags (every tag, its notes)", () => import("../components/views/Tags.svelte"), () => ({})));
 registerBlock(lazyBlock("vaults", "Vaults (new, open, switch)", () => import("../components/views/VaultsBlock.svelte"), (c) => ({ sample: c.options.sample === true })));
-registerBlock({ ...lazyBlock("welcome", "Getting started (where things are, plugins to add)", () => import("../components/views/Welcome.svelte"), (c) => ({ doc: c.doc })), icon: "home", card: true });
+registerBlock({ ...lazyBlock("welcome", "Getting started (where things are, plugins to add)", () => import("../components/views/Welcome.svelte"), (c) => ({
+  doc: c.doc, recentLayout: c.options.layout === "recent-work",
+})), icon: "home", card: true });
 registerBlock({ ...lazyBlock("daybook", "Daybook", () => import("../components/research/Daybook.svelte"), () => ({})), icon: "library" });
 registerBlock(lazyBlock("suggestions", "Drafted for you", () => import("../components/ToolDrafts.svelte"), () => ({ compact: true })));
 

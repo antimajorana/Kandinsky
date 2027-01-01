@@ -2,6 +2,7 @@
 
 export interface RestoredPayload {
   path: string;
+  tag: string;
   text: string;
   mtime: number;
 }

@@ -95,6 +95,7 @@ test("search spans pages and matches descriptions", async ({ page }) => {
 test("accent colour applies live and resets to the theme's", async ({ page, request }) => {
   await openSettings(page);
   await nav(page).getByRole("button", { name: "Appearance" }).click();
+  await page.getByTestId("settings-advanced").locator(":scope > summary").click();
   const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim());
   const before = await accent();
   const box = page.locator('[id="ui.accent"]');
@@ -111,6 +112,7 @@ test("accent colour applies live and resets to the theme's", async ({ page, requ
 test("colour schemes are swatches, by day and by night; an empty accent shows the scheme's", async ({ page, request }) => {
   await openSettings(page);
   await nav(page).getByRole("button", { name: "Appearance" }).click();
+  await page.getByTestId("settings-advanced").locator(":scope > summary").click();
   const day = page.locator('[id="ui.palette"]');
   await expect(day.locator(".pal-sample")).not.toHaveCount(0);
   await day.getByRole("radio", { name: /sage/i }).click();
@@ -166,6 +168,7 @@ test("the detected-choice lists open without an error", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
   await openSettings(page);
   await nav(page).getByRole("button", { name: /^Appearance/ }).click();
+  await page.getByTestId("settings-advanced").locator(":scope > summary").click();
   const art = page.locator('article[data-page="appearance"]');
   const lists = art.locator(".row", { hasText: /detected/ }).locator('button[aria-haspopup="listbox"]');
   await expect(lists.first()).toBeVisible({ timeout: 15000 }); // the detected choices arrive after the page

@@ -158,6 +158,8 @@ test("the keyboard tab chooser also works with a vertical sidebar", async ({ pag
 test("switch tab position without losing documents or listing open tabs twice", async ({ page }) => {
   await openFile(page, "journal", "journal.md");
   await side(page).getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByTestId("settings-nav-appearance").click();
+  await page.getByTestId("settings-advanced").locator(":scope > summary").click();
   const position = page.getByRole("radiogroup", { name: "Tab position" });
   const strip = page.locator(".document-group .dv-tabs-and-actions-container");
   await position.getByRole("radio", { name: "Top", exact: true }).click();

@@ -11,6 +11,7 @@
   import PreviewPanel from "./PreviewPanel.svelte";
   import { showReadingStyle } from "../../lib/reading-style";
   import DeviceLookPanel from "./DeviceLookPanel.svelte";
+  import DisplayOptions from "./DisplayOptions.svelte";
   import SnippetsPanel from "./SnippetsPanel.svelte";
   import SidebarShortcuts from "./SidebarShortcuts.svelte";
   import LibrariesPanel from "./LibrariesPanel.svelte";
@@ -51,7 +52,7 @@
   let naming = $state<null | "snippet" | "plugin" | "block">(null);
   let obsidianThemes = $state<ObsidianThemeInfo[]>([]);
   onMount(() => { void api.obsidianThemes().then((t) => { obsidianThemes = t; }, () => {}); });
-  const PRIMARY_PANELS = new Set(["preview", "device", "snippets", "templates", "keys", "plugins", "openwith", "capturekey", "about", "libraries", "syncconflicts", "webdata"]);
+  const PRIMARY_PANELS = new Set(["device", "snippets", "templates", "keys", "plugins", "openwith", "capturekey", "about", "libraries", "syncconflicts", "webdata"]);
   const showSnippets = $derived(devMode);
   const mainPanels = $derived(
     (def?.panels ?? []).filter(
@@ -67,6 +68,15 @@
   const advancedChanges = $derived(shownAdvFields.filter(isModified).length);
   // Mount expensive service panels only on demand. Keep their unsaved form state when folded.
   let loadedAdvanced = $state("");
+  let displayOptions = $state<HTMLDetailsElement>();
+
+  function revealCommunityTheme() {
+    if (!displayOptions) return;
+    displayOptions.open = true;
+    const picker = displayOptions.querySelector<HTMLElement>("#obsidian-theme, [id='ui.obsidian_theme']");
+    picker?.focus();
+    picker?.scrollIntoView({ block: "nearest" });
+  }
 
   function next(n: NextRung) {
     if (n.run === "settings.newSnippet") naming = "snippet";
@@ -83,29 +93,9 @@
     <h2>{page.title}</h2>
   </header>
 
-  {#if page.page === "appearance" && obsidianThemes.length > 0}
-    <section class="panel shell-panel" aria-label="Workspace display">
-        <label class="obs-theme-row">
-          <span>Obsidian community theme</span>
-          <select
-            value={settings.config?.ui.obsidian_theme ?? ""}
-            onchange={(e) => {
-              const v = e.currentTarget.value;
-              change("Obsidian theme", (c) => { c.ui.obsidian_theme = v; });
-            }}
-          >
-            <option value="">Default (workspace palette)</option>
-            {#each obsidianThemes as t (t.id)}
-              <option value={t.id} disabled={!t.valid}>{t.name}{t.valid ? "" : ` — ${t.error ?? "invalid"}`}</option>
-            {/each}
-          </select>
-        </label>
-    </section>
-  {/if}
-
-  {#each mainPanels.filter(p => p !== "preview") as panel (panel)}
+  {#each mainPanels as panel (panel)}
     {#if panel === "about"}<BuildInfo />
-    {:else if panel === "device"}<DeviceLookPanel hasThemeField={shownFields.includes("ui.theme")} />
+    {:else if panel === "device"}<DeviceLookPanel revealDisplay={revealCommunityTheme} />
     {:else if panel === "snippets"}<SnippetsPanel onnew={() => (naming = "snippet")} />
     {:else if panel === "templates"}<TemplatesPanel />
     {:else if panel === "keys"}<KeysPanel />
@@ -120,11 +110,8 @@
 
   {#if shownFields.length}
     <section class="fields" aria-label="{page.title} options">
-      {#if mainPanels.some(p => p !== "preview")}<h3>{page.page === "appearance" ? "Interface" : "Options"}</h3>{/if}
+      {#if mainPanels.length && page.page !== "appearance"}<h3>Options</h3>{/if}
       {#each shownFields as path (path)}
-        {#if path === "editor.prose_font"}
-          <div class="style-link"><h3>Reading</h3><button class="btn" onclick={showReadingStyle}>Preview reading style…</button></div>
-        {/if}
         {@const s = fields.get(path)}
         {#if s}<SettingField {path} schema={s} />{/if}
       {/each}
@@ -133,8 +120,8 @@
 
   {#if page.page === "calendar"}<WindowsAlerts />{/if}
 
-  {#if mainPanels.includes("preview")}
-    <details class="preview-disclosure"><summary>Appearance preview</summary><PreviewPanel /></details>
+  {#if page.page === "appearance"}
+    <button class="btn reading-style" onclick={showReadingStyle}>Preview reading style…</button>
   {/if}
 
   {#if features.length}
@@ -156,17 +143,35 @@
 
   {#if shownAdvFields.length || advPanels.length}
     {#key page.page}
-    <details class="adv-box" data-testid="settings-advanced"
+    <details class="adv-box" data-testid="settings-advanced" bind:this={displayOptions}
       ontoggle={(e) => { if (e.currentTarget.open) loadedAdvanced = page.page; }}>
       <summary>
         <Icon name="chevron" size={14}/>
         {def?.advancedLabel ?? (devMode && page.page === "plugins" ? "Advanced & Server settings" : "Additional workspace options")}
         {#if advancedChanges}<span class="number">{advancedChanges} changed</span>{/if}
       </summary>
-      {#if loadedAdvanced === page.page}
+      {#if page.page === "appearance" || loadedAdvanced === page.page}
       <div class="adv-inner">
         {#each advPanels as panel (panel)}
-          {#if panel === "apps"}
+          {#if panel === "display"}
+            <DisplayOptions hasThemeField={shownAdvFields.includes("ui.theme")} />
+            {#if obsidianThemes.length}
+              {@const current = settings.config?.ui.obsidian_theme ?? ""}
+              <label class="obs-theme-row">
+                Obsidian community theme
+                <select id="obsidian-theme" value={current} onchange={(e) => {
+                  const v = e.currentTarget.value;
+                  change("Obsidian theme", (c) => { c.ui.obsidian_theme = v; });
+                }}>
+                  <option value="">Workspace palette</option>
+                  {#if current && !obsidianThemes.some(t => t.id === current)}<option value={current}>{current} (missing)</option>{/if}
+                  {#each obsidianThemes as t (t.id)}
+                    <option value={t.id} disabled={!t.valid && t.id !== current}>{t.name}{t.valid ? "" : ` — ${t.error ?? "invalid"}`}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
+          {:else if panel === "apps"}
             <SidebarShortcuts />
           {:else if panel === "scripts"}<ScriptsPanel />
           {:else if panel === "server"}<ServerPanel />
@@ -184,12 +189,15 @@
           {/if}
         {/each}
         {#if shownAdvFields.length}
-          <section class="fields" aria-label="Advanced options">
+          <section class="fields" aria-label="More {page.title.toLowerCase()} options">
             {#each shownAdvFields as path (path)}
               {@const s = fields.get(path)}
               {#if s}<SettingField {path} schema={s} />{/if}
             {/each}
           </section>
+        {/if}
+        {#if page.page === "appearance"}
+          <details class="preview-disclosure"><summary>Appearance preview</summary><PreviewPanel /></details>
         {/if}
       </div>
       {/if}
@@ -236,17 +244,15 @@
   kbd { font-family: var(--font-mono); font-size: calc(10.5px * var(--ui-scale, 1)); padding: 0 4px; border-radius: 4px; border: 1px solid var(--border-strong); background: var(--bg-elev); color: var(--text-muted); margin-left: 2px; }
   .fields, :global(:where(.settings-panel)), .panel { padding: 4px 0 8px; min-width: 0; }
   .fields h3 + :global(.row) { border-top: 0; }
-  .style-link { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:24px 0 8px; }
-  .style-link h3 { margin:0; }
+  .reading-style { align-self: flex-start; min-height: 32px; }
   .next { border-top: 1px solid var(--border); }
   .next[open] { display: flex; flex-direction: column; gap: 6px; }
   .rung { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; text-align: left; border-block-start: 1px solid var(--border); }
   .rung:hover { border-color: var(--accent); background: var(--accent-soft); }
   .rung b { color: var(--accent); }
   .rung span { color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); }
-  .shell-panel { display: flex; flex-direction: column; gap: 10px; padding: 12px 18px 14px; }
-  .obs-theme-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text); }
-  .obs-theme-row select { padding: 4px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); font: inherit; }
+  .obs-theme-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text); }
+  .obs-theme-row select { max-width: 100%; min-width: 0; min-height: 32px; padding: 4px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); font: inherit; }
   .adv-box { border-block: 1px solid var(--border); }
   .adv-box .number { margin-left: auto; white-space: nowrap; }
   .adv-inner { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }

@@ -28,6 +28,7 @@
   import { reconcileBase } from "../lib/base-refresh";
   import { editGridStyle, gridStyle, type GridStyleEdit } from "../lib/base-grid-style";
   import type { BaseResult } from "../lib/types";
+  import type { Filter } from "../lib/gen/Filter";
   import type { ViewEdit } from "../lib/gen/ViewEdit";
 
   let { path, thisPath, view: initialView, embedded = false, inspecting = $bindable(false) }: {
@@ -52,7 +53,7 @@
   let tools = $state<BaseTools>();
   const extraActions: MenuItem[] = [
     { label: "Inspect files", icon: "columns", run: () => (inspecting = true) },
-    { label: "Data tools", icon: "sliders", run: () => tools?.show() },
+    { label: "Data tools…", icon: "sliders", run: () => tools?.show() },
   ];
 
   // loads overlap (an edit's reload and the file watcher's): only the latest one's answer is kept, or an older
@@ -70,12 +71,17 @@
       res = reconcileBase(res, r);
       source = file?.text ?? ""; error = r.error ?? "";
     }
-    catch (e) { if (seq === loadSeq) error = errText(e); }
+    catch (e) {
+      if (seq !== loadSeq) return;
+      if (pendingView !== undefined && res) toast("Could not switch views", errText(e), "error");
+      else error = errText(e);
+      pendingView = undefined;
+    }
   }
 
   function pickView(name: string) {
     viewChoice++;
-    if (!error && name === view?.name && pendingView === undefined) return;
+    if (!error && name === (pendingView ?? view?.name)) return;
     pendingView = name;
     void load();
   }
@@ -95,11 +101,31 @@
   };
 
   const fail = (what: string) => (e: unknown) => toast(what, errText(e), "error");
+  let filterDrafts = $state.raw(new Map<string | null, Filter | null>());
+  let filterWrites = Promise.resolve();
+  const filtersFor = (name: string | null, saved: Filter | null) => filterDrafts.has(name) ? filterDrafts.get(name) ?? null : saved;
   async function editView(edit: ViewEdit, then?: () => void) {
     if (!view) return;
     const choice = viewChoice;
+    const change = { path, view: view.name, edit };
     try {
-      await api.baseView({ path, view: view.name, edit });
+      if (edit.op === "base_filters" || edit.op === "filters") {
+        // Each filter edit replaces its scope. Save in order and refresh after the last edit queued.
+        const scope = edit.op === "base_filters" ? null : change.view;
+        filterDrafts = new Map(filterDrafts).set(scope, edit.filters);
+        const writing = filterWrites.then(() => api.baseView(change));
+        const settled = writing.catch(() => {});
+        filterWrites = settled;
+        try { await writing; }
+        finally {
+          if (filterWrites === settled) {
+            await load();
+            if (filterWrites === settled) filterDrafts = new Map();
+          }
+        }
+        return;
+      }
+      await api.baseView(change);
       // The view switcher remains usable while the edit is saving.
       if (choice === viewChoice) {
         if (edit.op === "add" || edit.op === "board" || edit.op === "duplicate" || edit.op === "rename") pendingView = edit.name;
@@ -169,6 +195,7 @@
   {#if res && view && !inspecting}
     <div class="top">
       <Toolbar basePath={path} {thisPath} {res} {view} {pinned} compact={embedded && width < 560} props={fields} {typeOf}
+        baseFilters={filtersFor(null, res.filters)} viewFilters={filtersFor(view.name, view.filters)}
         actions={embedded ? [] : extraActions} onpick={pickView} onedit={(e, then) => void editView(e, then)} onnew={startNewRow} />
       {#if embedded}<button type="button" class="open" onclick={() => openPath(path)} title="Open {path}">{shownName(path)}</button>{/if}
     </div>

@@ -134,7 +134,7 @@
     if (!isHover) {
       void tick().then(() => {
         if (!node.contains(document.activeElement)) {
-          (node.querySelector<HTMLElement>(FOCUSABLE) ?? node).focus({ preventScroll: true });
+          (node.querySelector<HTMLElement>(`:is(${FOCUSABLE}):not([tabindex="-1"])`) ?? node).focus({ preventScroll: true });
         }
       });
     }

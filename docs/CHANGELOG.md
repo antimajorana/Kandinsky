@@ -8,6 +8,17 @@ upstream Atlas releases and keep the names that release used.
 
 ## [Unreleased]
 
+## [1.2.0] - 2027-01-01
+
+Kandinsky 1.2 keeps the same controls within reach across themes. Save your work, back up your vault and close Kandinsky before upgrading.
+
+- **Navigation** — Every desktop theme uses a slim icon rail beside Files. Hover for names or use the keyboard. File names and tab titles stay visible. A folded Files section waits until you open it to load folders.
+- **Home** — Capture a thought, resume recent work or check your tasks. Expand More on Home for the other sections. Customized Home files keep their layout.
+- **Appearance** — Pick a preset, save a personal theme and choose where its settings apply. Detailed controls stay folded until you need them.
+- **Bases** — Create a view or change the current layout separately. Sort and group together, see what a filter affects and keep rapid edits in order.
+- **Saving** — Editors check file contents as well as timestamps to catch competing edits. Autosave runs when you hide a tab, and the editor warns if it cannot keep a recovery copy.
+- **History** — Kandinsky verifies local versions before showing or restoring them and keeps a second copy of the snapshot index. Both copies live in your vault. Keep an independent backup as well.
+
 ## [1.1.0] - 2027-01-01
 
 Kandinsky 1.1 helps you find a note, recover the part you need and make the workspace your own. Back up your vault and close Kandinsky before running the installer.

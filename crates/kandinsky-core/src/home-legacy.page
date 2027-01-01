@@ -1,0 +1,13 @@
+# Your home screen, as a file: reorder, remove or add blocks and save — it updates at once.
+# A block is a name (welcome, greeting, capture, focus, log, deadlines, tasks, activity, suggestions, calendar, list,
+# table), or { view: calendar, from: tasks, dated: true, title: … }, { view: settings, page: appearance },
+# { note: path.md }, { base: x.base }, { text: "markdown" }. A row is a list of blocks, or `columns:`
+# (a list of block lists).
+title: Today
+rows:
+  - [welcome]
+  - [greeting]
+  - [capture]
+  - columns:
+      - [focus, log]
+      - [deadlines, tasks, activity, { view: suggestions, title: Drafted for you }]
