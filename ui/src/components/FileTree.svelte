@@ -218,14 +218,15 @@
     return getNoteIcon(r.e.path, load, r.e.size);
   }));
   let listEl = $state<HTMLElement>();
-  $effect(() => { void rows.length; void navigation.compact; win.measure(listEl?.querySelector<HTMLElement>(".row")); });
+  const rowCount = $derived(rows.length);
+  $effect(() => { void rowCount; void navigation.compact; win.measure(listEl?.querySelector<HTMLElement>(".row")); });
 
   // follow the active file: once its row exists, scroll it to the middle — only while the tree is shown; a tree shown
   // later (its height comes) and the same file asked for again (revealed.n) scroll to it then
   let centred = "";
   $effect(() => {
     const p = revealed.path, ask = `${p}#${revealed.n}`;
-    if (!p || ask === centred || !win.height || !scroller?.clientHeight) return;
+    if (!p || ask === centred || !win.visible || !scroller) return;
     // A click or keyboard selection usually names a row we already drew.
     // Avoid allocating an index of the whole folder on that first open.
     const offset = rendered.findIndex(r => r.kind === "entry" && r.e.path === p);
@@ -234,7 +235,9 @@
     if (i < 0) return;
     centred = ask;
     const y = i * win.rowH;
-    if (y < scroller.scrollTop || y > scroller.scrollTop + scroller.clientHeight - win.rowH) scroller.scrollTop = Math.max(0, y - scroller.clientHeight / 2);
+    // The scroll listener and ResizeObserver already measured the viewport.
+    // Reading it synchronously here forces layout during each tab change.
+    if (y < win.top || y > win.top + win.height - win.rowH) scroller.scrollTop = Math.max(0, y - win.height / 2);
   });
 
   const showGit = $derived(settings.config?.files.git_status ?? true);

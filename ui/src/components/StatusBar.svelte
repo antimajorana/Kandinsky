@@ -16,7 +16,7 @@
   import { activeEditorId, open, openPath } from "../lib/dock";
   import { isNotionShell } from "../lib/shell-mode.svelte";
   import { parseYaml } from "../lib/property-model";
-  import { noteStatistics } from "../lib/editor/word-count";
+  import { noteStatistics, statisticsLabel } from "../lib/editor/word-count";
   import { elsewhere, openElsewhere, placeDetail } from "../lib/where.svelte";
   import { clockOf, nowPlaying, shellPlayer } from "../lib/player.svelte";
   import { plugins, pluginSpec } from "../lib/plugin-registry.svelte";
@@ -136,7 +136,7 @@
         data-testid="sb-words"
         title={activeMdInfo.words > 0 ? `Estimated reading time (~${mins} min at 220 wpm) — click to toggle` : "Word count"}
         onclick={() => { showReadingTime = !showReadingTime; }}
-      >{plural(activeMdInfo.words, "word")}{#if activeMdInfo.words > 0 && showReadingTime} · {mins} min read{/if}</button>
+      >{statisticsLabel(activeMdInfo, showReadingTime)}</button>
       {#key activeMdInfo.path}
         <WritingProgress path={activeMdInfo.path} words={activeMdInfo.words}/>
       {/key}

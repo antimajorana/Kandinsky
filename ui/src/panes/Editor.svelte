@@ -47,7 +47,7 @@
   import { buildCardData, linkedNoteAtCaret, linkedNotes, PIN_LINK_PREVIEW, type FilePreviewTarget, type PinnedLinkPreview } from "../lib/preview";
   import PropertiesPanel from "../components/PropertiesPanel.svelte";
   import { propsPanel, toggleProperties } from "../lib/properties-panel.svelte";
-  import { noteStatistics } from "../lib/editor/word-count";
+  import { noteStatistics, statisticsLabel } from "../lib/editor/word-count";
   import { isFileStarred, toggleFileStar } from "../lib/bookmarks.svelte";
   import { copyPath } from "../lib/tabs.svelte";
   import { phone } from "../lib/phone.svelte";
@@ -607,8 +607,7 @@
   // Desktop statistics already live in the footer. Only measure on phones when the menu opens.
   function mobileStatistics(): MenuItem[] {
     if (!phone.on || !isMarkdown(path)) return [];
-    const { words, minutes } = noteStatistics(current());
-    return ["sep", { info: `${words} ${words === 1 ? "word" : "words"}${words ? ` · ${minutes} min read` : ""}` }];
+    return ["sep", { info: statisticsLabel(noteStatistics(current())) }];
   }
   const starred = $derived(isFileStarred(path));
   const editedLabel = $derived.by(() => {

@@ -127,6 +127,7 @@ test("10k Markdown files on disk, cold Home, content search and reopening", asyn
     record("firstSearchToIndexMs", first);
     await search("harborwindow", "indexedSearchMs");
     const editor = page.locator(`.live-cm[data-note="${target}"] .cm-content`);
+    await page.evaluate(() => performance.setResourceTimingBufferSize(4096));
     const timeClick = await timeEditor(page, target, "click");
     const open = now();
     await hit.click();
