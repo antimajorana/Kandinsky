@@ -241,7 +241,7 @@
     const items: MenuItem[] = [
       { label: "Quick capture", icon: "edit", hint: captureKey && chordLabel(captureKey).join(" "), run: () => openQuickCapture() },
       { label: "Open Inbox", icon: "inbox", run: () => openCaptures() },
-      { label: "Notifications", icon: "bell", hint: notificationsInbox.totalBadgeCount ? String(notificationsInbox.totalBadgeCount) : undefined, run: () => openNotificationsModal() },
+      { label: "Notifications", icon: "bell", count: notificationsInbox.totalBadgeCount, run: () => openNotificationsModal() },
       { label: "Focus mode", icon: "maximize", hint: keysOf("ui.zen"), run: () => void toggleZenMode() },
       "sep",
     ];

@@ -67,7 +67,10 @@ test("an action in Notifications runs once and never dismisses a newer update", 
   deliver!({ ...notice, body: "First draft" });
   const popups = page.locator(".toast", { hasText: notice.title });
   await expect(popups).toContainText("First draft");
-  await page.evaluate(() => window.dispatchEvent(new Event("kandinsky:open-notifications")));
+  await page.getByRole("button", { name: "More tools", exact: true }).click();
+  const notifications = page.getByRole("menuitem", { name: "Notifications", exact: true });
+  await expect(notifications).toHaveAccessibleDescription(/^[1-9]\d* items?$/);
+  await notifications.click();
   const row = page.getByTestId("notifications-modal").locator(".notice-row.live", { hasText: notice.title });
   const action = row.getByRole("button", { name: "Done", exact: true });
   const completed = page.waitForResponse("**/api/notices/action");
