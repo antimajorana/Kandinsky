@@ -41,14 +41,16 @@ export function rememberCommand(id: string): void {
 
 /** Reads the lists (once, on start). */
 export async function initRecent(): Promise<void> {
-  try {
-    const ran = await api.recentCommands(MAX_COMMANDS);
-    commands = [...commands, ...ran.filter((c) => !commands.includes(c))].slice(0, MAX_COMMANDS);
-  } catch { /* none yet */ }
-  try {
-    const kept = await api.recent(MAX);
-    list = [...list, ...kept.filter((p) => !list.includes(p))].slice(0, MAX);
-    changed?.();
-  } catch { /* none yet: it fills as files are opened */ }
+  // Every consumer keys rows by path or command. Deduplicate the journal
+  // itself and keep anything opened while its requests were in flight first.
+  await Promise.all([
+    api.recentCommands(MAX_COMMANDS).then(ran => {
+      commands = [...new Set([...commands, ...ran])].slice(0, MAX_COMMANDS);
+    }).catch(() => {}),
+    api.recent(MAX).then(kept => {
+      list = [...new Set([...list, ...kept])].slice(0, MAX);
+      changed?.();
+    }).catch(() => {}),
+  ]);
   drop(KEYS.recent); // the list older versions kept in the browser
 }

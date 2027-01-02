@@ -74,7 +74,7 @@
   const sectionId = $props.id();
   let list = $state<HTMLUListElement>();
   let moreButton = $state<HTMLButtonElement>();
-  const recent = $derived([...new Set(recentFiles())].filter(path =>
+  const recent = $derived(recentFiles().filter(path =>
     path !== doc && path !== (settings.config?.home ?? "Home.page") && !path.startsWith(".")
   ).slice(0, recentLayout ? 10 : 3));
   const visibleRecent = $derived(moreRecent ? recent : recent.slice(0, 3));

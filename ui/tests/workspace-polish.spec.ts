@@ -10,6 +10,14 @@ test("startup reads the layout alongside preferences but waits for both before s
   let release!: () => void;
   const slow = new Promise<void>(resolve => { release = resolve; });
   let shell = false, layout = false;
+  // The shared fixture disables restoration to isolate unrelated tests.
+  await page.route("**/api/config", async route => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const json = await response.json();
+    json.config.ui.restore_layout = true;
+    await route.fulfill({response, json});
+  });
   await page.route("**/api/exists?*", async route => {
     const path = new URL(route.request().url()).searchParams.get("path");
     if (path === ".kandinsky/cache/shell.json") {
@@ -17,6 +25,9 @@ test("startup reads the layout alongside preferences but waits for both before s
       await slow;
     }
     if (path === ".kandinsky/cache/layout.json") layout = true;
+    if (path === ".kandinsky/cache/layout.json" || path === ".kandinsky/cache/shell.json") {
+      return route.fulfill({json:false});
+    }
     await route.continue();
   });
   try {
