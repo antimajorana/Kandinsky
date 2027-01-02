@@ -11,6 +11,7 @@
   import { onFilesAddedOrRemoved } from "../lib/vault";
   import { app } from "../lib/state.svelte";
   import { toggleShowAll, treeView } from "../lib/tree-view.svelte";
+  import { plumbingFolderItems } from "../lib/oracle-explorer.svelte";
   import type { TreeEntry } from "../lib/types";
   import type { PaneProps } from "../lib/dock";
   import FileTree from "../components/FileTree.svelte";
@@ -85,6 +86,7 @@
     ];
     items.push(...revealItems(path || dir, isDir));
     if (isDir) items.push({ label: "View as Base", icon: "table", run: () => open(materialsPane(dir)) });
+    if (isDir && path) items.push(...plumbingFolderItems(path));
     if (path && !isDir) items.push("sep", { label: "Open with…", icon: "plugin", run: () => openWith(path) });
     // a folder of books, comics, films… or a Base, as one of the vault's libraries (libraries.rs guesses its kind)
     if (path && (isDir || path.endsWith(".base"))) items.push({ label: "Show as a library", icon: "library", run: () => void addLibrary(isDir ? { folder: path } : { base: path }).then((l) => l && openLibraries(l.id)) });

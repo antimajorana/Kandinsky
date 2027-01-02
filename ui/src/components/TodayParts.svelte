@@ -411,7 +411,8 @@
           <div class="card-head">
             <h2>{viewDay ? `Log — ${dayLabel(viewDay)}` : "Today's log"}</h2>
             <!-- always there (the way to triage and to every capture), counting what waits -->
-            <button class="triage-pill" class:idle={!untriaged} onclick={openCaptures} title="Open Inbox to review captures" data-testid="untriaged"><Icon name="inbox" size={12} />{#if untriaged}{untriaged}<span class="pill-words"> to review</span>{:else}Inbox{/if}</button>
+            <button class="triage-pill" class:idle={!untriaged} onclick={openCaptures} title="Open Inbox to review captures" data-testid="untriaged"
+              aria-label={untriaged ? `Inbox, ${untriaged} to review` : "Inbox"}><Icon name="inbox" size={12} />{#if untriaged}{untriaged}<span class="pill-words"> to review</span>{:else}Inbox{/if}</button>
             <!-- one row of icons: open the day's note (made from the template when missing), then the days -->
             <span class="day-nav">
               {#if viewDay}<button class="link today-btn" onclick={() => showDay(null)}>Today</button>{/if}
@@ -548,16 +549,12 @@
   .day-nav .icon-btn { font-size: calc(17px * var(--ui-scale, 1)); line-height: 1; }
   .day-nav .icon-btn:disabled { opacity: .35; }
   .today-btn { font-size: calc(12px * var(--ui-scale, 1)); padding: 0 6px; }
-  .card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; min-height: 26px; }
-  .card-head h2 { font-size: calc(15px * var(--ui-scale, 1)); font-weight: 620; letter-spacing: -.012em; color: var(--heading); margin: 0; }
-  /* a phone's width: the pill and the day arrows keep one line each, the title gives way (an ellipsis) */
-  .card-head { gap: 6px; min-width: 0; }
-  .card-head h2 { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .card-head .triage-pill, .card-head .day-nav { flex-shrink: 0; white-space: nowrap; }
-  :global(html.phone) .card-head { flex-wrap: wrap; }
-  :global(html.phone) .card-head h2 { overflow: visible; }
-  :global(html.phone) .card-head .day-nav { margin-left: auto; }
-  :global(html.phone) .card-head .pill-words { display: none; } /* the count alone, beside the inbox icon */
+  /* Let the controls wrap together in a narrow split, leaving the full date readable. */
+  .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; min-height: 26px; }
+  .card-head h2 { font-size: calc(15px * var(--ui-scale, 1)); font-weight: 620; letter-spacing: -.012em; color: var(--heading); margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .card-head .day-nav { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+  .card-head .triage-pill { white-space: nowrap; }
+  @container (max-width: 390px) { .card-head .pill-words { display: none; } }
   .count { font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-faint); font-variant-numeric: tabular-nums; background: var(--bg-hover); padding: 1px 8px; border-radius: 99px; }
   .empty { color: var(--text-faint); margin: 4px 0; font-size: calc(13.5px * var(--ui-scale, 1)); }
 

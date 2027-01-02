@@ -292,3 +292,45 @@ test("capture has a touch action and clears the box only after a save", async ({
   await expect(input).toHaveValue("");
   expect(sent).toContain(fake);
 });
+
+for (const height of [900, 330]) {
+  test(`hovering the collapsed rail keeps shortcuts in place and the footer at the bottom at ${height}px`, async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height });
+    await start(page);
+    const sidebar = page.getByTestId("sidebar");
+    const rail = sidebar.getByRole("navigation", { name: "Primary" });
+    const footer = rail.locator(".side-foot");
+    const positions = () => rail.locator("button").evaluateAll(buttons => buttons.map(b => ({
+      id: b.dataset.testid ?? b.getAttribute("aria-label"), ...b.getBoundingClientRect().toJSON(),
+    })));
+    const expanded = await positions();
+    await sidebar.getByTestId("sidebar-toggle").click();
+    await page.mouse.move(900, 140);
+    await expect(sidebar).not.toHaveClass(/wide/);
+    expect(await positions()).toEqual(expanded);
+    if (height === 330) {
+      // Only the shortcuts above the footer should move when scrolled.
+      const scroller = rail.locator(".rail-scroll");
+      await scroller.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+      await expect(rail.getByRole("button", { name: "Open file explorer" })).toBeInViewport({ ratio: 1 });
+    }
+    const before = await positions();
+    expect(before.slice(-3).map(b => b.id)).toEqual(["More tools", "Trash", "Settings"]);
+    await expect(footer).toBeInViewport({ ratio: 1 });
+    const gap = await footer.evaluate(el => el.parentElement!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
+    expect(gap).toBeLessThanOrEqual(10);
+    const slot = page.locator(".notion-slot");
+    const bounds = await slot.boundingBox();
+    await page.screenshot({ path: test.info().outputPath("collapsed.png") });
+    await page.mouse.move(20, height / 2);
+    await expect(sidebar).toHaveClass(/peek/);
+    await expect(sidebar.locator(".vault-head")).toBeVisible();
+    expect(await positions()).toEqual(before);
+    expect(await slot.boundingBox()).toEqual(bounds);
+    await page.screenshot({ path: test.info().outputPath("hover.png") });
+    await page.mouse.move(900, 140);
+    await expect(sidebar).not.toHaveClass(/peek/);
+    expect(await positions()).toEqual(before);
+  });
+}

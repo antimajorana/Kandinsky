@@ -46,12 +46,13 @@ export function placeDeadlines(m: PageModel): boolean {
   return true;
 }
 
-/** Only offer the migration on a readable Home without the box. Leave the Welcome tour undisturbed. */
+/** Older desktop Welcome pages have the vault chooser but no sample option. */
 function canOfferDeadlines(path: string, text: string): boolean {
   if (!path.endsWith(".page")) return !MD_HAS.test(text);
   try {
-    return !parsePage(text).model.rows.some((r) => r.columns.flat().some((b) =>
-      b.type === "deadlines" || (b.type === "vaults" && b.options.sample === true)));
+    const { model } = parsePage(text);
+    return !model.rows.some((r) => r.columns.flat().some((b) =>
+      b.type === "deadlines" || (b.type === "vaults" && (model.title === "Welcome" || b.options.sample === true))));
   } catch { return false; }
 }
 const MD_HAS = /^type:\s*deadlines\s*$/m;

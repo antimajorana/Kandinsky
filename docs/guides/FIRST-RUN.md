@@ -26,7 +26,7 @@ If you use OneDrive or another sync service, make the folder available offline a
 2. Write a few lines. Type `[[` and choose another note to link to it.
 3. Add a task with `- [ ] Pick a date`. Tick the box when you finish it.
 
-The **+** beside the tabs lets you choose a template, drawing or canvas as well as a blank note. In a Base, **Add row** creates a note using the current view’s filters.
+The **+** beside the tabs lets you choose a template, drawing or canvas as well as a blank note. If your vault has no custom templates, **New note from a template…** offers **Default note** alongside starters such as **Travel plan**. In a Base, **Add row** creates a note using the current view’s filters.
 
 On Home, you can tick tasks directly in **Focus**. The list below shows the rest. Choose **All** to see tasks from every note together.
 

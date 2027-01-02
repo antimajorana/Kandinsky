@@ -21,6 +21,9 @@ WORKDIR /src/ui
 COPY ui/package.json ui/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY ui/ ./
+# Page.svelte and the note starter kit import their source files from outside ui/.
+COPY crates/kandinsky-core/src/home-default.page crates/kandinsky-core/src/home-legacy.page /src/crates/kandinsky-core/src/
+COPY kits/flap/ /src/kits/flap/
 RUN npm run build   # → /src/ui/dist
 
 # ---- 2) the `kandinsky` binary --------------------------------------------------------------------------------------------
@@ -34,6 +37,8 @@ COPY plugins ./plugins
 # `kandinsky guide` prints these (include_str!)
 COPY docs/guides/EXTENDING.md docs/guides/DEVELOPING.md ./docs/guides/
 COPY --from=ui /src/ui/dist ./ui/dist
+# build.rs stamps the core with the same generated types as Vite.
+COPY --from=ui /src/ui/src/lib/gen ./ui/src/lib/gen
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked -p kandinsky && \

@@ -1,9 +1,25 @@
+<script module lang="ts">
+  import { confirmDialog } from "../lib/confirm";
+  import { revealPath } from "../lib/file-tree.svelte";
+  import { isAgentPlumbing, oracleExplorer, setHidePlumbing, toggleHidePlumbing } from "../lib/oracle-explorer.svelte";
+  import { shownEntries, treeView } from "../lib/tree-view.svelte";
+
+  // Only an explicit Reveal can offer to change visibility. Following a link still leaves the tree filtered.
+  export async function revealCurrentPath(path: string, directory: boolean) {
+    if (!treeView.showAll && oracleExplorer.hidePlumbing && isAgentPlumbing(path, directory)) {
+      if (!await confirmDialog("Show agent plumbing?", `“${path}” is hidden. You can hide agent plumbing again below Files.`, "Show agent plumbing", false)) return;
+      setHidePlumbing(false);
+    }
+    revealPath(path);
+  }
+</script>
+
 <script lang="ts">
   // The file tree as one flat, windowed list: the open folders flattened into rows, and only the rows in view
   // drawn. The recursive tree drew every row of every open folder (2 258 rows, 21 000 elements kept in the page
   // after a day of tabs); this draws ~40 whatever the vault. Folders are fetched on first open and
   // re-fetched when the tree's `version` bumps (files appeared or went).
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
   import { api } from "../lib/api";
   import { openPath } from "../lib/dock";
@@ -15,8 +31,7 @@
   import { LETTER } from "../lib/gitstatus.svelte";
   import { settings } from "../lib/settings.svelte";
   import { navigation } from "../lib/device-look.svelte";
-  import { shownEntries, treeView } from "../lib/tree-view.svelte";
-  import { isAgentPlumbing, oracleExplorer, toggleHidePlumbing } from "../lib/oracle-explorer.svelte";
+  import { hideAgentFolder } from "../lib/oracle-explorer.svelte";
   import { getNoteIcon, resolveFolderTint } from "../lib/folder-colors.svelte";
   import { isNotionShell } from "../lib/shell-mode.svelte";
   import { activeRow, changeOf, openDirs, revealed, setOpen, sortTreeEntries, type TreeSort } from "../lib/file-tree.svelte";
@@ -72,19 +87,24 @@
   type Remote = { kind: "remote"; key: string; src: FileSource; place: string; dir: string; name: string; folder: boolean; depth: number; open: boolean; group?: boolean; title?: string };
   type Row = { kind: "entry"; e: TreeEntry; depth: number; open: boolean } | { kind: "empty"; depth: number; key: string; text?: string } | Remote;
   const keyOf = (r: Row) => (r.kind === "entry" ? r.e.path : r.key);
-  const devMode = $derived(Boolean(settings.config?.developer_mode));
-  function filterEntries(entries: TreeEntry[], dirNote?: string): TreeEntry[] {
-    const base = shownEntries(entries, dirNote);
-    const shown = devMode && oracleExplorer.hidePlumbing && !treeView.showAll ? base.filter((e) => !isAgentPlumbing(e.path)) : base;
-    return sort ? sortTreeEntries(shown, sort) : shown;
-  }
-  const hasPlumbing = $derived(devMode && !treeView.showAll && roots.some((e) => isAgentPlumbing(e.path)));
 
   /** Every row of the tree as it unfolds now, top to bottom; and the open folders drawn whose entries are not here yet. */
   const walked = $derived.by(() => {
     const out: Row[] = [];
     const want: string[] = [];
     const expanded = new Set<string>();
+    // A nested folder can be the only hidden entry. Keep its switch reachable even with its parent folded.
+    let hasPlumbing = !treeView.showAll && oracleExplorer.folders.length > 0;
+    const check = !treeView.showAll && (hasPlumbing || settings.config?.developer_mode);
+    function filterEntries(entries: TreeEntry[], dirNote?: string): TreeEntry[] {
+      const base = shownEntries(entries, dirNote);
+      const shown = check ? base.filter(e => {
+        if (!isAgentPlumbing(e.path, e.kind === "dir")) return true;
+        hasPlumbing = true;
+        return !oracleExplorer.hidePlumbing;
+      }) : base;
+      return sort ? sortTreeEntries(shown, sort) : shown;
+    }
     const walk = (entries: TreeEntry[], depth: number) => {
       for (const e of entries) {
         const open = e.kind === "dir" && openDirs.has(e.path);
@@ -101,7 +121,7 @@
     walk(filterEntries(roots), 0);
     const remote: RemoteWant = [];
     for (const src of servers()) walkServer(src, out, remote);
-    return { rows: out, want, remote, expanded };
+    return { rows: out, want, remote, expanded, hasPlumbing };
   });
   /** Folders of servers drawn open and not listed yet. */
   type RemoteWant = [FileSource, string, string][];
@@ -272,6 +292,15 @@
   });
   let kept = false; // the tree had the focus and lost it only because its row left the window
   const rowEl = (key: string) => listEl?.querySelector<HTMLElement>(`.row[data-key="${CSS.escape(key)}"]`) ?? null;
+  // Adding a folder to agent plumbing removes the menu's focused row.
+  $effect.pre(() => {
+    const path = focusPath;
+    if (!path || !hideAgentFolder(path) || rowEl(path) !== document.activeElement) return;
+    void tick().then(() => {
+      if (document.activeElement !== document.body) return;
+      (rowEl(dirOf(path)) ?? rowEl(tabStop ?? "") ?? scroller?.querySelector<HTMLElement>(".plumbing-toggle"))?.focus();
+    });
+  });
   function focusRow(i: number) {
     const index = Math.max(0, Math.min(rows.length - 1, i));
     const r = rows[index];
@@ -409,10 +438,10 @@
     {/if}
   {/each}
 </ul>
-{#if hasPlumbing}
+{#if walked.hasPlumbing}
   <div class="plumbing-bar">
     <button class="plumbing-toggle" onclick={toggleHidePlumbing} aria-pressed={!oracleExplorer.hidePlumbing}
-      title={oracleExplorer.hidePlumbing ? "Peek at hidden agent plumbing (AGENTS.md, CLAUDE.md, zAI, zMeta, wiki/meta…)" : "Hide agent plumbing in Explorer"}>
+      title={oracleExplorer.hidePlumbing ? "Show agent plumbing in Explorer" : "Hide agent plumbing in Explorer"}>
       <Icon name="eye" size={12} />
       <span>{oracleExplorer.hidePlumbing ? "Agent plumbing hidden" : "Showing agent plumbing"}</span>
     </button>
@@ -453,9 +482,9 @@
   /* the same height as a row: the window counts rows of one height */
   .empty { font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-faint); height: 27px; line-height: 27px; font-style: italic; }
   :global(html.phone) .empty { height: 40px; line-height: 40px; }
-  .plumbing-bar { padding: 6px 8px 2px; border-top: 1px solid var(--border); margin-top: 6px; }
-  .plumbing-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: calc(11.5px * var(--ui-scale, 1)); color: var(--text-faint); padding: 3px 6px; border-radius: var(--radius-sm); transition: color .12s, background .12s; }
-  .plumbing-toggle:hover { color: var(--text-muted); background: var(--bg-hover); }
+  .plumbing-bar { padding: 6px 0 2px; border-top: 1px solid var(--border); margin-top: 6px; }
+  .plumbing-toggle { display: inline-flex; align-items: center; gap: 5px; text-align: left; min-height: 24px; font-size: calc(11.5px * var(--ui-scale, 1)); color: var(--text-muted); padding: 3px 6px; border-radius: var(--radius-sm); transition: color .12s, background .12s; }
+  .plumbing-toggle:hover { color: var(--text); background: var(--bg-hover); }
   .spin { width: 10px; height: 10px; border: 1.5px solid var(--text-faint); border-top-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; margin-left: auto; }
   /* git status: the name takes the colour, a letter (files) or a dot (folders) says what changed */
   .glet { margin-left: auto; font-family: var(--font-mono); font-size: calc(11px * var(--ui-scale, 1)); font-weight: 600; padding-left: 6px; }

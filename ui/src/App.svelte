@@ -65,6 +65,7 @@
   import { guest, loadGuest } from "./lib/guest.svelte";
   import { startWhere } from "./lib/where.svelte";
   import { initFolderColors } from "./lib/folder-colors.svelte";
+  import { initAgentFolders } from "./lib/oracle-explorer.svelte";
   import { installZenListeners } from "./lib/zen.svelte";
   import { installVoiceRecorderListener, voiceRecorder } from "./lib/voice-recorder.svelte";
   import { dropFilePrompt } from "./lib/attach";
@@ -274,6 +275,7 @@
       initWorkspaces(),
       initBookmarks(),
       initFolderColors(),
+      initAgentFolders(),
       initSidebar(),
       installZenListeners(),
       installVoiceRecorderListener(),

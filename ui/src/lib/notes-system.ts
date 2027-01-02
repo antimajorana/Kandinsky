@@ -97,6 +97,7 @@ function newFromTemplate(): void {
       const { list } = await templateChoices();
       return [
         ...list.map((t) => ({ value: "template:" + t.name, title: templateLabel(t), detail: t.path, section: "Your templates" })),
+        ...(!list.length ? [{ value: "", title: "Default note", section: "Personal starters" }] : []),
         ...[...starters.keys()].map(title => ({ value: title, title, section: "Personal starters" })),
       ];
     },

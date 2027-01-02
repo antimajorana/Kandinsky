@@ -84,13 +84,83 @@ test("Ctrl+Q cycles a line: text, list item, to-do, text", async ({ page }) => {
   await expect.poll(() => lastLine(page)).toBe("buy dice");
 });
 
-test("the command bar also captures what was typed", async ({ page, request }) => {
+test("Enter before or after an empty search keeps the query without capturing it", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  const palette = page.getByTestId("palette");
+  const box = palette.getByRole("textbox");
+  const query = "missing-qqzvx/entry";
+  const captures: string[] = [];
+  page.on("request", r => { if (/\/api\/capture(?:\/describe)?$/.test(r.url())) captures.push(r.url()); });
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/search?*", async route => {
+    await pending;
+    await route.fulfill({ json: { files: [], lines: [], counts: {} } });
+  });
+  await page.keyboard.press("F1");
+  await box.fill(query);
+  try {
+    await expect(palette.getByRole("status")).toHaveText("Searching…");
+    await box.press("Enter");
+  } finally { release(); }
+  await expect(palette.getByRole("status")).toHaveText("No matches");
+  await box.press("Enter");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue(query);
+  await expect(palette.getByTestId("palette-item")).toHaveCount(0);
+  expect(captures).toEqual([]);
+});
+
+test("a failed palette search keeps the query for a retry", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  await page.route("**/api/search?*", route => route.fulfill({ status: 503, json: { error: "unavailable" } }), { times: 1 });
+  await page.keyboard.press("F1");
+  const palette = page.getByTestId("palette");
+  const box = palette.getByRole("textbox");
+  await box.fill("unavailable-qqzvx/entry");
+  await expect(palette.getByRole("status")).toContainText("Couldn’t search the vault");
+  await box.press("Enter");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue("unavailable-qqzvx/entry");
+  await palette.getByRole("button", { name: "Try again" }).click();
+  await expect(box).toBeFocused();
+  await expect(palette.getByRole("status")).toHaveText("No matches");
+});
+
+test("the palette offers a vault retry alongside matching commands", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  let attempts = 0;
+  await page.route("**/api/search?*", route => ++attempts === 1
+    ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+    : route.fulfill({ json: { files: [], lines: [{ path: "notes/bar-note.md", line: 3, text: "Graph view in a note" }], counts: {} } }));
+  await page.keyboard.press("F1");
+  const palette = page.getByTestId("palette");
+  const box = palette.getByRole("textbox");
+  const command = palette.getByTestId("palette-item").filter({ hasText: "Graph view:" });
+  await box.fill("Graph view");
+  await expect(palette.getByRole("status")).toContainText("Couldn’t search the vault");
+  await expect(command).toBeVisible();
+  await palette.getByRole("button", { name: "Try again" }).click();
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue("Graph view");
+  await expect(palette.getByTestId("palette-item").filter({ hasText: "Graph view in a note" })).toBeVisible();
+  await expect(palette.getByRole("status")).toHaveCount(0);
+  await expect(command).toBeVisible();
+});
+
+test("the Capture filter keeps the search text and Enter explicitly saves it", async ({ page, request }) => {
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
   const palette = page.getByTestId("palette");
   await page.keyboard.press("Meta+e");
   await page.keyboard.type("a thought from the bar qqz");
-  await palette.getByText("Capture “a thought from the bar qqz”").click();
+  await palette.getByRole("button", { name: "Capture", exact: true }).click();
+  await expect(palette.getByRole("textbox")).toHaveValue("a thought from the bar qqz");
+  await expect(palette.getByRole("textbox")).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(page.getByText("Captured").first()).toBeVisible();
   const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const log = async () => ((await (await request.get(`/api/file?path=log/${day}.md`, { headers: { "x-kandinsky": "1" } })).json()).text ?? "") as string;
@@ -124,11 +194,11 @@ test("+ in the bar is a capture box with the box's completions; Enter captures",
   const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const log = await (await request.get(`/api/file?path=log/${day}.md`, { headers: { "x-kandinsky": "1" } })).json();
   expect(log.text).toMatch(/- \[ \] \d{2}:\d{2} water the qqplants 📅 \d{4}-\d{2}-\d{2}/);
-  // Backspace on the empty box: back to the commands
+  // Backspace on the empty box returns to the All filter.
   await page.keyboard.press("Meta+e");
   await page.keyboard.type("+");
   await page.keyboard.press("Backspace");
-  await expect(palette.locator(".mode-tag")).toHaveText("Commands");
+  await expect(palette.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("a vault script with a built-in command's id does not blank the bar: the first wins, the clash is said", async ({ page }) => {

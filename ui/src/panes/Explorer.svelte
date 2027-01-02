@@ -33,6 +33,7 @@
   import { api } from "../lib/api";
   import { explorerGo, paneFocus } from "../lib/registry";
   import { shownEntries, toggleShowAll, treeView } from "../lib/tree-view.svelte";
+  import { hideAgentFolder, plumbingFolderItems } from "../lib/oracle-explorer.svelte";
   import { app, toast } from "../lib/state.svelte";
   import { MoveHistory, type Move } from "../lib/explorer/move-history.svelte";
   import { sources, sourceOf, joinPath, parentPath, vaultSource, type Entry } from "../lib/file-sources.svelte";
@@ -199,7 +200,8 @@
       : sort.by === "size" ? (a: Entry, c: Entry) => (a.size ?? 0) - (c.size ?? 0) : (a: Entry, c: Entry) => (a.modified ?? 0) - (c.modified ?? 0);
     const q = filter.trim().toLowerCase();
     const base = q && deep && underHere ? underHere : shownEntries(b.entries);
-    const kept = q ? base.filter((e) => e.name.toLowerCase().includes(q)) : base;
+    const kept = q ? base.filter((e) => e.name.toLowerCase().includes(q))
+      : isVault ? base.filter(e => e.kind !== "dir" || !hideAgentFolder(joinPath(loc.path, e.name))) : base;
     return [...kept].sort((a, c) => dir(a) - dir(c) || (sort.desc ? -1 : 1) * key(a, c) || collator.compare(a.name, c.name));
   });
   // every file under this folder while "below" is on: from the vault's file index (lib/vault), not asked per keystroke
@@ -446,6 +448,7 @@
     }
     if (e) items.push({ label: "Open", icon: e.kind === "dir" ? "folder-open" : "file", hint: "Enter", run: () => void enter(e) });
     if (isVault && (!e || e.kind === "dir")) items.push({ label: "View as Base", icon: "table", run: () => open(materialsPane(path)) });
+    if (isVault && e?.kind === "dir") items.push(...plumbingFolderItems(path));
     if (isVault && e?.kind === "file" && !path.endsWith(".base")) items.push({ label: "Inspect in Base", icon: "table", run: () => open(materialsPane(loc.path, undefined, path)) });
     if (e && isVault && e.kind !== "dir") items.push({ label: "Quick look", icon: "eye", hint: "Space", run: () => { looking = true; } });
     if (e && isVault && e.kind !== "dir") items.push({ label: "Open with…", icon: "plugin", run: () => openWith(path) });

@@ -74,11 +74,18 @@ test("a tab of any kind previews itself: Settings from the background", async ({
   await openNote(page, "hubbard.md"); // Settings goes to the background
   await expect(page.locator(".cm-content:visible").first()).toContainText("Energy");
   const card = page.getByTestId("hover-preview");
-  await page.getByTestId("sidebar").getByTestId("open-tabs").locator(".pane-row", { hasText: "Settings" }).locator(".pane-main").hover();
+  const sidebar = page.getByTestId("sidebar");
+  const settings = sidebar.getByRole("button", { name: "Settings", exact: true });
+  await expect(sidebar.getByTestId("open-tabs").locator(".pane-row", { hasText: "Settings" })).toHaveCount(0);
+  await expect(settings).toHaveAttribute("data-tab-id", "settings");
+  await settings.hover();
   await expect(card.locator(".preview-mini")).toBeVisible();
   await expect(card).toContainText("Appearance");
   // the copy is inert and carries no test ids or tab ids of its own
   await expect(card.locator("[data-testid], [data-tab-id]")).toHaveCount(0);
   await page.mouse.move(900, 880);
   await expect(card).toBeHidden();
+  await settings.press("Shift+F10");
+  await page.getByRole("menuitem").filter({ has: page.getByText("Close", { exact: true }) }).click();
+  await expect(settings).not.toHaveAttribute("data-tab-id", "settings");
 });

@@ -23,9 +23,11 @@ A command keeps its Ctrl key and gains a second one. Nothing that worked stopped
 | Super+H | home | had no key |
 | Super+[ · Super+] | back · forward in the history of tabs | had no key of their own in the list (the mouse buttons and the touchpad gesture stay) |
 
-**Capture mode**: `+` as the first character makes the bar a capture box — tag "Capture", the capture box's completions on its input (task fields as in a note, `[[` notes, `#tags`, `@days`; `textarea-complete.ts`, now also on an `<input>` with a `when`), one row saying what the text becomes ("a to-do, due tomorrow"; a written `📅 date` is read too), Enter captures, Backspace on the empty box goes back to the commands. Also the command **Capture in the bar**. Test: `command-bar.spec.ts`.
-
-**It also captures**: whatever is typed, the last row is "Capture “…”" — Enter on it (or a click) writes it to today's log exactly as the capture box would (`[] ` a to-do, `@tomorrow` a date). Test in `command-bar.spec.ts`. On the development desktop Super+E is free (KDE has the file manager on Super+Shift+E there), so once Kandinsky is restarted on the new build it reaches the bar.
+**Capture mode** opens when you choose **Capture** in the bar, type `+` first or run **Capture in the bar**.
+Choosing **Capture** keeps the words you already typed. The box suggests task fields, `[[` notes, `#tags` and
+`@days`. Check the preview and press **Enter** to save. **Backspace** in an empty box returns to **All**.
+When a search has no matches, **Enter** leaves your words in the search box. You can refine the query or choose
+**Search in workspace**. The search itself never adds an entry to your log.
 
 **The command bar is one bar** (`components/Palette.svelte`, mode "all"): commands first, then headings of the open note, then files by name, and — new — **lines of notes that hold the words typed** ("In notes", from three letters on, eight lines; the Search tool has them all). Enter opens the line; Ctrl+Enter opens it beside. `>` limits it to commands, `#` to headings. Test: `command-bar.spec.ts`.
 
@@ -64,7 +66,7 @@ The rule: Super is the main key for the app, Ctrl is for the classic things (tex
 
 | command | key now | was |
 |---|---|---|
-| command bar | **Super+E**, F1 | Ctrl+K (outside notes), Ctrl+E, Ctrl+Shift+P |
+| command bar | **Super+E**, F1, Ctrl+O, Ctrl+K (outside notes) | Ctrl+E, Ctrl+Shift+P |
 | open file | **Super+P**, Ctrl+P | Ctrl+P |
 | search the vault | **Ctrl+Shift+F** | (formerly Super+F; now fullscreen) |
 | new note from a template | **Super+N**, Alt+N | Ctrl+Alt+N |

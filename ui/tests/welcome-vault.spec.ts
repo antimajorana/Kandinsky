@@ -22,16 +22,27 @@ async function showWelcome(page: Page) {
   return block;
 }
 
-test("the desktop welcome tour doesn't prompt new users to migrate deadlines", async ({page,request}) => {
+for (const [version, text] of [
+  ["current", welcome],
+  ["earlier", "title: Welcome\nrows:\n  - [greeting]\n  - [{ view: vaults, title: Start with a vault }]\n"],
+]) test(`the ${version} desktop welcome tour doesn't prompt new users to migrate deadlines`, async ({ page, request }, testInfo) => {
   const headers = { "x-kandinsky": "1" };
   const before = (await (await request.get("/api/config", { headers })).json()).config;
-  await request.put("/api/file", { headers, data: { path: "First steps.page", text: welcome } });
+  await request.put("/api/file", { headers, data: { path: "First steps.page", text } });
   try {
     await request.put("/api/config", { headers, data: { ...before, home: "First steps.page" } });
     await page.goto("/");
     await expect(page.getByTestId("vaults-block")).toBeVisible();
+    await expect(page.locator(".today-date")).toHaveCount(version === "current" ? 0 : 1);
+    if (version === "current") {
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        await page.screenshot({ path: testInfo.outputPath(`welcome-${colorScheme}.png`) });
+      }
+    }
     await expect(page.getByRole("button", { name: "Add the box" })).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem("kandinsky-deadlines-offered:First steps.page"))).toBeNull();
+    expect(readFileSync(join(WS, "First steps.page"), "utf8")).toBe(text);
   } finally {
     await request.put("/api/config", { headers, data: before });
   }
