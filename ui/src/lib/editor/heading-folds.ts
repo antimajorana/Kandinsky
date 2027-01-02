@@ -5,6 +5,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, typ
 import { fences } from "../fence-walk";
 import { settings } from "../settings.svelte";
 import { frontmatterClose } from "./live/live-preview.js";
+import { fencedLinesOf } from "./rich-blocks";
 
 const HEADING_RE = /^\s{0,3}(#{1,6})\s+\S/;
 const LIST_ITEM_RE = /^\s*(?:[-*+]|\d+[.)])\s+/;
@@ -190,29 +191,44 @@ class HeadingFoldWidget extends WidgetType {
   ignoreEvent(): boolean { return true; }
 }
 
+// A chevron needs only the first nonblank line of its section. Resolve the
+// full range on click, even when the parser has not reached the end yet.
+function hasSection(state: EditorState, number: number, level: number): boolean {
+  const { doc } = state;
+  for (let i = number + 1; i <= doc.lines; i++) {
+    const text = doc.line(i).text;
+    if (!text.trim()) continue;
+    const next = HEADING_RE.exec(text);
+    if (!next || next[1].length > level) return true;
+    break;
+  }
+  const line = doc.line(number);
+  const range = foldable(state, line.from, line.to);
+  return !!range && range.to > range.from;
+}
+
 function buildDecorations(view: EditorView): DecorationSet {
   const b = new RangeSetBuilder<Decoration>();
   if (settings.config?.editor.fold_headings === false) return b.finish();
   const doc = view.state.doc;
-  const fmEnd = frontmatterClose(doc);
+  let last = frontmatterClose(doc);
   const folded = foldedRanges(view.state);
-  const walk = fences();
-
-  for (let i = fmEnd + 1; i <= doc.lines; i++) {
-    const line = doc.line(i);
-    if (walk.code(line.text)) continue;
-    const hm = HEADING_RE.exec(line.text);
-    if (!hm) continue;
-    let hiddenBlocks = 0;
-    folded.between(line.from, line.to + 1, (from, to) => {
-      if (from >= line.from && from <= line.to) {
-        const endLine = doc.lineAt(to).number;
-        hiddenBlocks = countLogicalBlocks(view.state, line.number + 1, endLine);
-      }
-    });
-    const range = hiddenBlocks > 0 ? null : headingSectionRange(view.state, i, hm[1].length);
-    if (!range && hiddenBlocks === 0) continue;
-    b.add(line.to, line.to, Decoration.widget({ widget: new HeadingFoldWidget(i, hm[1].length, hiddenBlocks), side: 1 }));
+  for (const { from, to } of view.visibleRanges) {
+    const end = doc.lineAt(to).number;
+    for (let i = Math.max(last + 1, doc.lineAt(from).number); i <= end; i++) {
+      const line = doc.line(i);
+      const hm = HEADING_RE.exec(line.text);
+      if (!hm || fencedLinesOf(view.state).has(i)) continue;
+      let hiddenBlocks = 0;
+      folded.between(line.from, line.to + 1, (start, stop) => {
+        if (start >= line.from && start <= line.to) {
+          hiddenBlocks = countLogicalBlocks(view.state, i + 1, doc.lineAt(stop).number);
+        }
+      });
+      if (!hiddenBlocks && !hasSection(view.state, i, hm[1].length)) continue;
+      b.add(line.to, line.to, Decoration.widget({ widget: new HeadingFoldWidget(i, hm[1].length, hiddenBlocks), side: 1 }));
+    }
+    last = Math.max(last, end);
   }
   return b.finish();
 }

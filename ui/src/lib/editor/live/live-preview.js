@@ -1999,11 +1999,7 @@ export function livePreview(options = {}) {
         !tr.effects.some((e) => e.is(toggleCalloutFold) || e.is(redecorate) || e.is(showSourceFence)) &&
         syntaxTree(tr.startState) === syntaxTree(tr.state)
       ) {
-        return {
-        deco: value.deco.map(tr.changes),
-        atomic: value.atomic.map(tr.changes),
-        blocks: value.blocks,
-      };
+        return value;
       }
       return redecorate_(value, tr, opts) ?? decorate(tr.state, opts);
     },

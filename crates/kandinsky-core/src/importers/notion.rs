@@ -546,8 +546,7 @@ fn is_status_column(key: &str, header: &str, values: &[Option<Yaml>]) -> bool {
     status_hits * 2 >= strs.len()
 }
 
-fn strip_notion_header_props(body: &str, headers: &[String]) -> String {
-    let header_set: HashSet<String> = headers.iter().map(|h| h.trim().to_ascii_lowercase()).collect();
+fn strip_notion_header_props(body: &str, headers: &[String], row: &[String]) -> String {
     let mut lines = body.lines().peekable();
     let mut out = Vec::new();
     if let Some(&first) = lines.peek() {
@@ -564,8 +563,12 @@ fn strip_notion_header_props(body: &str, headers: &[String]) -> String {
                     }
                     break;
                 }
-                if let Some((k, _)) = l.split_once(':') {
-                    if header_set.contains(&k.trim().to_ascii_lowercase()) {
+                if let Some((k, v)) = l.split_once(':') {
+                    // A matching label alone can be the author's opening line.
+                    // Only remove a value the CSV supplies for this exact page.
+                    if headers.iter().zip(row).skip(1).any(|(header, cell)| {
+                        !cell.trim().is_empty() && header.eq_ignore_ascii_case(k.trim()) && cell.trim() == v.trim()
+                    }) {
                         stripped_any = true;
                         lines.next();
                         continue;
@@ -653,7 +656,8 @@ pub(crate) fn import_dir(
     let mut md_entries: Vec<(String, String, String, PathBuf)> = Vec::new();
     let mut html_entries: Vec<(String, String, PathBuf)> = Vec::new();
 
-    for entry in walkdir::WalkDir::new(source_root).sort_by_file_name().into_iter().filter_map(|e| e.ok()) {
+    for entry in walkdir::WalkDir::new(source_root).sort_by_file_name() {
+        let entry = entry.map_err(|e| crate::Error::BadRequest(format!("Could not read the export: {e}")))?;
         if !entry.file_type().is_file() {
             continue;
         }
@@ -773,17 +777,11 @@ fn import_csv_db(
     let mut rdr = csv::ReaderBuilder::new().flexible(true).from_reader(csv_str.as_bytes());
     let headers: Vec<String> = match rdr.headers() {
         Ok(h) if !h.is_empty() => h.iter().map(|s| s.trim().trim_start_matches('\u{feff}').to_string()).collect(),
-        _ => return Ok(()),
+        _ => {
+            report.warnings.push(format!("Skipped {db_name}.csv because it has no readable header."));
+            return Ok(());
+        }
     };
-    let mut used_keys = HashSet::new();
-    let prop_headers: Vec<(usize, String, String)> = headers
-        .iter()
-        .enumerate()
-        .skip(1)
-        .filter(|(_, h)| !h.is_empty())
-        .map(|(idx, h)| (idx, prop_key_of(h, &mut used_keys), h.clone()))
-        .collect();
-
     let mut raw_rows: Vec<Vec<String>> = Vec::new();
     for rec in rdr.records() {
         let rec = match rec {
@@ -793,15 +791,29 @@ fn import_csv_db(
                 continue;
             }
         };
-        if rec.len() > headers.len() {
-            report.warnings.push(format!("Extra cells without headers in {db_name}, row {}", raw_rows.len()+2));
-        }
         if rec.iter().all(|c| c.trim().is_empty()) {
             continue;
         }
         raw_rows.push(rec.iter().map(str::to_string).collect());
     }
 
+    // CSV exports can contain blank headers or rows wider than the header.
+    // Preserve each populated column at its original index, even across sparse rows.
+    let mut fields: BTreeMap<usize, String> = headers.iter().enumerate().skip(1)
+        .filter(|(_, h)| !h.is_empty()).map(|(i, h)| (i, h.clone())).collect();
+    for row in &raw_rows {
+        for (i, value) in row.iter().enumerate().skip(1) {
+            if !value.trim().is_empty() && headers.get(i).is_none_or(String::is_empty) {
+                fields.entry(i).or_insert_with(|| {
+                    let name = format!("Column {}", i + 1);
+                    report.warnings.push(format!("Saved an unnamed column in {db_name} as {name}."));
+                    name
+                });
+            }
+        }
+    }
+    let mut used_keys = HashSet::new();
+    let prop_headers: Vec<_> = fields.into_iter().map(|(i, h)| (i, prop_key_of(&h, &mut used_keys), h)).collect();
     let mut col_formats: Vec<ColFormat> = vec![ColFormat::Auto; prop_headers.len()];
     let mut typed_cols: Vec<Vec<Option<Yaml>>> = vec![Vec::with_capacity(raw_rows.len()); prop_headers.len()];
     for row in &raw_rows {
@@ -846,7 +858,7 @@ fn import_csv_db(
             consumed_md.insert(md_p.clone());
             let body_raw = String::from_utf8_lossy(&std::fs::read(md_p)?).into_owned();
             let rewritten = rewrite_notion_markdown(targets, ws, source_root, md_p.parent().unwrap_or(source_root), &body_raw, report)?;
-            strip_notion_header_props(&rewritten, &headers)
+            strip_notion_header_props(&rewritten, &headers, row)
         } else {
             format!("# {row_stem}\n")
         };

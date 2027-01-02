@@ -50,8 +50,11 @@ const told = <R>(id: string, run: () => R) => (): R => { emitPluginEvent({ type:
 
 export function allCommands(includeDev = false): Cmd[] {
   const devMode = includeDev || Boolean((settings.config ?? app.workspace?.config)?.developer_mode);
+  const references = builtinOn("library");
   const ui: Cmd[] = actions.filter((a) => (!a.plugin || builtinOn(a.plugin)) && (devMode || !a.developerOnly)).map((a) => ({
-    id: a.id, title: a.title, source: "ui", defaultKeys: a.keys, keys: effective(a.id, a.keys),
+    id: a.id, title: !references && a.id === "ui.library" ? "Open Library"
+      : !references && a.id === "ui.libraries" ? "Libraries (drawings, films, comics…)" : a.title,
+    source: "ui", defaultKeys: a.keys, keys: effective(a.id, a.keys),
     fromTerminal: !!a.fromTerminal, alsoKeys: a.alsoKeys, where: a.where, yieldTo: a.yieldTo, icon: a.icon, label: a.label, run: told(a.id, a.run),
   }));
   const server: Cmd[] = keymap.server

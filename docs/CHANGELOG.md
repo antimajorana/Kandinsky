@@ -6,6 +6,24 @@ and versions follow [Semantic Versioning](https://semver.org/) once 1.0 is out.
 Kandinsky is based on Atlas by Alneb (github.com/Alneb/atlas). The sections from 0.4.2 down are
 upstream Atlas releases and keep the names that release used.
 
+## [2.0.0] - 2027-01-02
+
+Kandinsky 2.0 focuses on writing, finding files and keeping edits safe. It uses your existing vault and layout. Back up your vault first. In 1.5, open **Settings → About & feedback → Check for updates**, choose **Download and verify**, then **Install update**.
+
+### Changed
+
+- Use the same icon rail across themes. Search Settings with the keyboard and return to the selected category in smaller windows. Menus stay within reach when the on-screen keyboard opens.
+- Find Journal under either name in Commands. Switching off References hides its paper tools while leaving other collections available.
+- Home loads alongside workspace preferences. Opening notes, switching tabs and editing long documents avoid repeated layout and text processing. Filename searches reuse case conversions until the folder listing changes.
+
+### Fixed
+
+- Checked saves compare the file again before replacement, including after a busy Windows file becomes available. History keeps edits from another writer even during rapid autosaves. Failed copies of PDF originals are less likely to leave an incomplete backup.
+- Imports catch conflicting paths before writing. Notion imports preserve cells without headings and keep opening lines that differ from exported properties. Results distinguish skipped duplicates, warnings and saved files.
+- Dialogs handle accidental drags outside their edges. Late responses for recent files no longer replace newer results.
+
+See the [Windows guide](https://github.com/antimajorana/Kandinsky/blob/v2.0.0/docs/guides/WINDOWS.md) for setup and recovery. The [release checklist](https://github.com/antimajorana/Kandinsky/blob/v2.0.0/docs/guides/QUALITY.md) explains the performance measurements and limitations.
+
 ## [1.5.0] - 2027-01-02
 
 Kandinsky 1.5 makes everyday edits safer, from cutting a paragraph to changing a whole table. If you have 1.4, back up your vault, then open **Settings → About & feedback** to download, verify and install this release.

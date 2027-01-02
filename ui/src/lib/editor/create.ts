@@ -11,7 +11,7 @@ import { SELECTION_TEXT_MAX } from "../context.svelte";
 import { ansiColors } from "./ansi";
 import { formatNote } from "./md-format"; // registers the note keys' formatter (registry.noteFormat)
 import { settings, onSettings } from "../settings.svelte";
-import { EditorState, Compartment, Prec, Transaction, type Extension, type ChangeSet, type Text } from "@codemirror/state";
+import { EditorState, Compartment, Prec, Transaction, Text, type Extension, type ChangeSet } from "@codemirror/state";
 import { EditorView, keymap, dropCursor, rectangularSelection, highlightActiveLine, highlightSpecialChars } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, redo } from "@codemirror/commands";
 import { isMac } from "../keys";
@@ -22,7 +22,6 @@ import { findPanel } from "./find-panel";
 import { acceptCompletion, clearSnippet, closeCompletion, completionStatus } from "@codemirror/autocomplete";
 import { vim, getCM } from "@replit/codemirror-vim";
 import { bodyStart, frontmatterClose, redecorate, showRawProperties } from "./live/live-preview.js";
-import { onHighlightLanguage } from "../highlight";
 import { onRendererArrived } from "../lazy-render";
 import { onPropertySpec } from "../property-spec.svelte";
 import { lspFor, lspKeys } from "./lsp";
@@ -85,6 +84,7 @@ export interface EditorOptions {
 
 export interface KandinskyEditor {
   view: EditorView;
+  text(): string;
   setVim(on: boolean): void;
   /** Make the document this text (a reload from disk), changing only what differs. */
   setDoc(text: string, opts?: { keepUndo?: boolean; fromDisk?: boolean }): void;
@@ -210,7 +210,8 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
     o.extraExtensions ?? [],
   ];
 
-  const docText = EditorState.create({ doc: o.doc }).doc;
+  let content = o.doc.replace(/\r\n?/g, "\n");
+  const docText = Text.of(content.split("\n"));
   let anchor = md ? bodyStart(docText) : 0;
   const left = o.line === undefined && !o.caretEnd ? placeOf(o.path) : null; // where it was left last time
   if (o.line !== undefined) anchor = docText.line(Math.max(1, Math.min(o.line, docText.lines))).from;
@@ -222,12 +223,24 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
     && range >= 0 && range <= docText.length && left.head <= docText.length
     && left.revision === o.savedRevision?.(o.doc);
 
+  // Build off-screen. CodeMirror consults document.fonts.ready during construction,
+  // which can force layout of a half-built editor before its first measurement.
   const view = new EditorView({
     state: EditorState.create({ doc: docText, extensions, selection: restoreRange ? { anchor: range, head: anchor } : { anchor } }),
-    parent: o.parent,
     scrollTo: o.line === undefined ? undefined : EditorView.scrollIntoView(anchor, { y: "center" }),
   });
+  o.parent.appendChild(view.dom);
   viewRef.view = view;
+  // Saves, recovery and the status bar read the same immutable document.
+  // Cache only its latest string so undo history never retains full copies.
+  let snapshot = docText;
+  const readText = () => {
+    if (snapshot !== view.state.doc) {
+      snapshot = view.state.doc;
+      content = snapshot.toString();
+    }
+    return content;
+  };
   let destroyed = false;
   // The place is read while visible. A closing tab is detached before it is destroyed.
   // the caret now (a tab closed at once keeps it); the top line in the view's measure phase, as reading the scroll
@@ -244,7 +257,7 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
     // Keep offsets and the disk revision only. Never copy selected text into
     // browser storage or select potentially unrelated text after an external edit.
     const revision = p.anchor !== undefined && view.state.doc.length <= 1_000_000
-      ? o.savedRevision?.(view.state.doc.toString()) : undefined;
+      ? o.savedRevision?.(readText()) : undefined;
     keepPlace(o.path, { head: p.head, top: p.top, line, ...(revision ? { anchor: p.anchor, revision } : {}) });
     return line;
   };
@@ -262,7 +275,7 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
     for (const f of placeHooks) f(o.path, line); // the other devices hear the line (lib/where.svelte.ts)
   }, 500); };
   let stopRestore: (() => void) | undefined;
-  if (left) {
+  if (left && left.top > 0) {
     // after the first layout, and again once rendered blocks have their heights
     const top = Math.min(left.top, view.state.doc.length);
     const scroll = () => {
@@ -292,25 +305,30 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
   if (!md) void lspFor(o.path).then((x) => { if (x && !destroyed) view.dispatch({ effects: lspSlot.reconfigure(x) }); },
     (err) => console.warn("[kandinsky] language server", o.path, err));
   exHooks.set(view, { save: o.onSave, quit: o.onQuit });
-  // a setting can change what the live preview draws (the properties' mode, the inline title): redraw
+  // onSettings immediately replays the configuration used to create the
+  // editor. Only subsequent changes need a new set of extensions.
+  let subscribing = true;
   const offSettings = onSettings((cfg) => {
+    if (subscribing) return;
     view.dispatch({ effects: [codeOpts.reconfigure(md ? mdOptions(cfg) : codeOptions(cfg)), ...(md ? [redecorate.of(null)] : [])] });
     remeasureText(view); // a text size set in Settings or by "zoom everything"
   });
+  subscribing = false;
   // a pane's zoom changes its text size only (lib/pane-zoom.ts): CodeMirror sees a new box size, not new line heights,
   // and kept the old ones — the caret's coordinates stale, a completion list placed outside the editor (never shown)
   const onZoom = () => remeasureText(view);
   window.addEventListener(PANE_ZOOM_EVENT, onZoom);
   const offZoom = () => window.removeEventListener(PANE_ZOOM_EVENT, onZoom);
-  const onShellLayout = () => { if (md && !destroyed) view.dispatch({ effects: redecorate.of(null) }); };
+  // Changing the shell can change text metrics, but the Markdown is the same.
+  const onShellLayout = () => { if (md && !destroyed) remeasureText(view); };
   window.addEventListener("kandinsky-layout", onShellLayout);
   const offShellLayout = () => window.removeEventListener("kandinsky-layout", onShellLayout);
   const offSpec = md ? onPropertySpec(() => view.dispatch({ effects: redecorate.of(null) })) : () => {};
-  const offLang = md ? onHighlightLanguage(() => view.dispatch({ effects: redecorate.of(null) })) : () => {}; // a fence's language arrived
   // links are coloured by whether their file exists (vault.ts's list): a list that arrived after the note was drawn, or a
   // note made, moved or deleted since, redraws them — else a link kept the colour it had when its line was last drawn
   const offVault = md ? onVaultChange(() => view.dispatch({ effects: redecorate.of(null) })) : () => {};
-  const offRenderer = md ? onRendererArrived(() => { view.dispatch({ effects: redecorate.of(null) }); view.requestMeasure(); }) : () => {}; // KaTeX arrived
+  // KaTeX, highlight.js and its languages share this listener.
+  const offRenderer = md ? onRendererArrived(() => { view.dispatch({ effects: redecorate.of(null) }); view.requestMeasure(); }) : () => {};
 
   let rawMode = false;
   let vimOn = o.vim;
@@ -332,6 +350,7 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
 
   return {
     view,
+    text: readText,
     setVim(on) {
       if (on === vimOn) return;
       if (!on) unwireVim();
@@ -343,7 +362,7 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
     },
     setDoc(text, opts) {
       text = text.replace(/\r\n?/g, "\n"); // as the editor holds it: a CRLF file reloaded unchanged is no change
-      const change = diff(view.state.doc.toString(), text);
+      const change = diff(readText(), text);
       if (!change) return;
       // only what differs: the caret, the folds, the scroll position and the problems' marks stay where they were.
       // What another program wrote is not a step of this editor's undo (`keepUndo`: what the person chose to bring in).
@@ -391,7 +410,6 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
       offZoom();
       offShellLayout();
       offSpec();
-      offLang();
       offVault();
       offRenderer();
       unwireVim();

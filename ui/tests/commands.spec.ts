@@ -9,6 +9,12 @@ test("Commands pane: create a command, run it, give it a shortcut, rebind a buil
   await page.keyboard.press("Meta+Shift+K");
   const pane = page.locator(".commands");
   await expect(pane.getByRole("heading", { name: /Commands/ })).toBeVisible();
+  for (const query of ["Daybook", "ui.daybook", "notebook shelf"]) {
+    await pane.getByLabel("Filter commands").fill(query);
+    await expect(pane.locator(".cmd").filter({hasText: /Open Journal|Open Daybook/})).toHaveCount(1);
+    await expect(pane.getByText("ui.research", {exact:true})).toBeVisible();
+  }
+  await pane.getByLabel("Filter commands").fill("");
 
   // a new command is a file in .kandinsky/commands/, listed as not yet committed
   await pane.getByRole("button", { name: "New command", exact: true }).click();

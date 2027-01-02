@@ -14,6 +14,9 @@
   --image-viewer-bg: rgb(0 0 0 / 0.92);
   --radius-sm: 5px; --radius: 6px; --radius-lg: 10px; --radius-xl: 12px;
   --rail-w: 44px; --status-h: 26px;
+  --control-h: max(28px, calc(26px * var(--ui-scale, 1)));
+  --action-h: max(32px, var(--control-h));
+  --switch-track: color-mix(in srgb, var(--text) 54%, var(--bg));
   --editor-size: 16px; --prose-size: 16px; --prose-line-height: 1.68; --measure: 740px;
   --note-padding: clamp(22px, 6%, 56px);
   --ease: cubic-bezier(.2, .8, .2, 1);

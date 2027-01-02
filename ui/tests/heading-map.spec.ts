@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { EditorState, type TransactionSpec } from "@codemirror/state";
 import { headingAt, mapHeadings } from "../src/lib/editor/heading-map";
+import { extractTocHeadings, fencedLinesOf, richBlocksExtension } from "../src/lib/editor/rich-blocks";
 import { noteHeadings } from "../src/lib/note-anchor";
 
 // Headings carried over an edit must equal a fresh scan, or the edit must ask for one.
@@ -43,4 +44,28 @@ test("an edit that makes or breaks a frontmatter fence asks for a rescan", () =>
   const tr = s0.update({ changes: { from: 2, insert: "-" } }); // line 1 becomes `---`: a frontmatter now
   expect(mapHeadings(scan(s0), s0.doc, tr.changes, tr.newDoc)).toBeNull();
   expect(scan(tr.state).map((h) => h.text)).toEqual(["Title"]);
+});
+
+test("folds and the contents card follow edits to text, headings and fence boundaries", () => {
+  const initial = "---\n# YAML\n---\n# Start\nbody\n~~~\n## Example\n~~~\n## Last\nend";
+  let state = EditorState.create({ doc: initial, extensions: richBlocksExtension() });
+  const edit = (line: number, replacement: string) => {
+    const { from, to } = state.doc.line(line);
+    state = state.update({ changes: { from, to, insert: replacement } }).state;
+    const fresh = EditorState.create({ doc: state.doc.toString() });
+    expect(extractTocHeadings(state)).toEqual(extractTocHeadings(fresh));
+    expect(fencedLinesOf(state)).toEqual(fencedLinesOf(fresh));
+  };
+  const original = extractTocHeadings(state);
+  expect(original.map(h => h.title)).toEqual(["Start", "Last"]);
+  edit(5, "a longer paragraph");
+  expect(extractTocHeadings(state)).toBe(original);
+  edit(5, "## A new section");
+  edit(6, "~~");
+  edit(8, "~~");
+  edit(3, "--- changed");
+  edit(1, "plain\ntext");
+  edit(5, "heading removed");
+  edit(1, "---\n---");
+  expect(extractTocHeadings(EditorState.create({ doc: "---\nkey: value\n---" }))).toEqual([]);
 });

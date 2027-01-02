@@ -93,13 +93,19 @@
   function keyboardHints(root: HTMLElement) {
     let active: HTMLElement | null = null;
     function show() {
-      if (!active?.isConnected || !active.matches(":focus-visible")) return hide();
+      if (!active?.isConnected || !active.matches(":focus-visible") || !active.title) return hide();
       const rect = active.getBoundingClientRect();
-      hint = { title: active.title, top: rect.top + rect.height / 2, left: rect.right + 10 };
+      const bounds = active.closest(".nav-apps, .pins-list, .panes-mini")?.getBoundingClientRect();
+      if (rect.bottom <= Math.max(0, bounds?.top ?? 0) || rect.top >= Math.min(innerHeight, bounds?.bottom ?? innerHeight)) {
+        hint = undefined;
+        return;
+      }
+      const width = Math.min(320, innerWidth * .42);
+      hint = { title: active.title, top: rect.top + rect.height / 2, left: Math.min(rect.right + 10, innerWidth - width - 6) };
     }
     function hide() { active = null; hint = undefined; }
     function focus(e: FocusEvent) {
-      if (!(e.target instanceof HTMLElement) || !e.target.matches(".nav-list .nav-row, .pane-mini-btn, .pin")) return;
+      if (!(e.target instanceof HTMLElement) || !e.target.matches(".nav-list .nav-row, .pane-mini-btn, .pin, .head-icon")) return;
       active = e.target;
       show();
     }
@@ -108,11 +114,13 @@
     root.addEventListener("focusout", hide);
     root.addEventListener("keydown", key);
     root.addEventListener("scroll", show, true);
+    window.addEventListener("resize", show);
     return () => {
       root.removeEventListener("focusin", focus);
       root.removeEventListener("focusout", hide);
       root.removeEventListener("keydown", key);
       root.removeEventListener("scroll", show, true);
+      window.removeEventListener("resize", show);
     };
   }
   const isAppActive = (a: AppTile) => a.key === "home" ? isHomeActive : a.ids.includes(tabs.active ?? "");
@@ -124,19 +132,33 @@
     if (id && a.key !== "home") activate(id);
     else a.open();
   }
-  function onAppMenu(e: MouseEvent, a: AppTile) {
+  function onAppMenu(e: MouseEvent | KeyboardEvent, a: AppTile) {
+    if (e instanceof KeyboardEvent && e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
     e.preventDefault();
     e.stopPropagation();
+    const trigger = e.currentTarget as HTMLButtonElement;
+    const rail = trigger.closest("nav");
+    const move = (offset: -1 | 1) => {
+      moveShortcut(a.key, offset);
+      void tick().then(() => trigger.focus());
+    };
+    const hide = () => {
+      hideShortcut(a.key, true);
+      void tick().then(() => rail?.querySelector<HTMLButtonElement>(".tool-launcher")?.focus());
+    };
     const id = openAppId(a);
     const i = nav.visible.findIndex(l => l.key === a.key);
     const items: MenuItem[] = [
-      { label: "Move earlier", icon: "arrow-up", disabled: i <= 0, run: () => moveShortcut(a.key, -1) },
-      { label: "Move later", icon: "arrow-down", disabled: i >= nav.visible.length - 1, run: () => moveShortcut(a.key, 1) },
-      { label: `Hide ${a.title} from the bar`, detail: "Keep in More tools", icon: "eye", run: () => hideShortcut(a.key, true) },
+      { label: "Move earlier", icon: "arrow-up", disabled: i <= 0, run: () => move(-1) },
+      { label: "Move later", icon: "arrow-down", disabled: i >= nav.visible.length - 1, run: () => move(1) },
+      { label: `Hide ${a.title} from the bar`, detail: "Keep in More tools", icon: "eye", run: hide },
       { label: "Customize sidebar…", icon: "sliders", run: () => { navigation.customizing = true; } },
     ];
     if (id) items.push("sep", { label: `Close ${a.title}`, icon: "close", run: () => closeTab(id) });
-    menu = atPointer(e, items);
+    if (e instanceof KeyboardEvent) {
+      const r = trigger.getBoundingClientRect();
+      menu = { x: r.right + 6, y: r.top, label: a.title, items, trigger };
+    } else menu = atPointer(e, items);
   }
   const pinnedItems = $derived(
     tabs.pins.map((p) => {
@@ -261,7 +283,7 @@
     if (settings.config?.developer_mode) items.push({label: "Check notifications now", icon: "refresh", run: () => void requestNotificationsSync()});
     const trigger = e.currentTarget as HTMLElement;
     const r = trigger.getBoundingClientRect();
-    menu = { x: r.left, y: r.top - 6, items, filter: "Find a tool", trigger };
+    menu = { x: r.left, y: r.top - 6, items, label: "More tools", filter: "Find a tool", trigger };
   }
 
   function browseFiles() {
@@ -656,6 +678,7 @@
           <button class="nav-row app" class:active class:open={Boolean(openAppId(a))} aria-current={active ? "page" : undefined}
             aria-label={a.title} title={a.command ? tipFor(a.title, a.command) : a.title}
             data-app-id={a.key === "home" ? "today" : a.ids[0] ?? a.key} data-testid={`nav-${a.key}`}
+            aria-keyshortcuts="Shift+F10" onkeydown={e => onAppMenu(e, a)}
             onclick={() => launchApp(a)} oncontextmenu={e => onAppMenu(e, a)}>
             <Icon name={a.icon} size={17}/>
           </button>
@@ -670,7 +693,7 @@
           {#if notificationsInbox.totalBadgeCount > 0}<span class="nav-badge">{notificationsInbox.totalBadgeCount > 99 ? "99+" : notificationsInbox.totalBadgeCount}</span>{/if}
         </button>
         <button class="nav-row foot-btn" aria-label="Trash" title="Trash" onclick={() => (trashOpen = true)}><Icon name="trash" size={15} /></button>
-        <button class="nav-row foot-btn" class:active={tabs.active === "settings"} aria-label="Settings" title={tipFor("Settings", "ui.settings")} onclick={() => open({ kind: "settings" })}><Icon name="settings" size={15} /></button>
+        <button class="nav-row foot-btn" class:active={tabs.active === "settings"} aria-current={tabs.active === "settings" ? "page" : undefined} aria-label="Settings" title={tipFor("Settings", "ui.settings")} onclick={() => open({ kind: "settings" })}><Icon name="settings" size={15} /></button>
       </div>
     </nav>
 
@@ -770,7 +793,7 @@
             {#each openPanes as t (t.id)}
               {@const icon = sidebarIcon()}
               {@const customIcon = icon.read(t.path)}
-              <button {@attach icon.observe} type="button" class="pane-mini-btn" class:active={t.id === tabs.active} data-tab-id={t.id}
+              <button {@attach icon.observe} type="button" class="pane-mini-btn" class:active={t.id === tabs.active} aria-current={t.id === tabs.active ? "page" : undefined} data-tab-id={t.id}
                 title={t.tip} aria-label={t.title} onclick={() => activate(t.id)} oncontextmenu={(e) => onPaneMenu(e, t)}>
                 {#if customIcon}<span class="fav-glyph">{customIcon}</span>{:else}<Icon name={t.icon} size={14} />{/if}
               </button>
@@ -849,7 +872,7 @@
 {#if trashOpen}<TrashModal onclose={() => (trashOpen = false)} />{/if}
 
 <style>
-  .notion-slot { flex: none; position: relative; align-self: stretch; min-height: 0; overflow: visible; z-index: 30; --sb-collapsed-w: 44px; }
+  .notion-slot { flex: none; position: relative; align-self: stretch; min-height: 0; overflow: visible; z-index: 30; --sb-collapsed-w: var(--rail-w); }
   .notion-sidebar {
     position: absolute; inset: 0 auto 0 0; width: var(--sb-collapsed-w);
     background: var(--bg-side, var(--bg-alt)); border-right: 1px solid var(--border);
@@ -871,10 +894,10 @@
   .vault-name { font: 600 calc(18px * var(--ui-scale, 1))/1.3 var(--journal-serif); color: var(--heading); letter-spacing: -.025em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vault-chev { display: inline-flex; flex: none; color: var(--text-muted); }
   .head-btns { display: inline-flex; align-items: center; gap: 2px; }
-  .head-icon { width: 27px; height: 30px; border-radius: 5px; display: grid; place-items: center; color: var(--text-faint); }
+  .head-icon { width: 27px; height: 30px; border-radius: var(--radius-sm); display: grid; place-items: center; color: var(--text-muted); }
   .head-icon:hover, .head-icon.on { background: var(--bg-hover); color: var(--text); }
   /* The rail shares a single keyboard order, independent of theme and density. */
-  .notion-sidebar.wide { padding: 6px 7px 10px 52px; container: sidebar / inline-size; }
+  .notion-sidebar.wide { padding: 6px 7px 10px calc(var(--rail-w) + 8px); container: sidebar / inline-size; }
   .collections { display: contents; }
   .wide .collections { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow-y: auto; scrollbar-width: thin; }
   .rail-hint { position: fixed; z-index: 62; transform: translateY(-50%); pointer-events: none; max-width: min(320px, 42vw);
@@ -898,14 +921,13 @@
   .wide .nav-apps { flex: 0 1 auto; min-height: 36px; width: 100%; overflow-y: auto; scrollbar-width: none; }
   .wide .side-foot { margin-top: auto; }
   .side-foot { border-top: 1px solid var(--border); padding-top: 8px; }
-  .nav-list .nav-row { width: 32px; min-height: 32px; padding: 0; justify-content: center; border-radius: 7px; }
+  .nav-list .nav-row { width: 32px; min-height: var(--action-h); padding: 0; justify-content: center; border-radius: var(--radius); }
   .nav-list .nav-row.active { position: relative; color: var(--accent-strong); background: var(--accent-soft); }
   .nav-list .nav-row.active::before { content: ""; position: absolute; width: 3px; height: 14px; left: -5px; border-radius: 3px; background: currentColor; }
-  .nav-list .nav-row:focus-visible { background: var(--bg-hover); }
+  .nav-list .nav-row:focus-visible, .nav-list .nav-row[aria-expanded="true"] { color: var(--heading); background: var(--bg-hover); }
   @media (forced-colors: active) { .nav-list .nav-row.active { box-shadow: none; border: 2px solid Highlight; } }
   .notion-sidebar:not(.wide) .nav-list { margin-bottom: 8px; }
   .nav-row { display: flex; align-items: center; justify-content: space-between; flex: none; gap: 6px; width: 100%; min-height: 34px; padding: 5px 10px; border-radius: var(--radius); color: var(--text-muted); font-size: calc(13px * var(--ui-scale, 1)); text-align: left; transition: background .1s, color .1s; }
-  .notion-sidebar:not(.wide) .nav-row { width: 32px; height: 30px; padding: 0; justify-content: center; }
   .nav-row:hover { background: var(--bg-hover); color: var(--text); }
   .nav-row.active { background: var(--accent-soft, var(--bg-active)); color: var(--heading); font-weight: 500; }
   .nav-left { min-width: 0; display: inline-flex; align-items: center; gap: 9px; }
@@ -973,7 +995,10 @@
   .file-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; flex: none; }
   .file-actions .sec-btn:disabled { background: transparent; opacity: .42; color: var(--text-muted); }
   .notion-sidebar button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  :global(html.compact-navigation:not(.phone)) .wide .nav-list .nav-row { min-height: 28px; }
+  :global(html.compact-navigation:not(.phone)) .nav-list .nav-row { min-height: var(--control-h); }
+  @media (any-pointer: coarse) {
+    .notion-sidebar .nav-list .nav-row { width: 36px; min-height: 40px; }
+  }
   :global(html.compact-navigation:not(.phone)) .wide .fav-row { padding-block: 2px; min-height: 26px; }
   @container sidebar (max-width: 219px) {
     .tree-head { flex-wrap: wrap; row-gap: 2px; }

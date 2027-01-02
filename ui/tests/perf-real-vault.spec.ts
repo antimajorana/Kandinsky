@@ -233,8 +233,8 @@ test("10k Markdown files on disk, cold Home, content search and reopening", asyn
     await start("reopen");
     expect(errors).toEqual([]);
     console.log(`[perf] 10k on disk (calendar scans off) ${JSON.stringify(timings)}`);
-    const targets = {coldLaunchToHomeMs:2000, openNoteMs:100, indexedSearchMs:150, keyToFrameMedianMs:16, idleRendererBusyPercent:1};
-    console.log("[perf] 10k above target", Object.entries(targets).filter(([k, limit]) => timings[k] > limit).map(([k]) => k).join(", ") || "none");
+    timings.repeatOpenMedianMs = distribution(opens).median;
+    timings.repeatSearchMedianMs = distribution(frames).median;
     await testInfo.attach("real-vault-timings", { body: JSON.stringify(timings, null, 2), contentType: "application/json" });
   } finally {
     await stop();

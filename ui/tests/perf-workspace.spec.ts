@@ -65,7 +65,7 @@ async function syntheticVault(page: Page) {
 
 const frame = (page: Page) => page.evaluate(() => new Promise<number>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now())))));
 
-test("50k synthetic entries: startup, navigation, search and tree scrolling", async ({ page, context, browserName }) => {
+test("50k synthetic entries: startup, navigation, search and tree scrolling", async ({ page, context, browserName }, info) => {
   test.setTimeout(180_000);
   await syntheticVault(page);
   // Match perf-start's throttling in Chromium; other engines run at their normal CPU speed.
@@ -163,6 +163,9 @@ test("50k synthetic entries: startup, navigation, search and tree scrolling", as
     `${scroll.longFrames} gaps >50 ms (worst ${scroll.worst.toFixed(0)} ms), max ${scroll.maxRows} tree rows, ${scroll.reused} reused`);
   await cdp?.detach();
   const ms = (value: number) => Number(value.toFixed(1));
+  await info.attach("workspace-timings", { body: JSON.stringify({
+    switchMs: distribution(switches).median, fps: ms(120000 / scroll.elapsed),
+  }), contentType: "application/json" });
   console.log("[perf] synthetic 50k vs targets", JSON.stringify({
     openMs: {measured:ms(open), target:100},
     switchMs: {measured:ms(switching), target:50},

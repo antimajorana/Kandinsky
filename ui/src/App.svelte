@@ -51,7 +51,6 @@
   import PhoneBar from "./components/PhoneBar.svelte";
   import PhoneTop from "./components/PhoneTop.svelte";
   import { autosaveLayout, initWorkspaces, restoreLayout } from "./lib/workspaces";
-  import { loadShellPrefs } from "./lib/shell-prefs";
   import { initBookmarks } from "./lib/bookmarks.svelte";
   import { initSidebar } from "./lib/sidebar.svelte";
   import { initRecent } from "./lib/recent";
@@ -169,7 +168,12 @@
     paintTheme(app.theme); // cached choice first (no flash), then the real settings
     const settled = loadSettings().catch((err) => toast("Settings not loaded", errText(err), "error"));
     settingsReady = settled;
-    if (!nativeShell.on) void homeDoc(); // asked now, beside the settings: openHome finds it answered
+    // Load the chosen Home renderer while the saved workspace is read.
+    // Leave mounting and focus to openHome once the layout has been applied.
+    if (!nativeShell.on) void homeDoc().then(async ({ path }) => {
+      const load = !path ? components.today : path.endsWith(".page") ? components.page : components.editor;
+      await load();
+    }).catch(() => {});
     const dock = initDock(dockEl, components);
     attachTabs(dock);
     // "if no tab is open home should open automatically" — in the phone app its native Home does that
@@ -192,7 +196,6 @@
     let stopLayout = () => {};
     // the phone app keeps its own tabs (the layout file is the desktop's: neither read nor written there)
     const started = nativeShell.on ? Promise.resolve() : settled
-      .then(() => loadShellPrefs(settings.config?.ui.restore_layout !== false))
       .then(() => restoreLayout(settings.config?.ui.restore_layout !== false))
       // a start that cannot restore says why (the tabs as they were are lost for this start, Home opens)
       .catch((e) => { console.warn("[kandinsky] the tabs as they were could not be restored", e); return false; })

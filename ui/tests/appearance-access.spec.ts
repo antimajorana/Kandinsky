@@ -44,6 +44,9 @@ test("the theme gallery keeps readable contrast and respects device-only appeara
   await appearance(page);
   const root = page.locator("html");
   const group = page.getByRole("group", { name: "Colour presets" });
+  const system = group.getByRole("button", { name: "System", exact: true });
+  await expect(system.locator('[data-theme="light"]')).toBeVisible();
+  await expect(system.locator('[data-theme="dark"]')).toBeVisible();
   for (const [name, theme, palette] of [
     ["Light", "light", "plain"], ["Dark", "dark", "plain"], ["Warm paper", "light", "ink"],
     ["System", "light", "plain"], ["Monochrome", "light", "graphite"],
@@ -61,6 +64,27 @@ test("the theme gallery keeps readable contrast and respects device-only appeara
   await page.reload();
   await expect(root).toHaveAttribute("data-palette", "graphite");
   expect(writes).toEqual([]);
+});
+
+test("a new settings query starts at the top and Enter edits a modified setting without targeting Reset", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("kandinsky.device-look.v1", JSON.stringify({ own: true, ui: { font_size: 17 } }));
+  });
+  await appearance(page);
+  const box = page.getByRole("textbox", { name: "Search settings" });
+  await box.fill("editor");
+  const results = page.locator(".settings.searching main");
+  await expect(results.locator(".hit").first()).toBeVisible();
+  await results.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  expect(await results.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await box.fill("ui.");
+  await expect(results).toHaveJSProperty("scrollTop", 0);
+  await box.fill("modified ui.font_size");
+  const row = results.locator('[data-path="ui.font_size"]');
+  await expect(row.locator(".reset")).toBeVisible();
+  await box.press("Enter");
+  await expect(row.getByRole("slider")).toBeFocused();
+  await expect(row.getByRole("spinbutton")).toHaveValue("17");
 });
 
 test("compact desktop navigation persists, and palette choices share one keyboard stop", async ({ page }) => {

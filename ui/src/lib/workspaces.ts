@@ -3,6 +3,7 @@
 //   .kandinsky/workspaces/<name>.json   named multi-pane workspace arrangement + shell visibility
 //   .kandinsky/workspaces.json          per-vault index of saved workspaces & active layout metadata
 import { errText } from "./text";
+import { loadShellPrefs } from "./shell-prefs";
 import type { Action } from "./actions";
 import { api, apiBase, ApiError, vaultScoped } from "./api";
 import { reloadOnChange } from "./reload-on-change";
@@ -71,12 +72,20 @@ let protectLayout = false;
 export async function restoreLayout(acrossSessions: boolean): Promise<boolean> {
   const reload = sameSession();
   const legacy = load<unknown>(KEYS.layout, null);
-  if (!acrossSessions && !reload) return false;
+  const prefs = loadShellPrefs(acrossSessions);
+  if (!acrossSessions && !reload) { await prefs; return false; }
   const own = reload && ownLayout();
-  if (own && applyLayout(own)) return true;
+  if (own) {
+    await prefs;
+    if (applyLayout(own)) return true;
+  }
   try {
-    if (await api.exists(CURRENT)) {
-      const {text} = await api.file(CURRENT);
+    // The reads are independent. Apply sidebar state and zoom before
+    // restored panes can start saving their own preferences.
+    const read = api.exists(CURRENT).then(found => found ? api.file(CURRENT) : null);
+    const [file] = await Promise.all([read, prefs]);
+    if (file) {
+      const { text } = file;
       let saved: unknown;
       try { saved = JSON.parse(text); } catch { /* preserve malformed JSON below */ }
       if (saved && applyLayout(saved)) return true;
@@ -87,6 +96,7 @@ export async function restoreLayout(acrossSessions: boolean): Promise<boolean> {
       }
     }
   } catch (e) {
+    await prefs;
     protectLayout = true;
     toast("Layout autosave paused for this window", errText(e), "error", 12000);
   }

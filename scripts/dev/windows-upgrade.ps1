@@ -14,6 +14,7 @@ $releases = [ordered]@{
     '1.2.0' = '2c56d50adb935b704ff0243b83fe96a6a17b5f0795f02d5a7edc5e47d12a0fac'
     '1.3.0' = '4aa8f45792ba6e85e9639958a13b651146e5adb6ef93571cc6a1f6141c79e2b9'
     '1.4.0' = 'c327ff401a30427bd7982f585505646a3861bfbb013bbf08623c83bb4ff41061'
+    '1.5.0' = '94d6a3e77368509c49acd95df0dc46086c743e1b6a746d05779a6945b491b755'
 }
 $version = (Get-Content -Raw -LiteralPath 'ui/package.json' | ConvertFrom-Json).version
 if ($version -notmatch '^[1-9]\d*\.\d+\.\d+(-beta\.\d+)?$' -or
@@ -230,6 +231,27 @@ foreach ($baseline in $baselines) {
     Assert-UnchangedFiles $before "rollback to $baseline"
     Write-Host "Verified $baseline to $version and back with $($before.Count) existing vault files preserved."
 }
+# Exercise the exact candidate's removal on the final fixture. NSIS launches a
+# temporary copy of its uninstaller, so wait for the programs themselves to go.
+$backup = @(Get-ChildItem -LiteralPath (Join-Path $root 'Copies') -Filter '*.zip' -File | Get-FileHash -Algorithm SHA256)
+if (!$backup.Count) { throw 'No verified vault archive to check after uninstall.' }
+Install-KandinskyPackage $candidate $version $candidateHash
+Wait-ProgramRelease
+$uninstaller = Join-Path $programs 'uninstall.exe'
+$remove = Start-Process -FilePath $uninstaller -ArgumentList '/S' -PassThru
+try {
+    if (!$remove.WaitForExit(60000) -or $remove.ExitCode -ne 0) { throw 'Silent uninstall failed.' }
+} finally { $remove.Dispose() }
+$timer = [Diagnostics.Stopwatch]::StartNew()
+while (@($original.Path + @($uninstaller) | Where-Object { Test-Path -LiteralPath $_ }).Count) {
+    if ($timer.Elapsed.TotalSeconds -ge 60) { throw 'Uninstall left programs behind.' }
+    Start-Sleep -Milliseconds 250
+}
+Assert-UnchangedFiles ($before + $backup) 'uninstall'
+Install-KandinskyPackage $candidate $version $candidateHash -Initial
+Test-KandinskyWorkspace
+Assert-UnchangedFiles ($before + $backup) 'clean reinstall'
+Write-Host "Verified removal and clean reinstall of $version with the vault and backup preserved."
 if ((Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash -ne $candidateHash) {
     throw 'The installer changed during validation.'
 }

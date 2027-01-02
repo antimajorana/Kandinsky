@@ -1,4 +1,14 @@
-# Everyday quality checks
+# Kandinsky release checklist
+
+Use this list with the [CI runs](https://github.com/antimajorana/Kandinsky/actions/workflows/ci.yml) and [Windows builds](https://github.com/antimajorana/Kandinsky/actions/workflows/release.yml) for the exact revision under review. Record failures and untested items separately. This list describes the checks. The workflow summary and logs contain each run's results.
+
+## Before merging
+
+- [ ] Run the repository gate. Review every failure, retry and skipped check. The browser reporter lists skip reasons by file and line and rejects unexplained skips. Some checks require private fixtures, optional tools or particular display hardware. Performance checks run separately. Extended endurance testing is opt-in.
+- [ ] Open a new vault, write and link two notes, search by name and content, pin one, close and reopen. Check a custom workspace, a Base, a move, a rename, undo and restoration from Trash.
+- [ ] Import sample Markdown and database exports. Check attachments, internal links, repeated imports, duplicate paths and malformed metadata. Compare copies against originals before discarding anything. [Compatibility limits](COMPATIBILITY.md) apply.
+- [ ] Interrupt an edit, reopen a draft and resolve an external change without overwriting it. Check an invalid configuration, a failed extension and startup with UI plugins paused.
+- [ ] Review Home, Files, search, editing, a Base, Settings and recovery on narrow and wide screens. Confirm visible keyboard focus, readable labels, useful empty states, Escape and focus return. Check forced colours and reduced motion. Verify that disabled tools disappear and important actions remain discoverable.
 
 Use a disposable vault with fictional notes and attachments. Keep a second copy for comparison. Record the version, machine, display scaling and theme. Check a narrow window, a maximized window and 200% scaling. Repeat keyboard tasks with reduced motion and high contrast.
 
@@ -47,22 +57,33 @@ The search report includes two timings for each query. The full time starts befo
 
 The browser tests report both the original end-to-end times and the renderer's first frame with an editor. The original measurements include browser automation and visibility polling. Compare like measurements across builds. Repeated opens and tab switches report the median and 90th percentile across ten operations.
 
-| Operation | Target |
-| --- | --- |
-| Cold launch to Home | Under 2 seconds |
-| Open a note | Under 100 ms |
-| Switch tabs | Under 50 ms |
-| Search an indexed vault | Under 150 ms |
-| Median keydown to next animation frame | Under 16 ms |
-| Scroll the file tree | 60 frames per second on a 60 Hz display |
-| Idle CPU | Under 1% |
+CI runs Chromium on a shared Linux runner with one worker. Three passes measure 10,000 generated notes on disk with calendar scans off and a separate simulated 50,000-entry tree with 4× CPU slowdown. The score uses the middle run for each metric. The summary shows every sample, the design goal and a wider regression limit for variable runner speed. Missing data or a missed regression limit fails the job. A missed design goal stays visible even when the job passes.
 
-Use the [development guide](DEVELOPING.md) to reproduce both performance tests. The 10,000-file scenario includes real disk reads, indexing and a save. Calendar reminders are off in this fixture so a background date search cannot warm the index. It samples Chromium main-thread work at idle. Measure whole-process CPU separately on the installed desktop. The 50,000-entry scenario uses synthetic responses to isolate the file tree and tab behavior. For a long run, inspect latency, heap and retained nodes over time.
+| Operation | Goal | Regression limit |
+| --- | ---: | ---: |
+| Server launch to visible Home | <500 ms | <650 ms |
+| First click to editor frame | <100 ms | <160 ms |
+| Repeated opens, median | <50 ms | <75 ms |
+| First indexed search to visible hit | <100 ms | <175 ms |
+| Repeated indexed search, median | <100 ms | <100 ms |
+| Typing to frame, 95th percentile | <16 ms | <24 ms |
+| Idle renderer busy time | <1% | <1% |
+| Switching open tabs, median, 50k | <30 ms | <45 ms |
+| Tree scrolling, 50k | ≥60 fps | ≥50 fps |
 
-Report misses even if the regression tests pass. Compare like hardware, build profile and power mode. A frame callback precedes painting, and headless browser timing cannot establish smoothness on a physical display.
+The limits allow for variation observed on the 1.5 runners. Keep the fixture, sample count and definitions stable when comparing changes. The browser figures exclude native window creation. Idle renderer busy time measures Chromium tasks and excludes other processes. Frame callbacks approximate what reaches the display. Measure Windows launch, whole-app CPU and accessibility separately.
 
 ## Reading the test report
 
 Review the reasons for skipped tests on each platform. A skipped case provides no evidence of a pass. Browser performance, long sessions and keyboard diagnostics use separate opt-ins. The crash test needs Chromium. Some checks require tools such as clangd, dictionary data, a slow remote fixture or locally supplied drawings and papers. A scrollbar or drag test can also skip when the geometry is unsuitable.
 
 The regular suite creates small PDFs with direct and named internal links. PDFium can miss a destination in malformed name trees that combine child nodes and entries at the same level. Try PDF.js for such a file. The optional checks with larger papers remain separate.
+
+## Windows distribution
+
+- [ ] On a disposable Windows runner, check the candidate against each pinned installer. After upgrade, open the workspace, verify a backup, extract and reopen the copy. Roll back and compare the program and vault hashes. On the newest fixture, uninstall the candidate, check the vault and backup, then reinstall and reopen.
+- [ ] Check that the stable release points to the tested revision. Verify the installer against the published SHA-256, GitHub build attestation and plugin catalogue. Distinguish the Windows publisher signature from build provenance. Disclose an unsigned installer.
+- [ ] Manually test updating an existing installation, cancellation, recovery and a clean start under a standard Windows account. Check 100%, 125%, 150% and 200% scaling, keyboard-only navigation, Narrator and high contrast on actual devices.
+- [ ] Observe first-time users creating, finding and recovering a note without coaching. Record where they hesitate and whether they finish. Avoid collecting vault contents or personal paths. Report this evidence separately from automated coverage.
+
+See [Windows setup](WINDOWS.md), [known limitations](../ROADMAP.md) and [privacy](../PRIVACY.md).

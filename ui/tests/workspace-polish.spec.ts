@@ -6,6 +6,27 @@ async function start(page: Page) {
   await page.getByText("Finish the GW notes.").waitFor();
 }
 
+test("startup reads the layout alongside preferences but waits for both before showing Home", async ({ page }) => {
+  let release!: () => void;
+  const slow = new Promise<void>(resolve => { release = resolve; });
+  let shell = false, layout = false;
+  await page.route("**/api/exists?*", async route => {
+    const path = new URL(route.request().url()).searchParams.get("path");
+    if (path === ".kandinsky/cache/shell.json") {
+      shell = true;
+      await slow;
+    }
+    if (path === ".kandinsky/cache/layout.json") layout = true;
+    await route.continue();
+  });
+  try {
+    await page.goto("/", {waitUntil:"domcontentloaded"});
+    await expect.poll(() => shell && layout).toBe(true);
+    await expect(page.getByText("Finish the GW notes.")).toHaveCount(0);
+  } finally { release(); }
+  await expect(page.getByText("Finish the GW notes.")).toBeVisible();
+});
+
 test("Home keeps navigation history without repeating its own destination", async ({ page }) => {
   await start(page);
   const home = page.locator(".page-pane:visible").first();

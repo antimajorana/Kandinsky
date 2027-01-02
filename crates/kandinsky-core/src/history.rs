@@ -218,11 +218,9 @@ pub fn record_edit(ws: &Workspace, rel: &str, before_text: Option<&str>, after_t
 
     if let Some(b) = before_text.filter(|b| !b.is_empty() && *b != after_text) {
         let b_hash = sha256_hex(b.as_bytes());
-        let need_baseline = match index.entries.last() {
-            None => true,
-            Some(last) => last.sha256 != b_hash && now.saturating_sub(last.time_ms) >= COALESCE_MS,
-        };
-        if need_baseline {
+        // An intervening edit by another tool can arrive within the coalescing
+        // window. Preserve it before starting a new run of local autosaves.
+        if index.entries.last().is_none_or(|last| last.sha256 != b_hash) {
             append_entry(&bucket, &mut index, &rel, b, "Before edit", now.saturating_sub(1))?;
             dirty = true;
         }
@@ -579,6 +577,21 @@ mod tests {
         assert!(create_snapshot(&ws, path, None).is_err());
         assert_eq!(std::fs::read_to_string(dir.join("index.json")).unwrap(), "[]");
         assert!(dir.join(format!("{}.snap", snap.id)).exists());
+    }
+
+    #[test]
+    fn rapid_autosaves_preserve_the_intervening_version_of_another_editor() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = Workspace::open(dir.path()).unwrap();
+        let path = "notes.md";
+        record_edit(&ws, path, Some("start"), "first").unwrap();
+        record_edit(&ws, path, Some("external"), "resumed").unwrap();
+        record_edit(&ws, path, Some("resumed"), "latest").unwrap();
+        let bucket = bucket_dir(&ws, path);
+        let index = load_index(&bucket, path).unwrap();
+        let texts: Vec<_> = index.entries.iter()
+            .map(|entry| String::from_utf8(verified_bytes(&bucket, entry).unwrap()).unwrap()).collect();
+        assert_eq!(texts, ["start", "first", "external", "latest"]);
     }
 
     #[test]

@@ -32,9 +32,20 @@ function paint(p: IDockviewPanel): void {
   const c = settings.config, el = p.view.content.element, f = paneZoom(p.id);
   if (!c) return;
   const vars: [string, string][] = [["--ui-scale", `calc(${(c.ui.font_size / 14) * f} * var(--eink-scale, 1))`], ["--code-size", `${c.editor.code_font_size * f}px`], ["--prose-size", `${c.editor.prose_font_size * f}px`]];
-  for (const [k, v] of vars) { if (f === 1) el.style.removeProperty(k); else el.style.setProperty(k, v); }
-  window.dispatchEvent(new CustomEvent(PANE_ZOOM_EVENT, { detail: p.id }));
-  window.dispatchEvent(new Event("resize")); // editors measure their lines again
+  // Opening an unzoomed tab inherits the window's sizes. Broadcasting a
+  // resize here would remeasure every other editor while the dock is changing.
+  let changed = false;
+  for (const [key, value] of vars) {
+    const next = f === 1 ? "" : value;
+    if (el.style.getPropertyValue(key) === next) continue;
+    if (next) el.style.setProperty(key, next);
+    else el.style.removeProperty(key);
+    changed = true;
+  }
+  if (changed) {
+    window.dispatchEvent(new CustomEvent(PANE_ZOOM_EVENT, { detail: p.id }));
+    window.dispatchEvent(new Event("resize"));
+  }
   if (p === dock?.activePanel) showActive();
 }
 

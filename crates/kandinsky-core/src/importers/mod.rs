@@ -120,10 +120,11 @@ fn normalize_target_dir(ws: &Workspace, target_dir: &str) -> Result<String> {
     if trimmed.is_empty() || trimmed == "." {
         return Ok(String::new());
     }
-    if state_dir::is_state_rel(trimmed) {
+    let normalized = ws.rel(&ws.resolve(trimmed)?);
+    if state_dir::is_state_rel(&normalized) {
         return Err(Error::BadPath(format!("cannot import into state folder: {target_dir}")));
     }
-    Ok(ws.rel(&ws.resolve(trimmed)?))
+    Ok(normalized)
 }
 
 pub(crate) fn enclosed_rel(raw: &str) -> Option<PathBuf> {
@@ -228,6 +229,22 @@ pub(crate) fn write_vault_doc(
     unreachable!()
 }
 
+// Several parts of an export can expand to the same path. A conflict here
+// must stop the import before writing a single document to the destination.
+fn stage_file(root: &Path, rel: &Path, bytes: &[u8]) -> Result<()> {
+    let dest = root.join(rel);
+    if !dest.try_exists()? {
+        return vault_write::cache::write(&dest, bytes);
+    }
+    if dest.is_file() && std::fs::read(&dest)? == bytes {
+        return Ok(());
+    }
+    Err(Error::BadRequest(format!(
+        "Two different files would import as {}. Rename one in the export and try again.",
+        rel.display()
+    )))
+}
+
 fn extract_zip_bytes(bytes: &[u8], into: &Path, depth: u8, budget: &mut ZipBudget) -> Result<()> {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| Error::BadRequest(format!("invalid zip: {e}")))?;
     budget.take_entries(z.len())?;
@@ -248,7 +265,7 @@ fn extract_zip_bytes(bytes: &[u8], into: &Path, depth: u8, budget: &mut ZipBudge
             vault_write::cache::mkdir(parent)?;
             extract_zip_bytes(&buf, parent, depth + 1, budget)?;
         } else {
-            vault_write::cache::write(&dest, &buf)?;
+            stage_file(into, &rel, &buf)?;
         }
     }
     Ok(())
@@ -338,7 +355,7 @@ pub fn import_bundle(ws: &Workspace, req: &ImportBundleRequest) -> Result<Import
         if req.files.len() == 1 && (bytes.starts_with(b"PK\x03\x04") || rel.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("zip"))) {
             extract_zip_bytes(&bytes, tmp.path(), if req.format==ImportFormat::Obsidian { 2 } else { 0 }, &mut ZipBudget::default())?;
         } else {
-            vault_write::cache::write(&tmp.path().join(rel), &bytes)?;
+            stage_file(tmp.path(), &rel, &bytes)?;
         }
     }
     run_folder_import(ws, tmp.path(), req.format, &req.target_dir)

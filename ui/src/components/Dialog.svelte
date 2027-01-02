@@ -13,6 +13,9 @@
     center?: boolean; testid?: string; children: Snippet;
   } = $props();
   let frame = $state<HTMLDivElement>();
+  // Releasing a selection or drag outside the dialog generates a click on
+  // the common ancestor (the scrim). Only dismiss a deliberate outside tap.
+  let pressedInside = false;
 
   $effect(() => closable(onclose));
   $effect(() => {
@@ -29,7 +32,9 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="scrim" class:center onclick={onclose}>
+<div class="scrim" class:center
+  onpointerdowncapture={e => { pressedInside = e.target !== e.currentTarget; }}
+  onclick={e => { if (!pressedInside && e.target === e.currentTarget) onclose(); }}>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div class="frame" role="dialog" aria-modal="true" aria-label={label} aria-describedby={descriptionId} data-testid={testid} tabindex="-1" bind:this={frame}
     onclick={(e) => e.stopPropagation()} {onkeydown}>
@@ -42,10 +47,10 @@
   .scrim.center { align-items: safe center; padding-top: 16px; }
   /* as wide as the scrim, so a content sized in % (min(1100px, 100%)) has something to measure; only the content
      takes the pointer, the rest of the row is still the scrim */
-  .frame { width: 100%; display: flex; justify-content: center; outline: none; pointer-events: none; }
+  .frame { width: 100%; display: flex; justify-content: safe center; outline: none; pointer-events: none; }
   .frame > :global(*) { pointer-events: auto; }
   .frame > :global(.dialog) { max-width: 100%; border-radius: var(--radius-lg); }
-  .frame > :global(.dialog .btn) { min-height: 32px; height: auto; overflow-wrap: anywhere; }
+  .frame > :global(.dialog .btn) { min-height: var(--action-h); height: auto; overflow-wrap: anywhere; }
   @media (any-pointer: coarse) { .frame > :global(.dialog .btn) { min-height: 44px; } }
   @media (max-width: 480px), (max-height: 480px) { .scrim, .scrim.center { padding: 10px; } }
 </style>

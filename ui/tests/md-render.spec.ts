@@ -21,6 +21,8 @@ const NOTES: Record<string, string> = {
   "mdr/indented.md": "1. A list item with minimal length $a$ (lattice)\n$$\nm_0 = 1\n$$\n    However we choose $b$ here\n\tAnd a tab with $c$\n",
   // attachments resolve by file name anywhere in the workspace, with Obsidian's |size and |center
   "mdr/deep/embeds.md": "Before\n\n![[mdr-pixel.png | center | 120]]\n\nAfter\n",
+  "mdr/figures.md": "Start\n\n![[mdr-pixel.png|First]] ^fig-a\n\n" + "A paragraph.\n\n".repeat(240) +
+    "## Final section\n\n![[mdr-pixel.png|Second]] ^fig-b\n\nThe end.\n",
   // inline and block HTML (I2ndQ, Renormalization Group, Supercond Carlos)
   "mdr/html.md": "Intro to 2<sup>nd</sup> Quantization and <u>critical point</u>.\n\n<img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAEUlEQVR4nGNocFDAihgGUgIAYUoqARogppwAAAAASUVORK5CYII=\" alt=\"inline\">\n\nEnd.\n",
   // Ultracold Atoms: a table whose last row is a long line must wrap, not hide columns
@@ -261,13 +263,28 @@ test("the note's file name shows as Obsidian's inline title", async ({ page }) =
   await expect(ed.locator(".inline-title")).toHaveValue("look");
 });
 
+test("a jump into a long note shows the local fold and keeps whole-note figure numbers", async ({ page }) => {
+  const path = "mdr/figures.md";
+  const ed = await open(page, path);
+  await expect(ed.locator(".cm-figure-caption", { hasText: "First" })).toContainText("Figure 1.");
+  const line = NOTES[path].split("\n").indexOf("The end.") + 1;
+  await page.evaluate(({ path, line }) => {
+    (window as unknown as { __kandinsky: { open(path: string, line: number): void } }).__kandinsky.open(path, line);
+  }, { path, line });
+  await expect(ed.locator(".cm-figure-caption", { hasText: "Second" })).toContainText("Figure 2.");
+  await expect(ed.locator(".cm-line", { hasText: "Final section" }).locator(".cm-h-fold")).toBeVisible();
+});
+
 test("the inline title renames the note in place: Enter renames, Esc puts the name back", async ({ page, request }) => {
   await request.put("/api/file", { headers: H, data: { path: "mdr/rename me.md", text: "Some text.\n" } });
   const ed = await open(page, "mdr/rename me.md");
   const title = ed.locator(".inline-title");
-  await title.fill("never kept");
+  const initialHeight = await title.evaluate(el => el.clientHeight);
+  await title.fill("A long title that wraps across multiple lines. ".repeat(5));
+  await expect.poll(() => title.evaluate(el => el.clientHeight)).toBeGreaterThan(initialHeight);
   await title.press("Escape");
   await expect(title).toHaveValue("rename me");
+  await expect.poll(() => title.evaluate(el => el.clientHeight)).toBe(initialHeight);
   await title.fill("renamed in place");
   await title.press("Enter");
   await expect.poll(async () => (await request.get("/api/file?path=mdr/renamed%20in%20place.md", { headers: H })).status()).toBe(200);

@@ -323,17 +323,16 @@ struct NameRanking {
     indices: std::sync::OnceLock<Vec<usize>>,
 }
 
-fn rank_names<'a>(paths: impl Iterator<Item = &'a str>, q: &str) -> Vec<usize> {
+fn rank_names<'a>(paths: impl Iterator<Item = (&'a str, &'a str)>, q: &str) -> Vec<usize> {
     let tokens: Vec<String> = q.split_whitespace().map(str::to_lowercase).collect();
     let whole = tokens.join(" ");
     let mut hits: Vec<_> = paths
         .enumerate()
-        .filter_map(|(i, rel)| {
-            let low = rel.to_lowercase();
+        .filter_map(|(i, (rel, low))| {
             if !tokens.iter().all(|t| low.contains(t.as_str())) {
                 return None;
             }
-            let base = low.rsplit('/').next().unwrap_or(&low);
+            let base = low.rsplit('/').next().unwrap_or(low);
             let stem = base.rsplit_once('.').map_or(base, |(s, _)| s);
             let rank = name_rank(stem, base, &tokens, &whole);
             // then notes before other files, then the shorter name, then the path
@@ -353,7 +352,7 @@ fn match_names<'p>(
         if last.as_ref().is_some_and(|r| r.query != q) { *last = None; }
         last.get_or_insert_with(|| std::sync::Arc::new(NameRanking { query: q.to_string(), indices: Default::default() })).clone()
     };
-    let hits = ranking.indices.get_or_init(|| rank_names(walked.iter().map(|f| f.rel.as_str()), q));
+    let hits = ranking.indices.get_or_init(|| rank_names(walked.names(), q));
     // Apply exclusions and resolve companions per request, before capping the results.
     // one hit per thing: a PDF's ink, a mail's attachment, a hidden note are their thing's hit (companion::thing_of)
     let mut seen = std::collections::HashSet::new();
@@ -1281,10 +1280,12 @@ mod tests {
     #[test]
     fn a_name_that_is_the_query_leads() {
         let paths = ["a/Report draft 2.md", "notes/projects/Report.md", "x/reports/old.md", "Reporting.pdf", "y/Quarterly report.md", "Report.pdf"];
-        let got: Vec<_> = rank_names(paths.iter().copied(), "report").into_iter().map(|i| paths[i]).collect();
+        let low = paths.map(str::to_lowercase);
+        let got: Vec<_> = rank_names(paths.into_iter().zip(low.iter().map(String::as_str)), "report").into_iter().map(|i| paths[i]).collect();
         assert_eq!(got, ["notes/projects/Report.md", "Report.pdf", "a/Report draft 2.md", "Reporting.pdf", "y/Quarterly report.md", "x/reports/old.md"]);
         let paths = ["a/xcl dmx.md", "b/Cluster DMFT.md"];
-        let words: Vec<_> = rank_names(paths.iter().copied(), "cl dm").into_iter().map(|i| paths[i]).collect();
+        let low = paths.map(str::to_lowercase);
+        let words: Vec<_> = rank_names(paths.into_iter().zip(low.iter().map(String::as_str)), "cl dm").into_iter().map(|i| paths[i]).collect();
         assert_eq!(words, ["b/Cluster DMFT.md", "a/xcl dmx.md"], "word starts before letters inside words");
     }
 

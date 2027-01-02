@@ -52,7 +52,7 @@
   import { copyPath } from "../lib/tabs.svelte";
   import { phone } from "../lib/phone.svelte";
   import { nativeShell } from "../lib/native-shell.svelte";
-  import { frontmatterOf } from "../lib/property-model";
+  import { frontmatterSpan, parseYaml } from "../lib/property-model";
   import { noteViewFor, shownAsNote } from "../lib/note-views.svelte";
   import type { LiveNote } from "../lib/note-live";
   import { hostOf, mirrorState, signInToMirror, type MirrorState } from "../lib/mirror";
@@ -233,7 +233,7 @@
   // the offered template. Only the revision identifies that exact disk copy.
   const sameRevision = (file: { text: string; tag: string }) =>
     revision && file.tag ? file.tag === revision : lf(file.text) === saved;
-  const current = () => ed?.view.state.doc.toString() ?? saved;
+  const current = () => ed?.text() ?? saved;
   const markDirty = (text = current()) => {
     setDirty(panel.id, text !== saved);
     if (text === saved && !conflict) saveFailure = "";
@@ -577,7 +577,11 @@
 
   // a note a plugin draws its own way (a mail note as the mail): drawn over the editor, which stays loaded underneath
   const devMode = $derived(Boolean(settings.config?.developer_mode));
-  const noteProps = $derived(isMarkdown(path) && status === "ready" ? frontmatterOf(docText)?.data : null);
+  // Most edits leave the YAML unchanged. Parse it once for the initial lock,
+  // the cover and the page properties, then only when the header changes.
+  const yaml = $derived(isMarkdown(path) ? frontmatterSpan(docText)?.yaml : undefined);
+  const pageData = $derived(yaml === undefined ? null : parseYaml(yaml));
+  const noteProps = $derived(status === "ready" ? pageData : null);
   const isFullWidth = $derived(isMarkdown(path) ? (localFullWidth ?? (noteProps?.width === "full")) : Boolean(localFullWidth));
   const lockedValue = (value: unknown) => String(value ?? "").toLowerCase() === "true";
   const isPageLocked = $derived(lockedValue(noteProps?.locked));
@@ -957,7 +961,7 @@
       docText = text;
       // A link or search result can request a line while this tab wakes up or its file is still loading.
       const { line } = currentPaneSpec(panel.id, spec);
-      appliedLock = isMarkdown(path) && lockedValue(frontmatterOf(text)?.data?.locked);
+      appliedLock = lockedValue(pageData?.locked);
       ed = createEditor({
         parent: host,
         doc: text,
@@ -994,7 +998,7 @@
         heroSlot.className = "cm-note-hero-slot";
         ed.view.scrollDOM.prepend(heroSlot);
         heroInst = mount(NoteHero, { target: heroSlot, props: heroProps });
-        requestAnimationFrame(() => ed?.view.requestMeasure());
+        ed.view.requestMeasure(); // share CodeMirror's first pending measurement
       }
       status = "ready";
       void refreshGitGutter(ed.view, path);
@@ -1019,7 +1023,7 @@
         savedRevision: () => revision,
         park: async () => { if (!trashed && autosave()) await save(); else if (!trashed && current() !== saved) parked = true; },
         vimMode: () => ed?.vimMode() ?? "",
-        snapshot: () => ({ text: ed?.view.state.doc.toString() ?? "", ranges: ed?.view.state.selection.ranges.map((r) => ({ from: r.from, to: r.to })) ?? [] }),
+        snapshot: () => ({ text: ed?.text() ?? "", ranges: ed?.view.state.selection.ranges.map((r) => ({ from: r.from, to: r.to })) ?? [] }),
         showProblems: () => (ed?.problems() ? openLintPanel(ed.view) : false),
         symbols: () => (ed ? workspaceSymbols(ed.view) : false),
         toggleBlame: async () => {
@@ -1128,7 +1132,7 @@
         app.vimMode = ed.vimMode();
         app.problems = ed.problems();
         if (!inPhoneApp()) requestAnimationFrame(() => {
-          if (!disposed && panel.isActive && !navigating(document.activeElement)) ed?.view.focus();
+          if (!disposed && panel.isActive && ed && !ed.view.hasFocus && !navigating(document.activeElement)) ed.view.focus();
         });
       }
     });

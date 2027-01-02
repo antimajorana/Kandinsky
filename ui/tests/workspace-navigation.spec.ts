@@ -63,6 +63,34 @@ test("the sidebar opens files directly and filters secondary tools with the keyb
   await expect(page.locator('[data-tool="vault"]')).toBeVisible();
 });
 
+test("rail menus keep their keyboard anchor and the focused command in a short window", async ({ page }) => {
+  await page.setViewportSize({ width: 1060, height: 430 });
+  await start(page);
+  const rail = page.getByRole("navigation", { name: "Primary" });
+  const home = rail.getByRole("button", { name: "Home", exact: true });
+  await home.press("Shift+F10");
+  await expect(page.getByRole("menuitem", { name: "Move later" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(home).toBeFocused();
+  const tools = rail.getByRole("button", { name: "More tools" });
+  await tools.press("ArrowDown");
+  const menu = page.getByRole("menu", { name: "More tools" });
+  const input = menu.getByRole("searchbox");
+  const rows = menu.getByRole("menuitem");
+  await input.press("ArrowUp");
+  await expect(rows.last()).toBeFocused();
+  await page.setViewportSize({ width: 980, height: 330 });
+  await expect(rows.last()).toBeInViewport({ ratio: 1 });
+  await expect(input).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Home");
+  await expect(rows.first()).toBeFocused();
+  await expect(rows.first()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("/");
+  await expect(input).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(tools).toBeFocused();
+});
+
 test("one visible order survives reload, narrow windows and a return to desktop", async ({ page }) => {
   const before = await config(page);
   try {

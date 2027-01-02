@@ -22,10 +22,11 @@ html.phone nav.crumbs .seg { min-height: 44px; }
 html.phone .changed-row, html.phone nav.side .item { min-height: 44px; }
 html.phone .field input:not([type="checkbox"]):not([type="radio"]), html.phone .field select { min-height: 40px; }
 /* The one on/off switch (`<button class="switch" role="switch" aria-checked><span></span></button>`), wherever it is */
-button.switch { flex: none; width: 38px; height: 22px; padding: 0; border: 0; border-radius: 11px; background: var(--border-strong); position: relative; cursor: pointer; transition: background .15s; }
+button.switch { flex: none; width: 38px; height: 22px; padding: 0; border: 0; border-radius: 11px; background: var(--switch-track); position: relative; cursor: pointer; transition: background .15s; }
 button.switch span { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--bg); transition: transform .15s; box-shadow: var(--shadow-sm); }
 button.switch.on { background: var(--accent); }
 button.switch.on span { transform: translateX(16px); }
+button.switch:enabled::before { content: ""; position: absolute; inset: -2px 0; }
 button.switch:disabled { opacity: .4; cursor: default; }
 html.phone button.switch { transform: scale(1.5); margin: 6px 10px; }
 html.phone button.link, html.phone .tools > button.tool { min-height: 40px; }
@@ -65,7 +66,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 .4em; height: 1.55em; 
    24 px all the same: an invisible ::before around it (::after is the tooltip's on .tipped), the layout untouched. */
 .icon-btn.small-btn { flex: none; width: 20px; height: 20px; position: relative; }
 .icon-btn.small-btn::before { content: ""; position: absolute; inset: -2px; }
-.btn { height: 28px; padding: 0 12px; border-radius: var(--radius-sm); font-size: calc(12.5px * var(--ui-scale, 1)); font-weight: 500; transition: background .12s, border-color .12s; }
+.btn { min-height: var(--control-h); padding: 0 12px; border-radius: var(--radius-sm); font-size: calc(12.5px * var(--ui-scale, 1)); font-weight: 500; transition: background .12s, border-color .12s; }
 /* Quiet actions need a visible affordance on focus and hover. Let component
    styles, including destructive and selected states, take precedence. */
 :where(button.btn:enabled:not(.primary)):is(:hover, :focus-visible) { background-color: var(--bg-hover); }

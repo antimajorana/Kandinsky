@@ -73,6 +73,9 @@ test("the Library tile stays when References is switched off", async ({ page, re
     await page.goto("/");
     await page.getByText("Finish the GW notes.").waitFor();
     await expect(page.getByTestId("apps").locator('.app[aria-label="Library"]')).toBeVisible();
+    const commands = await page.evaluate(() => (window as any).__kandinsky.commands() as {id: string, title: string}[]);
+    expect(commands.filter(c => c.id.startsWith("ui.papers."))).toEqual([]);
+    expect(commands.find(c => c.id === "ui.library")?.title).toBe("Open Library");
   } finally {
     const back = await cfg(request);
     back.plugins.off = was;

@@ -468,6 +468,66 @@ function titleInput(
   h.dir = "auto";
   h.value = name;
   h.rows = 1;
+  // Native sizing follows wrapping and font changes without an extra
+  // resize observer or a synchronous layout on every title keystroke.
+  const nativeSizing = CSS.supports("field-sizing", "content");
+  if (nativeSizing) h.style.setProperty("field-sizing", "content");
+  const fit = nativeSizing ? null : fitTitleFallback(h, viewRef, titleCleanups);
+  h.addEventListener("input", () => {
+    h.value = h.value.replace(/[\r\n]+/g, " ");
+    fit?.();
+  });
+  h.spellcheck = false;
+  h.setAttribute("aria-label", "The note's name: type to rename it");
+  h.title = "The note's name: type here and press Enter to rename it";
+  let done = false;
+  const reset = () => { h.value = name; fit?.(); };
+  const commit = () => {
+    if (done) return;
+    done = true;
+    if (h.value.trim() && h.value.trim() !== name) void renameTo(path, h.value).then((ok) => { if (!ok) reset(); });
+    else reset();
+  };
+  h.addEventListener("focus", () => { done = false; });
+  h.addEventListener("keydown", (e) => {
+    e.stopPropagation(); // the app's keys (vim, shortcuts) stay out of the field
+    if (e.key === "Enter") { e.preventDefault(); commit(); h.blur(); }
+    else if (e.key === "Escape") { e.preventDefault(); done = true; reset(); h.blur(); }
+  });
+  h.addEventListener("blur", commit);
+  if (!glyph) return h;
+  const wrap = document.createElement("div");
+  wrap.className = "inline-title-wrap";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "page-emblem";
+  btn.textContent = glyph;
+  btn.title = "Change page icon";
+  btn.setAttribute("aria-label", "Change page icon");
+  btn.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = btn.getBoundingClientRect();
+    (viewRef?.view?.dom ?? btn).dispatchEvent(
+      new CustomEvent("kandinsky-icon-picker", {
+        bubbles: true,
+        detail: { x: rect.left, y: rect.bottom + 6, el: btn },
+      }),
+    );
+  });
+  wrap.append(btn, h);
+  return wrap;
+}
+
+function fitTitleFallback(
+  h: HTMLTextAreaElement,
+  viewRef?: { view: EditorView | null },
+  titleCleanups?: Set<() => void>,
+): () => void {
   let raf = 0;
   let lastH = "";
   let cleaned = false;
@@ -515,10 +575,6 @@ function titleInput(
       fitNow();
     });
   };
-  h.addEventListener("input", () => {
-    h.value = h.value.replace(/[\r\n]+/g, " ");
-    fitNow();
-  }); // a name has no line breaks (a paste)
   if (typeof ResizeObserver !== "undefined") {
     ro = new ResizeObserver(scheduleFit);
     ro.observe(h); // attached, and at each new width
@@ -538,47 +594,5 @@ function titleInput(
       mo.observe(contentDom, { childList: true });
     }
   });
-  h.spellcheck = false;
-  h.setAttribute("aria-label", "The note's name: type to rename it");
-  h.title = "The note's name: type here and press Enter to rename it";
-  let done = false;
-  const commit = () => {
-    if (done) return;
-    done = true;
-    if (h.value.trim() && h.value.trim() !== name) void renameTo(path, h.value).then((ok) => { if (!ok) h.value = name; });
-    else h.value = name;
-  };
-  h.addEventListener("focus", () => { done = false; });
-  h.addEventListener("keydown", (e) => {
-    e.stopPropagation(); // the app's keys (vim, shortcuts) stay out of the field
-    if (e.key === "Enter") { e.preventDefault(); commit(); h.blur(); }
-    else if (e.key === "Escape") { e.preventDefault(); done = true; h.value = name; h.blur(); }
-  });
-  h.addEventListener("blur", commit);
-  if (!glyph) return h;
-  const wrap = document.createElement("div");
-  wrap.className = "inline-title-wrap";
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "page-emblem";
-  btn.textContent = glyph;
-  btn.title = "Change page icon";
-  btn.setAttribute("aria-label", "Change page icon");
-  btn.addEventListener("mousedown", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-  });
-  btn.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const rect = btn.getBoundingClientRect();
-    (viewRef?.view?.dom ?? btn).dispatchEvent(
-      new CustomEvent("kandinsky-icon-picker", {
-        bubbles: true,
-        detail: { x: rect.left, y: rect.bottom + 6, el: btn },
-      }),
-    );
-  });
-  wrap.append(btn, h);
-  return wrap;
+  return fitNow;
 }
