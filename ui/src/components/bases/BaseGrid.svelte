@@ -15,7 +15,7 @@
   import CellValue from "./CellValue.svelte";
   import CellEditor from "./CellEditor.svelte";
   import CellFormatting from "./CellFormatting.svelte";
-  import { below, type MenuAt } from "../../lib/menu";
+  import { buttonMenu, menuButtonKey, type MenuAt } from "../../lib/menu";
   import { openPath } from "../../lib/dock";
   import { shownName } from "../../lib/paths";
   import { reorder } from "../../lib/base-drag";
@@ -53,7 +53,7 @@
     kindOf: (id: string) => PropertyKind;
     /** the properties the "+" column offers */
     others: { id: string; label: string }[];
-    onedit: (e: ViewEdit) => void;
+    onedit: (e: ViewEdit) => Promise<void>;
     ondisplay: (e: GridStyleEdit) => void;
     onwrite: (path: string, key: string, value: unknown) => void;
     onpaste: (rows: BaseEditRow[]) => void;
@@ -68,7 +68,7 @@
   let dialog = $state<{ column: string; label: string } | null>(null);
   let relDialog = $state<{ column: string; label: string; current: string } | null>(null);
   let relInputVal = $state("");
-  let editing = $state<{ path: string; col: number } | null>(null);
+  let editing = $state<{ path: string; column: string } | null>(null);
   let formatting = $state<{ column: string; label: string } | null>(null);
   const focusRelInput = (el: HTMLInputElement) => { void tick().then(() => { el.focus(); el.select(); }); };
   function openRelDialog(c: BaseView["columns"][number]) {
@@ -78,35 +78,61 @@
 
   // --- columns: width, order, menu -----------------------------------------------------------------------------------
   const MIN = 60;
-  let live = $state<Record<string, number>>({}); // a width being dragged, before it is saved
+  const MAX = 4096;
+  const clampWidth = (w: number) => Math.min(MAX, Math.max(MIN, Math.round(w)));
+  let live = $state.raw<Record<string, number>>({});
+  const defaultWidth = (id: string) => id === "file.name" ? 240 : 160;
   // every column has a width (fixed layout: a long value never pushes the others); the "+" column takes what is left
-  const widthOf = (c: BaseView["columns"][number]) => live[c.id] ?? c.width ?? (c.id === "file.name" ? 240 : 160);
+  const widthOf = (c: BaseView["columns"][number]) => live[c.id] ?? c.width ?? defaultWidth(c.id);
   const total = $derived(view.columns.reduce((n, c) => n + widthOf(c), 0) + 36);
+  function clearWidth(id: string) {
+    const { [id]: _, ...rest } = live;
+    live = rest;
+  }
+  async function saveWidth(id: string, width: number | null) {
+    const target = width ?? defaultWidth(id);
+    live = { ...live, [id]: target };
+    try { await onedit({ op: "width", column: id, width }); }
+    finally {
+      // A failed write must also fall back to the loaded size. Keep newer edits.
+      if (live[id] === target) clearWidth(id);
+    }
+  }
+  function resizeKey(e: KeyboardEvent, c: BaseView["columns"][number]) {
+    if (e.altKey || e.ctrlKey || e.metaKey || !["ArrowLeft", "ArrowRight", "Enter", "Home"].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === "Enter" || e.key === "Home") { if (!e.repeat) void saveWidth(c.id, null); return; }
+    const step = (e.shiftKey ? 1 : 10) * (e.key === "ArrowRight" ? 1 : -1);
+    const width = clampWidth(widthOf(c) + step);
+    if (width !== widthOf(c)) void saveWidth(c.id, width);
+  }
   function resize(e: PointerEvent, id: string) {
+    if (!e.isPrimary || e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     const th = (e.currentTarget as HTMLElement).parentElement!;
     const start = e.clientX, from = th.getBoundingClientRect().width;
     const handle = e.currentTarget as HTMLElement;
     handle.setPointerCapture(e.pointerId);
-    const moveTo = (ev: PointerEvent) => { live = { ...live, [id]: Math.max(MIN, Math.round(from + ev.clientX - start)) }; };
+    const moveTo = (ev: PointerEvent) => {
+      if (ev.pointerId === e.pointerId) live = { ...live, [id]: clampWidth(from + ev.clientX - start) };
+    };
     // a cancelled or lost capture (touch scroll, the header re-rendered) ends the drag too, so no listener is left behind
     const ends = ["pointerup", "pointercancel", "lostpointercapture"] as const;
     let ended = false;
-    const up = () => {
-      if (ended) return;
+    const up = (ev: PointerEvent) => {
+      if (ended || ev.pointerId !== e.pointerId) return;
       ended = true;
       handle.removeEventListener("pointermove", moveTo);
       for (const t of ends) handle.removeEventListener(t, up);
-      const w = live[id];
-      if (w !== undefined && Math.abs(w - from) >= 2) onedit({ op: "width", column: id, width: w });
-      else { const { [id]: _, ...rest } = live; live = rest; }
+      const w = clampWidth(from + ev.clientX - start);
+      if (ev.type === "pointerup" && Math.abs(ev.clientX - start) >= 2) void saveWidth(id, w);
+      else clearWidth(id);
     };
     handle.addEventListener("pointermove", moveTo);
     for (const t of ends) handle.addEventListener(t, up);
   }
-  // a saved width replaces the dragged one once the view comes back with it
-  $effect(() => { for (const c of view.columns) if (live[c.id] !== undefined && c.width === live[c.id]) { const { [c.id]: _, ...rest } = live; live = rest; } });
 
   let dragCol = $state<number | null>(null);
   let overCol = $state<number | null>(null);
@@ -126,6 +152,13 @@
   });
   const frozenStyle = (i: number) => i < frozenLeft.length ? `${frozenLeft[i]}px` : undefined;
   const move = (from: number, to: number) => { if (to >= 0 && to < ids.length && from !== to) onedit({ op: "order", columns: reorder(ids, from, to) }); };
+  function headerKey(e: KeyboardEvent, i: number) {
+    if (e.altKey && e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      e.preventDefault();
+      e.stopPropagation();
+      move(i, i + (e.key === "ArrowRight" ? 1 : -1));
+    } else menuButtonKey(e);
+  }
   const sortedBy = (id: string) => view.sort[0]?.property === id ? view.sort[0].direction : null;
 
   function formatMenu(anchor: HTMLElement, c: BaseView["columns"][number]) {
@@ -178,8 +211,8 @@
         ? `Currency (${c.currency ?? "€"})`
         : (COLUMN_FORMAT_CHOICES.find((f) => f.value === c.format)?.label ?? c.format);
     items.push("sep",
-      { label: "Move left", icon: "arrow-left", disabled: i === 0, run: () => move(i, i - 1) },
-      { label: "Move right", icon: "arrow-right", disabled: i === ids.length - 1, run: () => move(i, i + 1) },
+      { label: "Move left", icon: "arrow-left", hint: "Alt+Shift+←", disabled: i === 0, run: () => move(i, i - 1) },
+      { label: "Move right", icon: "arrow-right", hint: "Alt+Shift+→", disabled: i === ids.length - 1, run: () => move(i, i + 1) },
       { label: "Rename…", icon: "edit", run: () => (dialog = { column: c.id, label: c.label }) });
     if (c.id !== "file.name") items.push({ label: "Display format…", icon: "sliders", detail: fmtDetail, run: () => formatMenu(anchor, c) });
     const rule = rules.get(c.id);
@@ -208,7 +241,7 @@
         });
       }
     }
-    if (c.width) items.push({ label: "Reset the width", icon: "refresh", run: () => onedit({ op: "width", column: c.id, width: null }) });
+    if (c.width) items.push({ label: "Reset the width", icon: "refresh", run: () => saveWidth(c.id, null) });
     if (c.rollup) {
       items.push(
         "sep",
@@ -226,10 +259,10 @@
       );
     }
     items.push("sep", { label: `Hide “${c.label}”`, icon: "eye", disabled: ids.length === 1, run: () => onedit({ op: "hide", column: c.id }) });
-    menu = below(e, items);
+    menu = buttonMenu(e, c.label, items);
   }
   function addColumnMenu(e: MouseEvent) {
-    menu = below(e, others.length ? others.map((p) => ({ label: p.label, detail: p.label !== p.id ? p.id : undefined, run: () => onedit({ op: "show", column: p.id }) })) : [{ label: "Every property is shown", disabled: true, run: () => {} }]);
+    menu = buttonMenu(e, "Add column", others.length ? others.map((p) => ({ label: p.label, detail: p.label !== p.id ? p.id : undefined, run: () => onedit({ op: "show", column: p.id }) })) : [{ label: "Every property is shown", disabled: true, run: () => {} }]);
   }
 
   // --- summaries (the footer) ----------------------------------------------------------------------------------------
@@ -258,7 +291,7 @@
   function summaryMenu(e: MouseEvent, c: BaseView["columns"][number]) {
     const items: MenuItem[] = summariesFor(c.id).map((kind) => ({ label: kind, icon: c.summary?.kind === kind ? "check" as const : undefined, run: () => onedit({ op: "summary", column: c.id, summary: kind }) }));
     if (c.summary) items.push("sep", { label: "No summary", icon: "close", run: () => onedit({ op: "summary", column: c.id, summary: null }) });
-    menu = below(e, items);
+    menu = buttonMenu(e, `Summary of ${c.label}`, items);
   }
   const normCol = (s: string) => s.replace(/^note\./, "");
   function specForCol(col?: { id: string; key?: string | null } | null): PropertySpec | undefined {
@@ -408,13 +441,25 @@
     if (!editable(r, i)) return;
     const key = view.columns[i].key!;
     if (cellKind(r, i) === "bool") { onwrite(r.path, key, r.values[i] !== true); return; }
-    editing = { path: r.path, col: i };
+    editing = { path: r.path, column: view.columns[i].id };
   }
-  const isEditing = (r: BaseRow, i: number) => editing?.path === r.path && editing.col === i;
+  const isEditing = (r: BaseRow, i: number) => editing?.path === r.path && editing.column === view.columns[i].id;
   /** Closing the editor by a key (Enter, Escape) gives the focus back to its cell; a click elsewhere keeps it there. */
-  function closeEditor() {
+  function closeEditor(step = 0) {
     const cell = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("td.editing");
+    const point = step && editing ? pointOf(editing) : undefined;
     editing = null;
+    if (point) {
+      const count = ids.length;
+      const at = point.row * count + point.col;
+      for (let k = at + step; k >= 0 && k < tableRows.length * count; k += step) {
+        const row = Math.floor(k / count), col = k % count;
+        if (!editable(tableRows[row], col)) continue;
+        select({ path: tableRows[row].path, column: ids[col] });
+        void focusCell(row, col);
+        return;
+      }
+    }
     if (cell) void tick().then(() => cell.focus());
   }
   const asBool = (c: BaseCell): BaseCell => (c.t === "null" ? { t: "bool", value: false } : c);
@@ -446,14 +491,37 @@
   type Address = { path: string; column: string };
   type Point = { row: number; col: number };
   let cursor = $state<Address>(), anchor = $state<Address>();
-  const tableRows = $derived(lines.flatMap(l => l.kind === "row" ? [l.r] : []));
-  const rowIndices = $derived(new Map(tableRows.map((r, i) => [r.path, i])));
-  const lineIndices = $derived(new Map(lines.flatMap((l, i) => l.kind === "row" ? [[l.r.path, i] as const] : [])));
+  const { tableRows, rowIndices, rowLines } = $derived.by(() => {
+    const tableRows: BaseRow[] = [], rowLines: number[] = [];
+    const rowIndices = new Map<string, number>();
+    lines.forEach((line, i) => {
+      if (line.kind !== "row") return;
+      rowIndices.set(line.r.path, tableRows.length);
+      tableRows.push(line.r);
+      rowLines.push(i);
+    });
+    return { tableRows, rowIndices, rowLines };
+  });
+  const rowCount = $derived(Math.max(lines.length, 1) + 2); // header, data (or empty message), summaries
+  // Removing a focused input need not fire blur. Commit before the window
+  // unmounts its row, and never resurrect a stale editor on the return scroll.
+  $effect.pre(() => {
+    if (!editing) return;
+    const point = pointOf(editing);
+    if (point && rowLines[point.row] >= first && rowLines[point.row] < last) return;
+    const el = document.activeElement;
+    if (point && el instanceof HTMLElement && scroller?.contains(el) && el.closest("td.editing")) el.blur();
+    editing = null;
+  });
   const formFields = $derived(new Map(form.map(f => [f.key, f])));
   const activeCell = $derived(pointOf(cursor));
-  const firstVisible = $derived(lines.slice(first, last).find(l => l.kind === "row")?.r.path);
-  const tabCell = $derived(cursor && activeCell && (lineIndices.get(cursor.path) ?? -1) >= first &&
-    (lineIndices.get(cursor.path) ?? -1) < last ? cursor : { path: firstVisible, column: ids[0] });
+  const tabCell = $derived.by(() => {
+    const top = Math.max(first, Math.floor(win.top / win.rowH));
+    const bottom = Math.min(last, top + Math.max(1, Math.ceil(win.height / win.rowH) - 2));
+    if (cursor && activeCell && rowLines[activeCell.row] >= top && rowLines[activeCell.row] < bottom) return cursor;
+    const visible = lines.slice(top, bottom).find(l => l.kind === "row") ?? lines.slice(first, last).find(l => l.kind === "row");
+    return { path: visible?.r.path, column: ids[0] };
+  });
   const rectangle = $derived(activeCell ? bounds(activeCell, pointOf(anchor) ?? activeCell) : undefined);
 
   function pointOf(address?: Address): Point | undefined {
@@ -478,7 +546,7 @@
   }
   async function focusCell(row: number, col: number) {
     if (!scroller) return;
-    const line = lineIndices.get(tableRows[row].path)!;
+    const line = rowLines[row];
     const head = scroller.querySelector("thead")?.offsetHeight ?? win.rowH;
     const foot = scroller.querySelector("tfoot")?.offsetHeight ?? win.rowH;
     const top = line * win.rowH;
@@ -506,8 +574,18 @@
     else activate(r, i);
   }
   function cellKey(e: KeyboardEvent, r: BaseRow, i: number) {
-    if (e.target !== e.currentTarget || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || isEditing(r, i)) return;
+    if (e.target !== e.currentTarget || e.isComposing || e.altKey || isEditing(r, i)) return;
     const here = { path: r.path, column: ids[i] };
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      e.stopPropagation();
+      anchor = { path: tableRows[0].path, column: ids[0] };
+      cursor = { path: tableRows[tableRows.length - 1].path, column: ids[ids.length - 1] };
+      void focusCell(tableRows.length - 1, ids.length - 1);
+      return;
+    }
+    if (ctrl && !["Home", "End", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
     if (e.key === "Enter" || e.key === "F2") {
       e.preventDefault();
       select(here);
@@ -521,7 +599,10 @@
     }
     const row = rowIndices.get(r.path)!;
     const page = Math.max(1, Math.floor(win.height / win.rowH) - 2);
-    const moves: Record<string, [number, number]> = {
+    const moves: Record<string, [number, number]> = ctrl ? {
+      ArrowDown: [tableRows.length - 1, i], ArrowUp: [0, i], ArrowRight: [row, ids.length - 1], ArrowLeft: [row, 0],
+      Home: [0, 0], End: [tableRows.length - 1, ids.length - 1],
+    } : {
       ArrowDown: [row + 1, i], ArrowUp: [row - 1, i], ArrowRight: [row, i + 1], ArrowLeft: [row, i - 1],
       Home: [row, 0], End: [row, ids.length - 1], PageUp: [row - page, i], PageDown: [row + page, i],
     };
@@ -530,6 +611,7 @@
     const nextRow = Math.max(0, Math.min(tableRows.length - 1, targetRow));
     const nextCol = Math.max(0, Math.min(ids.length - 1, targetCol));
     e.preventDefault();
+    e.stopPropagation();
     select({ path: tableRows[nextRow].path, column: ids[nextCol] }, e.shiftKey, here);
     void focusCell(nextRow, nextCol);
   }
@@ -582,28 +664,32 @@
 </script>
 
 <div class="scroll" bind:this={scroller} bind:clientWidth={scrollerWidth}>
-  <table role="grid" aria-label={view.name} aria-multiselectable="true" style:width="max(100%, {total}px)">
+  <table role="grid" aria-label={view.name} aria-rowcount={rowCount} aria-multiselectable="true" style:width="max(100%, {total}px)">
     <colgroup>
       {#each view.columns as c (c.id)}<col style:width="{widthOf(c)}px" />{/each}
       <col />
     </colgroup>
     <thead>
-      <tr>
+      <tr aria-rowindex="1">
         {#each view.columns as c, i (c.id)}
           {@const dir = sortedBy(c.id)}
-          <th class:over={overCol === i && dragCol !== i} class:dragging={dragCol === i}
+          <th scope="col" aria-sort={dir === "ASC" ? "ascending" : dir === "DESC" ? "descending" : undefined}
+            class:over={overCol === i && dragCol !== i} class:dragging={dragCol === i}
             class:frozen={i < frozenLeft.length} class:freeze-edge={i + 1 === frozenLeft.length} style:left={frozenStyle(i)}
             ondragover={(e) => { if (dragCol !== null) { e.preventDefault(); overCol = i; } }}
             ondrop={(e) => { e.preventDefault(); if (dragCol !== null) move(dragCol, i); dragCol = overCol = null; }}>
             <!-- the label drags, not the whole header: its edge is the resize handle -->
-            <button type="button" class="head" draggable="true"
+            <button type="button" class="head" draggable="true" aria-haspopup="menu" aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight" onkeydown={(e) => headerKey(e, i)}
               ondragstart={(e) => { dragCol = i; e.dataTransfer?.setData("text/plain", c.id); }} ondragend={() => (dragCol = overCol = null)} onclick={(e) => headerMenu(e, i)} oncontextmenu={(e) => { e.preventDefault(); headerMenu(e, i); }} title="{c.label}: sort, rename, hide (drag to move)">
               {#if c.rollup}<span class="head-meta" title="Rollup: {c.rollup.relation} → {c.rollup.property} ({c.rollup.summary ?? 'Values'})"><Icon name="sigma" size={11} /></span>{:else if c.back_relation}<span class="head-meta rel" title="Bidirectional relation: ⇄ {c.back_relation}"><Icon name="link" size={11} /></span>{/if}
               <span class="label">{c.label}</span>
               {#if dir}<Icon name={dir === "ASC" ? "arrow-up" : "arrow-down"} size={11} />{/if}
             </button>
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <span class="resize" title="Drag to resize" onpointerdown={(e) => resize(e, c.id)} ondblclick={() => onedit({ op: "width", column: c.id, width: null })}></span>
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (adjustable separator) -->
+            <span class="resize" title="Drag or use ← and → to resize. Hold Shift for 1 px. Enter resets."
+              role="separator" aria-orientation="vertical" aria-label="Resize {c.label}" tabindex="0"
+              aria-valuenow={widthOf(c)} aria-valuetext="{widthOf(c)} pixels" aria-valuemin={Math.min(MIN, widthOf(c))} aria-valuemax={Math.max(MAX, widthOf(c))}
+              onkeydown={(e) => resizeKey(e, c)} onpointerdown={(e) => resize(e, c.id)} ondblclick={() => saveWidth(c.id, null)}></span>
           </th>
         {/each}
         <th class="add-col"><button type="button" onclick={addColumnMenu} title="Show another property as a column" aria-label="Add column"><Icon name="plus" size={12} /></button></th>
@@ -611,10 +697,10 @@
     </thead>
     <tbody>
       {#if first}<tr class="pad" aria-hidden="true"><td colspan={view.columns.length + 1} style:height="{first * win.rowH}px"></td></tr>{/if}
-      {#each lines.slice(first, last) as l (l.kind === "row" ? l.r.path : `group:${l.title}`)}
+      {#each lines.slice(first, last) as l, offset (l.kind === "row" ? l.r.path : `group:${l.title}`)}
       {#if l.kind === "group"}
         {@const tone = groupTone(l.title)}
-        <tr class="group" class:collapsed={l.collapsed}>
+        <tr aria-rowindex={first + offset + 2} class="group" class:collapsed={l.collapsed}>
           <td colspan={view.columns.length + 1}>
             <button type="button" class="g-toggle" aria-expanded={!l.collapsed} onclick={() => toggleGroup(l.title)}>
               <span class="g-caret" aria-hidden="true">{l.collapsed ? "▸" : "▾"}</span>
@@ -630,8 +716,8 @@
         </tr>
       {:else}
         {@const r = l.r}
-        <tr class:lit={lit(r.path)} data-preview-path={r.path} onmouseenter={() => hoverIn(r.path)} onmouseleave={hoverOut}>
-          {#each r.cells as c, i (i)}
+        <tr aria-rowindex={first + offset + 2} class:lit={lit(r.path)} data-preview-path={r.path} onmouseenter={() => hoverIn(r.path)} onmouseleave={hoverOut}>
+          {#each r.cells as c, i (view.columns[i].id)}
             {@const col = view.columns[i]}
             {@const colSpec = specForCol(col)}
             {@const fmt = effectiveColumnFormat(col, c, colSpec)}
@@ -680,11 +766,11 @@
       {/each}
       {#if last < lines.length}<tr class="pad" aria-hidden="true"><td colspan={view.columns.length + 1} style:height="{(lines.length - last) * win.rowH}px"></td></tr>{/if}
       {#if !view.rows.length}
-        <tr class="empty-row"><td class="empty" colspan={view.columns.length + 1}>No notes match this view. Add a row or adjust the filters.</td></tr>
+        <tr aria-rowindex="2" class="empty-row"><td class="empty" colspan={view.columns.length + 1}>No notes match this view. Add a row or adjust the filters.</td></tr>
       {/if}
     </tbody>
     <tfoot>
-      <tr>
+      <tr aria-rowindex={rowCount}>
         {#each view.columns as c, i (c.id)}
           <td class:frozen={i < frozenLeft.length} class:freeze-edge={i + 1 === frozenLeft.length} style:left={frozenStyle(i)}><button type="button" class="sum" class:set={!!c.summary} class:left={!isNumericColumn(c.id) || effectiveColumnFormat(c) === "progress"} onclick={(e) => summaryMenu(e, c)} title="Summary of “{c.label}”" aria-label="Summary of {c.label}">
             {#if c.summary}<span class="sum-kind">{c.summary.kind}</span><span class="sum-val">{#if c.summary.value}<CellValue cell={{ t: "text", value: c.summary.value }} />{:else}—{/if}</span>{:else}<span class="sum-kind">Summarize</span>{/if}
@@ -696,7 +782,7 @@
   </table>
 </div>
 
-{#if menu}<ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />{/if}
+{#if menu}<ContextMenu {...menu} focusTriggerOnSelect onclose={() => (menu = null)} />{/if}
 {#if dialog}
   <InputDialog title="Name of the column “{dialog.label}” (every view)" value={dialog.label} onsubmit={(v) => { const d = dialog!; dialog = null; onedit({ op: "display_name", column: d.column, name: v || null }); }} oncancel={() => (dialog = null)} />
 {/if}
@@ -746,8 +832,9 @@
   .head:focus-visible, .sum:focus-visible { outline-offset: -2px; }
   .head :global(.icon) { flex: none; color: var(--text-muted); }
   .head:hover :global(.icon), .head:focus-visible :global(.icon) { color: var(--accent-strong); }
-  .resize { position: absolute; top: 0; right: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 2; }
+  .resize { position: absolute; top: 0; right: 0; width: 8px; height: 100%; cursor: col-resize; touch-action: none; z-index: 2; }
   .resize:hover { background: var(--accent); opacity: .5; }
+  .resize:focus-visible { background: var(--accent); outline-offset: -2px; opacity: 1; }
   td { padding: 0 10px; height: 32px; color: var(--text); }
   td.editable { cursor: text; }
   td.editable:hover { background: var(--bg-hover); }

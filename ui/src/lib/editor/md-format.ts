@@ -1,10 +1,12 @@
 // Obsidian's formatting keys for notes: bold, italic, link, to-do — on the note editor that has the keys
 // (a tab or an embedded one). Each is a toggle on every selection range.
-import { EditorSelection, type ChangeSpec, type EditorState } from "@codemirror/state";
+import { EditorSelection, type ChangeSpec, type EditorState, type SelectionRange } from "@codemirror/state";
+import { isolateHistory } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { noteFormat, type MdFormat } from "../registry";
 import { tickTaskLine } from "./task-tick";
+import { backticks, linkWithLabel } from "./markdown-inline";
 
 export type PigmentColor = "cobalt" | "ochre" | "viridian" | "vermilion" | "mauve";
 
@@ -22,24 +24,37 @@ const wrapped = (view: EditorView, from: number, to: number, kind: "bold" | "ita
   return kind === "bold" ? n >= 2 : n % 2 === 1;
 };
 
+// Double-click selection on Windows can include the following space,
+// which would invalidate Markdown emphasis. Preserve selection direction.
+function markTarget(view: EditorView, selection: SelectionRange) {
+  const raw = view.state.sliceDoc(selection.from, selection.to);
+  const text = raw.trim();
+  const start = selection.from + raw.length - raw.trimStart().length;
+  const r = EditorSelection.range(start, start + text.length);
+  const range = (from: number, to: number) => selection.anchor > selection.head
+    ? EditorSelection.range(to, from) : EditorSelection.range(from, to);
+  return { text, r, range };
+}
+
 function toggleMark(view: EditorView, kind: "bold" | "italic"): void {
   const mark = MARK[kind], len = mark.length;
-  view.dispatch(view.state.changeByRange((r) => {
-    const text = view.state.sliceDoc(r.from, r.to);
+  view.dispatch(view.state.changeByRange((selection) => {
+    const { text, r, range } = markTarget(view, selection);
+    if (!text && !selection.empty) return { range: selection };
     // the marks are inside the selection: `**word**` selected whole
     if (text.length >= 2 * len && text.startsWith(mark) && text.endsWith(mark) && (kind === "bold" || !text.startsWith("**") || text.startsWith("***"))) {
       const inner = text.slice(len, -len);
-      return { changes: { from: r.from, to: r.to, insert: inner }, range: EditorSelection.range(r.from, r.from + inner.length) };
+      return { changes: { from: r.from, to: r.to, insert: inner }, range: range(r.from, r.from + inner.length) };
     }
     if (wrapped(view, r.from, r.to, kind)) { // or just outside it (also the empty pair right after pressing the key)
       const changes: ChangeSpec = [{ from: r.from - len, to: r.from }, { from: r.to, to: r.to + len }];
-      return { changes, range: EditorSelection.range(r.from - len, r.to - len) };
+      return { changes, range: range(r.from - len, r.to - len) };
     }
     // typing inside `**word|**`: the key ends the bold — the caret steps over the closing mark
     const after = stars(view, r.to, 1);
     if (r.empty && (kind === "bold" ? after >= 2 : after % 2 === 1) && /\S/.test(view.state.sliceDoc(r.from - 1, r.from))) return { range: EditorSelection.cursor(r.to + len) };
-    return { changes: [{ from: r.from, insert: mark }, { from: r.to, insert: mark }], range: EditorSelection.range(r.from + len, r.to + len) };
-  }), { userEvent: "input.format", scrollIntoView: true });
+    return { changes: [{ from: r.from, insert: mark }, { from: r.to, insert: mark }], range: range(r.from + len, r.to + len) };
+  }), { userEvent: "input.format", scrollIntoView: true, annotations: isolateHistory.of("full") });
 }
 
 /** `[selection](|)`; a selected URL becomes the target: `[|](url)`; nothing selected: `[|]()`. */
@@ -47,10 +62,10 @@ function insertLink(view: EditorView): void {
   view.dispatch(view.state.changeByRange((r) => {
     const text = view.state.sliceDoc(r.from, r.to);
     const url = /^(https?:\/\/|www\.)\S+$/.test(text);
-    const insert = url ? `[](${text})` : `[${text}]()`;
+    const insert = url ? linkWithLabel("", text) : linkWithLabel(text, "");
     const caret = r.from + (url || !text ? 1 : insert.length - 1);
     return { changes: { from: r.from, to: r.to, insert }, range: EditorSelection.cursor(caret) };
-  }), { userEvent: "input.format", scrollIntoView: true });
+  }), { userEvent: "input.format", scrollIntoView: true, annotations: isolateHistory.of("full") });
 }
 
 /** A list item's start: indentation, the bullet or number, the checkbox — any of them or none. */
@@ -61,7 +76,9 @@ const LIST_START = /^(\s*)(?:([-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?)?/;
 function rewriteLineStarts(view: EditorView, start: RegExp, head: (m: RegExpExecArray) => string): void {
   const { state } = view, changes: ChangeSpec[] = [], seen = new Set<number>();
   for (const r of state.selection.ranges) {
-    for (let n = state.doc.lineAt(r.from).number; n <= state.doc.lineAt(r.to).number; n++) {
+    // Selecting through a newline leaves the following line untouched.
+    const last = state.doc.lineAt(r.empty ? r.to : r.to - 1).number;
+    for (let n = state.doc.lineAt(r.from).number; n <= last; n++) {
       const line = state.doc.line(n);
       if (seen.has(n) || (!line.text.trim() && !r.empty)) continue;
       seen.add(n);
@@ -72,7 +89,7 @@ function rewriteLineStarts(view: EditorView, start: RegExp, head: (m: RegExpExec
   // a caret at the line's start (an empty line) or inside the old start goes after the new one: typing continues the
   // to-do, not before its box
   const set = state.changes(changes);
-  view.dispatch({ changes: set, selection: state.selection.map(set, 1), userEvent: "input.format" });
+  view.dispatch({ changes: set, selection: state.selection.map(set, 1), userEvent: "input.format", annotations: isolateHistory.of("full") });
 }
 
 /** Each line of the selection: text → to-do → done → to-do… (a plain or bulleted line becomes `- [ ]`). */
@@ -108,37 +125,50 @@ const LINE: Record<"heading" | "bullet" | "number" | "quote", (now: string) => s
 
 /** `code`: the selection between backticks (again: without them). */
 function toggleCode(view: EditorView): void {
-  view.dispatch(view.state.changeByRange((r) => {
-    const text = view.state.sliceDoc(r.from, r.to);
-    if (text.length >= 2 && text.startsWith("`") && text.endsWith("`") && !text.startsWith("``")) {
-      return { changes: { from: r.from, to: r.to, insert: text.slice(1, -1) }, range: EditorSelection.range(r.from, r.to - 2) };
+  view.dispatch(view.state.changeByRange((selection) => {
+    const { text, r, range } = markTarget(view, selection);
+    if (!text && !selection.empty) return { range: selection };
+    const ticks = backticks(text, 1);
+    const pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
+    const len = ticks.length + pad.length;
+    const before = r.from - len, after = r.to + len;
+    if (before >= 0 && after <= view.state.doc.length &&
+        view.state.sliceDoc(before, r.from) === ticks + pad && view.state.sliceDoc(r.to, after) === pad + ticks &&
+        view.state.sliceDoc(before - 1, before) !== "`" && view.state.sliceDoc(after, after + 1) !== "`") {
+      return { changes: [{ from: before, to: r.from }, { from: r.to, to: after }], range: range(before, r.to - len) };
     }
-    if (view.state.sliceDoc(r.from - 1, r.from) === "`" && view.state.sliceDoc(r.to, r.to + 1) === "`"
-      && view.state.sliceDoc(r.from - 2, r.from - 1) !== "`" && view.state.sliceDoc(r.to + 1, r.to + 2) !== "`") {
-      return { changes: [{ from: r.from - 1, to: r.from }, { from: r.to, to: r.to + 1 }], range: EditorSelection.range(r.from - 1, r.to - 1) };
+    // A selection including the delimiters should unwrap as well.
+    const fence = /^`+/.exec(text)?.[0];
+    if (fence && text.length >= 2 * fence.length && text.endsWith(fence)) {
+      const inner = text.slice(fence.length, -fence.length);
+      if (!inner.includes(fence)) {
+        const insert = inner.startsWith(" ") && inner.endsWith(" ") && inner.trim() ? inner.slice(1, -1) : inner;
+        return { changes: { from: r.from, to: r.to, insert }, range: range(r.from, r.from + insert.length) };
+      }
     }
-    return { changes: [{ from: r.from, insert: "`" }, { from: r.to, insert: "`" }], range: EditorSelection.range(r.from + 1, r.to + 1) };
-  }), { userEvent: "input.format", scrollIntoView: true });
+    return { changes: [{ from: r.from, insert: ticks + pad }, { from: r.to, insert: pad + ticks }], range: range(r.from + len, r.to + len) };
+  }), { userEvent: "input.format", scrollIntoView: true, annotations: isolateHistory.of("full") });
 }
 
 function toggleDoubleDelim(view: EditorView, delim: string, disallowTriple: boolean): boolean {
   const len = delim.length;
   const ch = delim[0];
-  view.dispatch(view.state.changeByRange((r) => {
-    const text = view.state.sliceDoc(r.from, r.to);
+  view.dispatch(view.state.changeByRange((selection) => {
+    const { text, r, range } = markTarget(view, selection);
+    if (!text && !selection.empty) return { range: selection };
     if (text.length >= 2 * len && text.startsWith(delim) && text.endsWith(delim) && (!disallowTriple || !text.startsWith(delim + ch))) {
       const inner = text.slice(len, -len);
-      return { changes: { from: r.from, to: r.to, insert: inner }, range: EditorSelection.range(r.from, r.from + inner.length) };
+      return { changes: { from: r.from, to: r.to, insert: inner }, range: range(r.from, r.from + inner.length) };
     }
     if (view.state.sliceDoc(r.from - len, r.from) === delim && view.state.sliceDoc(r.to, r.to + len) === delim
       && (!disallowTriple || (view.state.sliceDoc(r.from - len - 1, r.from - len) !== ch && view.state.sliceDoc(r.to + len, r.to + len + 1) !== ch))) {
-      return { changes: [{ from: r.from - len, to: r.from }, { from: r.to, to: r.to + len }], range: EditorSelection.range(r.from - len, r.to - len) };
+      return { changes: [{ from: r.from - len, to: r.from }, { from: r.to, to: r.to + len }], range: range(r.from - len, r.to - len) };
     }
     if (r.empty && view.state.sliceDoc(r.to, r.to + len) === delim && /\S/.test(view.state.sliceDoc(r.from - 1, r.from))) {
       return { range: EditorSelection.cursor(r.to + len) };
     }
-    return { changes: [{ from: r.from, insert: delim }, { from: r.to, insert: delim }], range: EditorSelection.range(r.from + len, r.to + len) };
-  }), { userEvent: "input.format", scrollIntoView: true });
+    return { changes: [{ from: r.from, insert: delim }, { from: r.to, insert: delim }], range: range(r.from + len, r.to + len) };
+  }), { userEvent: "input.format", scrollIntoView: true, annotations: isolateHistory.of("full") });
   return true;
 }
 
@@ -209,7 +239,7 @@ export function setBlockKind(view: EditorView, kind: BlockKind): boolean {
 export interface EnclosingLink { from: number; to: number; label: string; target: string }
 
 function parseLinkSyntax(slice: string, baseFrom: number): EnclosingLink | null {
-  const md = /^\[([^\]]*)\]\(([^)\n]*)\)$/.exec(slice);
+  const md = /^\[((?:\\.|[^\]\\])*)\]\(([^)\n]*)\)$/.exec(slice);
   if (md) return { from: baseFrom, to: baseFrom + slice.length, label: md[1], target: md[2] };
   const wiki = /^\[\[([^\]|#\n]+)(#[^\]|\n]+)?(?:\|([^\]]*))?\]\]$/.exec(slice);
   if (!wiki) return null;
@@ -249,7 +279,7 @@ export function unwrapSelectionLink(view: EditorView): boolean {
     const enc = findEnclosingLink(view.state, r.from, r.to);
     if (!enc) return { range: r };
     return { changes: { from: enc.from, to: enc.to, insert: enc.label }, range: EditorSelection.range(enc.from, enc.from + enc.label.length) };
-  }), { userEvent: "input.format", scrollIntoView: true });
+  }), { userEvent: "input.format", scrollIntoView: true, annotations: isolateHistory.of("full") });
   return true;
 }
 
@@ -268,17 +298,17 @@ export function wrapSelectionLink(view: EditorView, rawTarget: string): boolean 
       if (!note) return { range: r };
       insert = !label || note === label ? `[[${note}]]` : `[[${note}|${label}]]`;
     } else if (/^(?:https?:\/\/|mailto:|tel:|\/|#|\.\.?\/)/i.test(target)) {
-      insert = `[${label}](${target})`;
+      insert = linkWithLabel(label, target);
     } else if (
       /^www\./i.test(target) ||
       (/^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(target) && !/\.(?:md|base|pdf|canvas|ipynb|tex|csv|tsv|txt|page|excalidraw)$/i.test(target))
     ) {
-      insert = `[${label}](https://${target})`;
+      insert = linkWithLabel(label, "https://" + target);
     } else {
       insert = !label || target === label ? `[[${target}]]` : `[[${target}|${label}]]`;
     }
     return { changes: { from: repFrom, to: repTo, insert }, range: EditorSelection.cursor(repFrom + insert.length) };
-  }), { userEvent: "input.format", scrollIntoView: true });
+  }), { userEvent: "input.format", scrollIntoView: true, annotations: isolateHistory.of("full") });
   return true;
 }
 
@@ -581,6 +611,7 @@ export const focusedNote = (): EditorView | null => {
 };
 
 export function formatNote(view: EditorView, kind: MdFormat): void {
+  if (view.state.readOnly && kind !== "rtl") return;
   if (kind === "taskDialog") void import("./task-dialog").then((m) => m.editTask(view));
   else if (kind === "insertTemplate") void import("./insert-template").then((m) => m.insertTemplate(view));
   else if (kind === "highlight") toggleHighlight(view);

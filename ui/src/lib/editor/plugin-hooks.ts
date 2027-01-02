@@ -10,6 +10,7 @@ import type { Completion, CompletionContext, CompletionResult, CompletionSource 
 import { matches, parseChord, systemEditingChord, type Chord } from "../keys";
 import { guard, logPlugin } from "../plugin-log.svelte";
 import { escapeRegExp } from "../text";
+import { insertClipboardText } from "./clipboard";
 
 export type Where = "note" | "code" | "all";
 const applies = (where: Where | undefined, md: boolean) => !where || where === "all" || (where === "note") === md;
@@ -198,17 +199,23 @@ export function pluginHooks(path: string, md: boolean): Extension {
   };
   /** Paste or drop: the first handler that answers with text wins; one that answers later (a promise)
    *  takes the event at once and falls back to the plain text when it has nothing. */
-  const incoming = (set: Set<{ plugin: string; fn: PasteHandler }>, what: string) => (e: ClipboardEvent | DragEvent, view: EditorView): boolean => {
-    if (!set.size) return false;
+  const incoming = (set: Set<{ plugin: string; fn: PasteHandler }>, what: "paste" | "drop") => (e: ClipboardEvent | DragEvent, view: EditorView): boolean => {
+    if (!set.size || view.state.readOnly) return false;
     const dt = "clipboardData" in e ? e.clipboardData : e.dataTransfer;
     if (!dt) return false;
     const data: PasteData = { text: dt.getData("text/plain"), html: dt.getData("text/html"), files: [...dt.files], path };
+    const before = view.state;
+    const insert = (text: unknown) => {
+      // Falling back after a file-only paste has no text to insert.
+      if (typeof text === "string") insertClipboardText(view, before, text, what);
+      else if (data.text) insertClipboardText(view, before, data.text, what);
+    };
     for (const h of set) {
       const r = guard(h.plugin, what, () => h.fn(data), null);
-      if (typeof r === "string") { e.preventDefault(); touch(view).replace(r); return true; }
+      if (typeof r === "string") { e.preventDefault(); insert(r); return true; }
       if (r instanceof Promise) {
         e.preventDefault();
-        void r.then((text) => touch(view).replace(typeof text === "string" ? text : data.text), () => touch(view).replace(data.text));
+        void r.then(text => insert(set.has(h) ? text : null), () => insert(null));
         return true;
       }
     }

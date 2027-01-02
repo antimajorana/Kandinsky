@@ -47,6 +47,27 @@ test.describe("vertical sidebar tabs", () => {
   });
 });
 
-test("the terminal section comes before the tabs", async () => {
-  test.skip(true, "the classic sidebar's Terminal and Tabs group heads are retired: the Notion sidebar has no terminal section (terminals keep the dock's own strip)");
+test("rail shortcuts and the sidebar divider work without a mouse", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  const sidebar = page.getByTestId("sidebar");
+  const rail = sidebar.getByRole("navigation", { name: "Primary" });
+  const search = rail.getByRole("button", { name: "Search", exact: true });
+  await search.press("End");
+  await expect(rail.getByRole("button", { name: "Settings" })).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(rail.getByRole("button", { name: "New note" })).toBeFocused();
+  await expect(page.locator(".rail-hint")).toHaveText("New note");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".rail-hint")).toBeHidden();
+  const divider = sidebar.getByRole("separator", { name: "Resize sidebar" });
+  await divider.press("Home");
+  await expect(divider).toHaveAttribute("aria-valuenow", "180");
+  await divider.press("Shift+ArrowRight");
+  await expect(sidebar).toHaveCSS("width", "212px");
+  await divider.press("Enter");
+  await expect(sidebar).toHaveCSS("width", "252px");
+  await expect(page.getByText("Finish the GW notes.")).toBeVisible();
 });

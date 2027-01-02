@@ -285,6 +285,14 @@ fn migrate(doc: &mut toml_edit::DocumentMut) {
     }
 }
 
+/// A raw editor save should meet the same requirements as Settings. Never
+/// rewrite a user's hand-edited TOML merely to validate it.
+pub(crate) fn validate_edit(bytes: &[u8]) -> crate::Result<()> {
+    let text = std::str::from_utf8(bytes)
+        .map_err(|_| crate::Error::BadRequest("Workspace settings must be UTF-8".into()))?;
+    parse(text).map(|_| ()).map_err(|e| crate::Error::BadRequest(format!("Settings not saved. Check config.toml: {e}")))
+}
+
 /// The parse every reader uses: `toml_edit` for the migration, then serde.
 fn parse(text: &str) -> anyhow::Result<(Config, toml_edit::DocumentMut)> {
     let mut doc: toml_edit::DocumentMut = text.parse()?;

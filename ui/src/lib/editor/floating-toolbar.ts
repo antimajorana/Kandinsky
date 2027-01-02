@@ -181,7 +181,7 @@ class FloatingToolbarPlugin {
   }
 
   private readMeasure(view: EditorView): MeasureResult | null {
-    if (this.destroyed || !this.isEnabled() || this.dragging) return null;
+    if (this.destroyed || view.state.readOnly || !this.isEnabled() || this.dragging) return null;
     const toolbarFocused = this.host.contains(document.activeElement);
     if (!view.hasFocus && !toolbarFocused) return null;
     if (isVimVisualMode(view)) return null;

@@ -25,6 +25,7 @@
 import { Decoration, EditorView, WidgetType, keymap } from "@codemirror/view";
 import { EditorState, StateField, StateEffect, Prec } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
+import { isolateHistory } from "@codemirror/commands";
 import { isIconToken } from "./obsidian-syntax.js";
 
 /** What opens and closes a pair in a formula's source: `\left`/`\right` with their delimiter, `\{` `\}`, `\langle`
@@ -253,13 +254,13 @@ function rewriteImageSyntax(raw, patch) {
     const opts = embedOptions(wiki[1]);
     const rest = parts.slice(1).filter((p) => !/^(\d+)(?:x\d+)?$/.test(p) && p !== "left" && p !== "center" && p !== "right");
     const align = patch.align !== undefined ? patch.align : opts.align;
-    const width = patch.width !== undefined ? patch.width : opts.width;
+    const width = patch.width !== undefined ? patch.width : opts.size;
     const out = [target, ...rest];
     if (align) out.push(align);
-    if (width) out.push(String(Math.round(width)));
+    if (width) out.push(String(width));
     return `![[${out.join("|")}]]`;
   }
-  const md = /^!\[([^\]]*)\]\(([^)]*)\)$/.exec(raw);
+  const md = /^!\[((?:\\.|[^\]\\])*)\]\(([\s\S]*)\)$/.exec(raw);
   if (md) {
     const altRaw = md[1];
     const urlPart = md[2];
@@ -272,16 +273,17 @@ function rewriteImageSyntax(raw, patch) {
     const baseAlt = baseParts[0] ?? "";
     const extra = baseParts.slice(1).filter(Boolean);
     const align = patch.align !== undefined ? patch.align : opts.align;
-    const width = patch.width !== undefined ? patch.width : opts.width;
+    const width = patch.width !== undefined ? patch.width : opts.size;
     const out = [baseAlt, ...extra];
     if (align) out.push(align);
-    if (width) out.push(String(Math.round(width)));
+    if (width) out.push(String(width));
     const nextAlt = out.length === 1 ? baseAlt : out.join("|");
     return `![${nextAlt}](${urlPart})`;
   }
   return raw;
 }
 
+const cancelResize = new WeakMap();
 class ImageWidget extends KeyedWidget {
   /** `opts`: Obsidian's `|600` / `|600x400` size and alignment (`|left`, `|center`, `|right`). */
   constructor(src, resolve, opts = {}, span = null) {
@@ -297,11 +299,15 @@ class ImageWidget extends KeyedWidget {
   ignoreEvent(e) {
     return !!e.target?.closest?.(".cm-img-align-bar, .cm-img-handle");
   }
+  destroy(dom) {
+    cancelResize.get(dom)?.();
+  }
   toDOM(view) {
     const align = this.opts.align ?? (this.opts.center ? "center" : "");
     const alignCls = align === "center" ? " is-centered" : align === "right" ? " is-right" : align === "left" ? " is-left" : "";
     const host = document.createElement("span");
     host.className = "cm-embed-image-host" + alignCls;
+    if (this.span) host.dataset.imgFrom = String(this.span.from);
     const remeasure = () => view?.requestMeasure();
 
     const frame = document.createElement("span");
@@ -317,8 +323,8 @@ class ImageWidget extends KeyedWidget {
     badge.className = "cm-img-width-badge";
     badge.textContent = this.opts.width ? `${this.opts.width}px` : "";
 
-    const applyPatch = (patch) => {
-      if (!view || !this.span) return;
+    const applyPatch = (patch, focus = "") => {
+      if (!view || !this.span || !host.isConnected) return;
       if (view.state.readOnly) return;
       const docLen = view.state.doc.length;
       const from = Math.max(0, Math.min(this.span.from, docLen));
@@ -326,7 +332,10 @@ class ImageWidget extends KeyedWidget {
       const raw = view.state.doc.sliceString(from, to);
       const next = rewriteImageSyntax(raw, patch);
       if (next !== raw) {
-        view.dispatch({ changes: { from, to, insert: next }, userEvent: "input.image" });
+        view.dispatch({ changes: { from, to, insert: next }, userEvent: "input.image", annotations: isolateHistory.of("full") });
+        // Changing the Markdown replaces the widget. Keep the same control
+        // focused for the next key when adjusting it from the keyboard.
+        if (focus) view.dom.querySelector(`[data-img-from="${from}"] ${focus}`)?.focus({ preventScroll: true });
       }
     };
 
@@ -338,6 +347,8 @@ class ImageWidget extends KeyedWidget {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "cm-img-align-btn" + (align === mode ? " active" : "");
+      btn.dataset.align = mode;
+      btn.setAttribute("aria-pressed", String(align === mode));
       btn.textContent = label;
       btn.title = `Align image ${label.toLowerCase()}`;
       btn.addEventListener("mousedown", (e) => {
@@ -348,53 +359,100 @@ class ImageWidget extends KeyedWidget {
         e.preventDefault();
         e.stopPropagation();
         const nextAlign = align === mode ? null : mode;
-        applyPatch({ align: nextAlign });
+        applyPatch({ align: nextAlign }, e.detail === 0 ? `[data-align="${mode}"]` : "");
       });
       toolbar.appendChild(btn);
     }
 
+    const width = () => Math.max(1, Math.round(img.getBoundingClientRect().width || this.opts.width || 320));
+    const limit = () => Math.max(80, Math.round(host.getBoundingClientRect().width || 900));
     const makeHandle = (side) => {
       const handle = document.createElement("span");
       handle.className = `cm-img-handle cm-img-handle-${side}`;
-      handle.title = "Drag to resize image";
+      handle.title = "Drag to resize image · Esc to cancel · Double-click to reset";
+      handle.addEventListener("dblclick", e => {
+        e.preventDefault();
+        e.stopPropagation();
+        applyPatch({ width: null });
+      });
       handle.addEventListener("pointerdown", (e) => {
-        if (e.button !== 0 || view?.state.readOnly) return;
+        if (e.button !== 0 || view?.state.readOnly || cancelResize.has(host)) return;
         e.preventDefault();
         e.stopPropagation();
         try { handle.setPointerCapture(e.pointerId); } catch { /* synthetic events may lack pointerId */ }
         const startX = e.clientX;
-        const startW = Math.max(80, Math.round(img.getBoundingClientRect().width || this.opts.width || 320));
-        const maxW = Math.max(240, Math.round(view?.contentDOM.getBoundingClientRect().width || 900));
+        const startW = width();
+        const maxW = limit();
+        const original = img.style.width;
+        const label = badge.textContent;
+        const gesture = new AbortController();
+        const options = { signal: gesture.signal };
         let currentW = startW;
         host.classList.add("is-resizing");
         badge.textContent = `${currentW}px`;
 
         const onMove = (ev) => {
+          if (ev.pointerId !== e.pointerId) return;
           const delta = ev.clientX - startX;
           const signed = side === "left" ? -delta : delta;
-          currentW = Math.max(80, Math.min(maxW, Math.round(startW + signed)));
+          currentW = Math.abs(delta) < 3 ? startW : Math.max(Math.min(startW, 80), Math.min(maxW, Math.round(startW + signed)));
           img.style.width = `${currentW}px`;
           badge.textContent = `${currentW}px`;
         };
-        const onUp = () => {
-          window.removeEventListener("pointermove", onMove);
-          window.removeEventListener("pointerup", onUp);
-          window.removeEventListener("pointercancel", onUp);
+        const finish = (commit) => {
+          gesture.abort();
+          cancelResize.delete(host);
+          if (handle.hasPointerCapture(e.pointerId)) handle.releasePointerCapture(e.pointerId);
           host.classList.remove("is-resizing");
-          if (currentW !== this.opts.width) {
-            applyPatch({ width: currentW });
-          }
-          remeasure();
+          img.style.width = original;
+          badge.textContent = label;
+          if (commit && currentW !== startW) applyPatch({ width: currentW });
         };
-        window.addEventListener("pointermove", onMove);
-        window.addEventListener("pointerup", onUp);
-        window.addEventListener("pointercancel", onUp);
+        const end = ev => {
+          if (ev.pointerId === e.pointerId) finish(ev.type === "pointerup");
+        };
+        const cancel = () => finish(false);
+        cancelResize.set(host, cancel);
+        window.addEventListener("pointermove", onMove, options);
+        window.addEventListener("pointerup", end, options);
+        window.addEventListener("pointercancel", end, options);
+        handle.addEventListener("lostpointercapture", end, options);
+        window.addEventListener("blur", cancel, options);
+        window.addEventListener("keydown", ev => {
+          if (ev.key !== "Escape") return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          cancel();
+        }, { ...options, capture: true });
       });
       return handle;
     };
 
     const leftHandle = makeHandle("left");
     const rightHandle = makeHandle("right");
+    // Both edges change one value, so only expose one keyboard control.
+    rightHandle.tabIndex = 0;
+    rightHandle.setAttribute("role", "slider");
+    rightHandle.setAttribute("aria-label", "Image width in pixels");
+    rightHandle.setAttribute("aria-valuemin", "1");
+    rightHandle.setAttribute("aria-valuenow", String(this.opts.width || 1));
+    rightHandle.setAttribute("aria-valuemax", String(Math.max(900, this.opts.width || 0)));
+    rightHandle.addEventListener("focus", () => {
+      const current = width();
+      rightHandle.setAttribute("aria-valuemin", String(Math.min(current, 80)));
+      rightHandle.setAttribute("aria-valuenow", String(current));
+      rightHandle.setAttribute("aria-valuemax", String(Math.max(current, limit())));
+      rightHandle.setAttribute("aria-readonly", String(!!view?.state.readOnly));
+    });
+    rightHandle.addEventListener("keydown", e => {
+      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "Delete"].includes(e.key)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const step = (e.shiftKey ? 1 : 10) * (e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 1);
+      const current = width(), min = Math.min(80, current), max = limit();
+      const next = e.key === "Delete" ? null : e.key === "Home" ? min : e.key === "End" ? max : Math.max(min, Math.min(max, current + step));
+      applyPatch({ width: next }, ".cm-img-handle-right");
+    });
 
     // Clicking the image itself (outside controls) focuses the Markdown source if editable
     img.addEventListener("click", (e) => {
@@ -407,6 +465,7 @@ class ImageWidget extends KeyedWidget {
 
     img.addEventListener("load", remeasure);
     img.addEventListener("error", () => {
+      cancelResize.get(host)?.();
       remeasure();
       if (/^https?:/.test(this.src)) {
         const a = document.createElement("a");
@@ -430,7 +489,7 @@ function embedOptions(text) {
   const opts = {};
   for (const part of text.split("|").slice(1).map((p) => p.trim())) {
     const m = /^(\d+)(?:x\d+)?$/.exec(part);
-    if (m) opts.width = Number(m[1]);
+    if (m) { opts.width = Number(m[1]); opts.size = part; }
     else if (part === "left" || part === "center" || part === "right") {
       opts.align = part;
       if (part === "center") opts.center = true;
@@ -782,6 +841,10 @@ function frontmatterEnd(state) {
   return n ? state.doc.line(n).to : 0; // unterminated: not frontmatter, just a rule and some text
 }
 
+// All extensions see the same immutable Text. A note that opens with a
+// horizontal rule can otherwise trigger many whole-note scans per key.
+const frontmatterEnds = new WeakMap();
+
 /**
  * The line number of the frontmatter's closing fence, 0 when the note has none: the fences as the core reads them
  * (kandinsky-text `frontmatter`, property-model.ts `frontmatterSpan`) — the first line exactly `---` (after a BOM), the
@@ -791,12 +854,19 @@ function frontmatterEnd(state) {
  * @returns {number}
  */
 export function frontmatterClose(doc) {
-  if (doc.lines < 2 || doc.line(1).text.replace(/^\uFEFF/, "") !== "---") return 0;
-  for (let n = 2; n <= doc.lines; n++) {
-    const text = doc.line(n).text.trimEnd();
-    if (text === "---" || text === "...") return n;
+  const cached = frontmatterEnds.get(doc);
+  if (cached !== undefined) return cached;
+  let end = 0;
+  if (doc.lines >= 2 && doc.line(1).text.replace(/^\uFEFF/, "") === "---") {
+    let n = 1;
+    for (const raw of doc.iterLines(2)) {
+      n++;
+      const text = raw.trimEnd();
+      if (text === "---" || text === "...") { end = n; break; }
+    }
   }
-  return 0;
+  frontmatterEnds.set(doc, end);
+  return end;
 }
 
 /**

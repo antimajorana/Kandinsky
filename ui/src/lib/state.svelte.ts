@@ -37,16 +37,18 @@ export type ToastKind = "info" | "success" | "error";
 export interface ToastAction { label: string; run: () => void }
 /** `notice` / `subject`: the core's notice id and subject (a notice from the core), which a later notice of that id
  *  replaces and `withdraw` takes away. */
-export interface Toast { id: number; title: string; body?: string; rawDetails?: string; kind: ToastKind; actions: ToastAction[]; count: number; life: number; shown: number; notice?: string; subject?: string }
+type NoticeKeys = { notice?: string; subject?: string; delivery?: number };
+export interface Toast extends NoticeKeys { id: number; title: string; body?: string; rawDetails?: string; kind: ToastKind; actions: ToastAction[]; count: number; life: number; shown: number }
 export const toasts = $state<Toast[]>([]);
 let toastSeq = 0;
 const MAX_TOASTS = 5;
 /** Each notice's timer: paused while the pointer is over it (time to read), resumed with what was left. */
 const timers = new Map<number, { t?: ReturnType<typeof setTimeout>; left: number; since: number }>();
 
-function arm(id: number, ms: number) {
+function arm(id: number, ms: number, resume = false) {
+  const held = !resume && timers.has(id) && timers.get(id)?.t === undefined;
   clearTimeout(timers.get(id)?.t);
-  timers.set(id, { t: setTimeout(() => dismissToast(id), ms), left: ms, since: Date.now() });
+  timers.set(id, { t: held ? undefined : setTimeout(() => dismissToast(id), ms), left: ms, since: Date.now() });
 }
 
 /** `act`: the notice's buttons (a new mail's Open, a capture's Undo); a notice with one stays longer, and so does an
@@ -57,7 +59,7 @@ export function toast(title: string, body?: string, kind: ToastKind = "info", ms
 
 /** A notice from the core (`Event::Notify`): as `toast`, keyed by its id (a later one of that id replaces it in
  *  place) and its subject, so `withdrawToasts` can take it away. */
-export function noticeToast(title: string, body: string | undefined, kind: ToastKind, actions: ToastAction[], keys: { notice?: string; subject?: string }): void {
+export function noticeToast(title: string, body: string | undefined, kind: ToastKind, actions: ToastAction[], keys: NoticeKeys): void {
   showToast(title, body, kind, 4500, actions, keys);
 }
 
@@ -66,7 +68,7 @@ export function withdrawToasts(id: string): void {
   for (const t of toasts.filter((t) => t.notice === id || t.subject === id)) dismissToast(t.id);
 }
 
-function showToast(title: string, body: string | undefined, kind: ToastKind, ms: number, actions: ToastAction[], keys: { notice?: string; subject?: string }): void {
+function showToast(title: string, body: string | undefined, kind: ToastKind, ms: number, actions: ToastAction[], keys: NoticeKeys): void {
   let rawDetails: string | undefined;
   if (kind === "error") {
     rawDetails = [title, body].filter(Boolean).join("\n") || undefined;
@@ -79,12 +81,13 @@ function showToast(title: string, body: string | undefined, kind: ToastKind, ms:
   const life = actions.length ? Math.max(ms, 9000) : kind === "error" ? Math.max(ms, 8000) : ms;
   const again = keys.notice ? toasts.find((t) => t.notice === keys.notice) : undefined;
   if (again) {
-    Object.assign(again, { title, body, ...(rawDetails ? { rawDetails } : {}), kind, actions, subject: keys.subject, life });
+    Object.assign(again, { title, body, rawDetails, kind, actions, ...keys, life });
     again.shown++;
     arm(again.id, life);
     return;
   }
-  const same = !actions.length && toasts.find((t) => !t.actions.length && t.title === title && t.body === body && t.kind === kind);
+  const same = !actions.length && toasts.find((t) => !t.actions.length && t.delivery === keys.delivery
+    && t.title === title && t.body === body && t.kind === kind && t.rawDetails === rawDetails);
   if (same) {
     same.count++;
     same.shown++;
@@ -96,7 +99,7 @@ function showToast(title: string, body: string | undefined, kind: ToastKind, ms:
   const id = ++toastSeq;
   toasts.push({ id, title, body, ...(rawDetails ? { rawDetails } : {}), kind, actions, count: 1, life, shown: 1, ...keys });
   arm(id, life);
-  while (toasts.length > MAX_TOASTS) dismissToast(toasts[0].id);
+  while (toasts.length > MAX_TOASTS) dismissToast((toasts.find(t => timers.get(t.id)?.t !== undefined) ?? toasts[0]).id);
 }
 
 /** The pointer over a notice (true) or gone from it (false): its time stops, then runs on from where it was. */
@@ -104,11 +107,12 @@ export function holdToast(id: number, held: boolean): void {
   const tm = timers.get(id);
   if (!tm) return;
   if (held) {
+    if (tm.t === undefined) return;
     clearTimeout(tm.t);
     tm.t = undefined;
     tm.left = Math.max(800, tm.left - (Date.now() - tm.since));
-  } else if (!tm.t) {
-    arm(id, tm.left);
+  } else if (tm.t === undefined) {
+    arm(id, tm.left, true);
   }
 }
 

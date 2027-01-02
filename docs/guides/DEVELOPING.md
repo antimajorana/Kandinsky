@@ -36,6 +36,12 @@ A vault drag includes a private path type. A short hover activates the destinati
 
 When a vault has at least 512 files and no trigram index in memory or at `.kandinsky/cache/search.idx`, Search scans the requested files directly and starts the index in the background after the scan finishes. Further searches can scan until the index is ready. Both paths apply the same size, binary and text checks. Clearing or closing a search pane supersedes its active scan without interrupting searches in other panes. An unavailable cache lock falls back to in-memory matching.
 
+The search measurements ending in `ToFrameMs` exclude the test driver's wait for the locator. See [Quality checks](QUALITY.md). Search sends the body request first and aborts superseded name, title and plugin requests. Each overlapping body scan still gets its own cancellation lane. The core reuses a listing's aggregate stamp only after its file timestamps have settled. The watcher invalidates the entire listing when files change.
+
+The settings loader keeps the last good look on read failure and blocks mutations until a successful reload. Raw vault configuration saves go through the same parser under the file lock. Plugin starts serialize by ID. A failed or superseded registration disposes its partial contributions before the next start. Attachment uploads map their insertion point through intervening CodeMirror edits and release it on view destruction.
+
+On Windows the updater tests use a small local Rust program to check that the shell opens the exact file with no arguments while a read lock is held. The Windows package job separately tests the actual installer, vault preservation, backup restore and rollback. Neither check accepts an interactive Windows trust prompt.
+
 ## Navigation and portable preferences
 
 `ui/src/lib/navigation.svelte.ts` combines app tiles with Journal and Calendar. The sidebar, shortcut editor and browser phone bar read the same visible order from `ui.apps_order` and `ui.apps_hidden`. These choices change launchers only. Document panes still participate in tab history. Palette filters use the existing modes and keyboard prefixes. The Home page pairs its title and date when the greeting leads the page or follows the standalone guide. Layout editing preserves the original rows.

@@ -11,6 +11,7 @@ import { app, paintTheme, toast } from "./state.svelte";
 import { deviceChose, deviceLook, lookOf, onDeviceLook, setDeviceLook } from "./device-look.svelte";
 
 export const settings = $state({
+  loadError: "",
   config: null as WorkspaceConfig | null,
   /** Every setting's default (marks what you changed, powers Reset). */
   defaults: null as WorkspaceConfig | null,
@@ -153,19 +154,23 @@ let sequence = 0;
 
 export async function loadSettings(): Promise<void> {
   let d: Awaited<ReturnType<typeof api.config>>;
-  const started = sequence;
+  const started = ++sequence;
   let tag = "";
   try {
     d = await api.config(value => { tag = value; });
     if (started !== sequence) return;
     save(cacheKey(), d); // full or blocked: only the offline look is lost
   } catch (err) {
+    if (started !== sequence) return;
+    configTag = "";
+    settings.loadError = errText(err) || "The workspace could not be reached.";
     const kept = load<typeof d | null>(cacheKey(), null);
-    if (!kept?.config) throw err;
+    if (!kept?.config?.ui || !kept.config.editor) throw err;
     if (!settings.config) { settings.config = kept.config; apply(kept.config); } // looks right; writes still need the server
     throw err;
   }
   configTag = tag;
+  settings.loadError = "";
   settings.schema = d.schema;
   settings.defaults = d.defaults;
   settings.path = d.path;
@@ -182,7 +187,7 @@ let writing: Promise<void> | undefined;
 export const pendingSettings = () => writing;
 export function updateSettings(mut: (c: WorkspaceConfig) => void, { fresh = false } = {}): Promise<void> {
   const run = queue.then(async () => {
-    if (!settings.config) return;
+    if (!settings.config || settings.loadError) throw Error("Reload Settings before making changes.");
     let tag = configTag;
     const current = fresh || !tag ? (await api.config(value => { tag = value; })).config : $state.snapshot(settings.config);
     const prevShape = current.ui.shape;

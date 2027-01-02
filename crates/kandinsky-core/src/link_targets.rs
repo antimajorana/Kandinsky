@@ -72,6 +72,7 @@ fn names_in(props: &crate::note_props::Props) -> (Vec<String>, Option<String>) {
 
 /// The query, lower case, and its words.
 struct Query {
+    letters: Vec<char>,
     q: String,
     tokens: Vec<String>,
     /// starts with a digit (`2026`, `10-17`): dates are what is looked for
@@ -83,7 +84,8 @@ impl Query {
         let q = q.trim().to_lowercase();
         let tokens = q.split_whitespace().map(String::from).collect();
         let date = q.starts_with(|c: char| c.is_ascii_digit());
-        Query { q, tokens, date }
+        let letters = q.chars().filter(|c| !c.is_whitespace()).collect();
+        Query { q, tokens, date, letters }
     }
 
     fn holds_all(&self, hay: &str) -> bool {
@@ -119,7 +121,7 @@ impl Query {
         if self.holds_all(&rel.to_lowercase()) {
             return Some((Tier::Path, None, 0));
         }
-        fuzzy_spread(&self.q, &low).map(|s| (Tier::Fuzzy, None, s))
+        fuzzy_spread(&self.letters, &low).map(|s| (Tier::Fuzzy, None, s))
     }
 }
 
@@ -132,9 +134,8 @@ fn starts_a_word(low: &str, t: &str) -> bool {
 
 /// The query's letters in order in `low`: how many letters lie between the first and the last beyond the
 /// query's own.
-fn fuzzy_spread(q: &str, low: &str) -> Option<usize> {
-    let letters: Vec<char> = q.chars().filter(|c| !c.is_whitespace()).collect();
-    if letters.len() < FUZZY_MIN {
+fn fuzzy_spread(letters: &[char], low: &str) -> Option<usize> {
+    if letters.len() < FUZZY_MIN || letters.len() > low.len() {
         return None;
     }
     let (mut first, mut last, mut want) = (None, 0, letters.iter().peekable());
@@ -143,6 +144,7 @@ fn fuzzy_spread(q: &str, low: &str) -> Option<usize> {
             want.next();
             first.get_or_insert(i);
             last = i;
+            if want.peek().is_none() { break; }
         }
     }
     (want.peek().is_none()).then(|| last + 1 - first.unwrap_or(0) - letters.len())

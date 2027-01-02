@@ -1,12 +1,14 @@
 // Convert pasted HTML from web pages, Google Docs, and Word into clean Obsidian/GFM Markdown.
 // Sanitized with DOMPurify and parsed in a detached DOMParser document (never attached to live DOM).
 import DOMPurify from "dompurify";
-import type { EditorState } from "@codemirror/state";
+import { EditorSelection, type EditorState } from "@codemirror/state";
+import { isolateHistory } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import { frontmatterClose } from "./live/live-preview.js";
 import { notePlaceAt } from "./math-context";
+import { backticks, destination, linkWithLabel } from "./markdown-inline";
 
 const PURIFY_OPTS = {
   ADD_ATTR: ["style", "class", "start", "checked", "type", "colspan", "rowspan", "encoding", "display", "alttext", "data-tex"],
@@ -23,7 +25,7 @@ function parseSanitizedHtml(raw: string): Document {
   return doc;
 }
 
-const BYPASS_NODES = new Set(["FencedCode", "CodeBlock", "InlineCode", "CodeText", "CodeMark", "InlineMath", "BlockMath"]);
+const BYPASS_NODES = new Set(["FencedCode", "CodeBlock", "InlineCode", "CodeText", "CodeMark", "InlineMath", "BlockMath", "Link", "Wikilink", "Image", "URL"]);
 
 function hasBypassNode(node: SyntaxNode | null): boolean {
   for (let cur = node; cur; cur = cur.parent) {
@@ -159,8 +161,7 @@ function wrapInline(mark: string, inner: string): string {
 function inlineCodeText(raw: string): string {
   const cleaned = raw.replace(/\u00a0/g, " ").replace(/\r?\n/g, " ");
   if (!cleaned) return "";
-  let ticks = "`";
-  while (cleaned.includes(ticks)) ticks += "`";
+  const ticks = backticks(cleaned, 1);
   const pad = cleaned.startsWith("`") || cleaned.endsWith("`") ? " " : "";
   return `${ticks}${pad}${cleaned}${pad}${ticks}`;
 }
@@ -240,15 +241,16 @@ function convertInline(node: Node): string {
     const href = (el.getAttribute("href") ?? "").trim();
     const label = inlineChildren(el).trim();
     if (!href || !isSafeUrl(href)) return label;
-    if (!label || label === href) return `<${href}>`;
-    return `[${label}](${href})`;
+    if (!label || label === href) return "<" + destination(href) + ">";
+    if (el.querySelector("img")) return "[" + label + "](" + destination(href) + ")";
+    return linkWithLabel(label, href);
   }
 
   if (tag === "img") {
     const src = (el.getAttribute("src") ?? "").trim();
-    const alt = (el.getAttribute("alt") ?? "").trim().replace(/[[\]]/g, "");
+    const alt = (el.getAttribute("alt") ?? "").trim();
     if (!src || !isExternalHttpUrl(src)) return "";
-    return `![${alt}](${src})`;
+    return "!" + linkWithLabel(alt, src);
   }
 
   // Google Docs wraps entire documents in `<b style="font-weight:normal">` containing block children.
@@ -269,7 +271,7 @@ function convertMsoListParagraph(el: Element): string {
   const style = parseStyle(el);
   const msoList = style["mso-list"] ?? "";
   const lvlMatch = /\blevel(\d+)/i.exec(msoList);
-  const depth = lvlMatch ? Math.max(0, Number(lvlMatch[1]) - 1) : 0;
+  const depth = lvlMatch ? Math.min(20, Math.max(0, Number(lvlMatch[1]) - 1)) : 0;
 
   let markerText = "";
   const clone = el.cloneNode(true) as Element;
@@ -340,12 +342,28 @@ function convertList(listEl: Element, depth: number): string {
 
 function convertTable(tableEl: Element): string {
   const rows: string[][] = [];
+  // Spreadsheets copy merged cells as row/col spans. Keep following cells
+  // in their original columns and bound expansion of clipboard metadata.
+  const occupied: number[] = [];
+  const maxCells = 100_000;
+  let cols = 0;
   for (const tr of tableEl.querySelectorAll("tr")) {
     if (tr.closest("table") !== tableEl) continue;
     const row: string[] = [];
+    const fill = () => {
+      while (occupied[row.length] > rows.length) row.push("");
+    };
     for (const cell of tr.children) {
       const tag = cell.tagName.toLowerCase();
       if (tag !== "th" && tag !== "td") continue;
+      fill();
+      const {colSpan, rowSpan} = cell as HTMLTableCellElement;
+      const end = row.length + colSpan;
+      if (end > 1024 || end * (rows.length + 1) > maxCells) return plainTable(tableEl);
+      if (rowSpan !== 1) {
+        const until = rowSpan ? rows.length + rowSpan : rows.length + (tr.parentElement?.children.length ?? 1) - tr.sectionRowIndex;
+        for (let k = row.length; k < end; k++) occupied[k] = until;
+      }
       const raw = convertBlocks(cell).trim();
       const collapsed = raw
         .replace(/\n{2,}/g, "<br>")
@@ -353,13 +371,16 @@ function convertTable(tableEl: Element): string {
         .replace(/(?<!\\)\|/g, "\\|")
         .trim();
       row.push(collapsed);
-      const span = Math.max(1, Number(cell.getAttribute("colspan") ?? "1") || 1);
-      for (let k = 1; k < span; k++) row.push("");
+      while (row.length < end) row.push("");
     }
-    if (row.length) rows.push(row);
+    fill();
+    if (row.length) {
+      cols = Math.max(cols, row.length);
+      if (cols * (rows.length + 1) > maxCells) return plainTable(tableEl);
+      rows.push(row);
+    }
   }
   if (!rows.length) return "";
-  const cols = Math.max(...rows.map((r) => r.length));
   const pad = (r: string[]) => Array.from({ length: cols }, (_, i) => r[i] ?? "");
   const head = pad(rows[0]);
   const sep = head.map(() => "---");
@@ -370,14 +391,19 @@ function convertTable(tableEl: Element): string {
   return `\n\n${lines.join("\n")}\n\n`;
 }
 
+function plainTable(table: Element): string {
+  const lines = Array.from((table as HTMLTableElement).rows, row =>
+    Array.from(row.cells, cell => cell.textContent?.trim() ?? "").join("\t"));
+  return "\n\n" + lines.join("\n") + "\n\n";
+}
+
 function convertPre(preEl: Element): string {
   const codeEl = preEl.querySelector("code");
   const cls = `${codeEl?.getAttribute("class") ?? ""} ${preEl.getAttribute("class") ?? ""}`;
   const langMatch = /(?:language|lang)-([a-zA-Z0-9_+-]+)/.exec(cls);
   const lang = langMatch?.[1] ?? "";
   const raw = (codeEl ?? preEl).textContent?.replace(/\r\n?/g, "\n").replace(/\n$/, "") ?? "";
-  let fence = "```";
-  while (raw.includes(fence)) fence += "`";
+  const fence = backticks(raw, 3);
   return `\n\n${fence}${lang}\n${raw}\n${fence}\n\n`;
 }
 
@@ -452,35 +478,59 @@ export function htmlToMarkdown(html: string): string | null {
   const doc = parseSanitizedHtml(trimmed);
   if (!hasSemanticFormatting(doc.body)) return null;
 
-  const rawMd = convertBlocks(doc.body);
-  const normalized = rawMd
-    .replace(/\r\n?/g, "\n")
-    .split("\n")
-    .map((line) => line.replace(/[ \t]+$/g, ""))
-    .join("\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+  // Extra blank lines separate HTML blocks, but spaces and blank lines
+  // *inside* a generated fence are part of the user's source.
+  const lines: string[] = [];
+  let fence = "";
+  for (const raw of convertBlocks(doc.body).replace(/\r\n?/g, "\n").split("\n")) {
+    if (fence) {
+      lines.push(raw);
+      if (raw === fence) fence = "";
+      continue;
+    }
+    const line = raw.trimEnd();
+    if (!line && !lines[lines.length - 1]) continue;
+    lines.push(line);
+    fence = /^(`{3,})/.exec(line)?.[1] ?? "";
+  }
+  return lines.join("\n").trim() || null;
+}
 
-  return normalized || null;
+/** A URL over a label makes a Markdown link. Respect plain-paste and literal contexts. */
+export function pasteLink(view: EditorView, cd: DataTransfer | null, plain: boolean): boolean {
+  if (!cd || plain) return false;
+  const raw = cd.getData("text/plain").trim();
+  const url = /^www\./i.test(raw) ? "https://" + raw : raw;
+  const { state } = view;
+  if (!/^(?:https?:\/\/|mailto:|xmpp:)\S+$/i.test(url) || state.selection.ranges.some(r =>
+    r.empty || state.doc.lineAt(r.from).number !== state.doc.lineAt(r.to).number ||
+    shouldBypassRichPaste(state, r.from, r.to, cd, false))) return false;
+  view.dispatch(state.changeByRange(r => {
+    const insert = linkWithLabel(state.sliceDoc(r.from, r.to), url);
+    return { changes: { from: r.from, to: r.to, insert }, range: EditorSelection.cursor(r.from + insert.length) };
+  }), { userEvent: "input.paste", annotations: isolateHistory.of("full"), scrollIntoView: true });
+  return true;
 }
 
 /** Handle a rich HTML clipboard paste in the note editor, returning true when handled. */
 export function handleRichHtmlPaste(e: ClipboardEvent, view: EditorView, shiftHeld: boolean): boolean {
   const cd = e.clipboardData;
   const html = cd?.getData("text/html") ?? "";
-  if (!cd || !html.trim()) return false;
+  if (!cd || !html.trim() || shiftHeld) return false;
+  // Avoid constructing two large DOM trees on the editing thread for
+  // entire web pages and spreadsheets when a plain rendition is present.
+  if (html.length > 2_000_000 && cd.getData("text/plain")) return false;
   if (cd.files.length > 0 && isImageOnlyClipboardHtml(html)) return false;
 
-  const sel = view.state.selection.main;
-  if (shouldBypassRichPaste(view.state, sel.from, sel.to, cd, shiftHeld)) return false;
+  if (view.state.selection.ranges.some(sel =>
+    shouldBypassRichPaste(view.state, sel.from, sel.to, cd, shiftHeld))) return false;
 
   const md = htmlToMarkdown(html);
   if (md === null) return false;
 
   e.preventDefault();
-  view.dispatch({
-    changes: { from: sel.from, to: sel.to, insert: md },
-    selection: { anchor: sel.from + md.length },
+  view.dispatch(view.state.replaceSelection(md), {
+    annotations: isolateHistory.of("full"),
     userEvent: "input.paste",
     scrollIntoView: true,
   });

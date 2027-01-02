@@ -112,6 +112,28 @@ test("settings search finds device controls, handles synonyms and offers a way b
   await expect(search).toBeFocused();
 });
 
+test("narrow desktop settings keep the current page and return keyboard focus to its row", async ({ page }) => {
+  await appearance(page);
+  const pages = page.getByRole("navigation", { name: "Settings pages" });
+  const search = pages.getByRole("textbox", { name: "Search settings" });
+  const first = pages.locator("button.nav").first();
+  await search.press("ArrowDown");
+  await expect(first).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(search).toBeFocused();
+  await page.setViewportSize({ width: 744, height: 800 });
+  await expect(page.getByTestId("sidebar")).toBeVisible();
+  const back = page.getByRole("button", { name: "All settings", exact: true });
+  await expect(back).toBeVisible();
+  await expect(pages).toBeHidden();
+  await back.press("Enter");
+  const current = pages.getByRole("button", { name: /Appearance/ });
+  await expect(current).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(back).toBeFocused();
+  await expect(page.getByRole("group", { name: "Colour presets" })).toBeVisible();
+});
+
 test("a long Recent tabs list can be filtered and opened from the keyboard", async ({ page }) => {
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();

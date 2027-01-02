@@ -12,6 +12,9 @@ const MAIN = `export function register(kandinsky) {
   e.registerCompletion({ complete: () => { throw new Error("a source that breaks"); } });
   e.registerKey("Ctrl+Alt+J", (t) => { t.insert("<" + (t.selection || "none") + "@" + t.line + ">"); });
   e.registerKey("Ctrl+Alt+U", () => false); // declines: the key goes on
+  e.onPaste((d) => d.text === "later" ? new Promise(resolve => {
+    window.addEventListener("resolve-late-paste", () => resolve("stale"), { once: true });
+  }) : null);
   e.onPaste((d) => (d.text.startsWith("dice:") ? "\`" + d.text.slice(5) + "\`" : null));
   e.registerDecoration(/\\b\\d*d\\d+\\b/, (m) => ({ class: "demo-dice", title: "dice " + m[0] }));
   e.registerDecoration(/:sword:/, () => ({ replace: (host) => { host.textContent = "⚔"; host.dataset.drawn = "1"; } }));
@@ -64,4 +67,12 @@ test("a plugin's completion, key, paste handler, decorations and raw extension i
   await page.evaluate(() => navigator.clipboard.writeText(" plain"));
   await page.keyboard.press("Control+v");
   await expect.poll(() => lastLine(page)).toMatch(/`4d8` plain$/);
+
+  // A slow plugin must never write to the user's next selection.
+  await page.evaluate(() => navigator.clipboard.writeText("later"));
+  await page.keyboard.press("Control+v");
+  await page.keyboard.type(" new");
+  await page.evaluate(() => window.dispatchEvent(new Event("resolve-late-paste")));
+  await expect(page.getByText(/The editor changed. Select where to insert/)).toBeVisible();
+  await expect.poll(() => lastLine(page)).toMatch(/`4d8` plain new$/);
 });

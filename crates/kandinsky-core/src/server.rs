@@ -4286,11 +4286,17 @@ fn dir_name(root: &std::path::Path) -> String {
     root.file_name().map_or_else(|| "vault".into(), |n| n.to_string_lossy().into_owned())
 }
 
+#[derive(Debug, thiserror::Error)]
+#[error("Could not read {0}/config.toml. Back up the file, correct it or restore a working copy, then try again.")]
+struct SettingsUnavailable(&'static str);
+
 /// One vault's state, background work and routes (at `prefix` on a server of several).
 fn start_vault(root: &std::path::Path, port: u16, auth: Option<Arc<crate::auth::Auth>>, lock: Option<Arc<crate::local_lock::LocalLock>>, served: Option<Arc<Vec<Served>>>, prefix: &str) -> anyhow::Result<(Router, VaultRun, Arc<AppState>)> {
     crate::state_dir::migrate_logged(root); // `.atlas` → `.kandinsky` before anything reads or writes the folder
     let ws = Workspace::open(root)?;
-    let cfg = ws.config()?; // fail loudly on a malformed config instead of serving defaults
+    // Defaults could enable plugins the user has disabled. Report the failure
+    // before starting the watcher, background jobs or plugin helpers.
+    let cfg = ws.config().map_err(|e| anyhow::Error::new(e).context(SettingsUnavailable(crate::state_dir::name(ws.root()))))?;
     let off = cfg.effective_plugins_off();
     let bus = EventBus::default();
     let watcher = match spawn_watcher(ws.root(), cfg, bus.clone()) {

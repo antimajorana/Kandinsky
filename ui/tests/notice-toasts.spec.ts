@@ -44,3 +44,62 @@ test("a notice's toast shows its buttons, a press reaches the core, and a withdr
   say({ type: "withdraw", id: "mail:inbox" });
   await expect(page.locator(".toast", { hasText: "3 new mails" })).toHaveCount(0);
 });
+
+test("an action in Notifications runs once and never dismisses a newer update", async ({ page }) => {
+  let deliver: ((notice: object) => void) | undefined;
+  await page.routeWebSocket("**/api/events", ws => {
+    const server = ws.connectToServer();
+    server.onMessage(m => ws.send(m));
+    deliver = n => ws.send(JSON.stringify({ type: "notify", ...n }));
+  });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let requests = 0;
+  await page.route("**/api/notices/action", async route => {
+    ++requests;
+    await gate;
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  await expect.poll(() => !!deliver).toBe(true);
+  const notice = { id: "reading:42", title: "Reading list", actions: [{ id: "done", label: "Done" }] };
+  deliver!({ ...notice, body: "First draft" });
+  const popups = page.locator(".toast", { hasText: notice.title });
+  await expect(popups).toContainText("First draft");
+  await page.evaluate(() => window.dispatchEvent(new Event("kandinsky:open-notifications")));
+  const row = page.getByTestId("notifications-modal").locator(".notice-row.live", { hasText: notice.title });
+  const action = row.getByRole("button", { name: "Done", exact: true });
+  const completed = page.waitForResponse("**/api/notices/action");
+  try {
+    await action.click();
+    await expect(action).toBeDisabled();
+    await expect(popups).toHaveCount(0);
+    deliver!({ ...notice, body: "Second draft" });
+    await expect(row).toContainText("Second draft");
+  } finally { release(); }
+  await completed;
+  await expect(action).toBeEnabled();
+  await expect(popups).toContainText("Second draft");
+  await row.getByRole("button", { name: "Dismiss notice" }).click();
+  await expect(row).toHaveCount(0);
+  await expect(popups).toHaveCount(0);
+  expect(requests).toBe(1);
+});
+
+test("error details have a single copy action with a manual fallback", async ({ page }) => {
+  let deliver: (() => void) | undefined;
+  await page.routeWebSocket("**/api/events", ws => {
+    const server = ws.connectToServer();
+    server.onMessage(m => ws.send(m));
+    deliver = () => ws.send(JSON.stringify({ type: "notify", level: "failure", title: "Copy test", body: "Original error" }));
+  });
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  await page.evaluate(() => { Object.defineProperty(navigator, "clipboard", { value: undefined }); });
+  await expect.poll(() => !!deliver).toBe(true);
+  deliver!();
+  const popup = page.locator(".toast", { hasText: "Copy test" });
+  await popup.getByRole("button", { name: /Copy/ }).click();
+  await expect(popup.getByRole("textbox")).toHaveValue("Copy test\nOriginal error");
+});

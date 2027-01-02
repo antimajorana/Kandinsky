@@ -1,6 +1,8 @@
 <script lang="ts">
   // Keep the guide available without fetching a plugin catalogue each time Home opens.
   import { recentFiles } from "../../lib/recent";
+  import { verticalKeys } from "../../lib/vertical-keys";
+  import { parseDocument, isSeq, isScalar } from "yaml";
   import { askNewNote } from "../../lib/notes-system";
   import { openPath } from "../../lib/dock";
   import { folders, journalTitle } from "../../lib/research.svelte";
@@ -52,21 +54,37 @@
   let offered = $state<Available[] | null>(null);
   let failed = $state("");
   let busy = $state<string | null>(null);
-  const load = () => api.availablePlugins().then((a) => { offered = a.filter((p) => p.installed === undefined && p.runs_here).sort((x, y) => (x.tier === y.tier ? x.title.localeCompare(y.title) : x.tier === "stable" ? -1 : 1)); }, (e) => { failed = errText(e); });
-  let expanded = $state(false);
-  let requested = false;
-  function toggle() {
-    expanded = !expanded;
-    // The short Home tour points to Settings for extensions. The standalone
-    // welcome block still offers its inline catalogue when explicitly opened.
-    if (expanded && !recentLayout && !requested) { requested = true; void load(); }
+  let loading = $state(false);
+  async function load() {
+    if (loading) return;
+    loading = true;
+    failed = "";
+    try {
+      const available = await api.availablePlugins();
+      offered = available.filter(p => p.installed === undefined && p.runs_here)
+        .sort((x, y) => x.tier === y.tier ? x.title.localeCompare(y.title) : x.tier === "stable" ? -1 : 1);
+    } catch (e) { failed = errText(e); }
+    finally { loading = false; }
   }
-  const recent = $derived(recentFiles().filter(path => path !== doc && !path.startsWith(".")).slice(0, 3));
-  function detail(path: string) {
+  let expanded = $state(false);
+  let moreRecent = $state(false);
+  const recent = $derived(recentFiles().filter(path =>
+    path !== doc && path !== (settings.config?.home ?? "Home.page") && !path.startsWith(".")
+  ).slice(0, recentLayout ? 10 : 3));
+  const visibleRecent = $derived(moreRecent ? recent : recent.slice(0, 3));
+  function displayName(path: string) {
+    return path.startsWith(folders[0]) ? journalTitle(path) : shownName(path);
+  }
+  function location(path: string) {
     const folder = dirOf(path);
+    const sameName = recent.some(other => other !== path && displayName(path) === displayName(other));
+    if (sameName && recent.some(other => other !== path && dirOf(other) === folder && displayName(path) === displayName(other))) return path;
+    return sameName ? folder || "Vault root" : folder && basename(folder);
+  }
+  function position(path: string) {
     const page = /\.pdf$/i.test(path) && pdfPosition(path)?.page;
     const line = !page && lastLine(path);
-    return [folder && basename(folder), page ? `Page ${page}` : line ? `Line ${line}` : ""].filter(Boolean).join(" · ");
+    return page ? `Page ${page}` : line ? `Line ${line}` : "";
   }
   async function resume(path: string) {
     if (!(await exists(path))) {
@@ -79,8 +97,10 @@
 
   async function install(p: Available) {
     busy = p.id;
-    if (await installFrom(p.url, { id: p.id, title: p.title, permissions: p.permissions, has_helper: p.has_helper })) await load();
-    busy = null;
+    try {
+      if (await installFrom(p.url, { id: p.id, title: p.title, permissions: p.permissions, has_helper: p.has_helper })) await load();
+    } catch (e) { toast("Could not install extension", errText(e), "error"); }
+    finally { busy = null; }
   }
 
   /** The home page without this block: its `- [welcome]` row, or `welcome` in a row of several. */
@@ -88,19 +108,32 @@
     if (!doc) return;
     try {
       const f = await api.file(doc);
-      const text = f.text.replace(/^[ \t]*- \[welcome\][ \t]*\n/m, "").replace(/\bwelcome,\s*|,\s*welcome\b/, "");
-      if (text === f.text) { toast("Not removed", `Take the welcome block out of ${doc} by hand: it is not a row of its own there.`, "info"); return; }
+      // Only remove the block itself. Text, titles and comments may also say "welcome".
+      const page = parseDocument(f.text);
+      if (page.errors.length) throw page.errors[0];
+      const rows = page.get("rows");
+      const row = isSeq(rows) ? rows.items.find(r => isSeq(r) && r.items.some(b => isScalar(b) && b.value === "welcome")) : undefined;
+      if (!isSeq(rows) || !isSeq(row)) {
+        toast("Guide still on this page", `Use Edit page to remove this block from ${doc}.`, "info");
+        return;
+      }
+      if (row.items.length === 1) rows.items.splice(rows.items.indexOf(row), 1);
+      else row.items.splice(row.items.findIndex(b => isScalar(b) && b.value === "welcome"), 1);
+      const text = page.toString({ lineWidth: 0, flowCollectionPadding: false });
       await api.putFile(doc, text, f.mtime);
     } catch (e) { toast("Not removed", errText(e), "error"); }
   }
 </script>
 
 {#snippet recentFile(path: string)}
-  {@const context = detail(path)}
+  {@const folder = location(path)}
+  {@const place = position(path)}
   <button class="quick" title={path} onclick={() => void resume(path)}>
-    <Icon name={fileIcon(path)} size={16}/><span>{path.startsWith(folders[0]) ? journalTitle(path) : shownName(path)}
-      {#if context}<small>{context}</small>{/if}
+    <Icon name={fileIcon(path)} size={16}/><span>{displayName(path)}
+      {#if folder}<small>{folder}</small>{/if}
+      {#if !recentLayout && place}<small>{place}</small>{/if}
     </span>
+    {#if recentLayout && place}<small class="place">{place}</small>{/if}
   </button>
 {/snippet}
 
@@ -110,7 +143,7 @@
 {/snippet}
 
 {#snippet startGuide()}
-  <button class="guide" aria-expanded={expanded} onclick={toggle}>
+  <button class="guide" aria-expanded={expanded} onclick={() => expanded = !expanded}>
     Getting started <Icon name={expanded ? "chevron-down" : "chevron"} size={14}/>
   </button>
 {/snippet}
@@ -124,9 +157,14 @@
       </button>
     </div>
     {#if recent.length}
-      <ul class="recent-files">
-        {#each recent as path (path)}<li>{@render recentFile(path)}</li>{/each}
+      <ul class="recent-files" {@attach verticalKeys(".quick")}>
+        {#each visibleRecent as path (path)}<li>{@render recentFile(path)}</li>{/each}
       </ul>
+      {#if recent.length > 3}
+        <button class="guide recent-more" aria-expanded={moreRecent} onclick={() => moreRecent = !moreRecent}>
+          <Icon name="chevron" size={13}/>{moreRecent ? "Show fewer" : "More recent files"}
+        </button>
+      {/if}
     {:else}
       {#if phone.on}
         <button class="quick first" onclick={() => void askNewNote()}><Icon name="file-plus" size={16}/>New note</button>
@@ -169,9 +207,10 @@
   </div>
 
   {#if !recentLayout}
-  <h3>Optional extensions</h3>
+  <details class="catalogue" ontoggle={e => { if (e.currentTarget.open && offered === null) void load(); }}>
+  <summary>Optional extensions</summary>
   {#if failed}
-    <p class="faint">Optional extensions are unavailable ({failed}).</p>
+    <p class="faint" role="status">Optional extensions are unavailable ({failed}). <button class="link" onclick={load}>Try again</button></p>
   {:else if offered === null}
     <p class="faint">Checking optional extensions…</p>
   {:else if offered.length === 0}
@@ -187,6 +226,7 @@
       {/each}
     </ul>
   {/if}
+  </details>
   {#if doc}<footer><button class="link" onclick={removeFromHome}>Remove this guide from {doc}</button></footer>{/if}
   {/if}
   {/if}
@@ -215,7 +255,11 @@
   .recent-files li { border-top: 1px solid var(--border); }
   .recent-files li:last-child { border-bottom: 1px solid var(--border); }
   .recent-files .quick { width: 100%; min-height: calc(45px * var(--ui-scale, 1)); padding: 7px 8px; }
-  .recent-files .quick span { white-space: normal; overflow-wrap: anywhere; }
+  .recent-files .quick span { white-space: normal; overflow-wrap: anywhere; font-weight: 500; }
+  .recent-files .quick small { white-space: normal; overflow-wrap: anywhere; font-weight: 400; }
+  .recent-files .quick .place { flex: none; margin: 0 0 0 auto; font-variant-numeric: tabular-nums; }
+  .recent-more { align-self: flex-start; margin-block: -6px; }
+  .recent-more[aria-expanded="true"] :global(svg) { transform: rotate(90deg); }
   .recent-files .quick :global(svg) { flex: none; }
   .recent-empty { color: var(--text-muted); margin: 3px 0; font-size: calc(13px * var(--ui-scale, 1)); line-height: 1.6; }
   .recent-empty strong { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; color: var(--heading); font-weight: 600; }
@@ -231,7 +275,8 @@
   @container (max-width: 480px) { .quick:nth-of-type(n+2) { display: none; } .strip { gap: 4px; } }
   @container (max-width: 365px) { .strip { flex-wrap: wrap; } .resume { flex: 1 1 100%; } .strip .guide span { display: inline; } }
   @container (max-width: 315px) { .strip .guide span { display: none; } }
-  h3 { margin: 6px 0 0; font-size: .78em; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-faint); }
+  .catalogue summary { padding-block: 8px; font-size: .9em; font-weight: 500; color: var(--text-muted); cursor: pointer; }
+  .catalogue summary:hover { color: var(--text); }
   .tour { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 8px; }
   .stop { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "icon name key" "what what what"; align-items: center; gap: 4px 8px;
     text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius, 8px); background: var(--bg); color: var(--text); cursor: pointer; }
@@ -246,7 +291,7 @@
   .tier { font-size: .75em; color: var(--text-faint); border: 1px solid var(--border); border-radius: 8px; padding: 0 6px; }
   .install { padding: 2px 10px; border-radius: 6px; background: var(--accent); color: var(--accent-fg); border: none; cursor: pointer; }
   .install:disabled { opacity: .6; cursor: default; }
-  .faint { margin: 0; color: var(--text-faint); }
+  .faint { margin: 0; color: var(--text-muted); overflow-wrap: anywhere; }
   footer { display: flex; justify-content: flex-end; }
   .link { background: none; border: none; color: var(--text-faint); cursor: pointer; font-size: .85em; text-decoration: underline; }
   .link:hover { color: var(--text); }

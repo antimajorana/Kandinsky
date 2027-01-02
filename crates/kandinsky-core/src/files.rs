@@ -192,13 +192,20 @@ pub fn write_raw(ws: &Workspace, rel: &str, bytes: &[u8], base_mtime: Option<Mti
     write_bytes(ws, rel, bytes, base_mtime.map_or(Guard::None, Guard::Mtime), Some(&keep), None)
 }
 
+fn is_vault_config(ws: &Workspace, path: &std::path::Path) -> bool {
+    if !path.file_name().is_some_and(|s| s.eq_ignore_ascii_case("config.toml")) { return false; }
+    let config = crate::state_dir::join(ws.root(), crate::config::CONFIG_FILE);
+    path == config || (cfg!(windows) && path.as_os_str().eq_ignore_ascii_case(config.as_os_str()))
+}
+
 fn write_bytes(ws: &Workspace, rel: &str, bytes: &[u8], guard: Guard, keep: Option<&std::path::Path>, expected: Option<&str>) -> Result<FileWritten> {
     let path = ws.resolve(rel)?;
     if path == ws.root() || path.is_dir() {
         return Err(Error::BadRequest(format!("{rel} is a directory")));
     }
     // the check and the write under the file's lock: a `modify` (a mark, a tick, a property) never lands between them
-    vault_write::locked(&path, || checked_write(&path, bytes, guard, keep, expected))
+    let config = is_vault_config(ws, &path);
+    vault_write::locked(&path, || checked_write(&path, bytes, guard, keep, expected, config))
 }
 
 // Compare in chunks so restoring a large drawing does not need another full copy.
@@ -214,7 +221,7 @@ fn same_contents(path: &std::path::Path, mut expected: &[u8]) -> std::io::Result
     }
 }
 
-fn checked_write(path: &std::path::Path, bytes: &[u8], guard: Guard, keep: Option<&std::path::Path>, expected: Option<&str>) -> Result<FileWritten> {
+fn checked_write(path: &std::path::Path, bytes: &[u8], guard: Guard, keep: Option<&std::path::Path>, expected: Option<&str>, config: bool) -> Result<FileWritten> {
     let existing = std::fs::metadata(path).ok();
     match guard {
         Guard::None => {}
@@ -235,6 +242,7 @@ fn checked_write(path: &std::path::Path, bytes: &[u8], guard: Guard, keep: Optio
             return Err(Error::Conflict { current: existing.as_ref().map(Mtime::of).transpose()? });
         }
     }
+    if config { crate::config::validate_edit(bytes)?; }
     if let Some(keep) = keep {
         if existing.as_ref().is_some_and(std::fs::Metadata::is_file) && !keep.exists() {
             vault_write::link_or_copy(path, keep)?;
@@ -308,6 +316,25 @@ pub fn attach(ws: &Workspace, note: &str, name: &str, bytes: &[u8]) -> Result<cr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bad_settings_edit_keeps_the_current_file_and_a_repair_can_still_save() {
+        let (_dir, ws) = ws();
+        let rel = crate::config::CONFIG_FILE;
+        let path = ws.resolve(rel).unwrap();
+        let original = "# manually configured\nvim = true\n";
+        std::fs::write(&path, original).unwrap();
+        for bad in [b"vim = ".as_slice(), b"vim = 42", &[255]] {
+            assert!(matches!(write_bytes(&ws, rel, bad, Guard::None, None, None), Err(Error::BadRequest(_))));
+            assert!(matches!(put_bytes(&ws, rel, bad, true), Err(Error::BadRequest(_))));
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+        }
+        std::fs::write(&path, "vim = ").unwrap();
+        write_bytes(&ws, rel, original.as_bytes(), Guard::None, None, Some("vim = ")).unwrap();
+        assert!(ws.config().unwrap().vim);
+        assert_eq!(std::fs::read_to_string(path).unwrap(), original);
+        write_bytes(&ws, "notes/config.toml", b"unfinished = ", Guard::None, None, None).unwrap();
+    }
 
     #[test]
     fn a_save_in_flight_is_recognised_and_a_users_dotfile_is_not() {
@@ -514,6 +541,7 @@ pub fn put_bytes(ws: &Workspace, rel: &str, bytes: &[u8], replace: bool) -> Resu
     if p.is_dir() || (p.exists() && !replace) {
         return Err(Error::Conflict { current: None });
     }
+    if is_vault_config(ws, &p) { crate::config::validate_edit(bytes)?; }
     if replace {
         return vault_write::write(&p, bytes);
     }

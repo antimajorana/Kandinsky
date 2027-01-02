@@ -137,6 +137,7 @@
     busy = true;
     const delay = typing ? undefined : 0;
     typing = false;
+    const auxiliary = new AbortController();
     searches.run(async (still) => {
       // Each source can finish first. A late name-only answer must never erase text hits.
       let r: SearchResult = { files: [], lines: [], counts: {} };
@@ -158,20 +159,22 @@
         sel = 0;
       };
       try {
-        if (!o.pdf && !o.regex) {
-          void api.searchPlugins(query).then(hits => {
-            if (still()) { others = hits; if (!res && hits.length) show(); }
-          }, () => {});
-          void api.search(query, { ...o, names: true }).then(names => {
-            if (still() && !finished) { r = names; show(); }
-          }, () => {});
-        }
-        const titled = o.pdf || o.regex ? undefined : titledNotes(query).then(hits => {
-          if (still() && hits.length) { all = hits; show(); }
-        });
+        // Give the full search the first connection. Auxiliary hits can still appear
+        // while it scans, but should never queue ahead of the next query.
         stopReading();
         const request = api.search(query, { ...o, lane });
         reading = request;
+        if (!o.pdf && !o.regex) {
+          void api.searchPlugins(query, auxiliary.signal).then(hits => {
+            if (still()) { others = hits; if (!res && hits.length) show(); }
+          }, () => {});
+          void api.search(query, { ...o, names: true }, auxiliary.signal).then(names => {
+            if (still() && !finished) { r = names; show(); }
+          }, () => {});
+        }
+        const titled = o.pdf || o.regex ? undefined : titledNotes(query, auxiliary.signal).then(hits => {
+          if (still() && hits.length) { all = hits; show(); }
+        });
         const full = request.then(result => {
           if (still()) { finished = true; r = result; show(); }
         }).finally(() => { if (reading === request) reading = undefined; });
@@ -186,7 +189,7 @@
         if (still()) busy = false;
       }
     }, delay);
-    return () => searches.stop();
+    return () => { searches.stop(); auxiliary.abort(); stopReading(); };
   });
 
   /** A plugin's hit opened by its own tool (the Email pane shows the message). */

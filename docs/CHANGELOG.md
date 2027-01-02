@@ -6,6 +6,27 @@ and versions follow [Semantic Versioning](https://semver.org/) once 1.0 is out.
 Kandinsky is based on Atlas by Alneb (github.com/Alneb/atlas). The sections from 0.4.2 down are
 upstream Atlas releases and keep the names that release used.
 
+## [1.5.0] - 2027-01-02
+
+Kandinsky 1.5 makes everyday edits safer, from cutting a paragraph to changing a whole table. If you have 1.4, back up your vault, then open **Settings → About & feedback** to download, verify and install this release.
+
+### Changed
+
+- Home shows three recent items first and distinguishes notes with the same name. Navigate the icon rail, open tabs, pins and Settings with the keyboard. Settings uses one column in narrow splits.
+- Choose a range of files in Explorer, move between cells in a Base and adjust column widths with the arrow keys. The primary sort direction is visible in the header.
+- Search gives text results priority and cancels outdated file, alias and plugin lookups. The editor accepts typing while the math renderer loads.
+
+### Fixed
+
+- A failed Cut leaves the selection intact. Pasted tables and code keep more of their structure. Attachment insertion tracks edits made during an upload. Cancel an image resize with Escape.
+- Clearing a selection no longer leaves the focused file targeted for deletion. Rapid changes to the same Base record save in order, and scrolling a cell out of view commits the edit. Formula previews ignore outdated replies.
+- Failed plugin starts clean up their partial registrations. Settings can retry a failed load and rejects invalid edits to the vault configuration before replacing the file.
+- Notification actions run once and leave newer updates in place. Clipboard failures offer a way to copy manually.
+
+### Windows
+
+- The installer checks now include upgrading from and rolling back to 1.4, reopening a verified backup and checking the Windows setup handoff with a local test program. See the [Windows guide](https://github.com/antimajorana/Kandinsky/blob/v1.5.0/docs/guides/WINDOWS.md) for installation and recovery steps.
+
 ## [1.4.0] - 2027-01-02
 
 Kandinsky 1.4 keeps drafts from separate windows independent and lets you start Windows setup from Settings. If you're upgrading from 1.3 or earlier, close Kandinsky and run this installer once. Back up your vault first.

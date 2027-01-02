@@ -10,9 +10,9 @@ import { vaultReady, vaultFiles } from "./vault";
 export type { Titled };
 
 /** Notes whose title or alias matches the query, asked alongside filenames. */
-export async function titledNotes(query: string): Promise<Titled[]> {
+export async function titledNotes(query: string, signal?: AbortSignal): Promise<Titled[]> {
   if (query.trim().length < 3 || /^[\p{L}\p{N}_-]+:/u.test(query.trim())) return [];
-  const hits = await api.linkTargets(query).catch(() => []);
+  const hits = await api.linkTargets(query, undefined, signal).catch(() => []);
   // a title as written in Zotero may carry <i>…</i>: shown as text
   return hits.flatMap((x) => (x.alias ? [{ path: x.path, title: x.alias.replace(/<[^>]+>/g, "") }] : []));
 }

@@ -250,26 +250,48 @@
     return i >= 0 ? i : Math.max(0, Math.min(lastSel, shown.length - 1));
   });
   const current = $derived(shown[sel] as Entry | undefined);
-  /** Rows picked together (Ctrl+click toggles, Shift+click a range, Ctrl+A all), by name; empty: the selection alone. */
-  let picked = $state<string[]>([]);
-  const pickedEntries = $derived(shown.filter((x) => picked.includes(x.name)));
+  const listId = $props.id();
+  // Null follows focus. An explicit empty selection must never delete the focused row.
+  let picked = $state.raw<Set<string> | null>(null);
+  let rangeAnchor: string | null = null;
+  const pickedEntries = $derived(picked?.size ? shown.filter((x) => picked!.has(x.name)) : []);
+  function clearPicks() { picked = null; rangeAnchor = null; }
+  function pickRange(i: number, append = false) {
+    let a = rangeAnchor === null ? -1 : shown.findIndex((e) => e.name === rangeAnchor);
+    if (a < 0) { a = sel; rangeAnchor = current?.name ?? null; }
+    const next = new Set(append ? picked : null);
+    for (let j = Math.min(a, i); j <= Math.max(a, i); ++j) next.add(shown[j].name);
+    picked = next;
+  }
+  function togglePick(e: Entry) {
+    const next = new Set(picked ?? (current ? [current.name] : []));
+    if (next.has(e.name)) next.delete(e.name);
+    else next.add(e.name);
+    picked = next;
+    rangeAnchor = e.name;
+  }
   // another folder: nothing carried over. Keyed on the folder's string, not `loc` (a new object whenever the
   // browser's state changes, a click included, which would clear the picks it just made)
   const pickedIn = $derived(`${loc.source}:${loc.place}:${loc.path}`);
-  $effect(() => { void pickedIn; picked = []; });
+  $effect(() => { void pickedIn; clearPicks(); });
+  // Filtering or a refresh must not silently restore previously hidden selections.
+  $effect(() => {
+    if (b.mode === "ready" && picked && picked.size !== pickedEntries.length) {
+      picked = new Set(pickedEntries.map((e) => e.name));
+      rangeAnchor = null;
+    }
+  });
   /** A row clicked with Ctrl / Shift: picked with the others; a plain click picks nothing more. */
   function pickClick(ev: MouseEvent, e: Entry, i: number): boolean {
     if (ev.shiftKey) {
-      const [a, z] = [Math.min(sel, i), Math.max(sel, i)];
-      picked = [...new Set([...picked, ...shown.slice(a, z + 1).map((x) => x.name)])];
+      pickRange(i, ev.ctrlKey || ev.metaKey);
       return true;
     }
     if (ev.ctrlKey || ev.metaKey) {
-      const base = picked.length ? picked : current ? [current.name] : [];
-      picked = base.includes(e.name) ? base.filter((n) => n !== e.name) : [...base, e.name];
+      togglePick(e);
       return true;
     }
-    picked = [];
+    clearPicks();
     return false;
   }
   /** The folder's README.md (any case) or its own note `<folder>.md`, in the vault: shown above the list. */
@@ -404,6 +426,7 @@
     if (anchored && menu?.trigger === ev.currentTarget) { menu = null; return; }
     const s = src;
     if (!s) return;
+    if (e && picked && !picked.has(e.name)) clearPicks();
     if (e) b.selName = e.name;
     const path = e ? joinPath(loc.path, e.name) : loc.path;
     const items: MenuItem[] = [];
@@ -412,12 +435,12 @@
       menu = anchored ? buttonMenu(ev, label, items) : { ...atPointer(ev, items), label };
     };
     // several picked and the click on one of them: what can be done to all of them
-    if (e && pickedEntries.length > 1 && picked.includes(e.name)) {
+    if (e && pickedEntries.length > 1 && picked?.has(e.name)) {
       const many = pickedEntries;
       if (s.rename && isVault) items.push({ label: `Rename ${many.length} items…`, icon: "edit", run: () => { batch = { entries: many, folder: loc.path }; } });
       if (s.rename && isVault) items.push({ label: `Move ${many.length} items to…`, icon: "folder-open", run: () => moveTo(many) });
       if (s.remove) items.push({ label: isVault ? `Move ${many.length} items to Trash…` : `Delete ${many.length} items…`, icon: "close", danger: true, run: () => run(act.askDeleteMany, many) });
-      items.push({ label: "Clear the picks", icon: "close", hint: "Esc", run: () => { picked = []; } });
+      items.push({ label: "Clear selection", icon: "close", hint: "Esc", run: clearPicks });
       offer();
       return;
     }
@@ -460,7 +483,7 @@
         }
         void finishMove(async () => {
           const result = await history.apply([{ from: froms[0], to: joinPath(dir, es[0].name) }]);
-          picked = [];
+          clearPicks();
           await b.reload();
           reportMoves(result, `Moved ${what} into ${dir || "the vault's top"}.`);
         });
@@ -483,7 +506,7 @@
     await finishMove(async () => {
       const result = await history.apply(moves);
       batch = null;
-      picked = [];
+      clearPicks();
       await b.reload();
       reportMoves(result, `${action} ${result.completed.length} items.`);
       focusList();
@@ -519,7 +542,8 @@
   function onKey(e: KeyboardEvent): void {
     if (b.mode !== "ready" || editing || typing) return;
     if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
-      const trigger = listEl?.querySelector<HTMLButtonElement>(".x-row.sel .entry-actions");
+      const row = picked && current && !picked.has(current.name) ? ".x-row.picked" : ".x-row.sel";
+      const trigger = listEl?.querySelector<HTMLButtonElement>(row + " .entry-actions");
       if (trigger) {
         e.preventDefault();
         e.stopPropagation();
@@ -528,16 +552,31 @@
       }
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") { e.preventDefault(); e.stopPropagation(); void showFilter(); return; }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") { e.preventDefault(); e.stopPropagation(); picked = shown.map((x) => x.name); return; }
-    if (e.key === "Escape" && picked.length) { e.preventDefault(); e.stopPropagation(); picked = []; return; }
-    if (e.key === "Delete" && pickedEntries.length > 1) { e.preventDefault(); e.stopPropagation(); run(act.askDeleteMany, pickedEntries); return; }
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && e.key.toLowerCase() === "a") { e.preventDefault(); e.stopPropagation(); picked = new Set(shown.map((x) => x.name)); rangeAnchor = null; return; }
+    if (ctrl && e.key === " " && current) { e.preventDefault(); e.stopPropagation(); togglePick(current); return; }
+    if (e.key === "Escape" && picked) { e.preventDefault(); e.stopPropagation(); clearPicks(); return; }
+    if (picked && (e.key === "Delete" || e.key === "F2")) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!pickedEntries.length) return;
+      if (e.key === "Delete") run(act.askDeleteMany, pickedEntries);
+      else if (src?.rename && pickedEntries.length === 1) rename(pickedEntries[0]);
+      else if (src?.rename && isVault) batch = { entries: pickedEntries, folder: loc.path };
+      return;
+    }
     const n = shown.length, cur = current;
     const action = explorerKey(e, {
       travel: (w) => b.travel(w), up: () => b.up(), typePath: () => (typing = true), toggleHidden: toggleShowAll,
-      move: (to) => { b.selName = shown[Math.max(0, Math.min(n - 1, to))]?.name ?? null; },
+      move: (to) => {
+        const i = Math.max(0, Math.min(n - 1, to));
+        if (e.shiftKey && n) pickRange(i);
+        else clearPicks();
+        b.selName = shown[i]?.name ?? null;
+      },
       enter: () => cur && enter(cur), reload: () => b.reload(),
       rename: () => { if (cur && src?.rename) rename(cur); }, remove: () => { if (cur) run(act.askDelete, cur); },
-      typeAhead: (ch) => { const hit = ahead.next(ch, shown.map((x) => x.name), sel); if (hit) b.selName = hit; },
+      typeAhead: (ch) => { const hit = ahead.next(ch, shown.map((x) => x.name), sel); if (hit) { clearPicks(); b.selName = hit; } },
       look: () => { if (cur && cur.kind !== "dir" && isVault) looking = true; },
     }, { sel, n, line: view === "thumbs" ? perLine() : 1, thumbs: view === "thumbs" });
     if (!action) return;
@@ -666,8 +705,16 @@
     {/if}
     {#if confirm}
       {@const c = confirm}
-      <div class="confirm" role="alertdialog" tabindex="-1" onkeydown={(e) => { if (e.key === "Escape") { e.stopPropagation(); confirm = null; listEl?.focus(); } }}>
-        <span>{c.text}</span>
+      <div class="confirm" role="alertdialog" aria-label={c.text} tabindex="-1" onkeydown={(e) => { if (e.key === "Escape") { e.stopPropagation(); confirm = null; listEl?.focus(); } }}>
+        <div class="confirm-targets">
+          {c.text}
+          {#if c.names}
+            <details>
+              <summary>Review selection</summary>
+              <ul>{#each c.names as name}<li>{name}</li>{/each}</ul>
+            </details>
+          {/if}
+        </div>
         <!-- svelte-ignore a11y_autofocus -->
         <button class="btn" class:danger={c.danger} class:primary={!c.danger} autofocus onclick={() => { const run = c.run; confirm = null; void run(); }}>{c.yes}</button>
         <button class="btn" onclick={() => { confirm = null; listEl?.focus(); }}>Cancel</button>
@@ -679,6 +726,7 @@
       <details class="x-readme"><summary>{readme.split("/").pop()}</summary><div class="x-readme-body" use:previewOf={readme}></div></details>
     {/if}
     <div class="list" class:thumbs={view === "thumbs"} bind:this={listEl} tabindex="0" role="listbox" aria-label="Files in {loc.path || placeTitle}" class:drop-here={dropDir === loc.path}
+      aria-multiselectable="true" aria-activedescendant={b.mode === "ready" && current ? `${listId}-entry-${sel}` : undefined}
       onkeydown={onKey} oncontextmenu={(e) => rowMenu(e, null)} ondragover={dragOver} ondragleave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) dropDir = null; }} ondrop={drop}>
       {#if b.mode === "loading"}
         <div class="kandinsky-loading" role="status">Opening {loc.path || placeTitle}…</div>
@@ -710,8 +758,8 @@
         {#each shown as e, i (e.name)}
           {@const renaming = editing?.kind === "rename" && editing.name === e.name}
           <!-- svelte-ignore a11y_click_events_have_key_events (the list takes the keys) -->
-          <div class="x-row {e.kind}" tabindex="-1" class:sel={i === sel} class:picked={picked.includes(e.name)} class:drop-into={dropDir !== null && dropDir !== loc.path && dropDir === joinPath(loc.path, e.name)}
-            role="option" aria-selected={i === sel} data-name={e.name} data-dir={e.kind === "dir" ? "" : undefined} draggable={!renaming && !coarse}
+          <div class="x-row {e.kind}" tabindex="-1" class:sel={i === sel} class:picked={picked?.has(e.name)} class:drop-into={dropDir !== null && dropDir !== loc.path && dropDir === joinPath(loc.path, e.name)}
+            role="option" id="{listId}-entry-{i}" aria-selected={picked ? picked.has(e.name) : i === sel} data-name={e.name} data-dir={e.kind === "dir" ? "" : undefined} draggable={!renaming && !coarse}
             onpointerdown={(ev) => (tap = ev.pointerType)}
             onclick={(ev) => { const many = pickClick(ev, e, i); b.selName = e.name; focusList(); if (!many && tap !== "mouse" && !renaming) void enter(e); }} ondblclick={() => void enter(e)} oncontextmenu={(ev) => { ev.stopPropagation(); rowMenu(ev, e); }} ondragstart={(ev) => dragStart(ev, e)}>
             <span class="name">
@@ -753,8 +801,12 @@
       <span class="msg {msg?.kind ?? ''}" role="status">{msg?.text ?? history.error}</span>
       {#if msg?.open}{@const o = msg.open}<button onclick={() => openPath(o)}>Open</button>{/if}
       {#if b.mode === "ready"}
-        {@const dirs = shown.filter((e) => e.kind === "dir").length}
-        <span>{b.refreshing ? "updating… · " : ""}{shown.length} item{shown.length === 1 ? "" : "s"}{dirs ? ` · ${dirs} folder${dirs === 1 ? "" : "s"}` : ""}</span>
+        {#if picked}
+          <span role="status">{pickedEntries.length} of {shown.length} selected</span>
+        {:else}
+          {@const dirs = shown.filter((e) => e.kind === "dir").length}
+          <span>{b.refreshing ? "updating… · " : ""}{shown.length} item{shown.length === 1 ? "" : "s"}{dirs ? ` · ${dirs} folder${dirs === 1 ? "" : "s"}` : ""}</span>
+        {/if}
       {/if}
     </div>
   </section>
@@ -827,7 +879,9 @@
   .batch { padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--bg-elev); }
   .batch ul { max-height: 120px; overflow: auto; margin: 6px 0; padding-left: 20px; overflow-wrap: anywhere; }
   .confirm { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bg-elev); border-bottom: 1px solid var(--border); flex: none; }
-  .confirm span { flex: 1; min-width: 0; }
+  .confirm-targets { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .confirm-targets summary { cursor: pointer; color: var(--text-muted); }
+  .confirm-targets ul { max-height: 20vh; overflow-y: auto; margin: 4px 0; padding-left: 1.4em; }
   .list { flex: 1; min-height: 0; overflow: auto; padding: 6px clamp(6px, 2cqw, 28px) 16px; outline: none; }
   .list.drop-here { box-shadow: inset 0 0 0 1px var(--accent); }
   .head, .x-row { display: grid; grid-template-columns: minmax(0, 1fr) 6.5em 8.5em 30px; align-items: center; gap: 10px; padding: 0 8px; }
@@ -871,7 +925,8 @@
   .list.thumbs .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px 8px; }
   .list.thumbs .x-row { display: flex; flex-direction: column; align-items: stretch; padding: 6px 6px 8px; gap: 0; border-radius: 10px; }
   .list.thumbs .x-row.sel { background: var(--accent-soft); }
-  .list.thumbs .x-row.sel .pic { box-shadow: 0 0 0 2px var(--accent); }
+  .list.thumbs .x-row.sel[aria-selected="true"] .pic { box-shadow: 0 0 0 2px var(--accent); }
+  .list .x-row.sel[aria-selected="false"] { background: transparent; }
   .list.thumbs .num, .list.thumbs .when { display: none; }
   .list.thumbs .name { flex-direction: column; gap: 7px; }
   /* a long name on two lines, then cut */

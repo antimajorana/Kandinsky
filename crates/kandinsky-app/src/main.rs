@@ -688,7 +688,9 @@ fn main() -> anyhow::Result<()> {
             let handle = app.handle().clone();
             webauthn_capability(app, "door-*");
             webauthn_capability(app, "signin-*");
-            browser::prepare(&handle, kandinsky_core::config::Config::load(&vault).map(|c| c.web).unwrap_or_default());
+            let config = kandinsky_core::config::Config::load(&vault);
+            let start_at_login = config.as_ref().ok().map(|c| c.desktop.start_at_login);
+            browser::prepare(&handle, config.map(|c| c.web).unwrap_or_default());
             #[cfg(windows)]
             {
                 web_tabs::allow(app, &url)?;
@@ -726,7 +728,10 @@ fn main() -> anyhow::Result<()> {
                     autostart::apply(cfg.desktop.start_at_login);
                 }
             });
-            autostart::apply(kandinsky_core::config::Config::load(&vault).map(|c| c.desktop.start_at_login).unwrap_or(false));
+            // An unreadable config opens the recovery screen. Keep the existing login preference until repaired.
+            if let Some(enabled) = start_at_login {
+                autostart::apply(enabled);
+            }
             if background_start {
                 shell.start_asleep();
             } else {

@@ -5,7 +5,9 @@ import { basename, dirOf, shownName } from "../paths";
 import { renameTo } from "../rename-file";
 import { editingTitle, headingRepeats, headingTitle } from "./heading-title";
 import { noteHtml } from "./big-html";
-import { attachDroppedFiles, attachFiles, extractDropUriHint, takeFiles } from "../attach";
+import { extractDropUriHint, takeFiles } from "../attach";
+import { attachAt, attachments } from "./note-attachments";
+export { attachAt } from "./note-attachments";
 import { closeDisplayMath } from "./display-math";
 import { wikilinkSource, slashSource, citeSource, citeApplies, taskSource, continueList, backspaceMarkup, taskShortForms, type TaskCompletion } from "./md-complete";
 import { taskIconEl } from "../task-complete";
@@ -54,7 +56,8 @@ import { figureCaptions } from "./figure-captions";
 import { watching } from "./watching";
 import { slashMenuExtension } from "./slash-menu";
 import { floatingToolbarExtension } from "./floating-toolbar";
-import { handleRichHtmlPaste } from "./html-paste";
+import { handleRichHtmlPaste, pasteLink } from "./html-paste";
+import { app } from "../state.svelte";
 import { blockGutterExtension } from "./block-gutter";
 import { bidiExtension } from "./bidi";
 import { headingFoldsExtension } from "./heading-folds";
@@ -203,15 +206,24 @@ export function noteExtensions(
     renderMathInto(host, compat, block);
     if (!katexNow()) {
       void loadMath().then(() => {
-        renderMathInto(host, compat, block);
+        // loadMath draws pending formulas on the page. Only a detached
+        // preview can still need drawing here.
+        if (host.querySelector(".math-pending")) renderMathInto(host, compat, block);
         viewRef.view?.requestMeasure();
-      });
+      }).catch(() => { /* Keep the editable formula source if unavailable. */ });
     }
   };
   const unmount = new WeakMap<HTMLElement, () => void>(); // a rendered block's views, per widget host
   let inlinePropsHost: InlinePropsHost | null = null;
   let inlinePropsView: EditorView | null = null;
   const getInlineView = () => viewRef.view ?? inlinePropsView;
+  // InlineProperties reads the YAML only. Avoid serializing the entire
+  // document for every body edit or selection change in a long note.
+  const updateProperties = ({ doc }: EditorState) => {
+    if (!inlinePropsHost) return;
+    const end = frontmatterClose(doc);
+    inlinePropsHost.update(end ? doc.sliceString(0, doc.line(end).to) : "", getInlineView, onOpenLink);
+  };
   const titleCleanups = new Set<() => void>();
   const [liveField, liveKeys] = livePreview({
     renderMath: renderNoteMath,
@@ -232,7 +244,7 @@ export function noteExtensions(
     toggleTask: tickTaskLine, // a box ticks as on Home: done date, next occurrence
     // the YAML between the fences: Notion/Obsidian's Properties rows in the note (`inline`), else one faint
     // "Properties" line (`hidden`; `panel` edits them beside the note). Keyed by mode + text.
-    noteProperties: (fm: string, state?: EditorState) => {
+    noteProperties: (fm: string) => {
       const mode = settings.config?.editor.properties ?? "inline";
       const panelVisible = mode === "panel" || propsPanel.open;
       if (panelVisible || mode === "hidden") {
@@ -241,14 +253,13 @@ export function noteExtensions(
         return { key: `folded:${fm}`, render: () => propertiesChip(yaml) };
       }
       if (isNotionShell()) {
-        const docText = state?.doc.toString() ?? fm;
         return {
           // no frontmatter text in the key: a new key re-parents the shared host and blurs the field being edited;
           // the ViewPlugin below already pushes each new text into the host
           key: `notion-inline:${propertySpec.version}`,
           render: () => {
-            if (!inlinePropsHost) inlinePropsHost = createInlinePropsHost(docText, getInlineView, onOpenLink);
-            else inlinePropsHost.update(docText, getInlineView, onOpenLink);
+            if (!inlinePropsHost) inlinePropsHost = createInlinePropsHost(fm, getInlineView, onOpenLink);
+            else inlinePropsHost.update(fm, getInlineView, onOpenLink);
             const slot = document.createElement("div");
             slot.className = "cm-notion-props-slot";
             slot.appendChild(inlinePropsHost.el);
@@ -304,10 +315,10 @@ export function noteExtensions(
     ViewPlugin.fromClass(class {
       constructor(view: EditorView) {
         inlinePropsView = view;
-        inlinePropsHost?.update(view.state.doc.toString(), getInlineView, onOpenLink);
+        updateProperties(view.state);
       }
       update(u: ViewUpdate) {
-        if (u.docChanged) inlinePropsHost?.update(u.state.doc.toString(), () => u.view, onOpenLink);
+        if (u.docChanged) updateProperties(u.state);
       }
       destroy() {
         inlinePropsView = null;
@@ -332,7 +343,9 @@ export function noteExtensions(
     liveSlot,
     live,
     body: [
-      markdown({ base: markdownLanguage, extensions: [...obsidianMarkdown, obsidianFolds, AnyTaskStatus], addKeymap: false, htmlTagLanguage: noteHtml() }),
+      // One URL paste handler. The language's default would run before our
+      // literal-paste, multi-cursor and Markdown escaping checks below.
+      markdown({ base: markdownLanguage, extensions: [...obsidianMarkdown, obsidianFolds, AnyTaskStatus], addKeymap: false, pasteURLAsLink: false, htmlTagLanguage: noteHtml() }),
       Prec.high(keymap.of([{ key: "Enter", run: (v) => closeDisplayMath(v) || continueList(v) }, { key: "Backspace", run: backspaceMarkup }])),
       tableSourceKeymap(),
       taskShortForms,
@@ -351,6 +364,7 @@ export function noteExtensions(
       mentions,
       noteSuggestions(path),
       // paste / drop files → saved beside the note (editor.attachment_folder) and embedded
+      attachments,
       EditorView.domEventHandlers({
         keydown: (e) => { shiftHeld = e.shiftKey; return false; },
         keyup: (e) => { shiftHeld = e.shiftKey; return false; },
@@ -358,12 +372,9 @@ export function noteExtensions(
         paste: (e, view) => {
           if (view.state.readOnly) return false;
           // 1. a URL pasted over selected text makes a link (Obsidian)
-          const url = e.clipboardData?.getData("text/plain").trim() ?? "";
-          const sel = view.state.selection.main;
-          if (!sel.empty && /^https?:\/\/\S+$/.test(url)) {
+          // In Vim, Ctrl+Shift+V is the regular paste chord for a visual selection.
+          if (pasteLink(view, e.clipboardData, shiftHeld && !app.vimEnabled)) {
             e.preventDefault();
-            const text = view.state.sliceDoc(sel.from, sel.to);
-            view.dispatch({ changes: { from: sel.from, to: sel.to, insert: `[${text}](${url})` } });
             return true;
           }
           // 2. rich HTML paste (web, Google Docs, Word), skipping image-only clipboard wrappers
@@ -374,7 +385,7 @@ export function noteExtensions(
           const files = takeFiles(e);
           if (!files) return false;
           const at = view.state.selection.main.head;
-          void files.then((f) => attachAt(view, path, f, at));
+          void attachAt(view, path, files, at);
           return true;
         },
         dragover: (e, view) => {
@@ -400,7 +411,7 @@ export function noteExtensions(
           const files = takeFiles(e);
           if (!files) return false;
           const at = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.selection.main.head;
-          void files.then((f) => dropAt(view, path, f, at, uriHint));
+          void attachAt(view, path, files, at, "drop", uriHint);
           return true;
         },
       }),
@@ -432,25 +443,6 @@ export function noteExtensions(
       EditorView.editorAttributes.of({ class: "live-cm", "data-note": path }), // data-note: links resolve from here (lib/preview.ts)
     ],
   };
-}
-
-/** The files' embeds (lib/attach.ts) inserted at `at`, the caret after them. */
-export async function attachAt(view: EditorView, notePath: string, files: File[], at: number): Promise<void> {
-  if (view.state.readOnly) return;
-  const done = await attachFiles(notePath, files);
-  if (!done.length) return;
-  const insert = done.map((a) => a.embed).join("\n");
-  view.dispatch({ changes: { from: at, insert }, selection: { anchor: at + insert.length } });
-}
-
-async function dropAt(view: EditorView, notePath: string, files: File[], at: number, uriHint?: string): Promise<void> {
-  if (view.state.readOnly) return;
-  const done = await attachDroppedFiles(notePath, files, uriHint);
-  if (!done.length) return;
-  const clamped = Math.max(0, Math.min(at, view.state.doc.length));
-  const insert = done.map((a) => a.embed).join("\n");
-  view.dispatch({ changes: { from: clamped, insert }, selection: { anchor: clamped + insert.length } });
-  view.focus();
 }
 
 /** Settings-driven markdown options (heading folds); reconfigured live like codeOptions. */

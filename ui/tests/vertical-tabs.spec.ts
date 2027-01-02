@@ -113,12 +113,39 @@ test("vertical tabs: open, find, pin, middle-click close, split, collapse + hove
   await expect(pins.locator(".pin.active", { hasText: "hubbard" })).toBeVisible();
 });
 
-test("vertical tabs: every row keeps its place when the collapsed bar opens over the panes", async () => {
-  test.skip(true, "the Notion sidebar's peek lays its header and rows out differently from its icon rail (the vault button and padding shift the rows ~19px), unlike the classic bar this checked");
+test("vertical tabs: choose an open note by keyboard on the collapsed rail without expanding it", async ({ page }) => {
+  await openFile(page, "hubbard", "hubbard.md");
+  await openFile(page, "journal", "journal.md");
+  await page.mouse.move(900, 300);
+  await side(page).getByTestId("sidebar-toggle").press("Enter");
+  const rail = side(page).getByRole("group", { name: "Open tabs" });
+  const first = rail.getByRole("button", { name: /hubbard/ });
+  const second = rail.getByRole("button", { name: /journal/ });
+  await second.press("ArrowUp");
+  await expect(first).toBeFocused();
+  await expect(second).toHaveClass(/active/);
+  await page.keyboard.press("Enter");
+  await expect(first).toHaveClass(/active/);
+  await expect(page.locator(".cm-content").filter({ hasText: "Hubbard" })).toBeVisible();
+  await expect(side(page)).not.toHaveClass(/wide/);
 });
 
-test("vertical tabs: drag a row to reorder the list", async () => {
-  test.skip(true, "the Notion sidebar's Open rows are not draggable: the classic bar's drag-to-reorder (and its top/bottom-half drop line) is retired");
+test("vertical tabs: moving a pin restores focus and updates the numbered shortcuts", async ({ page }) => {
+  for (const name of ["hubbard", "journal"]) {
+    await openFile(page, name, name + ".md");
+    await page.keyboard.press("Control+Alt+p");
+    await expect(side(page).locator(".pin.active")).toHaveText(new RegExp(name));
+  }
+  const pins = side(page).getByTestId("pins");
+  const options = pins.getByRole("button", { name: /Options for pinned journal/ });
+  await options.press("ArrowDown");
+  await page.getByRole("menuitem", { name: "Move up" }).press("Enter");
+  await expect(pins.locator(".pin")).toHaveText([/journal/, /hubbard/]);
+  await expect(options).toBeFocused();
+  await page.keyboard.press("Control+2");
+  await expect(pins.locator(".pin.active")).toHaveText(/hubbard/);
+  await page.keyboard.press("Control+1");
+  await expect(pins.locator(".pin.active")).toHaveText(/journal/);
 });
 
 test("vertical tabs by keyboard only: Ctrl+Tab, Ctrl+1..9, pin", async ({ page }) => {

@@ -67,6 +67,110 @@ test.describe("Notion-style editor UX", () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   });
 
+  test("an equation renderer still loading does not prevent writing", async ({ page, request }) => {
+    let resume!: () => void;
+    const hold = new Promise<void>(resolve => { resume = resolve; });
+    await page.route(/\/katex[^/]*\.js(\?.*)?$/, async route => {
+      await hold;
+      await route.continue();
+    });
+    const content = await openFreshNote(page, request, "notes/ux-math-opening.md", "Start here.\n\nSee $x+1$.\n");
+    try {
+      await page.keyboard.press("Control+Home");
+      await page.keyboard.type("Now ");
+      await expect.poll(() => editorText(page)).toBe("Now Start here.\n\nSee $x+1$.\n");
+      await expect(content.locator(".math-pending")).toHaveCount(1);
+    } finally { resume(); }
+    await expect(content.locator(".katex")).toHaveCount(1);
+    expect(await editorText(page)).toBe("Now Start here.\n\nSee $x+1$.\n");
+  });
+
+  test("formatting keeps the word boundary and a failed Cut cannot delete the selection", async ({ page, request }) => {
+    const text = "Selected words here.\n";
+    await openFreshNote(page, request, "notes/ux-cut.md", text);
+    await selectRange(page, "Selected ");
+    const toolbar = page.getByTestId("floating-toolbar");
+    await toolbar.getByRole("button", { name: "Bold", exact: true }).click();
+    await expect.poll(() => editorText(page)).toBe("**Selected** words here.\n");
+    await page.keyboard.press("Control+z");
+    await expect.poll(() => editorText(page)).toBe(text);
+
+    await selectRange(page, "Selected");
+    await page.evaluate(() => {
+      Object.defineProperty(navigator.clipboard, "writeText", {
+        value: async () => { throw new DOMException("Denied", "NotAllowedError"); },
+      });
+    });
+    await page.locator(".cm-line", { hasText: "Selected words" }).click({ button: "right", position: { x: 24, y: 8 } });
+    await page.getByRole("menu").locator('[data-label="Cut"]').click();
+    await expect(page.getByText(/Couldn’t copy the selection/)).toBeVisible();
+    expect(await editorText(page)).toBe(text);
+  });
+
+  test("inline code chooses a safe delimiter and plain paste replaces a selection literally", async ({ page, request }) => {
+    const text = "Use a`b here.\n";
+    await openFreshNote(page, request, "notes/ux-literal.md", text);
+    await selectRange(page, "a`b ");
+    await page.getByTestId("floating-toolbar").getByRole("button", { name: "Inline code", exact: true }).click();
+    await expect.poll(() => editorText(page)).toBe("Use ``a`b`` here.\n");
+    await page.keyboard.press("Control+z");
+    await expect.poll(() => editorText(page)).toBe(text);
+    await selectRange(page, "here");
+    await page.evaluate(() => navigator.clipboard.writeText("https://example.org/"));
+    await page.keyboard.press("Control+Shift+v");
+    await expect.poll(() => editorText(page)).toBe("Use a`b https://example.org/.\n");
+  });
+
+  test("a delayed upload tracks its insertion point and leaves later edits and cursor intact", async ({ page, request }) => {
+    const content = await openFreshNote(page, request, "notes/ux-upload.md", "Start here.\n");
+    let resume!: () => void;
+    const hold = new Promise<void>(resolve => { resume = resolve; });
+    await page.route("**/api/attach**", async route => {
+      await hold;
+      await route.fulfill({ json: { path: "notes/memo.pdf", embed: "![[memo.pdf]]" } });
+    });
+    await page.keyboard.press("Control+End");
+    const uploading = page.waitForRequest("**/api/attach**");
+    await content.evaluate(el => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(["memo"], "memo.pdf", { type: "application/pdf" }));
+      el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt }));
+    });
+    await uploading;
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.type("New ");
+    resume();
+    await expect.poll(() => editorText(page)).toBe("New Start here.\n![[memo.pdf]]");
+    await page.keyboard.type("draft ");
+    await expect.poll(() => editorText(page)).toBe("New draft Start here.\n![[memo.pdf]]");
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Control+z");
+    await expect.poll(() => editorText(page)).toBe("New Start here.\n");
+    await page.keyboard.press("Control+Shift+z");
+    await expect.poll(() => editorText(page)).toBe("New Start here.\n![[memo.pdf]]");
+  });
+
+  test("paste preserves spreadsheet columns, code whitespace and link destinations", async ({ page, request }) => {
+    await openFreshNote(page, request, "notes/ux-spreadsheet.md", "Link label.\n\n");
+    await selectRange(page, "label");
+    await dispatchHtmlPaste(page, "", "https://example.org/a)b");
+    const before = "Link [label](https://example.org/a%29b).\n\n";
+    await expect.poll(() => editorText(page)).toBe(before);
+    await page.keyboard.press("Control+End");
+    await dispatchHtmlPaste(page, [
+      "<table><tr><th>Month</th><th>Day</th></tr>",
+      '<tr><td rowspan="2">June</td><td>Monday</td></tr><tr><td>Tuesday</td></tr></table>',
+      "<pre><code>left  \n\n\nright</code></pre>",
+      '<p><a href="https://example.org/a b">Ref [1]</a></p>',
+    ].join(""), "June");
+    const after = await editorText(page);
+    expect(after).toContain("| June | Monday |\n|  | Tuesday |");
+    expect(after).toContain("```\nleft  \n\n\nright\n```");
+    expect(after).toContain("[Ref \\[1\\]](https://example.org/a%20b)");
+    await page.keyboard.press("Control+z");
+    await expect.poll(() => editorText(page)).toBe(before);
+  });
+
   test("floating toolbar formats selection, turns block into H2, hides in code fence, and dismisses on Escape", async ({ page, request }) => {
     await openFreshNote(
       page,

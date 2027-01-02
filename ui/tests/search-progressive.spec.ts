@@ -107,7 +107,7 @@ test("filenames are usable before aliases and text arrive, keeping a keyboard ch
   } finally { aliases.release(); text.release(); }
 });
 
-test("a slower filenames reply cannot clear text, and a previous query cannot replace newer hits", async ({ page }) => {
+test("a slower filenames reply cannot clear text, and a new query cancels the previous title lookup", async ({ page }) => {
   const names = pause();
   await page.route(/\/api\/search\?/, async route => {
     const q = new URL(route.request().url()).searchParams;
@@ -134,11 +134,11 @@ test("a slower filenames reply cannot clear text, and a previous query cannot re
     names.release();
     await named;
     await expect(pane.locator(".line-hit")).toContainText("quick hit");
+    const stale = page.waitForEvent("requestfailed", r => r.url().includes("/api/link-targets?q=quick"));
     await input.fill("hubbard");
     await expect(pane.locator(".file-hit").first()).toContainText(/hubbard/i);
-    const stale = page.waitForResponse(r => r.url().includes("/api/link-targets?q=quick"));
     aliases.release();
-    await stale;
+    expect((await stale).failure()?.errorText).toMatch(/abort|cancel/i);
     await expect(pane.locator(".file-hit").first()).toContainText(/hubbard/i);
   } finally { names.release(); aliases.release(); }
 });

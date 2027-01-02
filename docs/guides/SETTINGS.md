@@ -31,6 +31,8 @@ Open **Customize sidebar** beside **More tools**, or use **F1 → Customize side
 
 ## Settings pages
 
+Press ↓ in the empty search box to focus the first page. Move through the list with ↑ and ↓, then press Enter to open a page. In a narrow window or split, use the back button to return to the same row.
+
 | Page | What you can change |
 |---|---|
 | Appearance | Themes, text size, contrast, reading style, tab placement, and display and navigation options |
@@ -71,6 +73,10 @@ Open **Settings → About & feedback** to see your version, view available relea
 On Windows, **Check for updates** reads the latest stable release from GitHub. **Check weekly** is optional and applies to this device. Turn on **Download automatically** to save future installers in the background. **Show in folder** checks the saved file again and selects it in Explorer. To start setup directly, choose **Install update**, then **Quit and install**. Installation always requires confirmation. [Installation and upgrades](WINDOWS.md)
 
 ## Vault configuration and settings blocks
+
+If Settings cannot load, check your connection and choose **Try again**. If the file contains an error, choose **Open settings file**, correct the problem, save it and return to Settings. Kandinsky checks edits before replacing the vault configuration. The last known appearance may still be visible while the file is unavailable.
+
+If a damaged file prevents the vault from opening, use a text editor to make a copy of the file shown on the recovery screen. Fix the original or restore a working copy, then choose **Try again**. The vault stays closed during repair so disabled plugins stay off.
 
 Vault settings are stored in `.kandinsky/config.toml`. Settings reads field labels, descriptions, defaults and supported clients from the configuration schema. Per-device appearance choices, desktop layout and navigation density use this device’s preferences.
 

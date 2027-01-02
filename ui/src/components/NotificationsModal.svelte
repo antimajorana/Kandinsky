@@ -1,41 +1,12 @@
-<script module lang="ts">
-  import type { Notice } from "../lib/gen/Notice";
-
-  const MAX_LIVE_NOTICES = 30;
-  let liveNotices = $state<Notice[]>([]);
-
-  export function recordLiveNotice(n: Notice): void {
-    const idx = n.id ? liveNotices.findIndex((x) => x.id === n.id) : -1;
-    if (idx >= 0) {
-      liveNotices[idx] = n;
-      liveNotices = [...liveNotices];
-      return;
-    }
-    liveNotices = [n, ...liveNotices].slice(0, MAX_LIVE_NOTICES);
-  }
-
-  export function withdrawLiveNotice(id: string): void {
-    if (!id) return;
-    liveNotices = liveNotices.filter((n) => n.id !== id && n.subject !== id);
-  }
-
-  function dismissLiveNotice(target: Notice): void {
-    liveNotices = liveNotices.filter((n) => (target.id ? n.id !== target.id : n !== target));
-  }
-</script>
-
 <script lang="ts">
   import EmptyState from "./EmptyState.svelte";
   import Dialog from "./Dialog.svelte";
   import PersonalReminders from "./PersonalReminders.svelte";
   import Icon from "./Icon.svelte";
-  import { api } from "../lib/api";
+  import { pendingNotices, runNoticeAction, dismissLiveNotice } from "../lib/notices";
   import { openPath } from "../lib/dock";
-  import type { NoticeAction } from "../lib/gen/NoticeAction";
   import { openCaptures } from "../lib/quick-capture.svelte";
   import { openSettingsAt } from "../lib/settings-nav.svelte";
-  import { toast } from "../lib/state.svelte";
-  import { errText } from "../lib/text";
   import {
     notificationsInbox,
     requestNotificationsSync,
@@ -52,17 +23,9 @@
   const notices = $derived(notificationsInbox.syncNotices);
   const unreadTotal = $derived(notificationsInbox.unreadMessages);
   const dueCount = $derived(notificationsInbox.dueReminders);
+  const liveNotices = $derived(notificationsInbox.live);
   const liveCount = $derived(liveNotices.length);
-  const totalBadge = $derived(notificationsInbox.totalBadgeCount + liveCount);
-
-  async function runNoticeAction(n: Notice, a: NoticeAction): Promise<void> {
-    try {
-      await api.noticeAction({ action: a.id, source: n.source, notice: n.id, open: n.open });
-      dismissLiveNotice(n);
-    } catch (err) {
-      toast(`“${a.label}” failed`, errText(err), "error");
-    }
-  }
+  const totalBadge = $derived(unreadTotal + dueCount + notices.length + liveCount);
 </script>
 
 <Dialog label="Notifications" {onclose} testid="notifications-modal">
@@ -115,12 +78,15 @@
     </nav>
 
     <div class="notif-body">
+      {#if notificationsInbox.error && tab !== "reminders"}
+        <p class="refresh-error" role="status">{notificationsInbox.error}</p>
+      {/if}
       {#if tab === "reminders"}
         <PersonalReminders />
       {:else if notificationsInbox.loading && !notificationsInbox.ready}
         <p class="kandinsky-loading" role="status">Checking notifications…</p>
       {:else if tab === "all" && !sources.length && !totalBadge}
-        <EmptyState compact icon="bell" title="No notifications" reason="New messages, reminders and file alerts will appear here." />
+        {#if !notificationsInbox.error}<EmptyState compact icon="bell" title="No notifications" reason="New messages, reminders and file alerts will appear here." />{/if}
       {:else}
       {#if tab === "all" && dueCount > 0}
         <section class="sec" aria-label="Due reminders">
@@ -136,7 +102,7 @@
             <span class="sec-title">Messages</span>
             {#if unreadTotal > 0}<span class="sec-sub">{unreadTotal} unread</span>{/if}
           </div>
-          {#if sources.length === 0}
+          {#if sources.length === 0 && !notificationsInbox.error}
             <div class="empty-card">
               <div class="empty-ico"><Icon name="bell" size={16} /></div>
               <div class="empty-copy">
@@ -165,7 +131,7 @@
                     </div>
                     <div class="row-actions">
                       {#if s.unread > 0}
-                        <button type="button" class="act-btn" onclick={() => void markSourceRead(s.path)}>Mark read</button>
+                        <button type="button" class="act-btn" disabled={notificationsInbox.marking.has(s.path)} onclick={() => void markSourceRead(s.path)}>Mark read</button>
                       {/if}
                       <button type="button" class="act-btn primary" onclick={() => { openNotificationSource(s.path); onclose(); }}>
                         Open
@@ -193,7 +159,7 @@
           <div class="sec-head">
             <span class="sec-title">Sync &amp; Alerts</span>
           </div>
-          {#if notices.length === 0 && liveNotices.length === 0}
+          {#if notices.length === 0 && liveNotices.length === 0 && !notificationsInbox.error}
             <div class="sync-ok" data-testid="sync-ok">
               <span class="ok-badge"><Icon name="check" size={14} /></span>
               <span class="ok-text">No sync alerts</span>
@@ -201,16 +167,16 @@
             </div>
           {:else}
             <ul class="card-list">
-              {#each liveNotices as n, idx (n.id ?? `${n.title}:${idx}`)}
+              {#each liveNotices as n (n.delivery)}
                 <li class="notice-row live" class:offline={n.level === "failure"}>
                   <span class="warn-ico"><Icon name={n.level === "failure" ? "error" : n.level === "warning" ? "warning" : "bell"} size={15} /></span>
                   <div class="notice-meta">
-                    <span class="notice-title">{n.title}{#if n.source} <span class="source-origin">· {n.source}</span>{/if}</span>
+                    <span class="notice-title">{n.title}{#if n.count > 1} <span class="tab-count">×{n.count}</span>{/if}{#if n.source} <span class="source-origin">· {n.source}</span>{/if}</span>
                     {#if n.body}<span class="notice-detail">{n.body}</span>{/if}
                   </div>
                   <div class="row-actions">
                     {#each n.actions ?? [] as a (a.id)}
-                      <button type="button" class="act-btn primary" onclick={() => void runNoticeAction(n, a)}>{a.label}</button>
+                      <button type="button" class="act-btn primary" disabled={pendingNotices.has(n.delivery)} onclick={() => void runNoticeAction(n, a)}>{a.label}</button>
                     {/each}
                     {#if n.open && !(n.actions ?? []).some((a) => /open/i.test(a.label))}
                       {@const openTarget = n.open}
@@ -312,4 +278,18 @@
   .act-btn:hover { background: var(--bg-hover); }
   .act-btn.primary { border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong)); background: var(--accent-soft); color: var(--accent); }
   .act-btn.warn-btn { border-color: color-mix(in srgb, var(--orange) 45%, var(--border-strong)); color: var(--orange); }
+  .act-btn:disabled { opacity: .6; cursor: progress; }
+  .refresh-error { padding: 8px; line-height: 1.5; color: var(--text); background: var(--bg-alt); border-radius: var(--radius-sm); }
+  .notice-row { flex-wrap: wrap; }
+  .notice-meta { flex-basis: min(185px, 70%); }
+  .notice-title { white-space: normal; overflow-wrap: anywhere; }
+  .row-actions { max-width: 100%; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+  .act-btn { min-height: 28px; white-space: normal; overflow-wrap: anywhere; }
+  @media (max-width: 480px) {
+    .notif-modal { max-height: 88dvh; }
+    .tab-btn, .ghost-btn, .act-btn, .icon-btn { min-height: 36px; }
+    .head-actions { width: 100%; }
+    .head-actions .icon-btn { margin-left: auto; }
+    .source-top { flex-wrap: wrap; }
+  }
 </style>

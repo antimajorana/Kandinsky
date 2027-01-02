@@ -1,11 +1,27 @@
 import { test, expect } from "@playwright/test";
 import { EditorState, type TransactionSpec } from "@codemirror/state";
-import { mapHeadings } from "../src/lib/editor/heading-map";
+import { headingAt, mapHeadings } from "../src/lib/editor/heading-map";
 import { noteHeadings } from "../src/lib/note-anchor";
 
 // Headings carried over an edit must equal a fresh scan, or the edit must ask for one.
 const scan = (s: EditorState) => noteHeadings(s.doc.iterLines()).map((h) => ({ level: h.level, text: h.text, line: h.i + 1 }));
 const doc = "# A\ntext\n\n## B\nmore\n```\n# not\n```\n### C\n";
+
+test("the section follows each edit without copying the outline for ordinary typing", () => {
+  const state = EditorState.create({doc: "intro\n# Start\nword\n## Middle\nline one\nline two\n# End"});
+  const heads = scan(state);
+  expect(headingAt(heads, 1)).toBeUndefined();
+  expect(headingAt(heads, 2)).toBe(heads[0]);
+  expect(headingAt(heads, 6)).toBe(heads[1]);
+  expect(headingAt(heads, 7)).toBe(heads[2]);
+  const typed = state.update({changes:{from:state.doc.line(3).to, insert:"s"}});
+  expect(mapHeadings(heads, state.doc, typed.changes, typed.newDoc)).toBe(heads);
+  const moved = state.update({changes:[
+    {from: state.doc.line(3).from, insert: "\n"},
+    {from: state.doc.line(5).to, to: state.doc.line(6).from},
+  ]});
+  expect(mapHeadings(heads, state.doc, moved.changes, moved.newDoc)).toEqual(scan(moved.state));
+});
 
 test("an edit of plain text moves the headings; one touching a mark asks for a rescan", () => {
   const s0 = EditorState.create({ doc });

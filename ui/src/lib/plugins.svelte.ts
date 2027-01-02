@@ -35,7 +35,10 @@ export const pluginUiPaused = typeof location !== "undefined" && new URLSearchPa
 type Host = typeof import("./plugin-host-api.svelte");
 let host: Host | null = null;
 let hostLoading: Promise<Host> | null = null;
-const loadHost = (): Promise<Host> => (hostLoading ??= import("./plugin-host-api.svelte").then((m) => (host = m)));
+const loadHost = (): Promise<Host> => (hostLoading ??= import("./plugin-host-api.svelte").then((m) => (host = m), err => {
+  hostLoading = null;
+  throw err;
+}));
 
 /** The API a plugin is handed; its module is loaded with the plugin's own (`loadView`, main.js). */
 export function pluginApi(p: Plugin, at?: PaneAt): PluginApi {
@@ -46,6 +49,12 @@ export function pluginApi(p: Plugin, at?: PaneAt): PluginApi {
 /** Run a plugin's main.js `register(kandinsky)` (after undoing its previous registrations). */
 // the newest start of each plugin: a start overtaken while it fetched main.js (switched off, reloaded) stops there
 const starts = new Map<string, number>();
+function stopMain(id: string) {
+  // An import can still be in flight before the plugin owns a single command.
+  starts.set(id, (starts.get(id) ?? 0) + 1);
+  disposeAll(id);
+  delete plugins.errors[id];
+}
 
 // Starts of one plugin run one after the other: a start that began while the previous one was inside its async
 // `register` (a file of the plugin changed meanwhile) would otherwise register the same commands a second time.
@@ -54,7 +63,8 @@ function startMain(p: Plugin): Promise<void> {
   starts.set(p.id, run); // an earlier start still fetching main.js sees it is overtaken and stops there
   const s = (starting.get(p.id) ?? Promise.resolve()).catch(() => {}).then(() => startMainNow(p, run));
   starting.set(p.id, s);
-  void s.finally(() => { if (starting.get(p.id) === s) starting.delete(p.id); });
+  const done = () => { if (starting.get(p.id) === s) starting.delete(p.id); };
+  void s.then(done, done);
   return s;
 }
 async function startMainNow(p: Plugin, run: number): Promise<void> {
@@ -65,24 +75,28 @@ async function startMainNow(p: Plugin, run: number): Promise<void> {
     if (p.has_helper) void api.stopPluginHelper(p.id).catch(() => {}); // switched off: its program stops too
     return;
   }
-  if (p.view && p.opens.length) { // its pane is one more way to open those files, the default for those it claims
-    const claims = p.claims.length ? globTest(p.claims) : undefined;
-    own(p.id, registerOpener({
-      id: `plugin:${p.id}`, title: p.title, icon: p.icon && isIconName(p.icon) ? p.icon : "plugin",
-      accepts: globTest(p.opens),
-      ...(claims ? { claims } : {}),
-      spec: (path, _line, anchor) => ({ kind: "plugin", id: p.id, title: p.title, icon: p.icon, path, ...(anchor ? { anchor } : {}) }),
-    }));
-  } else if (p.claims.length) logPlugin(p.id, "claims", new Error("`claims` needs a pane (view.js) to open the files in"));
-  if (!p.main) return;
   try {
+    if (p.view && p.opens.length) { // its pane is one more way to open those files, the default for those it claims
+      const claims = p.claims.length ? globTest(p.claims) : undefined;
+      own(p.id, registerOpener({
+        id: `plugin:${p.id}`, title: p.title, icon: p.icon && isIconName(p.icon) ? p.icon : "plugin",
+        accepts: globTest(p.opens),
+        ...(claims ? { claims } : {}),
+        spec: (path, _line, anchor) => ({ kind: "plugin", id: p.id, title: p.title, icon: p.icon, path, ...(anchor ? { anchor } : {}) }),
+      }));
+    } else if (p.claims.length) logPlugin(p.id, "claims", new Error("`claims` needs a pane (view.js) to open the files in"));
+    if (!p.main) return;
     const [mod] = await Promise.all([importModule(p.main), loadHost()]);
     if (starts.get(p.id) !== run || !pluginOn(p)) return;
     if (typeof mod.register !== "function") throw new Error("main.js has no `export function register(kandinsky)`");
     const r = await mod.register(pluginApi(p));
     if (typeof r === "function") own(p.id, r); // its own cleanup, run on reload
+    if (starts.get(p.id) !== run || !pluginOn(p)) disposeAll(p.id);
   } catch (e) {
-    plugins.errors[p.id] = `${p.main}: ${errText(e)}`;
+    // A failed startup must not leave partial commands or status items.
+    disposeAll(p.id);
+    if (starts.get(p.id) !== run) return;
+    plugins.errors[p.id] = `${p.main ?? p.id}: ${errText(e)}`;
     toast(`Plugin ${p.id}: main.js failed`, plugins.errors[p.id], "error", 9000);
     logPlugin(p.id, "main.js register", e);
   }
@@ -158,7 +172,9 @@ export async function loadPlugins(): Promise<void> {
   if (known) closeOrphanViews();
   // each broken manifest said once, not again with every re-read of the list (a plugin switched on or off)
   for (const p of plugins.list) if (p.error && !told.has(`${p.id}\n${p.error}`)) { told.add(`${p.id}\n${p.error}`); toast(`Plugin ${p.id} not loaded`, p.error, "error", 9000); }
-  for (const id of ownerIds()) if (id !== INIT.id && !plugins.list.some((p) => p.id === id)) disposeAll(id); // deleted plugins
+  for (const id of new Set([...ownerIds(), ...starting.keys()])) {
+    if (id === INIT.id ? !known : !plugins.list.some(p => p.id === id)) stopMain(id);
+  }
   // a meta plugin's main.js runs before its subplugins' (they may use what it registers), level by level
   const levels = new Map<number, Plugin[]>();
   for (const p of plugins.list) levels.set(depth(p), [...(levels.get(depth(p)) ?? []), p]);
@@ -166,7 +182,7 @@ export async function loadPlugins(): Promise<void> {
     await Promise.all(levels.get(level)!.map(startMain));
     if (generation !== pluginGeneration) return;
   }
-  await startInit();
+  if (known) await startInit();
   // every main.js has run: what a test waits for before typing into what plugins shape (snippets, completions)
   if (generation === pluginGeneration && typeof document !== "undefined") document.documentElement.dataset.pluginsStarted = "";
 }
@@ -175,10 +191,15 @@ export async function loadPlugins(): Promise<void> {
 // with the plugin API, no manifest, reloaded on save. A plugin without the ceremony.
 const INIT_PATH = ".kandinsky/init.js";
 const INIT: Plugin = { id: INIT_ID, title: "init.js", main: INIT_PATH, rail: false, opens: [], claims: [], has_data: false, settings: {}, fields: [], platforms: [], phone: true, permissions: { net: [], secrets: false, exec: [] }, has_helper: false, requires: [], requires_versions: {}, provides: [], parts: [], gives: [], agents: [] };
+let initRead = 0;
 async function startInit(): Promise<void> {
+  if (!listed || pluginUiPaused) return;
+  const generation = pluginGeneration, read = ++initRead;
   // asked, not fetched: a missing init.js must not log a 404 on every start
-  if (await exists(INIT_PATH)) await startMain(INIT);
-  else disposeAll(INIT.id);
+  const present = await exists(INIT_PATH);
+  if (generation !== pluginGeneration || read !== initRead) return;
+  if (present) await startMain(INIT);
+  else stopMain(INIT.id);
 }
 
 /** Live plugins: a manifest change reloads the list; any other change in a plugin's folder re-runs its

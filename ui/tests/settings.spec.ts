@@ -17,6 +17,28 @@ async function openSettings(page: Page) {
 }
 
 test.beforeEach(({ page }) => vaultLook(page)); // these change the vault's look and expect the page to follow
+test("unreadable settings offer repair and a retry without writing defaults", async ({page}) => {
+  let broken = true, writes = 0;
+  await page.route("**/api/config", route => {
+    if (route.request().method() !== "GET") writes++;
+    return broken ? route.fulfill({status: 400, json: {error:"Invalid workspace configuration"}}) : route.continue();
+  });
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  await page.keyboard.press("Meta+,");
+  const retry = page.getByRole("button", {name:"Try again", exact:true});
+  await expect(page.getByRole("heading", {name:"Couldn’t load workspace settings"})).toBeVisible();
+  await expect(page.getByRole("button", {name:"Open settings file"})).toBeVisible();
+  await retry.click();
+  await expect(retry).toBeEnabled();
+  broken = false;
+  await retry.press("Enter");
+  await expect(page.getByTestId("settings-nav-appearance")).toBeVisible();
+  await expect(page.getByLabel("Search settings", {exact:true})).toBeFocused();
+  await expect(retry).toHaveCount(0);
+  expect(writes).toBe(0);
+});
+
 for (const commit of ["deadbeef", "", "unknown"]) {
   test(`About links to source only for a known revision (${commit || "empty"})`, async ({ page }) => {
     await page.route("**/api/version", async (route) => {

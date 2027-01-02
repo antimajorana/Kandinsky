@@ -15,6 +15,13 @@ test("the same notice twice shows once with ×2, and × closes it", async ({ pag
   await expect(t.locator(".count")).toHaveText("×2");
   await t.getByRole("button", { name: "Close" }).click();
   await expect(t).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event("kandinsky:open-notifications")));
+  const inbox = page.getByTestId("notifications-modal");
+  const message = inbox.locator(".notice-row.live", { hasText: "Synced" });
+  await expect(message).toHaveCount(1);
+  await expect(message).toContainText("×2");
+  await message.getByRole("button", { name: "Dismiss notice" }).click();
+  await expect(message).toHaveCount(0);
 });
 
 test("a notice under the pointer stays past its time, and goes once the pointer leaves", async ({ page, request }) => {

@@ -259,10 +259,10 @@ export const api = {
   lspPeek: (uri: string, line: number) => request<import("./gen/LspPeek").LspPeek>("GET", "/api/lsp/peek", { query: { uri, line: String(line) } }),
   /** `pdf`: the PDFs' text instead of the files; `names`: only the names, no file read (answered at once).
    *  `lane`: the asker's own id (a Search pane's): a newer search in the same lane stops this one reading files. */
-  search: (q: string, o: { case?: boolean; word?: boolean; regex?: boolean; agent?: boolean; pdf?: boolean; all?: boolean; names?: boolean; lane?: string } = {}) =>
-    request<SearchResult>("GET", "/api/search", { query: { q, case: o.case ? "true" : undefined, word: o.word ? "true" : undefined, regex: o.regex ? "true" : undefined, agent: o.agent ? "true" : undefined, pdf: o.pdf ? "true" : undefined, all: o.all ? "true" : undefined, names: o.names ? "true" : undefined, lane: o.lane } }),
+  search: (q: string, o: { case?: boolean; word?: boolean; regex?: boolean; agent?: boolean; pdf?: boolean; all?: boolean; names?: boolean; lane?: string } = {}, signal?: AbortSignal) =>
+    request<SearchResult>("GET", "/api/search", { signal, query: { q, case: o.case ? "true" : undefined, word: o.word ? "true" : undefined, regex: o.regex ? "true" : undefined, agent: o.agent ? "true" : undefined, pdf: o.pdf ? "true" : undefined, all: o.all ? "true" : undefined, names: o.names ? "true" : undefined, lane: o.lane } }),
   /** The plugins' answers to a search (mail…), a group per plugin; each hit opens through `pluginTool(plugin, open.tool, open.args)`. */
-  searchPlugins: (q: string) => request<import("./gen/PluginHits").PluginHits[]>("GET", "/api/search/plugins", { query: { q } }),
+  searchPlugins: (q: string, signal?: AbortSignal) => request<import("./gen/PluginHits").PluginHits[]>("GET", "/api/search/plugins", { signal, query: { q } }),
   /** Every tag with its number of notes; a tag's notes are `search("tag:<name>").files`. */
   tags: () => request<import("./gen/TagCount").TagCount[]>("GET", "/api/tags"),
   /** A tag renamed in every note, the tags nested under it too (core tags.rs `rename`). */
@@ -485,7 +485,7 @@ export const api = {
   /** `text`: the task as shown; the tick is refused (409) when that line now holds another one */
   tickTask: (path: string, line: number, text?: string) => request<void>("POST", "/api/task/tick", { body: { path, line, text } }),
   /** The `[[` list for `q`, ranked by the core (link_targets.rs); `from`: the note being written (its neighbours rank higher). */
-  linkTargets: (q: string, from?: string) => request<LinkTarget[]>("GET", "/api/link-targets", { query: from ? { q, from } : { q } }),
+  linkTargets: (q: string, from?: string, signal?: AbortSignal) => request<LinkTarget[]>("GET", "/api/link-targets", { signal, query: from ? { q, from } : { q } }),
   /** One task line ticked (`done`) or opened again, as text: the lines that replace it (no file is touched). */
   taskLine: (text: string, done: boolean, path?: string) => request<TaskTicked>("POST", "/api/task/line", { body: { text, done, path } }),
   /** A notice's button pressed on its toast: answered by the core's router, as a press on the system's notification. */

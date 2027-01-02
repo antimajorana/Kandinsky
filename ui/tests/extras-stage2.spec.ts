@@ -86,9 +86,22 @@ test.describe("Stage 2 High-Payoff Extras (E2, E6, E7, E8, E10)", () => {
 
     // Drag right resize handle -> updates |<width>
     const handle = frame.locator(".cm-img-handle-right");
+    const markdown = () => page.evaluate(() =>
+      (window as unknown as { __kandinsky: { editor(): { text: string } | null } }).__kandinsky.editor()?.text);
+    // Click without movement and Escape during a drag must leave no width in the note.
+    await handle.click();
+    expect(await markdown()).toContain("![[e6-fig.png|center]]");
     const box = await handle.boundingBox();
     expect(box).toBeTruthy();
     if (box) {
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 95, box.y + box.height / 2);
+      await expect(frame.locator(".cm-img-width-badge")).not.toBeEmpty();
+      await page.keyboard.press("Escape");
+      await page.mouse.up();
+      await expect(frame.locator(".cm-img-width-badge")).toBeEmpty();
+      expect(await markdown()).toContain("![[e6-fig.png|center]]");
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
       await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2, { steps: 5 });
@@ -98,6 +111,14 @@ test.describe("Stage 2 High-Payoff Extras (E2, E6, E7, E8, E10)", () => {
       const f = await (await request.get(`/api/file?path=${encodeURIComponent(notePath)}`, { headers: HEADERS })).json();
       return /!\[\[e6-fig\.png\|center\|\d+\]\]/.test(f.text);
     }).toBe(true);
+
+    await handle.focus();
+    const current = Number(await handle.getAttribute("aria-valuenow"));
+    await page.keyboard.press("ArrowRight");
+    await expect(handle).toBeFocused();
+    await expect.poll(markdown).toContain(`![[e6-fig.png|center|${current + 10}]]`);
+    await page.keyboard.press("Delete");
+    await expect.poll(markdown).toContain("![[e6-fig.png|center]]");
   });
 
   test("E7: A locked page rejects widget edits and follows external changes until unlocked", async ({ page, request }) => {
