@@ -12,7 +12,7 @@ Kandinsky 2.0 focuses on writing, finding files and keeping edits safe. It uses 
 
 ### Changed
 
-- Use the same icon rail across themes. Search Settings with the keyboard and return to the selected category in smaller windows. Menus stay within reach when the on-screen keyboard opens.
+- Use the same icon rail across themes. Search Settings for “backup” or “migrate vault” to reach recovery and import tools. Menus stay within reach when the on-screen keyboard opens.
 - Find Journal under either name in Commands. Switching off References hides its paper tools while leaving other collections available.
 - Home loads alongside workspace preferences. Opening notes, switching tabs and editing long documents avoid repeated layout and text processing. Filename searches reuse case conversions until the folder listing changes.
 
@@ -20,7 +20,7 @@ Kandinsky 2.0 focuses on writing, finding files and keeping edits safe. It uses 
 
 - Checked saves compare the file again before replacement, including after a busy Windows file becomes available. History keeps edits from another writer even during rapid autosaves. Failed copies of PDF originals are less likely to leave an incomplete backup.
 - Imports catch conflicting paths before writing. Notion imports preserve cells without headings and keep opening lines that differ from exported properties. Results distinguish skipped duplicates, warnings and saved files.
-- Dialogs handle accidental drags outside their edges. Late responses for recent files no longer replace newer results.
+- Dialogs handle accidental drags outside their edges. Late responses for recent files no longer replace newer results. Duplicate entries in recent history no longer break the file picker.
 
 See the [Windows guide](https://github.com/antimajorana/Kandinsky/blob/v2.0.0/docs/guides/WINDOWS.md) for setup and recovery. The [release checklist](https://github.com/antimajorana/Kandinsky/blob/v2.0.0/docs/guides/QUALITY.md) explains the performance measurements and limitations.
 

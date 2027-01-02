@@ -14,7 +14,7 @@
   import { me, loadMe } from "../lib/me.svelte";
   import { phone } from "../lib/phone.svelte";
   import { verticalKeys } from "../lib/vertical-keys";
-  import { actions } from "../lib/actions";
+  import { allCommands } from "../lib/keymap.svelte";
   import Icon from "../components/Icon.svelte";
   import EmptyState from "../components/EmptyState.svelte";
   import SettingsPage from "../components/settings/SettingsPage.svelte";
@@ -125,6 +125,8 @@
     "ui.palette_dark": "night color colour scheme",
     "ui.font_size": "zoom interface text size",
     "ui.restore_layout": "reopen previous tabs session startup",
+    "ui.recovery": "backups back up recover restore previous versions drafts history",
+    "ui.import": "import migrate transfer vaults notebooks",
     "editor.prose_font_size": "note font text size",
     "editor.prose_line_height": "note line spacing",
   };
@@ -156,6 +158,8 @@
   // The pane itself scrolls. A new search could otherwise open halfway down
   // the results left by the last query or by a long settings page.
   $effect(() => { if (filter.trim() && body) body.scrollTop = 0; });
+  // Use the same available actions as Quick actions, including plugin switches.
+  const commands = $derived(new Map(allCommands().map(c => [c.id, c])));
   const hits = $derived.by(() => {
     if (!words.length) return [];
     const seen = new Set<string>();
@@ -170,8 +174,8 @@
       }
       const feats = (pageDef(p.page)?.features ?? [])
         .filter((id) => devMode || !isDevSettingFeature(id))
-        .flatMap((id) => { const a = actions.find((x) => x.id === id); return a ? [a] : []; })
-        .filter((a) => words.every((w) => a.title.toLowerCase().includes(w)))
+        .flatMap((id) => { const a = commands.get(id); return a ? [a] : []; })
+        .filter((a) => words.every((w) => (a.title.toLowerCase() + " " + (aliases[a.id] ?? "")).includes(w)))
         .filter((a) => !seen.has(a.id) && seen.add(a.id));
       const links = p.page === "appearance" ? deviceOptions.filter(d => words.every(w => d.terms.includes(w))) : [];
       const allPageFields = [...p.fields, ...p.advancedFields].filter(fieldVisible);

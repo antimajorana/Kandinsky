@@ -44,11 +44,12 @@
 
   const def = $derived(pageDef(page.page));
   const devMode = $derived(Boolean(settings.config?.developer_mode));
-  const features = $derived(
-    (def?.features ?? [])
+  const features = $derived.by(() => {
+    const commands = allCommands();
+    return (def?.features ?? [])
       .filter((id) => devMode || !isDevSettingFeature(id))
-      .flatMap((id) => { const a = allCommands().find((x) => x.id === id); return a ? [a] : []; }),
-  );
+      .flatMap((id) => { const a = commands.find((x) => x.id === id); return a ? [a] : []; });
+  });
   let naming = $state<null | "snippet" | "plugin" | "block">(null);
   onMount(() => {
     if (embedded && page.page === "appearance") void api.obsidianThemes().then(t => { obsidianThemes = t; }, () => {});

@@ -136,6 +136,18 @@ test("settings search finds device controls, handles synonyms and offers a way b
   await expect(search).toBeFocused();
 });
 
+test("Settings finds the existing recovery and import tools by task", async ({page}) => {
+  await appearance(page);
+  const search = page.getByLabel("Search settings", {exact:true});
+  await search.fill("backup");
+  await page.getByRole("button", {name:/^Recovery Center/}).click();
+  const dialog = page.getByRole("dialog", {name:"Recovery Center"});
+  await dialog.getByRole("button", {name:"Close", exact:true}).click();
+  await search.fill("migrate vault");
+  await page.getByRole("button", {name:/^Import Notes/}).click();
+  await expect(page.getByTestId("import-notes-modal")).toBeVisible();
+});
+
 test("narrow desktop settings keep the current page and return keyboard focus to its row", async ({ page }) => {
   await appearance(page);
   const pages = page.getByRole("navigation", { name: "Settings pages" });
