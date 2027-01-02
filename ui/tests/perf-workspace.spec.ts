@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { distribution, timeEditor } from "./editor-timing";
 import { appendFileSync } from "node:fs";
 
 // A client-side stress measurement: API routes synthesize 50,000 names and note bodies in memory.
@@ -88,6 +89,7 @@ test("50k synthetic entries: startup, navigation, search and tree scrolling", as
   await expect(first).toBeVisible({ timeout: 60_000 });
   await folder.press("ArrowRight");
   await expect(first).toBeFocused();
+  const keyboard = await timeEditor(page, path(0), "keydown");
   const beforeOpen = await page.evaluate(() => performance.now());
   await page.keyboard.press("Enter");
   await expect(page.locator(`.live-cm[data-note="${path(0)}"] .cm-content`)).toBeVisible({ timeout: 60_000 });
@@ -103,6 +105,14 @@ test("50k synthetic entries: startup, navigation, search and tree scrolling", as
   await page.evaluate((p) => (window as unknown as { __kandinsky: { open(path: string): void } }).__kandinsky.open(p), path(0));
   await expect(page.locator(`.live-cm[data-note="${path(0)}"] .cm-content`)).toBeVisible();
   const switching = (await frame(page)) - beforeSwitch;
+  const switches = [];
+  for (let i = 0; i < 10; i++) {
+    const measure = await timeEditor(page, path(1 - i % 2), "open");
+    switches.push((await measure()).frame);
+  }
+  console.log("[perf] 50k renderer (ms)", JSON.stringify({
+    keyboardOpen: await keyboard(), switchToFrame: distribution(switches),
+  }));
 
   await first.focus();
   const scroll = await page.locator(".tree-scroll").evaluate(async (el) => {

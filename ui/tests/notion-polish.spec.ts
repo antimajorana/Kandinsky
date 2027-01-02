@@ -76,6 +76,7 @@ test("live / widgets hide raw YAML with hover Configure, synced blocks edit live
   // 4. Anchored margin comments create + resolve thread
   await page.locator(".cm-line", { hasText: "Intro paragraph" }).click();
   await page.getByRole("button", { name: "Page actions" }).click();
+  await page.getByRole("menuitem", { name: "Comments and audio…" }).click();
   await page.getByRole("menuitem", { name: "Add comment on selection" }).click();
   const drawer = page.getByTestId("margin-comments");
   await expect(drawer).toBeVisible();

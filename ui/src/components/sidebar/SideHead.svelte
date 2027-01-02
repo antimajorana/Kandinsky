@@ -1,26 +1,22 @@
 <script lang="ts">
-  // The side panel's heading, the same row wherever the panel is (in the left bar, or beside the editors):
-  // its tools — Files, Search, Outline, Git, then the plugins' — and on the right hide and "move to the other
-  // place". The tools are not tabs: they are this row, never rows of the tab list.
+  // A single row switches between all built-in and plugin tools in the dock.
+  import { mount, unmount } from "svelte";
   import { openSide, toggleSidePanel } from "../../lib/dock";
-  import { atPointer, below } from "../../lib/menu";
+  import { atPointer, buttonMenu, menuButtonKey, type MenuAt, type MenuItem } from "../../lib/menu";
   import { keysOf, tipFor } from "../../lib/keymap.svelte";
-  import { showWorkspaces, workspaceState } from "../../lib/workspaces";
   import { paneIcon, paneTitle, type IconName } from "../../lib/panes";
-  import { SIDE_KINDS, sideInBar, sidePanel, placeSidePanel, type SideId } from "../../lib/side-panel.svelte";
+  import { SIDE_KINDS, type SideId } from "../../lib/side-panel.svelte";
   import { sideTools, toolId } from "../../lib/side-tools.svelte";
   import { tabs } from "../../lib/tabs.svelte";
-  import { side } from "../../lib/sidebar.svelte";
   import { zoneGroup } from "../../lib/dock-instance";
   import { paneElement } from "../../lib/dock-panels";
-  import type { MenuItem } from "../../lib/menu";
+  import { phone } from "../../lib/phone.svelte";
+  import ContextMenu from "../ContextMenu.svelte";
   import Icon from "../Icon.svelte";
 
-  const inBar = $derived(sideInBar());
-  const shown = $derived(inBar ? sidePanel.visible : tabs.side !== null);
-  const current = $derived(inBar ? (sidePanel.visible ? sidePanel.kind : null) : tabs.side);
+  const current = $derived(tabs.side);
   const tools = $derived<{ id: SideId; title: string; icon: IconName; keys?: string }[]>([
-    ...SIDE_KINDS.map((k) => ({ id: k, title: paneTitle({ kind: k }), icon: paneIcon({ kind: k }), keys: keysOf(`ui.${k}`) })),
+    ...SIDE_KINDS.filter(k => k !== "files" || phone.on).map((k) => ({ id: k, title: paneTitle({ kind: k }), icon: paneIcon({ kind: k }), keys: keysOf(`ui.${k}`) })),
     ...sideTools.map((t) => ({ id: toolId(t.type), title: t.title, icon: t.icon })),
   ]);
   const tip = (t: { title: string; keys?: string }) => (t.keys ? `${t.title} · ${t.keys}` : t.title);
@@ -42,14 +38,21 @@
     return [...first, open && !first.includes(open) ? open : tools[fits - 1]];
   });
   const hidden = $derived(tools.filter((t) => !visible.includes(t)));
+  // Dockview clips its header. Mount the active menu outside it, and close it with the pane.
+  let menu = $state<MenuAt | null>(null);
+  $effect(() => {
+    if (!menu) return;
+    const active = mount(ContextMenu, { target: document.body, props: { ...menu, onclose: () => { menu = null; } } });
+    return () => { void unmount(active); };
+  });
   function moreMenu(e: MouseEvent): void {
-    side.menu = below(e, hidden.map((t) => ({ label: t.title, icon: t.icon, hint: t.keys, run: () => openSide(t.id) })), 4);
+    if (menu?.trigger === e.currentTarget) { menu = null; return; }
+    menu = buttonMenu(e, "More side tools", hidden.map((t) => ({ label: t.title, icon: t.icon, hint: t.keys, run: () => openSide(t.id) })));
   }
 
   function toolHead(): Element | null {
-    const root = inBar
-      ? document.querySelector(`[data-testid="side-panel"] [data-side-kind="${CSS.escape(sidePanel.kind)}"]`)
-      : (() => { const p = zoneGroup("side")?.activePanel; return p ? paneElement(p.id) ?? null : null; })();
+    const panel = zoneGroup("side")?.activePanel;
+    const root = panel && paneElement(panel.id);
     return root?.querySelector(".side-pane > .side-head") ?? null;
   }
   /** The open tool's own heading as a menu: its line (the vault, the branch and its ↑↓, the note outlined), then its
@@ -65,7 +68,7 @@
       ...buttons.map((b) => { const label = b.getAttribute("aria-label") ?? b.title; return { label, detail: b.title && b.title !== label ? b.title : undefined, disabled: b.disabled, run: () => b.click() }; }),
     ];
     if (!items.length) return;
-    side.menu = atPointer(e, items);
+    menu = { ...atPointer(e, items), trigger: e.currentTarget as HTMLElement };
   }
 </script>
 
@@ -77,20 +80,9 @@
         onclick={() => openSide(t.id)} oncontextmenu={(e) => toolMenu(e, t.id)}><Icon name={t.icon} size={15} /></button>
     {/each}
   </div>
-  {#if hidden.length}<button class="icon-btn add tipped" onclick={moreMenu} aria-haspopup="menu" aria-label="More tools" data-tip="More tools ({hidden.length})"><Icon name="plus" size={15} /></button>{/if}
-  {#if !inBar}
-    <button class="icon-btn small-btn tipped" class:off={Boolean(workspaceState.active)} onclick={() => void showWorkspaces()}
-      aria-haspopup="dialog" aria-label="Workspaces"
-      data-tip={tipFor(workspaceState.active ? `Workspaces · ${workspaceState.active}` : "Workspaces", "ui.workspace.switch")}
-      data-testid="sidehead-workspaces-menu"><Icon name="columns" size={13} /></button>
-  {/if}
-  <button class="icon-btn small-btn tipped" class:off={!shown} onclick={toggleSidePanel} aria-label="{shown ? 'Hide' : 'Show'} the side panel"
-    data-tip={tipFor(`${shown ? "Hide" : "Show"} the side panel`, "ui.sidePanel")}><Icon name={shown ? "minus" : "chevron-down"} size={13} /></button>
-  {#if inBar}
-    <button class="icon-btn small-btn tipped" onclick={() => placeSidePanel("dock")} aria-label="Side panel beside the editors" data-tip="Move the side panel out of the bar, beside the editors"><Icon name="move-out" size={13} /></button>
-  {:else}
-    <button class="icon-btn small-btn tipped" onclick={() => placeSidePanel("sidebar")} aria-label="Side panel in the left bar" data-tip="Move the side panel into the left bar, under the tabs"><Icon name="move-in" size={13} /></button>
-  {/if}
+  {#if hidden.length}<button class="icon-btn add tipped" onclick={moreMenu} onkeydown={menuButtonKey} aria-haspopup="menu" aria-expanded={menu?.label === "More side tools"} aria-label="More side tools" data-tip="More tools ({hidden.length})"><Icon name="plus" size={15} /></button>{/if}
+  <button class="icon-btn small-btn tipped" onclick={toggleSidePanel} aria-label="Hide the side panel"
+    data-tip={tipFor("Hide the side panel", "ui.sidePanel")}><Icon name="minus" size={13} /></button>
 </div>
 
 <style>
@@ -102,7 +94,6 @@
   .tools .icon-btn.on { color: var(--accent); background: var(--bg-hover); }
   .add { flex: none; width: 28px; height: 28px; color: var(--text-muted); }
   .small-btn { color: var(--text-faint); }
-  .small-btn.off { color: var(--accent); }
   .tipped::after { left: 0; top: calc(100% + 6px); transform: translateY(-2px); }
   .tipped:hover::after { transform: none; }
   .small-btn.tipped::after { left: auto; right: 0; }

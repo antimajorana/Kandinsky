@@ -221,6 +221,16 @@ test("Windows retries a pending cancellation after restart even with unreadable 
   expect(await page.evaluate(k => localStorage.getItem(k), scope)).toBe("{");
 });
 
+test("a saved receipt never exposes Windows setup in a browser", async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem("kandinsky.updates.staged", JSON.stringify({tag:"v20.0.0", sha:"a".repeat(64)})));
+  await home(page);
+  await settings(page);
+  await page.getByTestId("settings-nav-about").click();
+  await expect(page.getByTestId("kandinsky-version")).toBeVisible();
+  await expect(page.getByRole("region", {name:"Windows updates"})).toHaveCount(0);
+  await expect(page.getByRole("button", {name:"Install update"})).toHaveCount(0);
+});
+
 test("Windows update checks reject drafts, compare numerically and link only to official stable releases", async ({page}) => {
   await windows(page);
   let queries = 0;

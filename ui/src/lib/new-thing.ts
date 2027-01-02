@@ -4,7 +4,7 @@
 // course, a meeting…). The phone app's + opens it (native-shell `kandinskyShell.command("ui.new")`).
 // The kinds used last come first ("better templates, chosen well", 2026-10-18), and each says where its note goes.
 import { pick, type PickItem } from "./palette.svelte";
-import { nameAndCreate, templateChoices, templateLabel } from "./notes-system";
+import { askNewNote, nameAndCreate, templateChoices, templateLabel } from "./notes-system";
 import { load, save } from "./prefs";
 import type { IconName } from "./panes";
 
@@ -26,7 +26,7 @@ const used = (v: string): void => save(RECENT_KEY, [v, ...recent().filter((r) =>
 async function items(): Promise<PickItem[]> {
   const templates = (await templateChoices()).list;
   const all: PickItem[] = [
-    { value: "note", title: "Note", detail: "blank, beside the note you are in", icon: "file-text", section: "Notes" },
+    { value: "note", title: "Note", detail: "Blank or from a starter", icon: "file-text", section: "Notes" },
     ...templates.map((t): PickItem => ({
       value: `template:${t.name}`, title: t.title ?? `${templateLabel(t)} note`, icon: "file-text", section: "Notes",
       detail: [t.folder ? `into ${t.folder}` : "beside the note you are in", t.prompts.length ? `asks ${t.prompts.join(", ")}` : ""].filter(Boolean).join(" · "),
@@ -45,7 +45,7 @@ export function newThing(): void {
     placeholder: "New…", tag: "New", icon: "plus", items,
     onpick: async (v) => {
       used(v);
-      if (v === "note") nameAndCreate();
+      if (v === "note") await askNewNote();
       else if (v.startsWith("template:")) nameAndCreate(v.slice(9));
       else if (v === "drawing") await (await import("./draw-new")).newExcalidraw();
       else if (v === "canvas") await (await import("./canvas-new")).newCanvas();

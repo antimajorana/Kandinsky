@@ -9,7 +9,8 @@
   import { leaves, sectionDescription, isModified, fieldHere } from "../lib/settings-schema";
   import { placeFields, GROUPS, hostOf, pageDef, canonicalPage, isDevSettingField, isDevSettingFeature } from "../lib/settings-pages";
   import { nativeShell } from "../lib/native-shell.svelte";
-  import { apiBase } from "../lib/api";
+  import { api, apiBase } from "../lib/api";
+  import type { ObsidianThemeInfo } from "../lib/types";
   import { me, loadMe } from "../lib/me.svelte";
   import { phone } from "../lib/phone.svelte";
   import { actions } from "../lib/actions";
@@ -40,6 +41,7 @@
   let body = $state<HTMLElement>();
   let search = $state<HTMLInputElement>();
   let navEl = $state<HTMLElement>();
+  let obsidianThemes = $state<ObsidianThemeInfo[]>([]);
 
   const fields = $derived.by(() => { void settings.schema; return leaves(); });
   const host = $derived(hostOf({ server: !!me.info?.server, phone: nativeShell.on, path: apiBase() }));
@@ -82,7 +84,8 @@
   }
 
   const devMode = $derived(Boolean(settings.config?.developer_mode));
-  const fieldVisible = (path: string) => devMode || !isDevSettingField(path);
+  const fieldVisible = (path: string) => (devMode || !isDevSettingField(path)) &&
+    (path !== "ui.obsidian_theme" || obsidianThemes.length > 0 || !!settings.config?.ui.obsidian_theme);
   // search: words must all appear in the label, path, description, section or page title
   const words = $derived(filter.toLowerCase().split(/\s+/).filter(Boolean));
   const changedOnly = $derived(words[0] === "modified" || words[0] === "changed");
@@ -92,6 +95,7 @@
     "ui.motion": "reduce reduced motion animations effects",
     "ui.contrast": "high contrast accessibility",
     "ui.tabs": "horizontal vertical top sidebar",
+    "ui.shape": "pane style rounded flat cards paper borders",
     "ui.accent": "accent color colour",
     "ui.palette": "day color colour scheme",
     "ui.palette_dark": "night color colour scheme",
@@ -180,6 +184,7 @@
 
   onMount(() => {
     forgetPaths();
+    void api.obsidianThemes().then(t => { obsidianThemes = t; }, () => {});
     if (!phone.on) search?.focus({ preventScroll: true }); // typing right away searches (VS Code); on a phone that would raise the keyboard
     loadSuggestions().catch(() => {});
     void loadMe();
@@ -247,7 +252,7 @@
           {#if h.summary}<div class="muted">{h.page.blurb}</div>{/if}
           {#each h.links as link (link.target)}<button class="feat" onclick={() => goToAppearance(link.target)}>{link.title} <span>Show</span></button>{/each}
           {#each h.feats as a (a.id)}<button class="feat" onclick={() => void a.run()}>{a.title} <span>Try</span></button>{/each}
-          {#each h.opts as path (path)}{@const s = fields.get(path)}{#if s}<SettingField {path} schema={s} />{/if}{/each}
+          {#each h.opts as path (path)}{@const s = fields.get(path)}{#if s}<SettingField {path} schema={s} {obsidianThemes} />{/if}{/each}
         </section>
       {:else}
         <EmptyState compact icon="search" title={changedOnly ? "No changes found" : "No matching settings"} reason={changedOnly ? "No modified options match this search." : "Try a shorter name or search for what you want to change."} actionLabel="Show all settings" onAction={clearSearch} />
@@ -263,7 +268,7 @@
       {/if}
       {#key plugin.id}<PluginPage {plugin} />{/key}
     {:else if page}
-      <SettingsPage {page} {fields} />
+      <SettingsPage {page} {fields} {obsidianThemes} />
     {/if}
   </main>
 </div>

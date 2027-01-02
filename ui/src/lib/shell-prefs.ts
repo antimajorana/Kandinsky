@@ -1,5 +1,5 @@
-// The shell's small per-machine choices (the sidebar's width and collapsed state, the left-bar side
-// panel's tool and whether it shows) in one file of the vault, `.kandinsky/cache/shell.json`, so the
+// The shell's per-machine choices (sidebar size, collapsed state, tab zoom) in one
+// file of the vault, `.kandinsky/cache/shell.json`, so the
 // desktop app and a browser tab on the same vault agree (docs/guides/SHELL.md). Each part still keeps its
 // copy in the browser's storage, but only to draw the first frame where it was; the file wins once
 // read. Like the layout, the file is read only when "reopen the last tabs at start" is on.

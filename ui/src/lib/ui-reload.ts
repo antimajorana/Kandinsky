@@ -37,20 +37,32 @@ function unfinished(): string {
 }
 
 type Reload = { kind: "manual" } | { kind: "update"; version: Build } | { kind: "plugins"; pause: boolean };
-let reloading = false;
+let reloading: "reload" | "install" | null = null;
+
+/** Do not replace the interface while Windows is asking for consent. */
+export const preparingInstall = () => reloading === "install";
+export function holdForInstall(): () => void {
+  if (reloading) throw Error("Another update or reload is in progress. Try again in a moment.");
+  reloading = "install";
+  return () => { reloading = null; };
+}
 
 /** Some editors resolve after preserving a recovery copy, even if the file
  *  could not be saved. Check the dirty flags after all saves finish too. */
+export async function saveBeforeExit(): Promise<string> {
+  const saved = await Promise.allSettled([...parkAll(), pendingSettings()]);
+  const failed = saved.find(r => r.status === "rejected");
+  if (failed) throw failed.reason;
+  return unfinished();
+}
+
 async function saveAndReload(request: Reload): Promise<void> {
   if (reloading) return;
-  reloading = true;
+  reloading = "reload";
   const stop = (why: string, error = false) => toast("Reload paused", why, error ? "error" : "info", 12000,
     request.kind === "update" ? { label: "Retry reload", run: () => void saveAndReload(request) } : undefined);
   try {
-    const saved = await Promise.allSettled([...parkAll(), pendingSettings()]);
-    const failed = saved.find(r => r.status === "rejected");
-    if (failed) throw failed.reason;
-    const reason = unfinished();
+    const reason = await saveBeforeExit();
     if (reason) return stop(reason);
     if (request.kind === "update" && reloadKillsTerminals(request.version)) return stop("Finish your terminal sessions before reloading this window.");
     if (request.kind === "plugins") {
@@ -63,7 +75,7 @@ async function saveAndReload(request: Reload): Promise<void> {
     }
   } catch (e) {
     stop(`Could not save your changes. ${errText(e)}`, true);
-  } finally { reloading = false; }
+  } finally { reloading = null; }
 }
 
 export const reloadInterface = () => saveAndReload({ kind: "manual" });

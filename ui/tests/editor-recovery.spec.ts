@@ -13,6 +13,7 @@ const NEW_NOTE = "notes/first-save-race.md";
 const NEW_RECOVERY = ".kandinsky/cache/recovery/" + NEW_NOTE;
 const CODE = "notes/slow-save.py";
 const CODE_RECOVERY = ".kandinsky/cache/recovery/" + CODE;
+const CODE_EXTRA = ".kandinsky/cache/recovery-copies/" + CODE + "/2.txt";
 const INITIAL = "# Save recovery\n\nOriginal paragraph.\n";
 const EXTERNAL = "# Save recovery\n\nThe latest disk version.\n";
 const DRAFT_WORDS = "Words typed in this editor";
@@ -45,7 +46,7 @@ async function editDraft(page: Page, content: Locator) {
 
 test.beforeEach(async ({ request }) => { await put(request, NOTE, INITIAL); });
 test.afterEach(() => {
-  for (const path of [NOTE, COPY, COPY_2, RECOVERY, NEW_NOTE, NEW_RECOVERY, CODE, CODE_RECOVERY]) rmSync(join(WS, path), { force: true });
+  for (const path of [NOTE, COPY, COPY_2, RECOVERY, NEW_NOTE, NEW_RECOVERY, CODE, CODE_RECOVERY, CODE_EXTRA]) rmSync(join(WS, path), { force: true });
 });
 
 test("the editor detects a changed file even when the file clock matches", async ({page,request}) => {
@@ -174,6 +175,89 @@ test("a recovered draft can be compared before restoring it", async ({ page, req
   await recovery.getByRole("button", { name: "Restore", exact: true }).click();
   await expect(content).toContainText("Recovered paragraph.");
   await expect.poll(() => read(request, NOTE)).toContain("Recovered paragraph.");
+});
+
+test("two windows retain independent drafts and saving one leaves the other recoverable", async ({page, request, context}) => {
+  test.setTimeout(60_000);
+  await put(request, CODE, "a = 1\n");
+  const second = await context.newPage();
+  const openCode = async (target: Page) => {
+    await target.goto("/?open=" + encodeURIComponent(CODE));
+    const body = target.locator(".cm-content:visible").filter({hasText:"a = 1"});
+    await expect(body).toBeVisible();
+    return body;
+  };
+  const edit = async (target: Page, body: Locator, text: string) => {
+    await body.getByText("a = 1", {exact:true}).click();
+    await target.keyboard.press("A");
+    await target.keyboard.insertText(text);
+    await target.keyboard.press("Escape");
+  };
+  const firstText = "a = 1  # first window\n", secondText = "a = 1  # second window\n";
+  try {
+    const firstBody = await openCode(page), secondBody = await openCode(second);
+    await edit(page, firstBody, "  # first window");
+    await expect.poll(() => read(request, CODE_RECOVERY)).toBe(firstText);
+    await edit(second, secondBody, "  # second window");
+    await expect.poll(() => read(request, CODE_EXTRA)).toBe(secondText);
+    expect(await read(request, CODE_RECOVERY)).toBe(firstText);
+    await runCommand(second, "Recovery Center", "Recovery Center");
+    const dialog = second.getByRole("dialog", {name:"Recovery Center"});
+    const rows = dialog.locator(".entry").filter({hasText:CODE});
+    await expect(rows).toHaveCount(2);
+    await rows.filter({hasText:"Draft 2"}).getByRole("button",{name:"Review"}).click();
+    await expect(dialog.getByLabel("Draft preview")).toHaveValue(secondText);
+    await second.close();
+    await firstBody.click();
+    await page.keyboard.press("Control+s");
+    await expect.poll(() => read(request, CODE)).toBe(firstText);
+    await expect.poll(() => read(request, CODE_RECOVERY)).toBe("");
+    expect(await read(request, CODE_EXTRA)).toBe(secondText);
+    const body = await openCode(page);
+    await page.getByTestId("editor-recovered").getByRole("button", {name:"Restore",exact:true}).click();
+    await expect(body).toContainText("second window");
+    await body.click();
+    await page.keyboard.press("Control+s");
+    await expect.poll(() => read(request,CODE)).toBe(secondText);
+    await expect.poll(() => read(request,CODE_EXTRA)).toBe("");
+  } finally { if (!second.isClosed()) await second.close(); await page.close(); }
+});
+
+test("a stale recovery banner cannot discard or restore a newer checkpoint", async ({page,request}) => {
+  await put(request, RECOVERY, "Old checkpoint");
+  const body = await openNote(page), banner = page.getByTestId("editor-recovered");
+  await expect(banner).toBeVisible();
+  await put(request, RECOVERY, "Second checkpoint");
+  await banner.getByRole("button", {name:"Discard them"}).click();
+  await expect(page.getByText("This draft changed").first()).toBeVisible();
+  expect(await read(request,RECOVERY)).toBe("Second checkpoint");
+  await banner.getByRole("button", {name:"Compare recovered draft"}).click();
+  const compare = page.getByTestId("draft-compare");
+  await expect(compare.locator(".side.theirs")).toContainText("Second checkpoint");
+  await compare.getByRole("button", { name: "Close", exact:true }).last().click();
+  await put(request,RECOVERY,"Third checkpoint");
+  await banner.getByRole("button",{name:"Restore",exact:true}).click();
+  await banner.getByRole("button",{name:"Compare recovered draft"}).click();
+  await expect(compare.locator(".side.theirs")).toContainText("Third checkpoint");
+  await expect(body).toContainText("Original paragraph.");
+  expect(await read(request,NOTE)).toBe(INITIAL);
+  expect(await read(request,RECOVERY)).toBe("Third checkpoint");
+});
+
+test("a restored note's pending save cannot clear another writer's checkpoint", async ({page,request}) => {
+  await put(request,RECOVERY,"Restored checkpoint");
+  await page.route("**/api/file", async route => {
+    const req = route.request();
+    if (req.method() === "PUT" && req.postDataJSON().path === NOTE) await put(request,RECOVERY,"Later checkpoint");
+    await route.continue();
+  });
+  await openNote(page);
+  const clear = page.waitForResponse(r => r.request().method() === "PUT" && r.url().endsWith("/api/file") &&
+    r.request().postDataJSON().path === RECOVERY && !r.request().postDataJSON().text);
+  await page.getByTestId("editor-recovered").getByRole("button",{name:"Restore",exact:true}).click();
+  expect((await clear).status()).toBe(409);
+  expect(await read(request,NOTE)).toBe("Restored checkpoint");
+  expect(await read(request,RECOVERY)).toBe("Later checkpoint");
 });
 
 test("closing during a code save preserves edits typed after that save", async ({ page, request }) => {

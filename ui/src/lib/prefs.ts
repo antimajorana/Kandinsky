@@ -36,6 +36,5 @@ export const KEYS = {
   recent: "kandinsky.recent.v1",
   pins: "kandinsky.pins.v1",
   sidebar: "kandinsky.sidebar.v1",
-  sidePanel: "kandinsky.sidepanel.v1",
   tabs: "kandinsky.tabs",
 } as const;

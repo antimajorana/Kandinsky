@@ -4,7 +4,7 @@
 import { mount, unmount } from "svelte";
 import InputDialog from "../components/InputDialog.svelte";
 
-type Asked = { title: string; value?: string; hint?: string; ok?: string; confirm?: string; danger?: boolean; options?: { label: string; choices: string[] } };
+type Asked = { title: string; value?: string; hint?: string; ok?: string; confirm?: string; danger?: boolean; options?: { label: string; choices: string[]; initial?: string } };
 
 function ask<T>(props: Asked, yes: (v: string, choice: string) => T, no: T): Promise<T> {
   return new Promise((done) => {

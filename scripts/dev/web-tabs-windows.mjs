@@ -13,6 +13,11 @@ async function smoke() {
   const report = result => fetch("/result", {method:"POST", body: String(result)});
   try {
     if (!window.__kandinskyNativeWeb) throw Error("Native bridge missing");
+    // This fixture uses KANDINSKY_UI_URL. Only the app's locked local
+    // editor is allowed to request setup. An old tag keeps this offline.
+    const refusal = await window.__TAURI_INTERNALS__.invoke("install_update",
+      {tag:"v0.0.0", sha:"0".repeat(64)}).then(() => "", e => String(e));
+    if (!/not allowed|denied|forbidden/i.test(refusal)) throw Error("Expected an update permission refusal, received " + refusal);
     const id = "smoke";
     const call = request => window.__TAURI_INTERNALS__.invoke("native_web", {id, request});
     const bounds = {x: 25, y: 80, width: 410, height: 245};

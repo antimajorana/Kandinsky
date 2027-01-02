@@ -24,6 +24,7 @@ test("jumping to a comment selects its quote after a paragraph was added above i
   await openFile(page, "fix-synced-comments.md");
   await page.locator(".cm-line", { hasText: "Tail." }).click();
   await page.getByRole("button", { name: "Page actions" }).click();
+  await page.getByRole("menuitem", { name: "Comments and audio…" }).click();
   await page.getByRole("menuitem", { name: "Add comment on selection" }).click();
   const drawer = page.getByTestId("margin-comments");
   await expect(drawer.getByTestId("comment-thread")).toContainText("check this");

@@ -15,8 +15,8 @@
   import { editors } from "../lib/registry";
   import { activeEditorId, open, openPath } from "../lib/dock";
   import { isNotionShell } from "../lib/shell-mode.svelte";
-  import { frontmatterOf } from "../lib/property-model";
-  import { markdownWordCount } from "../lib/editor/word-count";
+  import { parseYaml } from "../lib/property-model";
+  import { noteStatistics } from "../lib/editor/word-count";
   import { elsewhere, openElsewhere, placeDetail } from "../lib/where.svelte";
   import { clockOf, nowPlaying, shellPlayer } from "../lib/player.svelte";
   import { plugins, pluginSpec } from "../lib/plugin-registry.svelte";
@@ -49,9 +49,8 @@
     void context.active;
     const edHandle = editors.get(activeEditorId() ?? "");
     if (!edHandle || !/\.(md|markdown)$/i.test(edHandle.path)) return null;
-    const text = edHandle.snapshot().text;
-    const fm = frontmatterOf(text);
-    const data = fm?.data ?? null;
+    const { words, minutes, yaml } = noteStatistics(edHandle.snapshot().text);
+    const data = devMode && yaml ? parseYaml(yaml) : null;
     let rawVal: unknown = undefined;
     if (data) {
       for (const [k, v] of Object.entries(data)) {
@@ -66,9 +65,7 @@
     const vLow = rawVerify.toLowerCase();
     const verifyClean =
       ["human-reviewed", "formal-proof", "numerically-checked", "lint-passed", "human review", "numerical check", "formal proof"].includes(vLow);
-    const body = fm ? text.slice(fm.end) : text;
-    const words = markdownWordCount(body);
-    return { path: edHandle.path, words, hasVerification, verifyClean, rawVerify };
+    return { path: edHandle.path, words, minutes, hasVerification, verifyClean, rawVerify };
   });
   let showReadingTime = $state(true);
 
@@ -132,7 +129,7 @@
       {:else}<span class="cell" title={c.title} data-cell={c.key}>{c.text}</span>{/if}
     {/each}
     {#if isNotionShell() && activeMdInfo}
-      {@const mins = Math.max(1, Math.ceil(activeMdInfo.words / 220))}
+      {@const mins = activeMdInfo.minutes}
       <button
         type="button"
         class="sb-words"

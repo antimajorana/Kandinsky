@@ -12,6 +12,13 @@ async function setup(page: Page) {
           Reflect.get(window, "finish")?.("a".repeat(64));
           return;
         }
+        if (method === "install_update") {
+          calls.push(method);
+          if (data?.tag !== "v1.20.0" || data.sha !== "a".repeat(64) || Object.keys(data).length !== 2) throw Error("Unexpected setup arguments");
+          const error = Reflect.get(window, "installError");
+          if (error) throw error;
+          return new Promise<boolean>(resolve => Reflect.set(window, "finishSetup", resolve));
+        }
         if (method !== "download_update" && method !== "show_update") throw Error();
         if (data?.tag !== "v1.20.0" || Object.keys(data).some(k => k !== "tag" && k !== "sha")) throw Error();
         calls.push(method);
@@ -32,6 +39,65 @@ async function setup(page: Page) {
 }
 
 const calls = (page: Page) => page.evaluate(() => Reflect.get(window, "calls") as string[]);
+
+test("setup requires a separate action, ignores repeated clicks and returns focus after declining", async ({page}) => {
+  const panel = await setup(page);
+  const install = panel.getByRole("button", {name: "Install update"});
+  await expect(install).toHaveCount(0);
+  await panel.getByText("Check for updates").click();
+  await panel.getByRole("button", {name:"Download and verify"}).click();
+  await expect(install).toBeEnabled();
+  expect(await calls(page)).toEqual(["download_update"]);
+  await install.press("Enter");
+  await expect.poll(() => calls(page)).toEqual(["download_update", "install_update"]);
+  await expect(install).toBeDisabled();
+  await expect(panel.getByRole("button",{name:"Show in folder"})).toBeDisabled();
+  await install.evaluate((button: HTMLButtonElement) => button.click());
+  await page.evaluate(() => Reflect.get(window, "finishSetup")(false));
+  await expect(install).toBeFocused();
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  expect(await calls(page)).toEqual(["download_update", "install_update"]);
+  await install.click();
+  await expect.poll(() => calls(page)).toEqual(["download_update", "install_update", "install_update"]);
+  await page.evaluate(() => Reflect.get(window, "finishSetup")(true));
+  await expect(page.locator("dialog.update-handoff:modal")).toContainText("Closing Kandinsky");
+  await page.keyboard.press("Control+p");
+  await expect(page.getByTestId("palette")).toHaveCount(0);
+  await expect(install).toHaveCount(0);
+});
+
+test("setup can be retried after a refusal but a changed download loses its receipt", async ({page}) => {
+  const panel = await setup(page);
+  const check = panel.getByRole("button",{name:"Check for updates"});
+  const manual = panel.getByRole("button",{name:"Download and verify"});
+  const install = panel.getByRole("button",{name:"Install update"});
+  await check.click();
+  await manual.click();
+  await page.evaluate(() => Reflect.set(window, "installError", "Close the other Kandinsky windows and try again."));
+  await install.click();
+  await expect(panel.getByRole("alert")).toContainText("Close the other");
+  await expect(install).toBeEnabled();
+  await expect(panel.getByRole("button", {name:"Show in folder"})).toBeEnabled();
+  await page.evaluate(() => Reflect.set(window, "installError", "Check the download again"));
+  await install.click();
+  await expect(panel.getByRole("alert")).toContainText("missing or changed");
+  await expect(install).toHaveCount(0);
+  await expect(manual).toBeEnabled();
+  expect(await page.evaluate(() => localStorage.getItem("kandinsky.updates.staged"))).toBeNull();
+  expect(await calls(page)).toEqual(["download_update", "install_update", "install_update"]);
+});
+
+test("weekly downloads offer in-app review without starting setup", async ({page}) => {
+  await page.clock.install();
+  const panel = await setup(page);
+  await panel.getByLabel("Check weekly").check();
+  await panel.getByLabel("Download automatically").check();
+  await page.getByTestId("nav-home").click();
+  await page.clock.fastForward(31000);
+  await page.getByRole("button", {name:"Review update"}).click();
+  await expect(panel.getByRole("button", {name:"Install update"})).toBeEnabled();
+  expect(await calls(page)).toEqual(["download_update"]);
+});
 
 test("checking never installs, and a changed installer must be downloaded again", async ({page}) => {
   const panel = await setup(page);

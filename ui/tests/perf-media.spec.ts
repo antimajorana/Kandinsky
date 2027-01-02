@@ -110,8 +110,9 @@ for (const action of ["timeout", "close"] as const) {
     await page.goto("/?open=" + encodeURIComponent(file));
     const body = page.locator("body");
     await expect(body).toHaveAttribute("data-held", "4", {timeout: 10_000});
-    await page.locator(".page-pane:visible").getByRole("button", {name: "More actions", exact: true}).first().click();
-    await page.getByRole("menuitem", {name: "Export / Print…"}).click();
+    await page.locator(".page-pane:visible").getByRole("button", {name: "Page actions", exact: true}).first().click();
+    await page.getByRole("menuitem", {name: "Share…"}).click();
+    await page.getByRole("menuitem", {name: "Print or export…"}).click();
     if (action === "close") {
       await page.getByTestId("nav-home").click();
       await expect(page.getByText("Finish the GW notes.").first()).toBeVisible();

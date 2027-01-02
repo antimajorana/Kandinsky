@@ -40,13 +40,13 @@ const starters = new Map([
   ["Reading notes", "## Author and source\n\n## Key ideas\n\n## Quotes and page numbers\n\n## My thoughts\n"],
 ]);
 
-/** Home and the sidebar follow Search's template and filing rules. The file tree
+/** Home, the sidebar, New and personal starters share one prompt. The file tree
  *  retains a separate, literal file action for people choosing an exact path. */
-export async function askNewNote(): Promise<void> {
+export async function askNewNote(starter?: string): Promise<void> {
   const folder = nearDir() ?? (settings.config?.notes.dir ?? "notes").trim().replace(/^\/+|\/+$/g, "");
   const where = folder ? `${folder}/` : "the top of this folder";
   const note = await inputWithChoice("New note", `Saves in ${where} unless a template chooses a different folder.`, "Create",
-    { label: "Start with", choices: [...starters.keys()] });
+    { label: "Start with", choices: [...starters.keys()], initial: starter });
   if (note) await writeNote({ title: note.value.replace(/\.md$/i, ""), text: starters.get(note.choice) });
 }
 
@@ -64,14 +64,14 @@ export const templateLabel = (t: { name: string; title?: string }): string => {
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 
-/** Name the new note (from `template`, or blank), then create it where it belongs. */
-export function nameAndCreate(template?: string): void {
+/** Vault templates can ask their own questions before creating a note. */
+export function nameAndCreate(template: string): void {
   pick({
-    placeholder: template ? `Name of the new ${templateLabel({ name: template })} note…` : "Name of the new note…", tag: template ? templateLabel({ name: template }) : "Note", icon: "file-text",
+    placeholder: `Name of the new ${templateLabel({ name: template })} note…`, tag: templateLabel({ name: template }), icon: "file-text",
     items: [],
     typed: (name) => `Create “${name}”`,
     onpick: async (name) => {
-      const asks = template ? (await api.templates().catch(() => [])).find((t) => t.name === template)?.asks ?? [] : [];
+      const asks = (await api.templates().catch(() => [])).find((t) => t.name === template)?.asks ?? [];
       askPrompts(name, asks, (values) => void createNote(name, template, undefined, values));
     },
   });
@@ -102,8 +102,7 @@ function newFromTemplate(): void {
     },
     onpick: (t) => {
       if (t.startsWith("template:")) return nameAndCreate(t.slice("template:".length));
-      pick({ placeholder: "Name of the new note…", tag: t, icon: "file-text", items: [],
-        typed: name => `Create “${name}”`, onpick: title => writeNote({ title, text: starters.get(t) }) });
+      return askNewNote(t);
     },
   });
 }

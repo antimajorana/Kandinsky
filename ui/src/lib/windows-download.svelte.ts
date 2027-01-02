@@ -1,7 +1,8 @@
-// Windows owns the network requests, cache path and Explorer command.
+// Windows owns the network requests, cache path and setup confirmation.
 // The preference is one value so turning checks off also revokes downloads.
 import { drop, load, save } from "./prefs";
 import { toast } from "./state.svelte";
+import { openSettingsAt } from "./settings-nav.svelte";
 
 export const automatic = "kandinsky.updates.weekly";
 const receipt = "kandinsky.updates.staged";
@@ -19,10 +20,16 @@ function remembered(): Receipt | null {
     typeof r.sha === "string" && sha256.test(r.sha) ? r : null;
 }
 
-export const download = $state({ ready: remembered(), busy: "", error: "", background: false });
+export const download = $state({
+  ready: remembered(), available: "", busy: "", error: "", background: false,
+  action: "" as "" | "reveal" | "install" | "started",
+});
 let cancelled = false;
 
-export function forgetOlderDownload(current: string | null) {
+export const reviewUpdate = { label: "Review update", run: () => openSettingsAt("about") };
+
+export function rememberLatest(current: string | null) {
+  download.available = current ?? "";
   if (!download.ready || download.ready.tag === current) return;
   drop(receipt);
   download.ready = null;
@@ -45,20 +52,56 @@ if (native) window.addEventListener("storage", e => {
   if (download.background && !downloadsEnabled()) stopDownload();
 });
 
+// Never clear a newer receipt written by another window during verification.
+function invalidReceipt(tag: string, sha: string) {
+  if (download.ready?.tag !== tag || download.ready.sha !== sha) return;
+  drop(receipt);
+  download.ready = null;
+  download.error = "The saved installer is missing or changed. Check for updates and download it again.";
+}
+
 export async function reveal() {
-  if (!download.ready || !native) return;
+  if (!download.ready || !native || download.action || download.busy) return;
+  download.action = "reveal";
+  download.error = "";
   const {tag, sha} = download.ready;
   try {
     await native.invoke("show_update", {tag, sha});
   } catch {
-    drop(receipt);
-    download.ready = null;
-    download.error = "The saved installer is missing or changed. Download it again.";
+    invalidReceipt(tag, sha);
+  } finally { download.action = ""; }
+}
+
+/** Only the explicit Install button reaches this path. The native command
+ * checks the release again and obtains consent before handing off to Windows. */
+export async function install(tag: string) {
+  if (!native || !tag || download.ready?.tag !== tag || download.action || download.busy) return;
+  const {sha} = download.ready;
+  download.action = "install";
+  download.error = "";
+  let release: ((started: boolean) => void) | undefined;
+  try {
+    const { prepareUpdate } = await import("./prepare-update");
+    release = await prepareUpdate();
+    if (download.ready?.tag !== tag || download.ready.sha !== sha) {
+      download.error = "The download changed. Check for updates again.";
+      return;
+    }
+    const started = await native.invoke("install_update", {tag, sha});
+    if (started === true) download.action = "started";
+    else if (started !== false) throw Error();
+  } catch (e) {
+    if (e === "Check the download again") invalidReceipt(tag, sha);
+    else download.error = (typeof e === "string" ? e : e instanceof Error ? e.message : "") ||
+      "Couldn’t start setup. Try again or choose Show in folder to install manually.";
+  } finally {
+    if (download.action !== "started") download.action = "";
+    release?.(download.action === "started");
   }
 }
 
 export async function stage(tag: string, background = false) {
-  if (download.busy || !native || (background && !downloadsEnabled())) return;
+  if (download.busy || download.action || !native || (background && !downloadsEnabled())) return;
   download.busy = tag;
   download.background = background;
   download.error = "";
@@ -69,8 +112,7 @@ export async function stage(tag: string, background = false) {
     if (typeof sha !== "string" || !sha256.test(sha)) throw Error();
     download.ready = {tag, sha};
     save(receipt, {tag, sha});
-    if (background) toast("Kandinsky " + tag + " downloaded", "Checksum verified. Save your work and close Kandinsky before running setup.", "info", 18000,
-      {label: "Show in folder", run: () => void reveal()});
+    if (background) toast("Kandinsky " + tag + " is ready to install", undefined, "info", 18000, reviewUpdate);
   } catch {
     if (!cancelled) {
       download.error = "Couldn’t download and verify the installer. Try again or visit GitHub.";

@@ -670,7 +670,8 @@ fn main() -> anyhow::Result<()> {
     let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
     #[cfg(windows)]
     let builder = builder.invoke_handler(tauri::generate_handler![
-        webauthn_get, web_tabs::native_web, schedule_reminders, updates::download_update, updates::cancel_update, updates::show_update,
+        webauthn_get, web_tabs::native_web, schedule_reminders,
+        updates::download_update, updates::cancel_update, updates::show_update, updates::install_update,
     ]);
     #[cfg(not(windows))]
     let builder = builder.invoke_handler(tauri::generate_handler![webauthn_get]);

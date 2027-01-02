@@ -226,8 +226,11 @@
   $effect(() => {
     const p = revealed.path, ask = `${p}#${revealed.n}`;
     if (!p || ask === centred || !win.height || !scroller?.clientHeight) return;
-    let i = locations ? (locations.get(p) ?? -1) : rows.findIndex((r) => r.kind === "entry" && r.e.path === p);
-    if (i < 0 && !locations) i = rows.findIndex((r) => r.kind === "entry" && r.e.note === p);
+    // A click or keyboard selection usually names a row we already drew.
+    // Avoid allocating an index of the whole folder on that first open.
+    const offset = rendered.findIndex(r => r.kind === "entry" && r.e.path === p);
+    let i = offset >= 0 ? first + offset : locations ? (locations.get(p) ?? -1) : rows.findIndex((r) => r.kind === "entry" && r.e.path === p);
+    if (i < 0 && !large) i = rows.findIndex((r) => r.kind === "entry" && r.e.note === p);
     if (i < 0) return;
     centred = ask;
     const y = i * win.rowH;

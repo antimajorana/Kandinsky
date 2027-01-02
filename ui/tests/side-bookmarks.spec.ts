@@ -85,3 +85,33 @@ test("Favorites can be reordered from the keyboard and persist", async ({ page, 
     await put("pins: []\nbookmarks: []\n");
   }
 });
+
+test("pins share one row with the same favorite, preserving headings, aliases and order", async ({ page, request }) => {
+  const put = (text: string) => request.put("/api/file", { headers: H, data: { path: FILE, text } });
+  await put(`pins: [notes/hubbard.md]
+bookmarks:
+  - notes/first.md
+  - notes/hubbard.md
+  - notes/last.md
+  - {path: notes/hubbard.md, heading: Energy}
+  - {path: notes/hubbard.md, title: Alias}
+`);
+  try {
+    await page.goto("/");
+    const sidebar = page.getByTestId("sidebar");
+    const pin = sidebar.getByTestId("pins").getByRole("option", { name: "hubbard" });
+    const favorites = sidebar.locator(".fav-row");
+    await expect(pin).toBeVisible();
+    await expect(favorites).toHaveText(["first", "last", "hubbard › Energy", "Alias"]);
+    await sidebar.getByRole("button", { name: "Options for last", exact: true }).press("Enter");
+    await page.getByRole("menuitem", { name: "Move up" }).press("Enter");
+    await expect(favorites).toHaveText(["last", "first", "hubbard › Energy", "Alias"]);
+    await pin.click({ button: "right" });
+    await expect(page.getByRole("menuitem", { name: "Remove from Favorites" })).toBeVisible();
+    await page.getByRole("menuitem", { name: "Unpin" }).click();
+    await expect(favorites).toHaveText(["last", "first", "hubbard", "hubbard › Energy", "Alias"]);
+    await expect.poll(() => readFileSync(join(WS, FILE), "utf8")).toContain("pins: []");
+  } finally {
+    await put("pins: []\nbookmarks: []\n");
+  }
+});

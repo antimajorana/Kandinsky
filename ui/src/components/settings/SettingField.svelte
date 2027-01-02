@@ -24,7 +24,9 @@
   import PaletteSwatches from "./PaletteSwatches.svelte";
   import { radioKeys } from "../../lib/focus-return";
 
-  let { path, schema: s }: { path: string; schema: Schema } = $props();
+  import type { ObsidianThemeInfo } from "../../lib/types";
+
+  let { path, schema: s, obsidianThemes = [] }: { path: string; schema: Schema; obsidianThemes?: ObsidianThemeInfo[] } = $props();
 
   const label = $derived(s.title ?? path.split(".").pop() ?? path);
   const opts = $derived(options(s));
@@ -148,6 +150,12 @@
     <label for={path}>{label}</label>
     {#if path === "ui.contrast"}
       <p>High strengthens text and borders. System follows your device’s contrast setting.</p>
+    {:else if path === "ui.shape"}
+      <p>Paper keeps panes flush. Cards adds rounded corners and space between panes.</p>
+    {:else if path === "ui.tabs"}
+      <p>Show open tabs across the top or in the sidebar.</p>
+    {:else if path === "ui.obsidian_theme"}
+      <p>Use an installed theme or return to your workspace colours.</p>
     {:else if path === "ui.font_size"}
       <p>Scale text and controls across the app. The default is 14 px.</p>
     {:else if s.description}<p>{plain(s.description)}</p>{/if}
@@ -156,7 +164,16 @@
     {/if}
   </div>
   <div class="control">
-    {#if swatches}
+    {#if path === "ui.obsidian_theme"}
+      {@const current = String(v ?? "")}
+      <select id={path} value={current} onchange={e => setValue(path, e.currentTarget.value)}>
+        <option value="">Workspace palette</option>
+        {#if current && !obsidianThemes.some(t => t.id === current)}<option value={current}>{current} (missing)</option>{/if}
+        {#each obsidianThemes as t (t.id)}
+          <option value={t.id} disabled={!t.valid && t.id !== current}>{t.name}{t.valid ? "" : ` — ${t.error ?? "invalid"}`}</option>
+        {/each}
+      </select>
+    {:else if swatches}
       <PaletteSwatches {path} {label} />
     {:else if s.type === "boolean"}
       <button id={path} class="switch" class:on={v === true} role="switch" aria-checked={v === true} aria-label={label} onclick={() => setValue(path, !v)}><span></span></button>
@@ -315,7 +332,8 @@
   .reset { margin-top: 3px; padding: 0; color: var(--accent); font-size: calc(11.5px * var(--ui-scale, 1)); }
   .reset:hover { text-decoration: underline; }
   .control { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
-  input, textarea { font: inherit; font-size: calc(13px * var(--ui-scale, 1)); color: var(--text); background: var(--bg-elev); border: 1px solid var(--border-strong);
+  select { width: min(240px, 100%); min-height: 32px; }
+  input, textarea, select { font: inherit; font-size: calc(13px * var(--ui-scale, 1)); color: var(--text); background: var(--bg-elev); border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm); padding: 5px 9px; }
   input[type="text"] { width: 240px; }
   input.short { width: 100px; font-family: var(--font-mono); }

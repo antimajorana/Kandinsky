@@ -7,7 +7,7 @@
   import { inPhoneApp } from "../lib/eink";
   import { showReadingStyle } from "../lib/reading-style";
   import { shownName, shownPath } from "../lib/paths";
-  import { keepRecovery as rescueCopy, recoveryPath } from "../lib/recovery";
+  import { keepRecovery as rescueCopy, RecoverySlot, readDraft, sameDraft, discardDraft, type Draft } from "../lib/recovery";
   import { notifyTrashed, trashForUndo } from "../lib/trash";
   import { openLintPanel } from "@codemirror/lint";
   import { workspaceSymbols } from "../lib/editor/lsp";
@@ -17,7 +17,7 @@
   import { mount, onMount, tick, unmount } from "svelte";
   import { EditorView, keymap } from "@codemirror/view";
   import { historyKeymap } from "@codemirror/commands";
-  import { Compartment, EditorState, Prec, StateEffect, Transaction, type Text } from "@codemirror/state";
+  import { Compartment, EditorState, Prec, Transaction, type Text } from "@codemirror/state";
   import { api, apiBase, ApiError } from "../lib/api";
   import { diff, editFrontmatter, pageLockChange, setPageLock } from "../lib/frontmatter-edit";
   import { on, touches } from "../lib/bus";
@@ -47,18 +47,18 @@
   import { buildCardData, linkedNoteAtCaret, linkedNotes, PIN_LINK_PREVIEW, type FilePreviewTarget, type PinnedLinkPreview } from "../lib/preview";
   import PropertiesPanel from "../components/PropertiesPanel.svelte";
   import { propsPanel, toggleProperties } from "../lib/properties-panel.svelte";
-  import { isNotionShell } from "../lib/shell-mode.svelte";
+  import { noteStatistics } from "../lib/editor/word-count";
   import { isFileStarred, toggleFileStar } from "../lib/bookmarks.svelte";
   import { copyPath } from "../lib/tabs.svelte";
   import { phone } from "../lib/phone.svelte";
   import { nativeShell } from "../lib/native-shell.svelte";
-  import { frontmatterOf, splitFrontmatter } from "../lib/property-model";
+  import { frontmatterOf } from "../lib/property-model";
   import { noteViewFor, shownAsNote } from "../lib/note-views.svelte";
   import type { LiveNote } from "../lib/note-live";
   import { hostOf, mirrorState, signInToMirror, type MirrorState } from "../lib/mirror";
   import { below, popMenu, type MenuItem } from "../lib/menu";
+  import { pageActions } from "../lib/page-actions";
   import { chooseVault } from "../lib/vaults";
-  import { readText } from "../lib/vault-files";
   import type { Problems } from "../lib/state.svelte";
   import { noteHeadings } from "../lib/note-anchor";
   import { mapHeadings } from "../lib/editor/heading-map";
@@ -68,7 +68,7 @@
   /** Vim, as the setting says — never in the mobile apps or on a phone's screen: a touch keyboard has no Escape, and normal mode ate the taps. */
   const vimHere = () => app.vimEnabled && !nativeShell.on && !phone.on;
 
-  let { spec, panel }: PaneProps<"editor"> = $props();
+  let { spec, panel, openingFile }: PaneProps<"editor"> = $props();
   // svelte-ignore state_referenced_locally -- a pane's spec is fixed for its lifetime
   const path = spec.path;
 
@@ -239,14 +239,15 @@
   };
   // "dont autosave code files, but keep a temporary one just in case"
   const autosave = () => isMarkdown(path) || (settings.config?.editor.autosave_code ?? false);
-  const RECOVERY = recoveryPath(path);
+  const recovery = new RecoverySlot(path);
   let parked = false; // the tab is going away with unsaved text (park)
   let trashed = false; // guard so closing a trashed note does not save it back
   let blameOn = $state(false); // git blame shown beside the lines (toggleBlame)
   let rawSource = $state(false); // raw Markdown source mode (Ctrl+E)
   let localFullWidth = $state<boolean | null>(null);
   let rescued = false; // text that could not be saved was put in the recovery copy (rescue)
-  let recovered = $state<string | null>(null); // a recovery copy that differs from the file, offered back
+  let recovered = $state.raw<Draft | null>(null);
+  let restoring: Draft | null = null;
   let textAtClose: string | undefined;
   let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
   let safetyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -263,7 +264,7 @@
     const write = recoveryWrites.then(async () => {
       const latest = queuedRecovery!.text;
       queuedRecovery = undefined;
-      await api.putFile(RECOVERY, latest);
+      await recovery.store(latest);
       recoveryFailed = false;
     });
     queuedRecovery = { text, done: write };
@@ -274,7 +275,6 @@
   const keepRecovery = (now = false) => {
     clearTimeout(recoveryTimer);
     const write = () => {
-      if (recovered !== null) return;
       clearTimeout(safetyTimer);
       safetyTimer = undefined;
       const text = textAtClose ?? current();
@@ -289,7 +289,7 @@
   };
 
   function protectDraft(): void {
-    if (recovered !== null || disposed) return;
+    if (disposed) return;
     rescued = true;
     keepRecovery(true);
   }
@@ -306,7 +306,7 @@
   }
 
   function clearDraftCopy(): void {
-    if (!rescued || recovered !== null) return;
+    if (!rescued) return;
     rescued = false;
     void writeRecovery("").catch(() => { rescued = true; });
   }
@@ -354,6 +354,12 @@
         mtime = res.mtime;
         revision = nextTag;
         saved = text;
+        // The reviewed draft may still belong to a live editor in another
+        // window. Retire only that exact revision after the note is saved.
+        if (restoring && restoring.text === text) {
+          void discardDraft(restoring).catch(() => toast("Note saved", "The recovery copy is still in Recovery Center.", "info"));
+          restoring = null;
+        }
         if (!autosave() || (rescued && (textAtClose ?? current()) !== text)) keepRecovery(true);
         else clearDraftCopy();
         saveFailure = "";
@@ -432,7 +438,7 @@
   /** The tab closed with text that could not be saved: kept in the recovery copy, offered back when the note opens. */
   function rescue(text: string) {
     rescued = true;
-    void recoveryWrites.then(() => rescueCopy(path, text, "Its text is kept: open the note again to get it back."));
+    void recoveryWrites.then(() => rescueCopy(path, text, "Its text is kept: open the note again to get it back.", recovery));
   }
 
   /** Shared live with the other devices that open the note (in a mirrored vault, the core splices the room to the server's). */
@@ -515,12 +521,41 @@
     } finally { draftAction = false; }
   }
 
-  async function discardRecovery(): Promise<void> {
+  async function offerRecovery() {
     try {
-      await writeRecovery("");
+      const draft = await readDraft(path, text => text === saved || text === current());
+      if (!disposed) recovered = draft;
+    } catch (err) {
+      if (!disposed) toast("Could not check for drafts", errText(err), "error");
+    }
+  }
+
+  async function handleRecovery(restore: boolean) {
+    const draft = recovered;
+    if (!draft || draftAction) return;
+    draftAction = true;
+    try {
+      const unchanged = restore ? await sameDraft(draft) : await discardDraft(draft);
+      if (disposed) return;
+      if (!unchanged) {
+        toast("This draft changed", "Review the latest copy before continuing.", "info");
+        await offerRecovery();
+        return;
+      }
+      if (restore) {
+        if (!ed || isPageLocked || current() !== saved || inflight) {
+          toast("Save your current edits first", "The recovery copy is still available.", "info");
+          return;
+        }
+        restoring = draft;
+        ed.setDoc(draft.text, { keepUndo:true });
+        markDirty();
+      }
       recovered = null;
-      rescued = false;
-    } catch (err) { toast("Could not discard the recovery copy", errText(err), "error"); }
+      if (!restore && draft.multiple) await offerRecovery();
+    } catch (err) {
+      toast(restore ? "Could not restore the draft" : "Could not discard the draft", errText(err), "error");
+    } finally { draftAction = false; }
   }
 
   function takeSyncCopy(text: string): boolean {
@@ -543,9 +578,9 @@
   const devMode = $derived(Boolean(settings.config?.developer_mode));
   const noteProps = $derived(isMarkdown(path) && status === "ready" ? frontmatterOf(docText)?.data : null);
   const isFullWidth = $derived(isMarkdown(path) ? (localFullWidth ?? (noteProps?.width === "full")) : Boolean(localFullWidth));
-  const isPageLocked = $derived(
-    isMarkdown(path) && (noteProps?.locked === true || String(noteProps?.locked ?? "").toLowerCase() === "true"),
-  );
+  const lockedValue = (value: unknown) => String(value ?? "").toLowerCase() === "true";
+  const isPageLocked = $derived(lockedValue(noteProps?.locked));
+  let appliedLock = false;
   const lockSlot = new Compartment();
   const lockExt = (locked: boolean) => locked ? [
     EditorState.readOnly.of(true),
@@ -559,7 +594,8 @@
   ] : [];
   $effect(() => {
     const locked = isPageLocked;
-    if (!ed) return;
+    if (!ed || locked === appliedLock) return;
+    appliedLock = locked;
     ed.view.dispatch({ effects: lockSlot.reconfigure(lockExt(locked)) });
   });
   const isResearchNote = $derived(
@@ -568,11 +604,12 @@
       /^(?:computation|derivation|proof|experiment|research|literature)$/i.test(String(noteProps?.type ?? ""))
     ),
   );
-  const wordCount = $derived.by(() => {
-    const body = splitFrontmatter(docText).body.trim();
-    return body ? body.split(/\s+/).length : 0;
-  });
-  const readMins = $derived(Math.max(1, Math.ceil(wordCount / 220)));
+  // Desktop statistics already live in the footer. Only measure on phones when the menu opens.
+  function mobileStatistics(): MenuItem[] {
+    if (!phone.on || !isMarkdown(path)) return [];
+    const { words, minutes } = noteStatistics(current());
+    return ["sep", { info: `${words} ${words === 1 ? "word" : "words"}${words ? ` · ${minutes} min read` : ""}` }];
+  }
   const starred = $derived(isFileStarred(path));
   const editedLabel = $derived.by(() => {
     if (!mtime) return isNew ? "New file" : "";
@@ -652,8 +689,11 @@
     requestAnimationFrame(() => ed?.view.requestMeasure());
   }
 
+  // On a phone the panel covers the entire note. Even a pinned desktop panel
+  // must be dismissible there, without changing the saved desktop preference.
+  const pinnedPanel = $derived(settings.config?.editor.properties === "panel" && !phone.on);
   function handleToggleProperties(): void {
-    if (settings.config?.editor.properties === "panel") {
+    if (pinnedPanel) {
       setPropertiesView("inline");
       toggleProperties(false);
     } else {
@@ -661,15 +701,18 @@
     }
   }
 
-  function addInlineProperty(): void {
-    if (!isMarkdown(path) || !ed) return;
-    if (settings.config?.editor.properties === "panel" || settings.config?.editor.properties === "hidden") {
-      setPropertiesView("inline");
+  let propertiesPanel = $state<ReturnType<typeof PropertiesPanel>>();
+  const panelVisible = $derived(pinnedPanel || propsPanel.open);
+  async function addProperty(): Promise<void> {
+    if (!isMarkdown(path) || !ed || isPageLocked) return;
+    if (panelVisible || rawSource || drawn || (settings.config?.editor.properties ?? "inline") !== "inline") {
+      // Respect the chosen display mode instead of resetting the user's preferences.
+      if (!panelVisible) toggleProperties(true);
+      await tick();
+      propertiesPanel?.focusAdd();
+    } else {
+      window.dispatchEvent(new CustomEvent("kandinsky-inline-add-property", { detail: { view: ed.view } }));
     }
-    if (propsPanel.open) toggleProperties(false);
-    requestAnimationFrame(() => {
-      window.dispatchEvent(new CustomEvent("kandinsky-inline-add-property", { detail: { view: ed?.view ?? null } }));
-    });
   }
 
   $effect(() => {
@@ -802,22 +845,17 @@
   }
 
   function openPageMenu(e: MouseEvent): void {
-    const anchor = below(e, [], 4);
-    const trigger = e.currentTarget as HTMLButtonElement;
-    const restoreFocus = () => trigger.focus({ preventScroll: true });
-    const submenu = (items: MenuItem[]) => popMenu({ ...anchor, items: [
-      { label: "Back to page actions", icon: "arrow-left", run: main },
-      "sep",
-      ...items,
-    ] }, restoreFocus);
+    const { trigger, submenu, appearance, show } = pageActions(e, heroInst);
+    const graph: MenuItem = { label: "Local graph", icon: "graph", run: () => open({ kind: "graph" }) };
+    const split: MenuItem = { label: "Split right", icon: "panel-right", run: () => open({ kind: "editor", path }, { beside: true }) };
     const chooseLinkedNote = () => {
       const links = linkedNotes(current(), path);
-      submenu(links.length ? links.map((target) => ({
+      submenu([graph, "sep", ...(links.length ? links.map((target) => ({
         label: shownName(target.path),
         detail: target.path + (target.subpath ? `#${target.subpath}` : ""),
         icon: "link" as const,
         run: () => readInMargin(target, undefined, true, trigger),
-      })) : [{ info: "No linked notes on this page" }]);
+      })) : [{ info: "No linked notes on this page" }])]);
     };
     const direction = { label: "Toggle RTL / LTR text direction", hint: "Ctrl+Shift+X", icon: "text" as const, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:toggle-bidi", { detail: { view: ed?.view ?? null } })); } };
     const layout = () => submenu([
@@ -827,36 +865,34 @@
       { label: typewriterOn ? "Typewriter mode: On" : "Typewriter mode", icon: "rows", run: () => { typewriterOn = !typewriterOn; applyTypewriter(); } },
       { label: showBacklinks ? "Hide backlinks" : "Show backlinks", icon: "link", run: () => { showBacklinks = !showBacklinks; } },
       direction,
+      "sep",
+      { label: rawSource ? "Live preview" : "Raw Markdown", hint: "Ctrl+E", icon: "code", run: toggleSource },
+      split,
     ]);
-    const appearance = () => submenu([
-      { label: "Choose icon…", icon: "circle", run: () => heroInst?.openIconPicker(trigger) },
-      { label: "Choose cover…", icon: "image", run: () => heroInst?.openCoverPicker(trigger) },
+    const properties = () => submenu([
+      { label: "Add property", icon: "plus", disabled: isPageLocked, run: () => void addProperty() },
+      { label: pinnedPanel ? "Use inline properties by default" : panelVisible ? "Hide properties panel" : "Show properties panel", icon: "panel-right", run: handleToggleProperties },
     ]);
-    function main(): void {
-      popMenu(anchor, restoreFocus);
-    }
-    anchor.items = [
+    const comments = () => submenu([
+      { label: "Add comment on selection", icon: "notes", run: openCommentOnSelection },
+      { label: showComments ? "Hide comments" : `Show comments${commentCount ? ` (${commentCount})` : ""}`, icon: "notes", run: () => { showComments = !showComments; } },
+      { label: "Record voice note…", hint: "/voice", icon: "headphones", disabled: isPageLocked, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:voice-record", { detail: { view: ed?.view ?? null, path } })); } },
+    ]);
+    show([
       ...(isMarkdown(path)
         ? [
             { label: "Reading layout…", icon: "sliders" as const, run: layout },
             { label: "Icon and cover…", icon: "image" as const, disabled: status !== "ready" || isPageLocked, run: appearance },
-            { label: rawSource ? "Live preview mode" : "Raw Markdown (Ctrl+E)", hint: "Ctrl+E", icon: "code" as const, run: toggleSource },
-            { label: "Linked notes…", icon: "link" as const, disabled: status !== "ready" || drawn, run: chooseLinkedNote },
-            { label: "Properties drawer", icon: "table" as const, run: handleToggleProperties },
-            { label: "Add property", icon: "plus" as const, disabled: status !== "ready" || isPageLocked, run: addInlineProperty },
-            { label: "Add comment on selection", icon: "notes" as const, run: openCommentOnSelection },
-            { label: showComments ? "Hide comments" : `Comments${commentCount ? ` (${commentCount})` : ""}`, icon: "notes" as const, run: () => { showComments = !showComments; } },
-            { label: "Record voice note (/voice)…", icon: "headphones" as const, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:voice-record", { detail: { view: ed?.view ?? null, path } })); } },
+            { label: "Linked notes…", icon: "link" as const, disabled: status !== "ready", run: chooseLinkedNote },
+            { label: "Properties…", icon: "table" as const, disabled: status !== "ready", run: properties },
+            { label: "Comments and audio…", icon: "notes" as const, disabled: status !== "ready", run: comments },
             { label: isPageLocked ? "Unlock page" : "Lock page", icon: "key" as const, run: () => void togglePageLock() },
             "sep" as const,
           ]
-        : []),
+        : [split, graph, direction]),
       { label: starred ? "Remove from Favorites" : "Add to Favorites", icon: "bookmark", run: () => toggleFileStar(path, shownName(path)) },
       { label: "Share…", icon: "external-link", run: () => submenu(shareItems()) },
-      { label: "Split right", icon: "panel-right" as const, run: () => open({ kind: "editor", path }, { beside: true }) },
-      { label: "Outline", icon: "outline" as const, run: () => open({ kind: "outline" }) },
-      { label: "Local Graph", icon: "graph" as const, run: () => open({ kind: "graph" }) },
-      ...(!isMarkdown(path) ? [direction] : []),
+      ...(!hasContents ? [{ label: "Open outline", icon: "outline" as const, run: () => open({ kind: "outline" }) }] : []),
       ...(phone.on ? [{ label: "Focus", icon: "maximize" as const, run: () => { window.dispatchEvent(new CustomEvent("kandinsky:toggle-zen")); } }] : []),
       "sep",
       ...(devMode && isMarkdown(path) && isResearchNote
@@ -872,11 +908,8 @@
         : []),
       "sep",
       { label: isMarkdown(path) ? "Move to Trash" : "Move file to Trash", icon: "trash" as const, danger: true, run: () => void trashThisNote() },
-      ...(isMarkdown(path)
-        ? ["sep" as const, { info: `${wordCount.toLocaleString()} words · ${readMins} min read` }]
-        : []),
-    ];
-    main();
+      ...mobileStatistics(),
+    ]);
   }
 
   function shareItems(): MenuItem[] {
@@ -923,7 +956,7 @@
         // A slow vault listing need not block typing. createEditor refreshes
         // link decorations on index publication; follows still await vaultReady.
         void vaultReady();
-        const f = await api.editorFile(path);
+        const f = await (openingFile ?? api.editorFile)(path);
         revision = f.tag;
         if (isMarkdown(path) && /\$|\\[([]/.test(f.text)) await loadMath().catch(() => null);
         text = fromDisk(f.text);
@@ -938,9 +971,14 @@
       docText = text;
       // A link or search result can request a line while this tab wakes up or its file is still loading.
       const { line } = currentPaneSpec(panel.id, spec);
+      appliedLock = isMarkdown(path) && lockedValue(frontmatterOf(text)?.data?.locked);
       ed = createEditor({
         parent: host,
         doc: text,
+        extraExtensions: [
+          lockSlot.of(lockExt(appliedLock)),
+          isMarkdown(path) ? Prec.high(keymap.of([{ key: "Alt-Shift-Enter", run: readAtCaret }])) : [],
+        ],
         path,
         savedRevision: (content) => content === saved ? revision : "",
         vim: vimHere(),
@@ -964,11 +1002,6 @@
         onQuit: () => void closePanel(panel),
         onOpenLink: openLink,
       });
-      const initialLocked = isMarkdown(path) && (frontmatterOf(text)?.data?.locked === true || String(frontmatterOf(text)?.data?.locked ?? "").toLowerCase() === "true");
-      ed.view.dispatch({ effects: StateEffect.appendConfig.of(lockSlot.of(lockExt(initialLocked))) });
-      if (isMarkdown(path)) ed.view.dispatch({ effects: StateEffect.appendConfig.of(
-        Prec.high(keymap.of([{ key: "Alt-Shift-Enter", run: readAtCaret }])),
-      ) });
       if (typewriterOn) applyTypewriter();
       if (isMarkdown(path)) {
         heroSlot = document.createElement("div");
@@ -983,7 +1016,7 @@
       startLive();
       // unsaved text kept from last time (a code file's, or a note's that could not be saved: rescue); asked through the
       // listings, as most notes have none (a 404 on every open is logged as an error)
-      void readText(RECOVERY).then((r) => { if (!disposed && r && r !== saved && r !== current()) { recovered = r; rescued = true; } });
+      void offerRecovery();
       // the line was a one-shot jump; don't replay it on every layout restore
       if (line !== undefined) panel.updateParameters({ line: undefined });
       editors.set(panel.id, {
@@ -1135,7 +1168,7 @@
       if (trashed && pending !== null) rescue(pending);
       // read now too: the room goes below, and out of it this pane would count as the writer
       if (!trashed && pending !== null && autosave() && (live?.writes() ?? true)) {
-        if (inflight && pending !== saved && recovered === null) {
+        if (inflight && pending !== saved) {
           rescued = true;
           keepRecovery(true);
         }
@@ -1143,11 +1176,9 @@
       }
       if (!trashed && pending !== null && !autosave()) {
         // Only say a draft was kept after the write has succeeded.
-        if (recovered === null) {
-          void writeRecovery(pending).then(() => {
-            if (parked) toast(`${shownPath(path)} was not saved`, "Its changes are kept: open it again to restore them.", "info");
-          }, () => toast("Could not keep a recovery copy", shownPath(path), "error", 15000));
-        }
+        void writeRecovery(pending).then(() => {
+          if (parked) toast(`${shownPath(path)} was not saved`, "Its changes are kept: open it again to restore them.", "info");
+        }, () => toast("Could not keep a recovery copy", shownPath(path), "error", 15000));
       }
       clearTimeout(recoveryTimer);
       clearTimeout(textTimer);
@@ -1165,6 +1196,7 @@
 
   const noteView = $derived(noteViewFor(noteProps));
   const drawn = $derived(!!noteView && !shownAsNote.has(path));
+  const hasContents = $derived(!drawn && (isMarkdown(path) || /\.tex$/i.test(path)));
   let viewHost = $state<HTMLDivElement>();
   $effect(() => {
     if (!drawn || !viewHost || !noteView) return;
@@ -1182,10 +1214,9 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="editor-pane" class:is-md={isMarkdown(path)} class:full-width={isFullWidth} class:small-text={smallText} class:is-locked={isPageLocked} class:drawn ondragover={handlePaneDragOver} ondrop={handlePaneDrop} onkeydowncapture={readingKeys}>
   <PaneTopbar {path} title={shownName(path)} ariaLabel="Path" showFileIcon={!isMarkdown(path)}
-    showLocation={isNotionShell() || (settings.config?.editor.breadcrumbs ?? true)}
     showTitle={!isMarkdown(path) || rawSource || drawn || status !== "ready" || !(settings.config?.editor.inline_title ?? true)}
     {editedLabel}
-    onContents={!drawn && (isMarkdown(path) || /\.tex$/i.test(path)) ? openContents : undefined}
+    onContents={hasContents ? openContents : undefined}
     onMore={openPageMenu} moreTestId="editor-more-btn" moreLabel="Page actions">
     {#snippet titleBadge()}
       {#if rawSource}
@@ -1240,13 +1271,16 @@
   {#if isMarkdown(path)}<SyncCopies {path} mine={current} take={takeSyncCopy} />{/if}
   {#if recovered !== null}
     <div class="banner banner-warn" role="alert" data-testid="editor-recovered">
-      <span>Unsaved changes to <strong>{shownPath(path)}</strong> were kept from last time.</span>
+      <span>Unsaved changes to <strong>{shownPath(path)}</strong> are available.</span>
       <span class="banner-actions">
-        <button class="btn btn-ghost" onclick={() => {
-          if (recovered !== null) comparingDraft = { mine: current(), theirs: recovered, mineLabel: "Current text", theirsLabel: "Recovered draft" };
+        {#if recovered.multiple}
+          <button class="btn btn-ghost" onclick={() => void import("../lib/recovery-center").then(m => m.showRecovery())}>Review all drafts</button>
+        {/if}
+        <button class="btn btn-ghost" disabled={draftAction} onclick={() => {
+          if (recovered !== null) comparingDraft = { mine: current(), theirs: recovered.text, mineLabel: "Current text", theirsLabel: "Recovered draft" };
         }}>Compare recovered draft</button>
-        <button class="btn btn-ghost" onclick={() => void discardRecovery()}>Discard them</button>
-        <button class="btn primary" disabled={isPageLocked} onclick={() => { ed?.setDoc(recovered ?? "", { keepUndo: true }); recovered = null; markDirty(); }}>Restore</button>
+        <button class="btn btn-ghost" disabled={draftAction} onclick={() => void handleRecovery(false)}>Discard them</button>
+        <button class="btn primary" disabled={isPageLocked || draftAction || !!app.dirty[panel.id]} onclick={() => void handleRecovery(true)}>Restore</button>
       </span>
     </div>
   {/if}
@@ -1289,8 +1323,8 @@
         {/if}
       </div>
     </div>
-    {#if isMarkdown(path) && status === "ready" && (settings.config?.editor.properties === "panel" || propsPanel.open)}
-      <PropertiesPanel text={docText} view={() => ed?.view ?? null} onopen={openLink} closable={settings.config?.editor.properties !== "panel"} />
+    {#if isMarkdown(path) && status === "ready" && panelVisible}
+      <PropertiesPanel bind:this={propertiesPanel} text={docText} view={() => ed?.view ?? null} onopen={openLink} closable={!pinnedPanel} />
     {/if}
     {#if readingTarget}
       <LinkedNoteMargin bind:this={readingMargin} title={shownName(readingTarget.path)} fragment={readingTarget.subpath}

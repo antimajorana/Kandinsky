@@ -1,10 +1,14 @@
-// Where each file was left: its caret and the line at the top of the screen, per device (localStorage, one origin per vault),
+// Where each file was left: its caret and the line at the top of the screen, per device and vault,
 // the last MAX files. A file opened at a given line (a link's heading, a search hit) goes there instead.
 import type { EditorView } from "@codemirror/view";
 import { createSubscriber } from "svelte/reactivity";
 import { load, save } from "../prefs";
+import { apiBase, vaultScoped } from "../api";
 
-const KEY = "kandinsky.places.v1";
+// Desktop vaults share an origin. Only the single-vault root may reuse
+// the old unscoped key, whose entries have no vault identity.
+const legacyKey = "kandinsky.places.v1";
+const KEY = apiBase() ? vaultScoped(legacyKey) : legacyKey;
 const MAX = 400;
 /** Offsets into the file: the caret, the first line on screen. */
 export interface Place { head: number; top: number; line?: number; anchor?: number; revision?: string }

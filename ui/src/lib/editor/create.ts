@@ -55,6 +55,8 @@ export type { VimModeLabel } from "./vim-glue";
 export interface EditorOptions {
   parent: HTMLElement;
   doc: string;
+  /** Initial pane bindings, installed before the first view update. */
+  extraExtensions?: Extension;
   path: string;
   /** Only a selection from the same saved revision is safe to restore. */
   savedRevision?: (content: string) => string;
@@ -194,6 +196,7 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
     // in code files the plugins' completions join the language's own (notes list theirs above)
     md ? [] : EditorState.languageData.of(() => [{ autocomplete: pluginCompletions(o.path, false) }]),
     linkClicks(o.onOpenLink),
+    o.extraExtensions ?? [],
   ];
 
   const docText = EditorState.create({ doc: o.doc }).doc;
@@ -209,7 +212,7 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
     && left.revision === o.savedRevision?.(o.doc);
 
   const view = new EditorView({
-    state: EditorState.create({ doc: o.doc, extensions, selection: restoreRange ? { anchor: range, head: anchor } : { anchor } }),
+    state: EditorState.create({ doc: docText, extensions, selection: restoreRange ? { anchor: range, head: anchor } : { anchor } }),
     parent: o.parent,
     scrollTo: o.line === undefined ? undefined : EditorView.scrollIntoView(anchor, { y: "center" }),
   });

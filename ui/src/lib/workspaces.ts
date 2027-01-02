@@ -6,7 +6,7 @@ import { errText } from "./text";
 import type { Action } from "./actions";
 import { api, apiBase, ApiError, vaultScoped } from "./api";
 import { reloadOnChange } from "./reload-on-change";
-import { applyLayout, currentLayout, getDock, migrateLayout, onLayoutChange } from "./dock";
+import { applyLayout, currentLayout, getDock, migrateLayout, onLayoutChange, openSide, sideIdOf } from "./dock";
 import { zoneGroup } from "./dock-instance";
 import { hidePanel, reveal } from "./dock-panels";
 import { mount, unmount } from "svelte";
@@ -16,7 +16,9 @@ import { confirmDialog } from "./confirm";
 import { load, drop, KEYS } from "./prefs";
 import { parkAll } from "./registry";
 import { settings } from "./settings.svelte";
-import { showSide, sideInBar, sidePanel, SIDE_KINDS, type SideId } from "./side-panel.svelte";
+import { SIDE_KINDS, type SideId } from "./side-panel.svelte";
+import { sideTools, toolId } from "./side-tools.svelte";
+import type { PaneSpec } from "./panes";
 import { app, toast } from "./state.svelte";
 import { checkpoint } from "./layout-history";
 import { portable } from "./portable-workspace";
@@ -171,7 +173,7 @@ export async function restoreSnapshot(saved: SavedWorkspaceRecord): Promise<void
 }
 
 export function captureShellState(): WorkspaceShellState {
-  const dock = getDock(), bottom = zoneGroup("bottom"), sideGrp = zoneGroup("side"), inBar = sideInBar();
+  const dock = getDock(), bottom = zoneGroup("bottom"), sideGrp = zoneGroup("side");
   const rightTerm = settings.config?.terminal.position === "right";
   const preserveTerminalSplit = Boolean(
     dock && bottom?.api.isVisible && (rightTerm ? bottom.api.height < dock.height - 16 : bottom.api.width < dock.width - 16)
@@ -180,8 +182,8 @@ export function captureShellState(): WorkspaceShellState {
     sidebarCollapsed: tabs.sidebar.collapsed,
     sidebarWidth: tabs.sidebar.width,
     foldedSections: [...tabs.sidebar.folded],
-    sidePanelVisible: inBar ? sidePanel.visible : Boolean(sideGrp?.api.isVisible),
-    sidePanelKind: sidePanel.kind,
+    sidePanelVisible: Boolean(sideGrp?.api.isVisible),
+    sidePanelKind: sideIdOf(sideGrp?.activePanel?.params as PaneSpec | undefined) ?? undefined,
     terminalVisible: Boolean(bottom?.api.isVisible),
     ...(preserveTerminalSplit ? { preserveTerminalSplit: true } : {}),
   };
@@ -193,15 +195,12 @@ function applyShellState(shell?: WorkspaceShellState): void {
   if (typeof shell.sidebarWidth === "number") setSidebarWidth(shell.sidebarWidth);
   if (typeof shell.sidebarCollapsed === "boolean" && tabs.sidebar.collapsed !== shell.sidebarCollapsed) toggleSidebar();
   if (typeof shell.sidePanelVisible === "boolean") {
-    if (sideInBar()) {
-      if (shell.sidePanelVisible) {
-        const k = shell.sidePanelKind && ((SIDE_KINDS as readonly string[]).includes(shell.sidePanelKind) || shell.sidePanelKind.startsWith("tool:"))
-          ? shell.sidePanelKind : sidePanel.kind;
-        showSide(k);
-      } else sidePanel.visible = false;
-    } else {
-      const sg = zoneGroup("side");
-      if (sg) { if (shell.sidePanelVisible) reveal(sg); else hidePanel(sg); }
+    const sg = zoneGroup("side");
+    if (sg) { if (shell.sidePanelVisible) reveal(sg); else hidePanel(sg); }
+    else if (shell.sidePanelVisible) {
+      // Older workspaces stored a left-bar tool outside the dock. Restore only known tools.
+      const id = shell.sidePanelKind;
+      if (id && id !== "files" && (SIDE_KINDS.some(k => k === id) || sideTools.some(t => toolId(t.type) === id))) openSide(id);
     }
   }
   if (typeof shell.terminalVisible === "boolean") {

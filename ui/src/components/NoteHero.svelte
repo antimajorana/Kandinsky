@@ -7,7 +7,6 @@
   import { editFrontmatter } from "../lib/frontmatter-edit";
   import { setCachedNoteIcon } from "../lib/folder-colors.svelte";
   import { dirOf } from "../lib/paths";
-  import { toggleProperties } from "../lib/properties-panel.svelte";
   import { blobUrlNow, warm } from "../lib/raw";
   import { isNotionShell } from "../lib/shell-mode.svelte";
   import { toast } from "../lib/state.svelte";
@@ -20,20 +19,14 @@
     view,
     emblemHost,
     pageLayout = false,
-    isFullWidth = false,
     onWriteProp,
-    onToggleWidth,
-    onToggleProperties,
   }: {
     path: string;
     noteProps: Record<string, unknown> | null;
     view: () => EditorView | null;
     emblemHost?: () => HTMLElement | null;
     pageLayout?: boolean;
-    isFullWidth?: boolean;
     onWriteProp?: (key: string, value: string | null) => void | Promise<void>;
-    onToggleWidth?: () => void;
-    onToggleProperties?: () => void;
   } = $props();
 
   const COVER_PRESETS = [
@@ -54,7 +47,6 @@
   let resolvedIconUrl = $state<string | null>(null);
   let iconAnchor = $state<HTMLElement | VirtualAnchor | null>(null);
   let coverAnchor = $state<HTMLElement | null>(null);
-  let coverBtnEl = $state<HTMLButtonElement>();
   let customCoverInput = $state("");
 
   // Sync per-note icon cache so Sidebar FileTree updates immediately when `icon:` changes
@@ -186,11 +178,10 @@
     iconAnchor = iconAnchor === target ? null : target;
   }
 
-  export function openCoverPicker(target?: HTMLElement): void {
+  export function openCoverPicker(target: HTMLElement): void {
     iconAnchor = null;
-    const btn = target ?? coverBtnEl ?? null;
     customCoverInput = isPresetCover ? "" : coverValue;
-    coverAnchor = coverAnchor === btn ? null : btn;
+    coverAnchor = coverAnchor === target ? null : target;
   }
 
   const chooseCover = (val: string | null) => { coverAnchor = null; void writeFrontmatterProp("cover", val); };
@@ -201,22 +192,9 @@
     if (trimmed) chooseCover(trimmed);
   }
 
-  const handleProperties = () => {
-    if (onToggleProperties) {
-      onToggleProperties();
-      return;
-    }
-    const v = view();
-    if (v) {
-      window.dispatchEvent(new CustomEvent("kandinsky-inline-add-property", { detail: { view: v } }));
-      return;
-    }
-    toggleProperties();
-  };
-  const handleWidth = () => (onToggleWidth ? onToggleWidth() : void writeFrontmatterProp("width", isFullWidth ? null : "full"));
 </script>
 
-<div class="note-hero" class:has-cover={Boolean(coverValue)} class:full-width={isFullWidth} class:pop-open={Boolean(iconAnchor || coverAnchor)}>
+<div class="note-hero">
   {#if coverValue}
     <div class="note-cover {isPresetCover ? `preset-${coverValue}` : 'preset-image'}" data-testid="note-cover">
       {#if !isPresetCover && resolvedCoverUrl}
@@ -231,27 +209,6 @@
     </div>
   {/if}
 
-  {#if pageLayout}
-    <div class="hero-row">
-      <div class="hero-measure">
-        <div class="hero-actions" data-testid="hero-actions">
-          <button type="button" class="hero-act" onclick={(e) => openIconPicker(e.currentTarget)}>
-            {hasExplicitIcon ? "Change icon" : "Add icon"}
-          </button>
-          <button type="button" class="hero-act" bind:this={coverBtnEl} onclick={() => openCoverPicker(coverBtnEl)}>
-            {coverValue ? "Change cover" : "Add cover"}
-          </button>
-          <button type="button" class="hero-act" data-testid="hero-add-property" onclick={handleProperties}>
-            Properties
-          </button>
-          <button type="button" class="hero-act hero-width-btn" class:active={isFullWidth} onclick={handleWidth}
-            title={isFullWidth ? "Switch to standard 1080px page width" : "Expand page to full width"}>
-            {isFullWidth ? "Standard width" : "Full width"}
-          </button>
-        </div>
-      </div>
-    </div>
-  {/if}
 </div>
 
 {#if iconAnchor}
@@ -271,7 +228,7 @@
   <Popover anchor={coverAnchor} label="Choose page cover" width={316} onclose={() => (coverAnchor = null)}>
     <div class="hero-pop" data-testid="cover-picker">
       <div class="pop-head">
-        <span class="pop-title">Kandinsky &amp; Weimar Covers</span>
+        <span class="pop-title">Page cover</span>
         {#if coverValue}
           <button type="button" class="mini-act" onclick={() => chooseCover(null)}>Remove</button>
         {/if}
@@ -285,7 +242,7 @@
         {/each}
       </div>
       <form class="cover-custom" onsubmit={submitCustomCover}>
-        <input type="text" placeholder="Vault image path or https:// URL…" aria-label="Custom cover image path" bind:value={customCoverInput} />
+        <input type="text" placeholder="Image path or https:// URL" aria-label="Custom cover image path" bind:value={customCoverInput} />
         <button type="submit" class="mini-submit">Apply</button>
       </form>
     </div>
@@ -340,36 +297,6 @@
   .note-cover:hover .cover-controls, .cover-controls:focus-within { opacity: 1; }
   .cover-btn { padding: 3px 9px; border-radius: 5px; font-size: 11.5px; color: #f5f3ee; background: rgba(21, 22, 26, 0.72); border: 1px solid rgba(255, 255, 255, 0.16); backdrop-filter: blur(6px); cursor: pointer; } /* literal: translucent badge over arbitrary cover image */
   .cover-btn:hover { background: rgba(21, 22, 26, 0.9); } /* literal: translucent badge over arbitrary cover image */
-
-  .hero-row { width: 100%; box-sizing: border-box; }
-  .hero-measure {
-    max-width: 1080px; margin: 0 auto; padding: 24px 36px 4px; width: 100%; box-sizing: border-box;
-  }
-  .has-cover .hero-measure { padding-top: 16px; }
-  .full-width .hero-measure { max-width: none; }
-  @container (max-width: 760px) { .hero-measure { padding: 18px 18px 4px; } }
-  :global(html.phone) .hero-measure { padding: 16px 16px 4px; }
-  .hero-actions {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted);
-    opacity: 0; transition: opacity 120ms ease;
-  }
-  .note-hero:hover .hero-actions,
-  .note-hero:focus-within .hero-actions,
-  .note-hero.pop-open .hero-actions,
-  :global(.page-scroll:has(.page-head:hover)) .hero-actions,
-  :global(:root[data-touch]) .hero-actions,
-  :global(html.phone) .hero-actions { opacity: 1; }
-
-  .hero-act { min-height: 24px; padding: 2px 6px; border-radius: var(--radius-sm); color: var(--text-muted); font: inherit; background: transparent; border: 0; cursor: pointer; transition: color 120ms ease, opacity 120ms ease; }
-  .hero-act:hover, .hero-act:focus-visible { color: var(--text); background: var(--bg-hover); }
-  .hero-width-btn { opacity: 0; }
-  .note-hero:hover .hero-width-btn,
-  .note-hero:focus-within .hero-width-btn,
-  .note-hero.pop-open .hero-width-btn,
-  :global(:root[data-touch]) .hero-width-btn,
-  .hero-width-btn:focus-visible,
-  .hero-width-btn.active { opacity: 1; }
-  :global(html.phone) .hero-width-btn { display: none; }
 
   .hero-pop { display: flex; flex-direction: column; gap: 8px; padding: 2px; }
   .pop-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }

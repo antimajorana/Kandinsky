@@ -26,6 +26,18 @@ test("power panels (Files, Search, Terminal) toggle cleanly as dock drawers with
   await page.keyboard.press("Meta+b");
   await expect(page.locator(".dv-groupview .side-pane").first()).toBeVisible();
 
+  // The retired left bar used to consume this menu. It must still be reachable
+  // from a docked tool, including after hiding and restoring the side pane.
+  const head = page.getByTestId("side-head");
+  await expect(head.getByRole("button", { name: /side panel in the left bar/i })).toHaveCount(0);
+  const git = head.getByRole("tab", { name: "Git" });
+  await git.click();
+  await expect(page.locator(".side-pane.git")).toBeVisible();
+  await git.click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Refresh" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(git).toBeFocused();
+
   // Meta+j toggles Terminal drawer cleanly
   await page.keyboard.press("Meta+j");
   await expect(page.locator(".term-pane").first()).toBeVisible();

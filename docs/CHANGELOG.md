@@ -6,6 +6,17 @@ and versions follow [Semantic Versioning](https://semver.org/) once 1.0 is out.
 Kandinsky is based on Atlas by Alneb (github.com/Alneb/atlas). The sections from 0.4.2 down are
 upstream Atlas releases and keep the names that release used.
 
+## [1.4.0] - 2027-01-02
+
+Kandinsky 1.4 keeps drafts from separate windows independent and lets you start Windows setup from Settings. If you're upgrading from 1.3 or earlier, close Kandinsky and run this installer once. Back up your vault first.
+
+- **Recovery** — Editing the same file in two windows creates separate recovery copies. Saving, undoing or closing one editor preserves the other draft. Open **F1 → Recovery Center → Unsaved drafts** to review copies. Older drafts still open.
+- **Navigation** — Search, Outline and Git stay in the dock with either tab layout. Older workspaces that put a tool in the left bar reopen it in the dock. A favorite hidden by a pin returns when you unpin the tab.
+- **Writing** — New notes use one naming and template dialog. Page actions group related commands, and Contents opens the outline. Writing goals and editor statistics share one Markdown word count. Reading positions stay with their vault.
+- **Appearance** — Choose flush Paper panes or rounded Cards in Appearance. Breadcrumb visibility follows your preference. Dashboard actions share the same controls as notes.
+- **Speed** — The editor starts reading the file while its interface loads. Opening a visible file in a large folder avoids building an index of all the rows first.
+- **Windows** — For future updates, open **Settings → About & feedback → Check for updates**, choose **Download and verify**, then **Install update**. Kandinsky checks pending saves and verifies the installer against GitHub again. Choose **Quit and install** to open Windows setup. You can still use **Show in folder**. Automatic downloads are optional and never launch setup.
+
 ## [1.3.0] - 2027-01-01
 
 Kandinsky 1.3 lets you save your own workspaces. Arrange your tabs, splits and sidebar, then press **Ctrl+Alt+W** and **Enter**. You can type a name before you save. Existing personal layouts remain available. The built-in workspace presets and their commands have been removed.

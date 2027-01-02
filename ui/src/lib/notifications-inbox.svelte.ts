@@ -9,6 +9,7 @@ import { app, toast } from "./state.svelte";
 import { errText } from "./text";
 import type { TreeEntry } from "./types";
 import { listVault, onFilesAddedOrRemoved, vaultFiles } from "./vault";
+import { copiesRoot, recoverySource } from "./recovery";
 
 export interface NotificationSource {
   path: string; name: string; origin: string; unread: number;
@@ -95,11 +96,12 @@ export async function refreshInbox(): Promise<void> {
   notificationsInbox.loading = true;
   const folder = notificationsInbox.folder.replace(/^\/+|\/+$/g, "") || "notifications";
   try {
-    const [hasFolder, allFiles, rescueFiles, recoveryFiles] = await Promise.all([
+    const [hasFolder, allFiles, rescueFiles, recoveryFiles, copies] = await Promise.all([
       api.exists(folder).catch(() => false),
       listVault().catch(() => [] as string[]),
       walkDirFiles(".kandinsky/rescue", 3),
       walkDirFiles(".kandinsky/cache/recovery", 3),
+      walkDirFiles(copiesRoot, 4),
     ]);
     const treeEntries = hasFolder ? await api.tree(folder, false).catch(() => []) : [];
     const mdEntries = treeEntries.filter((e) => e.kind === "file" && /\.md$/i.test(e.name));
@@ -135,9 +137,10 @@ export async function refreshInbox(): Promise<void> {
     });
     const rescues: SyncNotice[] = [
       ...rescueFiles.map((e): SyncNotice => ({ id: `rescue:${e.path}`, kind: "rescue", title: e.name, detail: `Unsaved rescue draft (${e.path})`, path: e.path })),
-      ...recoveryFiles.map((e): SyncNotice => {
-        const orig = e.path.replace(/^\.kandinsky\/cache\/recovery\/+/, "");
-        return { id: `recovery:${e.path}`, kind: "rescue", title: shownName(orig || e.name), detail: `Unsaved recovery copy for ${orig || e.path}`, path: orig || e.path };
+      ...[...recoveryFiles,...copies].flatMap((e): SyncNotice[] => {
+        const draft = recoverySource(e.path);
+        if (!draft) return [];
+        return [{ id: `recovery:${e.path}`, kind: "rescue", title: shownName(draft.path), detail: `Unsaved recovery copy for ${draft.path}`, path: draft.path }];
       }),
     ];
     notificationsInbox.fileNotices = [...conflicts, ...rescues];
@@ -187,7 +190,7 @@ if (typeof window !== "undefined") {
   onFilesAddedOrRemoved(() => scheduleRefresh(500), 500);
   on("fs", (e) => {
     const f = `${notificationsInbox.folder}/`;
-    if (touches(e.paths, (p) => p.startsWith(f) || p.startsWith(".kandinsky/cache/recovery/") || p.includes("sync-conflict") || p.startsWith(".kandinsky/rescue"))) scheduleRefresh(450);
+    if (touches(e.paths, (p) => p.startsWith(f) || p.startsWith(".kandinsky/cache/recovery/") || p.startsWith(copiesRoot + "/") || p.includes("sync-conflict") || p.startsWith(".kandinsky/rescue"))) scheduleRefresh(450);
   });
   setTimeout(() => void refreshInbox(), 120);
 }

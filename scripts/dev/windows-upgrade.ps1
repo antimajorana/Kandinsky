@@ -12,6 +12,7 @@ $releases = [ordered]@{
     '1.0.0' = '64c53fc95371f60a7eefd231ed03ddc3ba646ce19bfd08b6ecc369343aea036a'
     '1.1.0' = '28978bf8c211c219c3d9a8e0242b32217169dbd1131c9837e82dc5b3131345c2'
     '1.2.0' = '2c56d50adb935b704ff0243b83fe96a6a17b5f0795f02d5a7edc5e47d12a0fac'
+    '1.3.0' = '4aa8f45792ba6e85e9639958a13b651146e5adb6ef93571cc6a1f6141c79e2b9'
 }
 $version = (Get-Content -Raw -LiteralPath 'ui/package.json' | ConvertFrom-Json).version
 if ($version -notmatch '^[1-9]\d*\.\d+\.\d+(-beta\.\d+)?$' -or

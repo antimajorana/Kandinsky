@@ -15,7 +15,6 @@ import { context, currentSelection } from "./context.svelte";
 import { extOf, openersFor, setDefaultOpener } from "./openers";
 import { openPalette, pick } from "./palette.svelte";
 import { app, toast } from "./state.svelte";
-import { placeSidePanel, sideInBar } from "./side-panel.svelte";
 import { toggleTheme, toggleVim, setTerminalPosition, setPropertiesView, settings } from "./settings.svelte";
 import { zoom } from "./settings-schema";
 import { toggleFullscreen } from "./fullscreen.svelte";
@@ -362,7 +361,6 @@ export const actions: Action[] = [
   { id: "ui.papers.duplicates", title: "References: find & merge duplicate papers…", icon: "library", run: () => void import("./paper-modals.svelte").then((m) => m.openPaperWorkflowModal("duplicates")) },
   { id: "ui.papers.scan", title: "References: scan external folders…", icon: "folder-open", run: () => void import("./paper-modals.svelte").then((m) => m.openPaperWorkflowModal("scan")) },
   { id: "ui.sidePanel", title: "Show / hide the side panel (files, search, outline, git)", icon: "folder-tree", label: "Side panel (show / hide)", keys: "Super+B", run: () => toggleSidePanel() },
-  { id: "ui.sidePanel.move", title: "Move side panel (beside the editors ↔ in the left bar)", run: () => placeSidePanel(sideInBar() ? "dock" : "sidebar") },
   { id: "ui.customizeSidebar", title: "Customize sidebar and phone shortcuts", icon: "sliders", run: () => void import("./navigation.svelte").then(({ navigation }) => { navigation.customizing = true; }) },
   { id: "ui.research", title: "Open Journal (Daybook)", icon: "edit", label: "Journal", run: openDaybook },
   { id: "ui.daybook", title: "Open Daybook and notebook shelf", icon: "edit", label: "Journal", run: openDaybook },

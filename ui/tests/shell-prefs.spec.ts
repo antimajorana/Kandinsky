@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
 
-// The sidebar's width / collapsed state and the left-bar side panel's choice are a file of the vault
+// The vault remembers the sidebar width and collapsed state, preserving older fields
 // (.kandinsky/cache/shell.json), not the browser's storage: the desktop app and a browser tab agree.
 const H = { "x-kandinsky": "1" };
 const FILE = ".kandinsky/cache/shell.json";
@@ -18,14 +18,15 @@ test.afterEach(async ({ request }) => {
 
 test("a fresh window takes the sidebar's state from the vault's file and writes changes back", async ({ page, request }) => {
   await restore(request, true);
-  await request.put("/api/file", { headers: H, data: { path: FILE, text: JSON.stringify({ sidebar: { width: 300, collapsed: true } }) } });
+  const legacy = { kind: "outline", height: 260, visible: true };
+  await request.put("/api/file", { headers: H, data: { path: FILE, text: JSON.stringify({ sidebar: { width: 300, collapsed: true }, sidePanel: legacy }) } });
   await page.goto("/"); // a new browser profile: nothing in its own storage
   const slot = page.getByTestId("sidebar").locator("xpath=..");
   await expect.poll(async () => (await slot.boundingBox())!.width).toBeLessThan(80); // collapsed, as the file says
   await page.getByTestId("sidebar-toggle").click();
   await expect.poll(async () => (await slot.boundingBox())!.width).toBe(300);
   await expect.poll(async () => (await saved(request)).sidebar?.collapsed).toBe(false);
-  expect((await saved(request)).sidePanel).toMatchObject({ kind: "files" });
+  expect((await saved(request)).sidePanel).toEqual(legacy);
 });
 test("a sidebar click during startup keeps the saved width and the new collapsed state", async ({page, request}) => {
   await restore(request, true);

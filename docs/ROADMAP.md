@@ -2,6 +2,12 @@
 
 [Windows download and setup](guides/WINDOWS.md) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/antimajorana/Kandinsky/issues/new?template=bug.yml) · [Give feedback](https://github.com/antimajorana/Kandinsky/issues/new?template=feedback.yml)
 
+## Available in 1.4
+
+- Keep independent recovery copies for windows editing the same file. Each vault remembers its own reading positions.
+- Reach Search and Outline in the dock with either tab layout. Switch between flush Paper panes and rounded Cards.
+- Start a verified Windows installer from Settings. Downloads stay optional and each install needs confirmation.
+
 ## Available in 1.3
 
 - Keep verified ZIP backups outside the vault and protect drafts during continuous typing or slow saves.

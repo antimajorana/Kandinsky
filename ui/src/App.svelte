@@ -6,7 +6,7 @@
   import { load } from "./lib/prefs";
   import { allCommands, bindings, loadKeymap } from "./lib/keymap.svelte";
   import { loadPlugins, pluginUiPaused, watchPlugins } from "./lib/plugins.svelte";
-  import { reloadPluginMode } from "./lib/ui-reload";
+  import { preparingInstall, reloadPluginMode } from "./lib/ui-reload";
   import { PANE_KINDS } from "./lib/panes";
   // Shell: tab sidebar (or the rail, with horizontal tabs) | dockview | status bar, plus palette
   // and toasts. Wires server events and keys.
@@ -101,6 +101,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    if (preparingInstall()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     if ((e.defaultPrevented && !palette.open) || systemEditingChord(e)) return;
     const target = e.target as HTMLElement | null;
     const inTerminal = !!target?.closest?.(".xterm"), inNote = !!target?.closest?.(".cm-editor.live-cm");
@@ -353,6 +354,11 @@
 
 <style>
   /* clip: the shell never scrolls, not even programmatically (focus/scrollIntoView) */
+  :global(dialog.update-handoff) {
+    background:var(--bg-elev); color:var(--text); border:1px solid var(--border);
+    box-shadow:var(--shadow-pop); border-radius:var(--radius-lg); padding:16px 24px;
+  }
+  :global(dialog.update-handoff::backdrop) { background:var(--scrim); }
   .shell { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg-app); overflow: clip; }
   .plugin-pause { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px 12px; padding: 5px 12px; background: var(--accent-soft); color: var(--text); font-size: calc(13px * var(--ui-scale, 1)); border-bottom: 1px solid var(--border); }
   /* typing on a phone: the shell ends at the keyboard's top (a browser keeps its layout under it; the app's window is
@@ -363,19 +369,15 @@
      inside a stretched flex item against the content, and the dock grew to 2× the window (ui.log) */
   .work { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .dock-wrap { flex: 1; min-width: 0; min-height: 0; position: relative; overflow: clip; }
-  .dock { position: absolute; top: 6px; right: 6px; bottom: 0; left: 0; }
-  .notion .dock { inset: 0; }
-  .notion :global(.dockview-theme-kandinsky .dv-dockview) { background-color: var(--border); }
-  .notion :global(.dockview-theme-kandinsky .dv-groupview),
-  .notion :global(.dockview-theme-kandinsky .dv-groupview.dv-active-group) { border: 0; border-radius: 0; box-shadow: none; }
-  .notion :global(.dockview-theme-kandinsky .dv-render-overlay) { border-radius: 0; }
+  .dock { position: absolute; inset: 0; }
+  :global(html[data-shape="cards"]) .shell:not(.full):not(.phone) .dock { inset: 6px; }
   .notion :global(footer.status) { background: var(--bg-side, var(--bg-alt)); border-top: 1px solid var(--border); }
   /* fullscreen (lib/fullscreen.svelte.ts): the maximized pane and the left bar as icons (it opens on hover);
      the rest hidden, not unmounted, so nothing reloads. No frame round the pane: the accent-tinted border
      of an active group in a split meant nothing with one pane on screen. */
   .full .main > :global(:not(.work):not(.slot):not(.notion-slot)), .full :global(footer.status) { display: none; }
-  .full .dock { inset: 0; }
-  .full :global(.dockview-theme-kandinsky .dv-groupview) { border-color: transparent; border-radius: 0; }
+  .shell:is(.full, .phone) :global(.dockview-theme-kandinsky .dv-groupview) { border: 0; border-radius: 0; box-shadow: none; }
+  .shell:is(.full, .phone) :global(.dockview-theme-kandinsky .dv-render-overlay) { border-radius: 0; }
   /* the phone (lib/phone.svelte.ts): the tab strip thumb-high and scrolling sideways; the shell under the system's bars */
   .phone { padding-top: env(safe-area-inset-top, 0px); }
   /* inside the phone app (lib/native-shell.svelte.ts) its native bars stand in for these, and for the system's insets */

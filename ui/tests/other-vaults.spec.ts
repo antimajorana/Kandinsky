@@ -10,7 +10,7 @@ import { WS } from "../playwright.config";
 // serve`), reached at `/v/second/` as the desktop's one core serves it: the page's calls there are passed to it.
 const SECOND = `${WS}-second`;
 const PORT = 7741;
-const KANDINSKY = fileURLToPath(new URL("../../target/debug/kandinsky", import.meta.url));
+const KANDINSKY = process.env.KANDINSKY_SERVER_CMD ?? fileURLToPath(new URL("../../target/debug/kandinsky", import.meta.url));
 let core: ChildProcess;
 
 test.beforeAll(async () => {
@@ -70,6 +70,35 @@ test("another vault's files in the explorer: browsed, a note edited and saved ba
   await page.locator(".toast", { has: notice }).getByRole("button", { name: "Save over it" }).click();
   await expect.poll(() => readFileSync(file, "utf8")).toContain("Edited from the first. Again.");
 
+});
+
+test("the same relative path in another vault has its own reading position", async ({page, request}) => {
+  const path = "notes/reading-position.md";
+  const text = Array.from({length: 70}, (_,i) => "Line " + (i + 1)).join("\n");
+  expect((await request.put("/api/file", {headers:{"x-kandinsky":"1"}, data:{path,text}})).ok()).toBe(true);
+  writeFileSync(join(SECOND,path), text);
+  await serveSecond(page);
+  await page.route(/\/v\/second\/$/, async r => {
+    const html = await (await r.fetch({url:new URL("/",r.request().url()).href})).text();
+    await r.fulfill({contentType:"text/html", body:html.replace("<head>", '<head><script>window.__KANDINSKY_API__="/v/second"</script>')});
+  });
+  const open = async (url:string) => {
+    await page.goto(url);
+    await page.getByTestId("sidebar").waitFor();
+    await openFile(page,"reading-position.md");
+    await expect(page.locator(".cm-editor.cm-focused")).toBeVisible();
+  };
+  await open("/");
+  await page.keyboard.press("Control+End");
+  await expect(page.locator(".cm-activeLine")).toContainText("Line 70");
+  await page.keyboard.press("Control+w");
+  await expect(page.locator(".cm-content:visible")).toHaveCount(0);
+  await open("/v/second/");
+  await expect(page.locator(".cm-activeLine")).toHaveText("Line 1");
+  await page.keyboard.press("Control+w");
+  await expect(page.locator(".cm-content:visible")).toHaveCount(0);
+  await open("/");
+  await expect(page.locator(".cm-activeLine")).toContainText("Line 70");
 });
 
 test("a vault switch in this window starts the other vault's tabs: this vault's tabs and terminals stay behind, no tab is closed as gone", async ({ page }) => {

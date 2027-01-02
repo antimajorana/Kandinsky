@@ -30,7 +30,7 @@
   import { allCommands, keysOf } from "../../lib/keymap.svelte";
   import { chordLabel } from "../../lib/keys";
   import { pageDef, isDevSettingField, isDevSettingPanel, isDevSettingFeature, type Placed, type NextRung } from "../../lib/settings-pages";
-  import { settings, change } from "../../lib/settings.svelte";
+  import { settings } from "../../lib/settings.svelte";
   import { openPath } from "../../lib/dock";
   import { newSnippet, newPlugin, newBlock, editHome, copyViewExample } from "../../lib/settings-actions";
   import { api } from "../../lib/api";
@@ -38,8 +38,8 @@
   import type { ObsidianThemeInfo } from "../../lib/types";
   import { isModified, type Schema } from "../../lib/settings-schema";
 
-  let { page, fields, embedded = false }: {
-    page: Placed; fields: Map<string, Schema>; embedded?: boolean;
+  let { page, fields, embedded = false, obsidianThemes = [] }: {
+    page: Placed; fields: Map<string, Schema>; embedded?: boolean; obsidianThemes?: ObsidianThemeInfo[];
   } = $props();
 
   const def = $derived(pageDef(page.page));
@@ -50,8 +50,9 @@
       .flatMap((id) => { const a = allCommands().find((x) => x.id === id); return a ? [a] : []; }),
   );
   let naming = $state<null | "snippet" | "plugin" | "block">(null);
-  let obsidianThemes = $state<ObsidianThemeInfo[]>([]);
-  onMount(() => { void api.obsidianThemes().then((t) => { obsidianThemes = t; }, () => {}); });
+  onMount(() => {
+    if (embedded && page.page === "appearance") void api.obsidianThemes().then(t => { obsidianThemes = t; }, () => {});
+  });
   const PRIMARY_PANELS = new Set(["device", "snippets", "templates", "keys", "plugins", "openwith", "capturekey", "about", "libraries", "syncconflicts", "webdata"]);
   const showSnippets = $derived(devMode);
   const mainPanels = $derived(
@@ -61,10 +62,13 @@
   );
   const advPanels = $derived((def?.panels ?? []).filter((p) => !PRIMARY_PANELS.has(p) && (devMode || !isDevSettingPanel(p))));
   const shownNext = $derived((def?.next ?? []).filter((n) => n.run !== "settings.newSnippet" || showSnippets));
-  // The installed-theme picker replaces the raw theme ID when choices are available.
+  // No raw theme IDs to enter. A missing theme must still be removable.
+  const appearanceHeadings: Record<string, string> = {
+    "ui.theme": "Custom colours", "editor.prose_font": "Reading and writing", "ui.ui_font": "Display and performance",
+  };
   const shownFields = $derived(page.fields.filter((f) => devMode || !isDevSettingField(f)));
   const shownAdvFields = $derived(page.advancedFields.filter((f) => (devMode || !isDevSettingField(f)) &&
-    (f !== "ui.obsidian_theme" || !obsidianThemes.length)));
+    (f !== "ui.obsidian_theme" || obsidianThemes.length > 0 || !!settings.config?.ui.obsidian_theme)));
   const advancedChanges = $derived(shownAdvFields.filter(isModified).length);
   // Mount expensive service panels only on demand. Keep their unsaved form state when folded.
   let loadedAdvanced = $state("");
@@ -73,7 +77,7 @@
   function revealCommunityTheme() {
     if (!displayOptions) return;
     displayOptions.open = true;
-    const picker = displayOptions.querySelector<HTMLElement>("#obsidian-theme, [id='ui.obsidian_theme']");
+    const picker = displayOptions.querySelector<HTMLElement>("[id='ui.obsidian_theme']");
     picker?.focus();
     picker?.scrollIntoView({ block: "nearest" });
   }
@@ -154,23 +158,10 @@
       <div class="adv-inner">
         {#each advPanels as panel (panel)}
           {#if panel === "display"}
-            <DisplayOptions hasThemeField={shownAdvFields.includes("ui.theme")} />
-            {#if obsidianThemes.length}
-              {@const current = settings.config?.ui.obsidian_theme ?? ""}
-              <label class="obs-theme-row">
-                Obsidian community theme
-                <select id="obsidian-theme" value={current} onchange={(e) => {
-                  const v = e.currentTarget.value;
-                  change("Obsidian theme", (c) => { c.ui.obsidian_theme = v; });
-                }}>
-                  <option value="">Workspace palette</option>
-                  {#if current && !obsidianThemes.some(t => t.id === current)}<option value={current}>{current} (missing)</option>{/if}
-                  {#each obsidianThemes as t (t.id)}
-                    <option value={t.id} disabled={!t.valid && t.id !== current}>{t.name}{t.valid ? "" : ` — ${t.error ?? "invalid"}`}</option>
-                  {/each}
-                </select>
-              </label>
-            {/if}
+            <div class="navigation-options">
+              <h3>Navigation and panes</h3>
+              <DisplayOptions hasThemeField={shownAdvFields.includes("ui.theme")} />
+            </div>
           {:else if panel === "apps"}
             <SidebarShortcuts />
           {:else if panel === "scripts"}<ScriptsPanel />
@@ -192,7 +183,8 @@
           <section class="fields" aria-label="More {page.title.toLowerCase()} options">
             {#each shownAdvFields as path (path)}
               {@const s = fields.get(path)}
-              {#if s}<SettingField {path} schema={s} />{/if}
+              {#if page.page === "appearance" && appearanceHeadings[path]}<h3>{appearanceHeadings[path]}</h3>{/if}
+              {#if s}<SettingField {path} schema={s} {obsidianThemes} />{/if}
             {/each}
           </section>
         {/if}
@@ -243,6 +235,7 @@
   .feature .k { flex: none; }
   kbd { font-family: var(--font-mono); font-size: calc(10.5px * var(--ui-scale, 1)); padding: 0 4px; border-radius: 4px; border: 1px solid var(--border-strong); background: var(--bg-elev); color: var(--text-muted); margin-left: 2px; }
   .fields, :global(:where(.settings-panel)), .panel { padding: 4px 0 8px; min-width: 0; }
+  .fields :global(.row + h3) { margin-top: 20px; }
   .fields h3 + :global(.row) { border-top: 0; }
   .reading-style { align-self: flex-start; min-height: 32px; }
   .next { border-top: 1px solid var(--border); }
@@ -251,8 +244,6 @@
   .rung:hover { border-color: var(--accent); background: var(--accent-soft); }
   .rung b { color: var(--accent); }
   .rung span { color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); }
-  .obs-theme-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text); }
-  .obs-theme-row select { max-width: 100%; min-width: 0; min-height: 32px; padding: 4px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); font: inherit; }
   .adv-box { border-block: 1px solid var(--border); }
   .adv-box .number { margin-left: auto; white-space: nowrap; }
   .adv-inner { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }

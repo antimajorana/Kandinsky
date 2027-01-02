@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { distribution, timeEditor } from "./editor-timing";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -126,11 +127,15 @@ test("10k Markdown files on disk, cold Home, content search and reopening", asyn
     record("firstSearchToIndexMs", first);
     await search("harborwindow", "indexedSearchMs");
     const editor = page.locator(`.live-cm[data-note="${target}"] .cm-content`);
+    const timeClick = await timeEditor(page, target, "click");
     const open = now();
     await hit.click();
     await editor.waitFor();
     await frame();
     record("openNoteMs", open);
+    const click = await timeClick();
+    timings.clickToEditorFrameMs = click.frame;
+    if (click.file !== undefined) timings.clickToFileMs = click.file;
     await page.keyboard.press("Control+w");
     await editor.waitFor({ state: "hidden" });
     const reopen = now();
@@ -139,6 +144,20 @@ test("10k Markdown files on disk, cold Home, content search and reopening", asyn
     await frame();
     record("reopenNoteMs", reopen);
     await expect(editor).toContainText("harborwindow");
+    const opens = [], files = [];
+    for (let i = 0; i < 10; i++) {
+      await page.keyboard.press("Control+w");
+      await editor.waitFor({ state: "hidden" });
+      const read = await timeEditor(page, target, "click");
+      await hit.click();
+      const result = await read();
+      opens.push(result.frame);
+      if (result.file !== undefined) files.push(result.file);
+      await expect(editor).toContainText("harborwindow");
+    }
+    console.log("[perf] 10k repeated opens (ms)", JSON.stringify({
+      clickToFrame: distribution(opens), clickToFile: files.length ? distribution(files) : null,
+    }));
     // Sample main-thread activity separately from the CLI and the OS.
     if (browserName === "chromium") {
       const session = await page.context().newCDPSession(page);

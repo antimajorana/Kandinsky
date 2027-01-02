@@ -1,12 +1,12 @@
 /* Shell chrome of the vertical-tabs layout (docs/design/VERTICAL-TABS.md; calm, SilverBullet-inspired):
    no tab strips, a quiet title bar on each editor, soft group cards whose focus shows only when
    the window is split. Chrome only: note rendering is not touched here. */
-.shell:is(.vtabs, .notion) .dockview-theme-kandinsky .dv-groupview { position: relative; box-shadow: none; transition: border-color .15s; }
-.shell:is(.vtabs, .notion).split .dockview-theme-kandinsky .dv-groupview.dv-active-group {
+.shell:is(.vtabs, .notion) .dockview-theme-kandinsky .dv-groupview { position: relative; transition: border-color .15s; }
+:root[data-shape="cards"] .shell.split:not(.full):not(.phone) .dockview-theme-kandinsky .dv-groupview.dv-active-group {
   border-color: color-mix(in srgb, var(--accent) 38%, var(--border-strong));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
 }
-.shell:is(.vtabs, .notion):not(.split) .dockview-theme-kandinsky .dv-groupview.dv-active-group { border-color: var(--border); box-shadow: none; }
+.shell:not(.split) .dockview-theme-kandinsky .dv-groupview.dv-active-group { border-color: var(--border); }
 
 /* the editor's path bar is the page's title bar now (SilverBullet's page name): roomier; its hairline divides it from
    the note's own strip (format bar, Properties heading) below */
@@ -123,19 +123,17 @@
 .image-peek.tikz-peek { width: max-content; height: max-content; padding: 16px; background: var(--bg); }
 .image-peek.tikz-peek > svg { display: block; overflow: visible; }
 :root:not([data-theme="light"]) .image-peek.tikz-peek > svg { filter: invert(.9) hue-rotate(180deg); }
-/* vertical tabs: the side column's header is the side panel's row of tools (SideHead.svelte), not tabs */
+/* SideHead.svelte switches tools independently of the document tab layout. */
 .dockview-theme-kandinsky .kandinsky-side-group .dv-tabs-container,
 .dockview-theme-kandinsky .kandinsky-side-group .dv-void-container,
 .dockview-theme-kandinsky .kandinsky-side-group .dv-right-actions-container { display: none; }
 .dockview-theme-kandinsky .kandinsky-side-group .dv-pre-actions-container { flex: 1; min-width: 0; }
 .dockview-theme-kandinsky .kandinsky-side-group .dv-tabs-and-actions-container { height: auto; background: transparent; border-bottom: 0; overflow: visible; }
 .dockview-theme-kandinsky .kandinsky-side-group .side-head-row { padding-left: 6px; }
-/* the side panel is one row (SideHead.svelte): each tool's own heading is hidden there, its "+" lists it */
-[data-testid="side-panel"] .sp-tool .side-pane > .side-head,
+/* SideHead.svelte makes each tool's heading and actions available in its context menu. */
 .dockview-theme-kandinsky .kandinsky-side-group .dv-content-container .side-pane > .side-head { display: none; }
 
 /* a split's halves: each one's × in its corner, shown on hover (lib/tabs.svelte.ts halfCloses) */
-.shell:is(.vtabs, .notion) .dockview-theme-kandinsky .dv-groupview { position: relative; }
 .half-close { position: absolute; top: 6px; right: 6px; z-index: 6; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%;
   color: var(--text-muted); background: var(--bg-elev); border: 1px solid var(--border-strong); opacity: 0; transition: opacity .12s; cursor: pointer; }
 .dv-groupview:hover > .half-close, .half-close:focus-visible { opacity: 1; }
