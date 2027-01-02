@@ -1,4 +1,34 @@
 import { test, expect } from "@playwright/test";
+import { openFile } from "./open";
+
+test("a Base row can be dragged over a tab to link the note without moving its source", async ({page, request}) => {
+  const headers = {"x-kandinsky":"1"};
+  const dir = "drop-link-fixture";
+  const source = dir + "/Source.md", destination = dir + "/Write.md";
+  const put = async (path:string, text:string) => {
+    expect((await request.put("/api/file", {headers, data:{path, text}})).ok()).toBe(true);
+  };
+  const read = async (path:string) => (await (await request.get("/api/file", {headers, params:{path}})).json()).text;
+  try {
+    await put(source, "Do not move this note.");
+    await put(destination, "Writing here.");
+    await put(dir + "/Links.base", 'filters: \'file.inFolder("drop-link-fixture")\'\nviews: [{type: table, name: Notes, order: [file.name]}]\n');
+    await page.goto("/");
+    await openFile(page, destination);
+    await openFile(page, dir + "/Links.base");
+    const name = page.locator(".base-pane td.first .name").filter({hasText:"Source"}).first();
+    const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+    await name.dispatchEvent("dragstart", {dataTransfer});
+    expect(await dataTransfer.evaluate(d => d.getData("application/x-kandinsky-path"))).toBe(source);
+    await page.locator(".kandinsky-tab").filter({hasText:"Write"}).first().dispatchEvent("dragover", {dataTransfer});
+    const line = page.locator('.cm-editor[data-note="drop-link-fixture/Write.md"] .cm-line:visible').first();
+    await expect(line).toBeVisible();
+    const box = (await line.boundingBox())!;
+    await line.dispatchEvent("drop", {dataTransfer, clientX:box.x + 1, clientY:box.y + 5});
+    await expect.poll(() => read(destination)).toContain("[[drop-link-fixture/Source]]");
+    expect(await read(source)).toBe("Do not move this note.");
+  } finally { await request.post("/api/fs/trash", {headers,params:{path:dir}}); }
+});
 
 // A vault row dragged out of the app is a file to the desktop: `text/uri-list` (file://, the vault being on this
 // computer) for Linux file managers, `DownloadURL` for Chromium (WebView2 on Windows); inside the app, the path.

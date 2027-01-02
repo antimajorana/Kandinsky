@@ -5,7 +5,7 @@
 import { BUILTINS, builtinOn } from "./builtin-plugins";
 import { allCommands } from "./keymap.svelte";
 import { paneId, type IconName, type PaneSpec } from "./panes";
-import { plugins, pluginOn, pluginSpec } from "./plugins.svelte";
+import { plugins, pluginOn, pluginSpec, pluginUiPaused } from "./plugins.svelte";
 import { isIconName } from "./icons";
 import { settings, change } from "./settings.svelte";
 
@@ -35,7 +35,7 @@ export function allApps(): AppTile[] {
     // a button with a pane shows only while there is one to open; one without (a chooser) always
     return c && pane !== null ? [{ key: b.id, ids: pane ? [paneId(pane)] : [], title: c.label ?? b.title, icon: b.icon, keys: c.keys, command: c.id, open: () => void c.run() }] : [];
   });
-  const vault = plugins.list.filter((p) => pluginOn(p) && p.rail && p.view).map((p): AppTile => ({
+  const vault = pluginUiPaused ? [] : plugins.list.filter((p) => pluginOn(p) && p.rail && p.view).map((p): AppTile => ({
     key: p.id, ids: [paneId(pluginSpec(p))], title: p.title, icon: p.icon && isIconName(p.icon) ? p.icon : "plugin", keys: cmd(`plugin.${p.id}`)?.keys, command: `plugin.${p.id}`, open: () => void cmd(`plugin.${p.id}`)?.run(),
   }));
   // no Capture tile: a popup with its own shortcut and the palette, not an app

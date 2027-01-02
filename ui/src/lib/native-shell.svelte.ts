@@ -6,10 +6,10 @@ import { allCommands } from "./keymap.svelte";
 import { navigate, open, openPath, restorePath, setNativeOpener } from "./dock";
 import { activate, closeTab, revealInTree, tabs } from "./tabs.svelte";
 import { dismiss } from "./back";
-import { api } from "./api";
+import { notifyTrashed, trashForUndo } from "./trash";
 import { keepExt } from "./paths";
 import { toast } from "./state.svelte";
-import { movedTabs } from "./gone-files";
+import { moveTo } from "./rename-file";
 import { openersFor } from "./openers";
 import { resolveOrBeside } from "./vault";
 import { wikiTarget } from "./draw-pages";
@@ -114,11 +114,12 @@ export function attachNativeShell(): () => void {
       // the phone shows the name without its extension: it stays (keepExt)
       const to = `${path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : ""}${keepExt(path, name)}`;
       if (!name || name.includes("/") || to === path) return;
-      try { const follow = movedTabs(path, to); await api.move(path, to); for (const p of follow) openPath(p); }
+      try { await moveTo(path, to); }
       catch (e) { toast("Not renamed", String(e), "error"); }
     },
     trash: async (path: string) => {
-      try { toast("Moved to the trash", (await api.trash(path)).to); } catch (e) { toast("Not moved to the trash", String(e), "error"); }
+      try { notifyTrashed([await trashForUndo(path)], () => openPath(path)); }
+      catch (e) { toast("Could not move to Trash", String(e), "error"); }
     },
     /** JSON [{id, title, isDefault}]: the views that can open `path` ("Open with…") */
     openers: (path: string) => JSON.stringify(openersFor(path).map(({ id, title, isDefault }) => ({ id, title, isDefault }))),

@@ -23,7 +23,8 @@ import { paneBlockType } from "./blocks";
 import { getDock } from "./dock-instance";
 import { embedOptions, paneIcon, type PaneSpec } from "./panes";
 import { editors, lastEditorId } from "./registry";
-import { toast } from "./state.svelte";
+import { app, toast } from "./state.svelte";
+import { notifyTrashed, trashForUndo } from "./trash";
 import {
   tabs, pinId, isPinned, activate, closeTab, pin, unpin, togglePin, closeOthers, closeAllTabs, moveTabBeside, moveTabToEnd, canSplit, splitRight, unsplit,
   revealInTree, copyPath, renameTab, startDrag, endDrag, type TabItem, type TabGroup,
@@ -182,13 +183,13 @@ export function embedItem(id: string): { label: string; run: () => void }[] {
 export function trashFile(path: string): void {
   void import("./palette.svelte").then(({ pick }) => pick({
     placeholder: `Move ${shownName(path)} to the Trash?`, tag: "Delete", icon: "close",
-    items: [{ value: "yes", title: `Move ${path} to the Trash`, detail: "recoverable from the Trash", icon: "close" }, { value: "", title: "Cancel" }],
+    items: [{ value: "yes", title: `Move ${path} to the Trash`, detail: "Restore from Vault Trash", icon: "close" }, { value: "", title: "Cancel" }],
     onpick: async (v) => {
       if (!v) return;
       try {
-        const r = await api.trash(path);
-        for (const id of tabs.open.filter((id) => getDock()?.getPanel(id)?.params?.path === path)) closeTab(id);
-        toast("Moved to " + r.to, path);
+        const r = await trashForUndo(path);
+        for (const id of tabs.open.filter((id) => !app.dirty[id] && getDock()?.getPanel(id)?.params?.path === path)) closeTab(id);
+        notifyTrashed([r]);
       } catch (err) { toast("Not deleted", errText(err), "error"); }
     },
   }));

@@ -85,6 +85,7 @@
   const fieldVisible = (path: string) => devMode || !isDevSettingField(path);
   // search: words must all appear in the label, path, description, section or page title
   const words = $derived(filter.toLowerCase().split(/\s+/).filter(Boolean));
+  const changedOnly = $derived(words[0] === "modified" || words[0] === "changed");
   // Friendly names for schema fields whose implementation names are hard to guess.
   const aliases: Record<string, string> = {
     "ui.theme": "auto automatic light dark mode system follow the system",
@@ -107,7 +108,7 @@
     ] : []),
     ...(!settings.config?.ui.obsidian_theme ? [{ title: "My themes", terms: "my custom theme themes create save share import export appearance preset presets", target: ".my-themes" }] : []),
     ...(devMode ? [{ title: "Hide agent plumbing in Explorer", terms: "hide agent plumbing explorer files index", target: "#oracle-hide-plumbing" }] : []),
-    { title: "Theme presets", terms: "theme appearance colour color presets warm paper monochrome system light dark", target: ".presets button" },
+    { title: "Colour presets", terms: "theme appearance colour color presets warm paper monochrome system light dark", target: ".presets button" },
     { title: "Use one look across vaults", terms: "use one device look across vaults appearance scope", target: "#device-look-own" },
     { title: "Preview reading style", terms: "preview reading style typography note font text spacing appearance", target: ".reading-style" },
   ]);
@@ -128,6 +129,14 @@
     if (!words.length) return [];
     const seen = new Set<string>();
     return pages.flatMap((p) => {
+      if (changedOnly) {
+        const opts = [...p.fields, ...p.advancedFields].filter((path) => {
+          if (!fieldVisible(path) || !isModified(path) || seen.has(path)) return false;
+          const text = `${p.title} ${fields.get(path)?.title ?? ""} ${path} ${aliases[path] ?? ""}`.toLowerCase();
+          return words.slice(1).every(w => text.includes(w)) && seen.add(path);
+        });
+        return opts.length ? [{page: p, opts, feats: [], links: [], summary: false}] : [];
+      }
       const feats = (pageDef(p.page)?.features ?? [])
         .filter((id) => devMode || !isDevSettingFeature(id))
         .flatMap((id) => { const a = actions.find((x) => x.id === id); return a ? [a] : []; })
@@ -186,6 +195,9 @@
       <input class="filter" placeholder="Search settings…" bind:this={search} bind:value={filter} onkeydown={searchKeys} spellcheck="false" aria-label="Search settings"/>
       {#if filter}
         <button type="button" class="icon-btn" aria-label="Clear settings search" onclick={clearSearch}><Icon name="close" size={15}/></button>
+      {:else if pages.some(p => changedIn([...p.fields, ...p.advancedFields]))}
+        <button type="button" class="icon-btn" aria-label="Show changed settings" title="Show changed settings"
+          onclick={() => { filter = "modified "; search?.focus(); }}><Icon name="sliders" size={15}/></button>
       {/if}
     </div>
     {#if devMode}
@@ -238,7 +250,7 @@
           {#each h.opts as path (path)}{@const s = fields.get(path)}{#if s}<SettingField {path} schema={s} />{/if}{/each}
         </section>
       {:else}
-        <EmptyState compact icon="search" title="No matching settings" reason="Try a shorter name or search for what you want to change." actionLabel="Show all settings" onAction={clearSearch} />
+        <EmptyState compact icon="search" title={changedOnly ? "No changes found" : "No matching settings"} reason={changedOnly ? "No modified options match this search." : "Try a shorter name or search for what you want to change."} actionLabel="Show all settings" onAction={clearSearch} />
       {/each}
     {:else if accounts}
       {#if !devMode}

@@ -3,6 +3,7 @@
   import { onMount, tick, untrack } from "svelte";
   import { askNewNote, createNote } from "../lib/notes-system";
   import { api } from "../lib/api";
+  import { notifyTrashed, trashForUndo } from "../lib/trash";
   import { app, toast } from "../lib/state.svelte";
   import { context } from "../lib/context.svelte";
   import { open, openPath } from "../lib/dock";
@@ -13,7 +14,7 @@
   import { openCaptures, openQuickCapture } from "../lib/quick-capture.svelte";
   import { openSettingsAt } from "../lib/settings-nav.svelte";
   import { chooseVault } from "../lib/vaults";
-  import { openWorkspacesMenu, workspaceState } from "../lib/workspaces";
+  import { showWorkspaces, workspaceState } from "../lib/workspaces";
   import { allCommands, keysOf, tipFor } from "../lib/keymap.svelte";
   import { chordLabel } from "../lib/keys";
   import type { AppTile } from "../lib/apps.svelte";
@@ -38,7 +39,7 @@
   import { atPointer, below, type MenuAt } from "../lib/menu";
   import { revealItems } from "../lib/reveal-items";
   import { pluginMenu } from "../lib/plugin-menus";
-  import { movedTabs } from "../lib/gone-files";
+  import { moveTo } from "../lib/rename-file";
   import { editors, lastEditorId, openIntent } from "../lib/registry";
   import { errText } from "../lib/text";
   import type { TreeEntry } from "../lib/types";
@@ -205,8 +206,9 @@
       frame = 0;
       const row = scroller.querySelector<HTMLElement>('.row[aria-current="true"]') ??
         scroller.querySelector<HTMLElement>(`.row[data-path="${CSS.escape(path)}"]`);
-      const bounds = scroller.getBoundingClientRect(), r = row?.getBoundingClientRect();
-      currentInView = !!r && r.top >= bounds.top && r.bottom <= bounds.bottom;
+      if (!row) { currentInView = false; return; }
+      const bounds = scroller.getBoundingClientRect(), r = row.getBoundingClientRect();
+      currentInView = r.top >= bounds.top && r.bottom <= bounds.bottom;
     };
     const check = () => { if (!frame) frame = requestAnimationFrame(measure); };
     const observer = new MutationObserver(check);
@@ -326,11 +328,6 @@
       } catch (e) { fail("Could not create the folder")(e); }
     } };
   }
-  async function moveTo(from: string, to: string): Promise<void> {
-    const follow = movedTabs(from, to);
-    await api.move(from, to);
-    for (const p of follow) openPath(p);
-  }
   function rename(path: string) {
     const name = basename(path);
     dialog = { title: `Rename ${name}`, value: name, ok: "Rename", returnPath: path, submit: (to) => {
@@ -340,8 +337,8 @@
     } };
   }
   function remove(path: string) {
-    dialog = { title: `Move “${path}” to the Trash?`, confirm: "Move to Trash", hint: "Recoverable from the Trash.", submit: async () => {
-      try { const r = await api.trash(path); toast("Moved to " + r.to, path); } catch (e) { fail("Could not delete")(e); }
+    dialog = { title: `Move “${path}” to the Trash?`, confirm: "Move to Trash", hint: "Restore it later from Vault Trash.", submit: async () => {
+      try { notifyTrashed([await trashForUndo(path)]); } catch (e) { fail("Could not delete")(e); }
     } };
   }
 
@@ -543,10 +540,10 @@
       <div class="head-btns">
         {#if wide}
           <button class="head-icon" class:on={wsMenuOpen || Boolean(workspaceState.active)}
-            onclick={(e) => { e.stopPropagation(); wsMenuOpen = true; void openWorkspacesMenu(e, () => { wsMenuOpen = false; }); }}
-            aria-haspopup="menu" aria-label="Workspaces and layout presets"
-            title={tipFor(workspaceState.active ? `Workspaces · ${workspaceState.active}` : "Workspaces & 1-click presets", "ui.workspace.switch")}
-            data-testid="workspaces-menu"><Icon name="grid" size={14} /></button>
+            onclick={(e) => { e.stopPropagation(); wsMenuOpen = true; void showWorkspaces().finally(() => { wsMenuOpen = false; }); }}
+            aria-haspopup="dialog" aria-label="Workspaces"
+            title={tipFor(workspaceState.active ? `Workspaces · ${workspaceState.active}` : "Workspaces", "ui.workspace.switch")}
+            data-testid="workspaces-menu"><Icon name="columns" size={14} /></button>
         {/if}
         <button class="head-icon"
           onclick={(e) => { e.stopPropagation(); if (fullscreen.on) { peek = !peek; return; } toggleSidebar(); peek = false; }}
@@ -561,8 +558,8 @@
         <button class="nav-row search-row" aria-label="Search" title={searchKey ? `Search notes & commands · ${searchKey}` : "Search notes & commands"} onclick={() => openPalette("all")}>
           <Icon name="search" size={17} />
         </button>
-        <button class="nav-row new-note" aria-label="New note" title="New note" onclick={() => void askNewNote()}>
-          <Icon name="plus" size={17} />
+        <button class="nav-row new-note" aria-label="New note" title="New note" aria-haspopup="dialog" onclick={() => void askNewNote()}>
+          <Icon name="file-plus" size={17} />
         </button>
       </div>
       <div class="nav-apps" data-testid="apps">

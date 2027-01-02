@@ -130,6 +130,8 @@ test("Super+C and Super+E twice open the capture popup over the current pane, En
   await expect(box).toHaveValue("an idea about vortices");
   await page.keyboard.press("Escape");
   await expect(box).toHaveCount(0);
+  await page.reload();
+  await page.getByText("Finish the GW notes.").waitFor();
   await page.keyboard.press("Meta+c");
   await expect(box).toHaveValue("an idea about vortices");
   await box.fill("");

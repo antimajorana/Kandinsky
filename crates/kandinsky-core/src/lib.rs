@@ -6,6 +6,7 @@
 pub mod agents;
 pub mod agent_terminals;
 pub mod api;
+mod backup;
 pub mod bases;
 pub mod binary_trust;
 pub mod calendar;

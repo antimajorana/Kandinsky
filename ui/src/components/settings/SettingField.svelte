@@ -146,9 +146,13 @@
 <div class="row" class:modified class:stacked={swatches || (s.type === "array" && !!s.items && resolve(s.items).type === "object")} data-path={path}>
   <div class="label">
     <label for={path}>{label}</label>
-    {#if s.description}<p>{plain(s.description)}</p>{/if}
+    {#if path === "ui.contrast"}
+      <p>High strengthens text and borders. System follows your device’s contrast setting.</p>
+    {:else if path === "ui.font_size"}
+      <p>Scale text and controls across the app. The default is 14 px.</p>
+    {:else if s.description}<p>{plain(s.description)}</p>{/if}
     {#if modified}
-      <button class="reset" onclick={() => resetValue(path)} title="Default: {shownDefault}">modified · reset to {shownDefault}</button>
+      <button class="reset" onclick={() => void resetValue(path, label)} title="Default: {shownDefault}">modified · reset to {shownDefault}</button>
     {/if}
   </div>
   <div class="control">

@@ -7,7 +7,7 @@ import { load, save } from "../prefs";
 const KEY = "kandinsky.places.v1";
 const MAX = 400;
 /** Offsets into the file: the caret, the first line on screen. */
-export interface Place { head: number; top: number; line?: number }
+export interface Place { head: number; top: number; line?: number; anchor?: number; revision?: string }
 
 type Places = Record<string, Place>;
 let cache: Places | null = null;
@@ -28,7 +28,7 @@ export function lastLine(path: string): number | undefined {
 
 export function placeOf(path: string): Place | null {
   const p = all()[path];
-  return p && Number.isFinite(p.head) && Number.isFinite(p.top) ? p : null;
+  return p && Number.isSafeInteger(p.head) && p.head >= 0 && Number.isSafeInteger(p.top) && p.top >= 0 ? p : null;
 }
 
 export function movePlaces(follow: (path: string) => string): void {

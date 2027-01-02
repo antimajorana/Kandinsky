@@ -5,7 +5,7 @@ import { load, loadRaw, save, saveRaw, KEYS } from "./prefs";
 import { einkOn, inPhoneApp, setEinkRefresh } from "./eink";
 import { applyAccent, phosphorAccent, resolvePalette } from "./palette-colors";
 import { setDatePrefs } from "./dates";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import type { PropertiesView, WorkspaceConfig } from "./types";
 import { app, paintTheme, toast } from "./state.svelte";
 import { deviceChose, deviceLook, lookOf, onDeviceLook, setDeviceLook } from "./device-look.svelte";
@@ -148,11 +148,16 @@ function wallpaper(dark: boolean): { accent: string; bars: string } | null {
 // The last settings seen, per vault (a server keeps several under /v/<name>): with no connection the page
 // still opens in its own look (e-ink, theme, fonts) instead of the bare defaults.
 const cacheKey = () => `kandinsky.config:${vaultScope()}`;
+let configTag = "";
+let sequence = 0;
 
 export async function loadSettings(): Promise<void> {
   let d: Awaited<ReturnType<typeof api.config>>;
+  const started = sequence;
+  let tag = "";
   try {
-    d = await api.config();
+    d = await api.config(value => { tag = value; });
+    if (started !== sequence) return;
     save(cacheKey(), d); // full or blocked: only the offline look is lost
   } catch (err) {
     const kept = load<typeof d | null>(cacheKey(), null);
@@ -160,6 +165,7 @@ export async function loadSettings(): Promise<void> {
     if (!settings.config) { settings.config = kept.config; apply(kept.config); } // looks right; writes still need the server
     throw err;
   }
+  configTag = tag;
   settings.schema = d.schema;
   settings.defaults = d.defaults;
   settings.path = d.path;
@@ -171,19 +177,31 @@ export async function loadSettings(): Promise<void> {
 // Writes run one after another, each on the result of the previous: two quick toggles used to
 // both start from the same old config, so "on, off" saved "off" twice (found by the UX audit).
 let queue: Promise<void> = Promise.resolve();
+let writing: Promise<void> | undefined;
+/** A reload must see a failed in-flight write, even though the next edit may retry. */
+export const pendingSettings = () => writing;
 export function updateSettings(mut: (c: WorkspaceConfig) => void, { fresh = false } = {}): Promise<void> {
   const run = queue.then(async () => {
     if (!settings.config) return;
-    const current = fresh ? (await api.config()).config : $state.snapshot(settings.config);
+    let tag = configTag;
+    const current = fresh || !tag ? (await api.config(value => { tag = value; })).config : $state.snapshot(settings.config);
     const prevShape = current.ui.shape;
     const next = structuredClone(current) as WorkspaceConfig;
     mut(next);
+    try {
+      await api.putConfig(next, tag, value => { configTag = value; });
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 409) throw e;
+      await loadSettings();
+      throw Error("Settings changed in another window. Review the current values and try again.");
+    }
+    sequence++;
     if (next.ui.shape !== prevShape) save(SHAPE_CHOICE_KEY, next.ui.shape);
-    await api.putConfig(next);
     settings.config = next;
     apply(next);
   });
-  queue = run.catch(() => {}); // one failed write must not block the next
+  writing = run;
+  queue = run.catch(() => {}).finally(() => { if (writing === run) writing = undefined; });
   return run;
 }
 

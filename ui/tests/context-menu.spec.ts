@@ -17,7 +17,12 @@ test("a tab's menu: arrows and a letter move, it stays in a small window, Esc cl
   await expect(menu.locator('[data-label="Close"] svg')).toHaveCount(1);
   await page.keyboard.press("ArrowDown");
   expect(await focused()).not.toBe(first);
+  const reveal = menu.locator('[data-label="Reveal in file tree"]');
+  await reveal.hover();
+  await expect(reveal).toBeFocused();
   await page.keyboard.press("End");
+  // Wait for pointer enter/leave events caused by the menu scrolling under the mouse.
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   expect(await focused()).toBe("Close"); // the last row, after "Move to Trash…" (a note's tab deletes it)
   await page.keyboard.press("ArrowDown"); // wraps
   expect(await focused()).toBe(first);
@@ -29,8 +34,7 @@ test("a tab's menu: arrows and a letter move, it stays in a small window, Esc cl
 
   // opened at the bottom edge, the menu flips up instead of leaving the window
   const edge = page.viewportSize()!;
-  // a real MouseEvent: dispatchEvent("contextmenu", …) made a plain Event without clientX, so the menu sat at 0,0 under the
-  // pointer, whose hover took the focus
+  // A real MouseEvent carries the edge coordinates.
   await tab.evaluate((el, at) => el.dispatchEvent(new MouseEvent("contextmenu", { clientX: at.x, clientY: at.y, bubbles: true, cancelable: true })), { x: edge.width - 5, y: edge.height - 5 });
   await expect(menu).toBeVisible();
   const box = (await menu.boundingBox())!;

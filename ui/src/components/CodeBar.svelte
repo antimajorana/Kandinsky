@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tipFor } from "../lib/keymap.svelte";
+  import { toolbarKeys } from "../lib/focus-return";
   // The bar above a code file (`[editor] code_bar`): what one reaches for in an IDE — find, replace,
   // go to line, format, the file's problems — and the tools plugins add for this file (run, build,
   // test: `kandinsky.editor.toolbar`). Each built-in button runs the same command as its key.
@@ -32,7 +33,7 @@
   };
 </script>
 
-<div class="code-bar" role="toolbar" aria-label="Code tools" data-testid="code-bar">
+<div class="code-bar" role="toolbar" aria-label="Code tools" data-testid="code-bar" use:toolbarKeys>
   {#each extra as t (t.label)}<button class="tool plugin" title={t.title ?? t.label} onclick={() => void t.run()}>{t.label}</button>{/each}
   {#if extra.length}<span class="gap"></span>{/if}
   <button class="tool" title="Find in this file · Ctrl+F" onclick={on(codeTools.find)}>Find</button>
@@ -50,9 +51,12 @@
 
 <style>
   .code-bar { display: flex; align-items: center; gap: 2px; padding: 3px 10px; border-bottom: 1px solid var(--border); flex: none; overflow-x: auto; }
-  .tool { height: 26px; padding: 0 8px; border-radius: var(--radius-sm); color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); white-space: nowrap; }
+  .tool { min-height: 28px; padding: 0 8px; border-radius: var(--radius-sm); color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); white-space: nowrap; }
   .tool:hover { background: var(--bg-hover); color: var(--text); }
+  .tool:focus-visible { outline-offset: -2px; }
+  @media (any-pointer: coarse) { .tool { min-height: 44px; } }
   .tool.plugin { color: var(--accent); font-weight: 500; }
-  .tool.bad { color: var(--red); } .tool.warn { color: var(--yellow); }
+  .tool.bad, .tool.warn { color: var(--heading); box-shadow: inset 0 -2px var(--red); }
+  .tool.warn { box-shadow: inset 0 -2px var(--yellow); }
   .gap { width: 1px; height: 16px; margin: 0 6px; background: var(--border); flex: none; }
 </style>

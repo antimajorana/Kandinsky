@@ -150,7 +150,7 @@
     <button type="button" class="tool" bind:this={optionsButton} aria-label="View options" title="View options" aria-haspopup="menu" aria-expanded={!!menu && menu.trigger === optionsButton} class:on={!!pop && pop.anchor === optionsButton} onclick={optionsMenu} onkeydown={menuButtonKey}>
       <Icon name="settings" size={14} />{#if !compact}<span class="label">View options</span>{/if}
     </button>
-    <button type="button" class="new" onclick={onnew} aria-label="New note" aria-haspopup="dialog" title="New note"><Icon name="plus" size={14} />{#if !compact}<span class="label">New note</span>{/if}</button>
+    <button type="button" class="new" onclick={onnew} aria-label="Add row" aria-haspopup="dialog" title="Add a note to {view.name}">Add row</button>
   </div>
 </div>
 
@@ -200,7 +200,7 @@
   .tool:hover, .tool.on { color: var(--journal-green); }
   .tool:hover, .tool[aria-expanded="true"] { background: var(--journal-wash); }
   .badge { font-size: .8em; font-variant-numeric: tabular-nums; color: var(--journal-green); max-width: 11ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .new { padding-inline: 9px; background: var(--journal-green); color: var(--bg); font-weight: 600; }
+  .new { white-space: nowrap; padding-inline: 10px; background: var(--journal-green); color: var(--bg); font-weight: 600; }
   .new:hover { box-shadow: inset 0 0 0 999px color-mix(in srgb, currentColor 12%, transparent); }
   .compact { padding: 5px 7px; gap: 3px; }
 

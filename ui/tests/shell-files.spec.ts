@@ -69,9 +69,12 @@ test("a workspace saves the open tabs to a file, and switching to it brings them
   await openFile(page, "related.md");
   await expect(tabs(page).filter({ hasText: "related" })).toBeVisible();
   await run(page, "Workspace: Save current layout");
-  await page.keyboard.type("Pair");
-  await expect(page.getByTestId("palette").getByText("Save current layout as “Pair”")).toBeVisible();
+  const chooser = page.getByRole("dialog", { name: "Workspaces" });
+  const name = chooser.getByRole("textbox", { name: "Workspace name" });
+  await expect(name).toBeFocused();
+  await name.fill("Pair");
   await page.keyboard.press("Enter");
+  await expect(chooser).toBeHidden();
   await expect.poll(() => request.get("/api/file?path=.kandinsky/workspaces/Pair.json", { headers: H }).then((r) => r.status())).toBe(200);
 
   // close both, then come back to them in one step — as a command of its own

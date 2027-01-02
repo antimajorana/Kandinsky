@@ -4,7 +4,9 @@
 import { basename, shownName, shownPath } from "../paths";
 import { listVault } from "../vault";
 import { openPath } from "../dock";
-import { ApiError } from "../api";
+import { api, ApiError } from "../api";
+import { notifyTrashed, requireSaved, trashForUndo } from "../trash";
+import type { Trashed } from "../types";
 import { pick } from "../palette.svelte";
 import { toast } from "../state.svelte";
 import { joinPath, parentPath, why, receive, chooseVaultFolder, downloadInto, sourceOf, type Entry, type FileSource } from "../file-sources.svelte";
@@ -46,33 +48,63 @@ export async function openFile(h: Here, path: string): Promise<void> {
 }
 
 export function askDelete(h: Here, e: Entry): void {
-  const remove = h.src.remove;
-  if (!remove) return;
-  h.ask({
-    text: h.isVault ? `Move “${e.name}” to the Trash?` : `Delete ${e.kind === "dir" ? "the folder " : ""}“${e.name}” from ${h.title}? It cannot be undone.`,
-    yes: h.isVault ? "Move to Trash" : "Delete", danger: true,
-    run: async () => {
-      try { const r = await remove.call(h.src, h.loc.place, joinPath(h.loc.path, e.name), e.kind === "dir"); h.say(r || `Deleted ${e.name}.`, "ok"); await h.reload(); }
-      catch (err) { h.say(why(err), "bad"); }
-      h.focus();
-    },
-  });
+  askDeleteMany(h, [e]);
+}
+
+/** Re-read each source directory once before acting on a frozen selection.
+ * A refresh while a confirmation is open must not silently change its targets. */
+export async function checkSelection(folder: string, entries: Entry[]): Promise<void> {
+  const dirs = new Map<string, Map<string, Entry>>();
+  for (const entry of entries) {
+    const path = joinPath(folder, entry.name);
+    const dir = parentPath(path);
+    if (!dirs.has(dir)) dirs.set(dir, new Map());
+    dirs.get(dir)!.set(path, entry);
+    requireSaved(path);
+  }
+  for (const [dir, selected] of dirs) {
+    const current = new Map((await api.tree(dir, true)).map(row => [row.path, row]));
+    for (const [path, entry] of selected) {
+      const row = current.get(path);
+      if (!row || (entry.kind === "dir") !== (row.kind === "dir") ||
+          (entry.size !== undefined && entry.size !== row.size) ||
+          (entry.modified !== undefined && entry.modified !== row.modified)) {
+        throw Error(`${entry.name} changed. Refresh the folder and review your selection.`);
+      }
+    }
+  }
 }
 
 /** Several rows at once (picked with Ctrl / Shift): one question, each removed in turn, the failures said together. */
 export function askDeleteMany(h: Here, es: Entry[]): void {
   const remove = h.src.remove;
   if (!remove || !es.length) return;
+  const single = es.length === 1;
+  const label = single ? `“${es[0].name}”` : `${es.length} items`;
+  const folder = h.loc.path;
   h.ask({
-    text: h.isVault ? `Move ${es.length} items to the Trash?` : `Delete ${es.length} items from ${h.title}? It cannot be undone.`,
+    text: h.isVault ? `Move ${label} to Vault Trash?` : `Delete ${single && es[0].kind === "dir" ? "the folder " : ""}${label} from ${h.title}? It cannot be undone.`,
     yes: h.isVault ? "Move to Trash" : "Delete", danger: true,
     run: async () => {
       const failed: string[] = [];
+      const receipts: Trashed[] = [];
+      let success = "";
+      if (h.isVault) {
+        try { await checkSelection(folder, es); }
+        catch (err) { h.say(why(err), "bad"); h.focus(); return; }
+      }
       for (const e of es) {
-        try { await remove.call(h.src, h.loc.place, joinPath(h.loc.path, e.name), e.kind === "dir"); }
+        try {
+          const path = joinPath(folder, e.name);
+          if (h.isVault) receipts.push(await trashForUndo(path));
+          else success = await remove.call(h.src, h.loc.place, path, e.kind === "dir") || "";
+        }
         catch (err) { failed.push(`${e.name}: ${why(err)}`); }
       }
-      h.say(failed.length ? `Not all removed — ${failed.join("; ")}` : `${es.length} items ${h.isVault ? "moved to the Trash" : "deleted"}.`, failed.length ? "bad" : "ok");
+      notifyTrashed(receipts, () => { void h.reload(); });
+      if (failed.length) h.say(failed.join("; "), "bad");
+      else if (h.isVault) h.say(single ? `Moved to ${receipts[0].to}` : `${label} moved to Trash.`, "ok");
+      else h.say(single ? success || `Deleted ${es[0].name}.` : `${label} deleted.`, "ok");
       await h.reload();
       h.focus();
     },

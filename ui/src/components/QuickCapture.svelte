@@ -15,7 +15,13 @@
     const back = holdFocus(), off = closable(close);
     return () => { off(); back(); };
   });
-  $effect(() => { keepDraft(quickCapture.text); });
+  // A fresh window starts with an empty popup. Leave the previously saved
+  // draft alone until the popup has actually been opened in this window.
+  let used = false;
+  $effect(() => {
+    if (quickCapture.open) used = true;
+    if (used) keepDraft(quickCapture.text);
+  });
 
   function close() { quickCapture.open = false; }
   const triage = () => { close(); openCaptures(); };

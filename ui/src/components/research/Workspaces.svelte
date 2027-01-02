@@ -3,11 +3,10 @@
   import { portable } from "../../lib/portable-workspace";
   import ProfileReview from "./ProfileReview.svelte";
   import { exportProfile } from "../../lib/workspace-profile";
-  import Icon from "../Icon.svelte";
   import { download } from "../../lib/research.svelte";
   import { errText } from "../../lib/text";
   import { currentLayout } from "../../lib/dock";
-  import { captureShellState,listWorkspaces,readNamedWorkspace,importWorkspace,switchWorkspace,applyWorkspacePreset,visiblePresets,type SavedWorkspaceRecord } from "../../lib/workspaces";
+  import { captureShellState,listWorkspaces,readNamedWorkspace,importWorkspace,switchWorkspace,type SavedWorkspaceRecord } from "../../lib/workspaces";
   let {files,refresh}:{files:string[];refresh:()=>Promise<void>}=$props();
   let names=$state<string[]>([]), name=$state(""), from=$state(""),to=$state(""),message=$state(""),error=$state("");
   let includeProfile = $state(false);
@@ -49,13 +48,6 @@
 </script>
 
 <div class="stack">
-  <div class="presets">
-    {#each visiblePresets(false) as preset}
-      <button onclick={()=>applyWorkspacePreset(preset.id)}>
-        <Icon name={preset.icon} size={19}/><strong>{preset.label.replace(/^[●◎] /,"")}</strong><small>{preset.detail}</small>
-      </button>
-    {/each}
-  </div>
   <div class="row"><h2 class="grow">Export</h2><button class="primary" onclick={()=>exportLayout()}>Export current layout</button></div>
   <p>Copy your files separately. Layouts include relative paths and sidebar size. They skip terminals, extension panes, web links, hidden files and floating windows.</p>
   <div>
@@ -82,11 +74,3 @@
   {#if error}<p role="alert">{error}</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}
 </div>
-
-
-<style>
-  .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; margin-bottom: 14px; }
-  .presets button { border: 1px solid var(--border); padding: 14px; display: grid; grid-template-columns: auto 1fr; align-content: start; align-items: center; gap: 6px 12px; text-align: left; }
-  .presets button :global(.icon) { color: var(--accent-strong); }
-  .presets small { grid-column: 2; }
-</style>

@@ -26,6 +26,7 @@ import { isSideKind, showSide, sideInBar, sidePanel, toggleSide, type SideId, ty
 import { TOOL, sideToolOf, sideTools, toolId } from "./side-tools.svelte";
 import { emitPluginEvent } from "./plugin-events";
 import { calendarGo, drawingPages, editors, noteEditorActive, shownHooks, openIntent, paneFocus, explorerGo, parkOf, pdfPages, pluginAnchors, terminals } from "./registry";
+import { vaultFileDrag } from "./explorer/drag";
 import { rememberFile } from "./recent";
 import { app } from "./state.svelte";
 import { iconSvg } from "./icons";
@@ -76,6 +77,24 @@ class KandinskyTab implements ITabRenderer {
     this.element.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); }); // no autoscroll
     this.element.addEventListener("auxclick", (e) => { if (e.button === 1) void closePanel(p.api); });
     this.element.append(icon, title, close);
+    // Let a file from the tree or a Base reach a note in another tab.
+    // Leave Dockview's own tab reordering and external drops alone.
+    if (spec.kind === "editor" && /\.(md|markdown)$/i.test(spec.path)) {
+      let hover: ReturnType<typeof setTimeout> | undefined;
+      const cancel = () => { clearTimeout(hover); hover = undefined; };
+      this.element.addEventListener("dragover", e => {
+        if (!vaultFileDrag(e.dataTransfer) || p.api.isActive || hover !== undefined) return;
+        hover = setTimeout(() => {
+          hover = undefined;
+          if (this.element.isConnected) p.api.setActive();
+        }, 450);
+      });
+      this.element.addEventListener("dragleave", e => {
+        if (!(e.relatedTarget instanceof Node && this.element.contains(e.relatedTarget))) cancel();
+      });
+      this.element.addEventListener("drop", cancel);
+      this.off.push(cancel);
+    }
     if (spec.kind === "terminal") this.element.addEventListener("dblclick", () => renameTab(p.api, title, spec));
     const sub = p.api.onDidTitleChange((e) => {
       title.textContent = e.title;
@@ -362,7 +381,7 @@ export function migrateLayout<T>(layout: T): T {
   const l = layout as SavedLayout | null;
   if (!l?.panels) return layout;
   for (const p of Object.values(l.panels)) if (p.tabComponent === "atlas") p.tabComponent = "kandinsky";
-  // A saved Research Quad must never start a retired helper on restore.
+  // Older layouts must never start a retired helper on restore.
   for (const p of Object.values(l.panels)) {
     const s = p.params as PaneSpec | undefined;
     if ((s?.kind === "plugin" && ["solver","antigravity","claude","gemini"].includes(s.id)) ||

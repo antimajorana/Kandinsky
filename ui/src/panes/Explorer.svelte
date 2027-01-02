@@ -26,6 +26,7 @@
   import Popover from "../components/Popover.svelte";
   import type { MenuItem } from "../lib/menu";
   import Places from "../components/explorer/Places.svelte";
+  import BatchMove from "../components/explorer/BatchMove.svelte";
   import { pluginMenu } from "../lib/plugin-menus";
   import { openWith } from "../lib/actions";
   import { on, touches } from "../lib/bus";
@@ -81,7 +82,7 @@
     return { kind: "file" as const, size: entry.size, modified: entry.modified, digest };
   });
   $effect(() => { history.selectVault(app.workspace?.root ?? ""); });
-  let batch = $state<{ entries: Entry[]; folder: string } | null>(null);
+  let batch = $state.raw<{ entries: Entry[]; folder: string; destination?: string } | null>(null);
   let duplicateReport = $state<string[] | null>(null);
   let checkingDuplicates = $state(false);
   let comparison = 0;
@@ -131,27 +132,6 @@
     } catch (e) { if (mine === comparison) duplicateReport = [`Could not compare files: ${e instanceof Error ? e.message : String(e)}`]; }
     finally { if (mine === comparison) checkingDuplicates = false; }
   }
-  let prefix = $state("");
-  let suffix = $state("");
-  let batchConflicts = $state<string[] | null>(null);
-  const batchMoves = $derived.by(() => (batch?.entries ?? []).map((entry) => {
-    const name = basename(entry.name), cut = entry.kind === "file" ? name.lastIndexOf(".") : -1;
-    const stem = cut > 0 ? name.slice(0, cut) : name, ext = cut > 0 ? name.slice(cut) : "";
-    const parent = parentPath(joinPath(batch!.folder, entry.name));
-    return { from: joinPath(batch!.folder, entry.name), to: joinPath(parent, `${prefix}${stem}${suffix}${ext}`) };
-  }));
-  $effect(() => {
-    const moves = batchMoves, active = batch;
-    if (!active) return;
-    let cancelled = false;
-    batchConflicts = null;
-    const invalid = prefix.includes("/") || suffix.includes("/") || prefix.includes("\\") || suffix.includes("\\") || moves.some((m) => m.from === m.to) || new Set(moves.map((m) => m.to)).size !== moves.length || moves.some((m) => moves.some((n) => n.from === m.to));
-    if (invalid) { batchConflicts = ["Choose a prefix or suffix that gives every item a new, distinct name."]; return; }
-    void Promise.all(moves.map(async (m) => await api.exists(m.to) ? `${m.to} already exists` : ""))
-      .then((results) => { if (!cancelled) batchConflicts = results.filter(Boolean); })
-      .catch(() => { if (!cancelled) batchConflicts = ["Could not check destinations."]; });
-    return () => { cancelled = true; };
-  });
   let editing = $state<Editing | null>(null);
   let confirm = $state<Confirm | null>(null);
   let settlingMove = $state(false);
@@ -434,7 +414,7 @@
     // several picked and the click on one of them: what can be done to all of them
     if (e && pickedEntries.length > 1 && picked.includes(e.name)) {
       const many = pickedEntries;
-      if (s.rename && isVault) items.push({ label: `Rename ${many.length} items…`, icon: "edit", run: () => { prefix = ""; suffix = ""; batch = { entries: many, folder: loc.path }; } });
+      if (s.rename && isVault) items.push({ label: `Rename ${many.length} items…`, icon: "edit", run: () => { batch = { entries: many, folder: loc.path }; } });
       if (s.rename && isVault) items.push({ label: `Move ${many.length} items to…`, icon: "folder-open", run: () => moveTo(many) });
       if (s.remove) items.push({ label: isVault ? `Move ${many.length} items to Trash…` : `Delete ${many.length} items…`, icon: "close", danger: true, run: () => run(act.askDeleteMany, many) });
       items.push({ label: "Clear the picks", icon: "close", hint: "Esc", run: () => { picked = []; } });
@@ -472,12 +452,19 @@
     pick({
       placeholder: `Move ${what} into which folder?`, tag: "Move to", icon: "folder-open",
       items: options.map((d) => ({ value: d, title: d || "The vault's top", detail: d ? undefined : "/", icon: "folder" })),
-      onpick: (dir) => finishMove(async () => {
-        const result = await history.apply(es.map((e) => ({ from: joinPath(folder, e.name), to: joinPath(dir, e.name) })));
-        picked = [];
-        await b.reload();
-        reportMoves(result, `Moved ${what} into ${dir || "the vault's top"}.`);
-      }),
+      onpick: (dir) => {
+        if (folder !== loc.path || !isVault || folderBusy) return;
+        if (es.length > 1) {
+          batch = { entries: es, folder, destination: dir };
+          return;
+        }
+        void finishMove(async () => {
+          const result = await history.apply([{ from: froms[0], to: joinPath(dir, es[0].name) }]);
+          picked = [];
+          await b.reload();
+          reportMoves(result, `Moved ${what} into ${dir || "the vault's top"}.`);
+        });
+      },
     });
   }
   function reportMoves(result: { completed: Move[]; failed: string[] }, success: string) {
@@ -490,15 +477,15 @@
       reportMoves(result, `${direction === "undo" ? "Undid" : "Redid"} ${result.completed.length} move(s).`);
     });
   }
-  async function applyBatch() {
-    if (!batch || !batchConflicts || batchConflicts.length) return;
-    const moves = batchMoves;
-    batch = null;
+  async function applyBatch(moves: Move[]) {
+    if (!batch || batch.folder !== loc.path || !isVault || folderBusy) return;
+    const action = batch.destination === undefined ? "Renamed" : "Moved";
     await finishMove(async () => {
       const result = await history.apply(moves);
+      batch = null;
       picked = [];
       await b.reload();
-      reportMoves(result, `Renamed ${result.completed.length} items.`);
+      reportMoves(result, `${action} ${result.completed.length} items.`);
       focusList();
     });
   }
@@ -675,15 +662,7 @@
     {#if checkingDuplicates}<div class="batch" role="status">Comparing files… <button class="btn" onclick={stopComparing}>Cancel</button></div>{/if}
     {#if duplicateReport}<div class="batch" role="region" aria-label="Identical files"><strong>Identical files</strong><ul>{#each duplicateReport as line}<li>{line}</li>{/each}</ul><button class="btn" onclick={() => { duplicateReport = null; }}>Close</button></div>{/if}
     {#if batch}
-      <div class="batch" role="region" aria-label="Batch rename">
-        <strong>Rename {batch.entries.length} items</strong>
-        <div class="batch-fields"><label>Prefix <input bind:value={prefix} /></label><label>Suffix <input bind:value={suffix} /></label></div>
-        <p>Extensions stay unchanged.</p>
-        <ul aria-label="Rename preview">{#each batchMoves as move}<li>{move.from} → {move.to}</li>{/each}</ul>
-        {#if batchConflicts === null}<p>Checking destinations…</p>{:else if batchConflicts.length}<p role="alert">{batchConflicts.join("; ")}</p>{/if}
-        <div><button class="btn" disabled={batchConflicts === null || batchConflicts.length > 0 || history.busy} onclick={() => void applyBatch()}>Rename items</button>
-          <button class="btn" onclick={() => { batch = null; focusList(); }}>Cancel</button></div>
-      </div>
+      <BatchMove {...batch} apply={applyBatch} cancel={() => { batch = null; focusList(); }} />
     {/if}
     {#if confirm}
       {@const c = confirm}
@@ -846,10 +825,6 @@
   .btn.danger { color: var(--accent-fg); background: var(--red); border-color: var(--red); }
   .btn:focus-visible, .icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .batch { padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--bg-elev); }
-  .batch-fields { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
-  .batch-fields label { display: flex; gap: 5px; align-items: center; }
-  .batch-fields input { min-width: 0; width: 10em; }
-  .batch p { margin: 5px 0; color: var(--text-muted); }
   .batch ul { max-height: 120px; overflow: auto; margin: 6px 0; padding-left: 20px; overflow-wrap: anywhere; }
   .confirm { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bg-elev); border-bottom: 1px solid var(--border); flex: none; }
   .confirm span { flex: 1; min-width: 0; }

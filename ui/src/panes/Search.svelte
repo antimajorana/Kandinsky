@@ -34,13 +34,20 @@
   // svelte-ignore state_referenced_locally -- a pane's spec is fixed for its lifetime
   let q = $state(searchRequest.q ?? spec.q ?? "");
   searchRequest.q = undefined;
-  let res = $state<SearchResult | null>(null);
+  // Server replies are immutable. Paging through thousands of lines needs no per-row proxies.
+  let res = $state.raw<SearchResult | null>(null);
   /** what the plugins found (mail…): their own groups, after the files' */
-  let others = $state<PluginHits[]>([]);
+  let others = $state.raw<PluginHits[]>([]);
   let titles = $state(new Map<string, string>()); // a file found by its title → that title
   let busy = $state(false);
   let error = $state("");
   let input: HTMLInputElement;
+  // Restored and pasted queries arrive in one piece. Only debounce typing.
+  let typing = false;
+  function onQuery(e: Event) {
+    typing = !(e instanceof InputEvent) || e.isComposing ||
+      (!["insertFromPaste", "insertFromDrop"].includes(e.inputType) && (e.data?.length ?? 0) <= 1);
+  }
   let sel = $state(0);
   let navigating = $state(false);
   let replacing = $state(false);
@@ -53,6 +60,7 @@
     if (text && text.length <= 256) history = [text, ...history.filter(h => h !== text)].slice(0, 8);
   }
   function searchAgain(text: string) {
+    typing = false;
     q = text;
     opts = { case:false, word:false, regex:false, agent:false, pdf:false, all:false };
     toggleReplace(false);
@@ -70,9 +78,10 @@
   let nFiles = $state(PAGE);
   let nGroups = $state(PAGE);
   const shownFiles = $derived(res ? res.files.slice(0, nFiles) : []);
+  const lines = $derived(res?.lines);
   const allGroups = $derived.by(() => {
     const m = new Map<string, { line: number; text: string }[]>();
-    for (const l of res?.lines ?? []) {
+    for (const l of lines ?? []) {
       if (!m.has(l.path)) m.set(l.path, []);
       m.get(l.path)!.push({ line: l.line, text: l.text });
     }
@@ -100,8 +109,18 @@
   // bytes and few of its answers
   let opts = $state({ case: false, word: false, regex: false, agent: false, pdf: false, all: false });
   const searches = new Newest(75);
-  /** This pane's lane: its newer search stops the core reading files for the one before (search.rs `Turn`). */
-  const lane = `search-${Math.random().toString(36).slice(2, 10)}`;
+  /** A superseded request may reach the server after its successor. Never share a lane across overlapping reads. */
+  const newLane = () => `search-${Math.random().toString(36).slice(2, 10)}`;
+  let lane = newLane();
+  let reading: Promise<SearchResult> | undefined;
+  function stopReading() {
+    if (!reading) return;
+    // An empty request supersedes the active scan without walking the vault. Retire this lane
+    // so a delayed cancellation can't stop the next search.
+    void api.search("", { lane }).catch(() => {});
+    reading = undefined;
+    lane = newLane();
+  }
   let rerun = $state(0); // bumped after a replace: same query, new results
   $effect(() => {
     void rerun;
@@ -114,8 +133,10 @@
     navigating = false;
     nFiles = nGroups = PAGE;
     res = null;
-    if (!query) { searches.stop(); busy = false; return; }
+    if (!query) { searches.stop(); stopReading(); busy = false; return; }
     busy = true;
+    const delay = typing ? undefined : 0;
+    typing = false;
     searches.run(async (still) => {
       // Each source can finish first. A late name-only answer must never erase text hits.
       let r: SearchResult = { files: [], lines: [], counts: {} };
@@ -148,9 +169,12 @@
         const titled = o.pdf || o.regex ? undefined : titledNotes(query).then(hits => {
           if (still() && hits.length) { all = hits; show(); }
         });
-        const full = api.search(query, { ...o, lane }).then(result => {
+        stopReading();
+        const request = api.search(query, { ...o, lane });
+        reading = request;
+        const full = request.then(result => {
           if (still()) { finished = true; r = result; show(); }
-        });
+        }).finally(() => { if (reading === request) reading = undefined; });
         await Promise.all([full, titled]);
         if (still() && !o.regex && !o.pdf && !o.word && !o.case && !r.files.length && !all.length && !r.lines.length) {
           const names = await suggestionsFor(query, still);
@@ -161,7 +185,7 @@
       } finally {
         if (still()) busy = false;
       }
-    });
+    }, delay);
     return () => searches.stop();
   });
 
@@ -294,14 +318,14 @@
     // re-activated (Ctrl+Shift+F again, a click on the tab): the old query selected, so typing
     // replaces it. open() calls this synchronously; a later select() would eat typed letters.
     paneFocus.set(panel.id, () => input?.select());
-    return () => { paneFocus.delete(panel.id); window.removeEventListener("kandinsky-search-replace", onReplace); };
+    return () => { stopReading(); paneFocus.delete(panel.id); window.removeEventListener("kandinsky-search-replace", onReplace); };
   });
 </script>
 
 <div class="side-pane search-pane">
   <div class="search-box">
     <button class="opt toggle" class:on={replacing} aria-pressed={replacing} disabled={opts.pdf} title={opts.pdf ? "Replace works on the files, not the PDFs' text" : "Replace in files (Ctrl+Shift+H)"} aria-label="Toggle replace" onclick={() => toggleReplace()}><Icon name="chevron" size={12} /></button>
-    <input bind:this={input} bind:value={q} {onkeydown} placeholder={opts.pdf ? "Search only the PDFs' text…" : "Search…"} spellcheck="false" aria-label="Search" />
+    <input bind:this={input} bind:value={q} oninput={onQuery} {onkeydown} placeholder={opts.pdf ? "Search only the PDFs' text…" : "Search…"} spellcheck="false" aria-label="Search" />
     {#if busy}<span class="spin"></span>{/if}
     {#if q.trim() && !replacing}
       <button class="opt save-search" class:on={!!favorite} aria-pressed={!!favorite}
@@ -328,7 +352,10 @@
     {#if opts.regex}<p class="faint small hint">Use <code>$1</code>, <code>${"{"}name{"}"}</code> for groups.</p>{/if}
   {/if}
   <div class="scroll results">
-    {#if error}<p class="faint small pad">{error}</p>{/if}
+    {#if error}
+      <p class="faint small pad" role="alert">{error}</p>
+      <button class="more" onclick={() => rerun++}>Try again</button>
+    {/if}
     {#if res}
       {#if res.files.length}
         <div class="group-label">Files <span class="n">{res.files.length}</span></div>
@@ -375,10 +402,10 @@
           </button>
         {/each}
       {/if}
-      {#if !busy && !res.files.length && !res.lines.length && !others.length && !similar.length}<p class="faint small pad">{opts.pdf ? "No PDF has" : "No file has"} “{q}”. {opts.case || opts.word || opts.regex
+      {#if !busy && !error && !res.files.length && !res.lines.length && !others.length && !similar.length}<p class="faint small pad">{opts.pdf ? "No PDF has" : "No file has"} “{q}”. {opts.case || opts.word || opts.regex
         ? `Try with ${[opts.case && "Match case", opts.word && "Whole word", opts.regex && "Regular expression"].filter(Boolean).join(", ")} off.`
         : opts.all || opts.pdf ? "Try fewer or shorter words." : "Try fewer or shorter words — or All, for code, logs and data too."}</p>{/if}
-    {:else if !busy}
+    {:else if !busy && !error}
       {#if !q.trim() && !replacing}
         {#if saved.length}
           <div class="group-label">Saved searches</div>

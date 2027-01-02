@@ -88,7 +88,7 @@
   {/each}
   {/if}
   {/each}
-  {#if !view.rows.length}<li class="empty">No notes match this view.</li>{/if}
+  {#if !view.rows.length}<li class="empty">No notes match this view. Add a row or adjust the filters.</li>{/if}
 </ul>
 
 <style>

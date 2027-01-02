@@ -14,10 +14,9 @@ test("all workspace themes share one icon rail without losing tabs, files or key
   await home(page);
   await settings(page);
   const choices = page.getByRole("group", {name: "Workspace layout"});
-  const reveal = async () => {
-    if (!await choices.isVisible()) await page.getByTestId("settings-advanced").locator("> summary").click();
-  };
-  await reveal();
+  await expect(page.getByRole("heading", { name: "Colour presets" })).toBeVisible();
+  await expect(choices).toBeVisible();
+  await expect(page.getByTestId("settings-advanced")).toHaveJSProperty("open", false);
   const sidebar = page.getByTestId("sidebar");
   const apps = sidebar.getByTestId("apps");
   const homeTab = sidebar.getByTestId("nav-home");
@@ -44,7 +43,7 @@ test("all workspace themes share one icon rail without losing tabs, files or key
   await homeTab.press("Enter");
   await page.getByText("Finish the GW notes.").waitFor();
   await settings(page);
-  await reveal();
+  await expect(choices).toBeVisible();
   await choices.getByRole("radio", {name:"Obsidian"}).press("ArrowRight");
   await expect(style).toHaveAttribute("data-workspace-theme","folio");
   await choices.getByRole("radio", {name:"Kandinsky"}).check();
@@ -71,9 +70,6 @@ test("the icon rail keeps named keyboard controls with forced colours and at nar
   await toggle.press("Enter");
   await expect(tree).toBeVisible();
   await settings(page);
-  if (!await page.getByRole("radio", {name:"Obsidian"}).isVisible()) {
-    await page.getByTestId("settings-advanced").locator("> summary").click();
-  }
   await expect(page.getByRole("radio", {name:"Obsidian"})).toBeChecked();
 });
 

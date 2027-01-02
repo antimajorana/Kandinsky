@@ -21,6 +21,12 @@
   const icons = $derived(items.some((it) => it !== "sep" && it.icon));
   $effect(() => closable(onclose)); // a phone's Back closes it (lib/back.ts)
   const rows = () => Array.from(menu?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
+  function followPointer(e: PointerEvent & {currentTarget: HTMLButtonElement}) {
+    // Scrolling via the keyboard moves rows beneath a stationary pointer.
+    // Mouseenter would steal the selection from the newly focused row.
+    if (e.pointerType === "touch" || input === document.activeElement || e.currentTarget === document.activeElement) return;
+    e.currentTarget.focus({ preventScroll: true });
+  }
   function move(to: (i: number, n: number) => number): void {
     const r = rows();
     if (r.length) r[to(r.indexOf(document.activeElement as HTMLButtonElement), r.length)]?.focus();
@@ -112,7 +118,7 @@
       <!-- a line that explains (what a chip means, a state), not a choice: readable, wrapping, never focused -->
       <div class="info">{#if icons}<span class="ic">{#if it.icon}<Icon name={it.icon} size={14} />{/if}</span>{/if}<span><b>{it.info}</b>{#if it.detail}<small>{it.detail}</small>{/if}</span></div>
     {:else}
-      <button type="button" role="menuitem" class:danger={it.danger} disabled={it.disabled} data-label={it.label} onmouseenter={(e) => { if (!input || input !== document.activeElement) e.currentTarget.focus({ preventScroll: true }); }} onclick={() => {
+      <button type="button" role="menuitem" class:danger={it.danger} disabled={it.disabled} data-label={it.label} onpointermove={followPointer} onclick={() => {
         // The parent can clear the spread menu props synchronously on close.
         const restore = focusTriggerOnSelect ? trigger : undefined;
         onclose();
@@ -133,7 +139,7 @@
   .menu.placed { opacity: 1; } /* opacity, not visibility: a hidden row cannot take the focus */
   .menu.filterable { width: min(295px, calc(100vw - 12px)); max-height: min(530px, 75vh); overscroll-behavior: contain; }
   .launcher button { min-height: 34px; }
-  .filterable button:hover { background: var(--bg-hover); }
+  .filterable:has(input:focus) button:hover:not(:disabled) { background: var(--bg-hover); }
   .filter { position: sticky; z-index: 1; top: -4px; background: var(--bg-elev); border-bottom: 1px solid var(--border); padding: 9px 10px; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; color: var(--text-muted); }
   .filter input { flex: 1; min-width: 0; border: 0; color: var(--text); background: transparent; padding: 3px 0; font: inherit; outline: none; }
   .filter:focus-within { border-color: var(--accent); box-shadow: inset 0 -1px var(--accent); color: var(--accent-strong); }
@@ -146,13 +152,14 @@
   .label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: .9em; }
   .danger, .danger .ic { color: var(--red); }
-  kbd { color: var(--text-faint); font-family: var(--font-mono); font-size: .85em; margin-left: 12px; }
-  .info { display: flex; align-items: flex-start; gap: 9px; padding: 5px 10px; color: var(--text); font-size: calc(13px * var(--ui-scale, 1)); }
+  kbd { color: var(--text-muted); font-family: var(--font-mono); font-size: .85em; margin-left: 12px; }
+  .info { display: flex; align-items: flex-start; gap: 9px; padding: 5px 10px; color: var(--text); font-size: calc(13px * var(--ui-scale, 1)); overflow-wrap: anywhere; }
   .info b { font-weight: 600; }
   .info small { white-space: normal; color: var(--text-muted); line-height: 1.35; margin-top: 1px; }
   .info .ic { margin-top: 2px; }
   .sep { height: 1px; background: var(--border); margin: 4px 6px; }
   /* a finger, not a pointer */
+  @media (any-pointer: coarse) { button, .launcher button, .filter { min-height: 44px; } }
   :global(html.phone) button { min-height: 44px; font-size: 15px; padding: 8px 12px; }
   :global(html.phone) .ic { width: 18px; height: 18px; }
 </style>

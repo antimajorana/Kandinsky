@@ -26,6 +26,10 @@ export { plugins, pluginBlocked, pluginOn, pluginSpec, pluginData, setPluginOn, 
 export { runPluginCommand } from "./plugin-commands";
 export type { ContextSnapshot, PaneAt, PluginFileSource } from "./plugin-host-api.svelte";
 
+// A per-window startup option. Never rewrite the vault's enabled list or ask
+// the server to stop helpers that other windows may still be using.
+export const pluginUiPaused = typeof location !== "undefined" && new URLSearchParams(location.search).get("safe") === "1";
+
 // What a plugin is handed is fetched with the first plugin's code, not at start: it carries CodeMirror
 // (`kandinsky.editor.codemirror`), ~300 KB the start does not need otherwise.
 type Host = typeof import("./plugin-host-api.svelte");
@@ -94,6 +98,7 @@ async function importModule(path: string): Promise<any> {
 
 /** The plugin's pane module (`view.js`), or `module`, another module of its folder (`signin.js`) shaped the same way. */
 export async function loadView(p: Plugin, module?: string): Promise<{ default: (host: HTMLElement, api: PluginApi) => void | (() => void) | Promise<void | (() => void)> }> {
+  if (pluginUiPaused) throw new Error("UI plugins are paused in this window.");
   const path = module === undefined ? p.view : moduleOf(p, module);
   if (!path) throw new Error(`plugin ${p.id} has no pane (no view.js)`);
   const [mod] = await Promise.all([importModule(path), loadHost()]);
@@ -142,6 +147,12 @@ export async function loadPlugins(): Promise<void> {
     plugins.list = [];
   }
   plugins.loaded = true;
+  // Keep the installed list available in Settings so a troublesome plugin can
+  // be switched off. Skip commands, orphan cleanup, main.js and init.js.
+  if (pluginUiPaused) {
+    if (typeof document !== "undefined") document.documentElement.dataset.pluginsStarted = "";
+    return;
+  }
   registerActions(plugins.list);
   listed = known;
   if (known) closeOrphanViews();
@@ -183,6 +194,7 @@ export function watchPlugins(): () => void {
     // what can run now is the core's answer (`blocked` + `developer_mode` gating), so re-read the list
     if (plugins.loaded) void loadPlugins();
   });
+  if (pluginUiPaused) return offSettings;
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const offFs = on("fs", (e) => {
     // a manifest, or a plugin folder appearing / going (copied in whole, its files may beat the watch)

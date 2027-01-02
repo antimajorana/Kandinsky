@@ -5,7 +5,8 @@
   import { startCalendarReminders } from "./lib/reminders.svelte";
   import { load } from "./lib/prefs";
   import { allCommands, bindings, loadKeymap } from "./lib/keymap.svelte";
-  import { loadPlugins, watchPlugins } from "./lib/plugins.svelte";
+  import { loadPlugins, pluginUiPaused, watchPlugins } from "./lib/plugins.svelte";
+  import { reloadPluginMode } from "./lib/ui-reload";
   import { PANE_KINDS } from "./lib/panes";
   // Shell: tab sidebar (or the rail, with horizontal tabs) | dockview | status bar, plus palette
   // and toasts. Wires server events and keys.
@@ -199,7 +200,9 @@
     const asked = new URLSearchParams(location.search).get("open");
     if (asked) {
       if (/\.(md|markdown|txt)$/i.test(asked)) void components.editor().catch(() => {});
-      history.replaceState(history.state, "", location.pathname + location.hash);
+      const current = new URL(location.href);
+      current.searchParams.delete("open");
+      history.replaceState(history.state, "", current.href);
       void started.catch(() => {}).then(() => openPath(asked));
     }
 
@@ -212,7 +215,7 @@
     void loadKeymap().catch(() => {});
     initCssSnippets();
     const stopObsidianTheme = initObsidianTheme();
-    const stopReminders = startCalendarReminders();
+    const stopReminders = startCalendarReminders(settled);
     const checkUpdates = () => {
       if (!guest.info && (window as unknown as {__kandinskyNativeWeb?:boolean}).__kandinskyNativeWeb &&
           load("kandinsky.updates.weekly", false)) {
@@ -317,6 +320,12 @@
 <div class="shell notion" class:full={fullscreen.on} class:phone={phone.on} class:typing={phone.on && keyboardBar.on} class:split={tabs.groups.filter((g) => g.visible).length > 1}>
   {#if phone.on && !nativeShell.on}<PhoneTop />{/if}
   {#if guest.info}<GuestBar />{/if}
+  {#if pluginUiPaused}
+    <div class="plugin-pause" role="region" aria-label="Plugin diagnostics">
+      <span>UI plugins paused in this window. Server helpers can still run.</span>
+      <button class="btn" type="button" onclick={() => void reloadPluginMode(false)}>Resume UI plugins</button>
+    </div>
+  {/if}
   <div class="main">
     <NotionSidebar />
     <div class="work">
@@ -345,6 +354,7 @@
 <style>
   /* clip: the shell never scrolls, not even programmatically (focus/scrollIntoView) */
   .shell { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg-app); overflow: clip; }
+  .plugin-pause { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px 12px; padding: 5px 12px; background: var(--accent-soft); color: var(--text); font-size: calc(13px * var(--ui-scale, 1)); border-bottom: 1px solid var(--border); }
   /* typing on a phone: the shell ends at the keyboard's top (a browser keeps its layout under it; the app's window is
      already above it, --keyboard 0), so the row above the keyboard sits on it and the note shrinks above */
   .shell.typing { bottom: var(--keyboard, 0px); }

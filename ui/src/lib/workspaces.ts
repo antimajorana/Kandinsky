@@ -1,26 +1,19 @@
-// Layouts & Research Workspaces (docs/guides/SHELL.md):
+// Layouts and personal workspaces (docs/guides/SHELL.md):
 //   .kandinsky/cache/layout.json        current window layout, autosaved and restored on start
 //   .kandinsky/workspaces/<name>.json   named multi-pane workspace arrangement + shell visibility
 //   .kandinsky/workspaces.json          per-vault index of saved workspaces & active layout metadata
-// Plus 3 built-in 1-click Bauhaus Research Workspace Presets:
-//   1. Research Quad     (● Cobalt)   — PDF + Markdown Note + Notebook + Journal (2×2)
-//   2. Derivation Studio (● Ochre)    — Markdown Note + Jupyter Notebook + Terminal below
-//   3. Focus Sheet       (◎ Viridian) — Distraction-free centered sheet (folds sidebars & terminal)
 import { errText } from "./text";
 import type { Action } from "./actions";
-import { api, apiBase, vaultScoped } from "./api";
+import { api, apiBase, ApiError, vaultScoped } from "./api";
 import { reloadOnChange } from "./reload-on-change";
-import { applyLayout, currentLayout, focusPanel, getDock, migrateLayout, nextTerminalN, onLayoutChange, open } from "./dock";
-import { panelZone, zoneGroup } from "./dock-instance";
-import { hidePanel, placeTerminalPanel, reveal } from "./dock-panels";
-import { findTargetMarkdownEditor } from "./editor-insert-bus";
+import { applyLayout, currentLayout, getDock, migrateLayout, onLayoutChange } from "./dock";
+import { zoneGroup } from "./dock-instance";
+import { hidePanel, reveal } from "./dock-panels";
+import { mount, unmount } from "svelte";
 import { fullscreen } from "./fullscreen.svelte";
-import { keysOf, setCommands } from "./keymap.svelte";
-import { popMenu } from "./menu";
-import { pick } from "./palette.svelte";
-import { paneId, type IconName, type PaneSpec } from "./panes";
+import { setCommands } from "./keymap.svelte";
+import { confirmDialog } from "./confirm";
 import { load, drop, KEYS } from "./prefs";
-import { recentFiles } from "./recent";
 import { parkAll } from "./registry";
 import { settings } from "./settings.svelte";
 import { showSide, sideInBar, sidePanel, SIDE_KINDS, type SideId } from "./side-panel.svelte";
@@ -28,9 +21,10 @@ import { app, toast } from "./state.svelte";
 import { checkpoint } from "./layout-history";
 import { portable } from "./portable-workspace";
 import type { SidebarSection } from "./sidebar-layout";
-import { isPinned, setFoldedSections, setSidebarWidth, tabs, toggleSidebar, unsplit } from "./tabs.svelte";
-import { exists, readText } from "./vault-files";
-import type { MenuItem } from "./menu";
+import { setFoldedSections, setSidebarWidth, tabs, toggleSidebar } from "./tabs.svelte";
+import { restoreFromTrash, trashForUndo, TRASH_DIR } from "./trash";
+import { workspaceState } from "./workspace-state.svelte";
+export { workspaceState };
 
 const CURRENT = ".kandinsky/cache/layout.json";
 const SESSION = vaultScoped("kandinsky.session");
@@ -39,13 +33,8 @@ const ownLayout = (): unknown | null => {
   try { const t = sessionStorage.getItem(OWN); return t ? JSON.parse(t) : null; } catch { return null; }
 };
 const DIR = ".kandinsky/workspaces";
-const STATE_FOLDER = ".kandinsky";
 const INDEX_FILE = ".kandinsky/workspaces.json";
-const SCRATCH_NOTEBOOK = ".kandinsky/derivation-scratch.ipynb";
 const fileOf = (name: string) => `${DIR}/${name}.json`;
-const cleanName = (raw: string) => raw.trim().replace(/[\\/:*?"<>|]/g, "-").slice(0, 80);
-
-export type WorkspacePresetId = "research-quad" | "derivation-studio" | "focus-sheet";
 
 export interface WorkspaceShellState {
   sidebarCollapsed?: boolean;
@@ -70,34 +59,6 @@ interface WorkspacesIndexFile {
   active?: string;
   updatedAt: string;
   workspaces: Record<string, SavedWorkspaceRecord>;
-}
-
-import { workspaceState } from "./workspace-state.svelte";
-export { workspaceState };
-
-const PRESETS: { id: WorkspacePresetId; cmd: string; label: string; detail: string; icon: IconName }[] = [
-  { id: "research-quad", cmd: "ui.workspace.preset.quad", label: "● Research Quad", detail: "PDF + Note + Notebook + Journal", icon: "grid" },
-  { id: "derivation-studio", cmd: "ui.workspace.preset.derivation", label: "● Derivation Studio", detail: "Note + Notebook · optional terminal", icon: "sigma" },
-  { id: "focus-sheet", cmd: "ui.workspace.preset.focus", label: "◎ Focus Sheet", detail: "Distraction-free centered writing", icon: "file-text" },
-];
-
-export function visiblePresets(_developerMode: boolean): typeof PRESETS {
-  return PRESETS;
-}
-
-const STARTER_IPYNB = JSON.stringify({
-  cells: [
-    { cell_type: "markdown", metadata: {}, source: ["# Derivation Scratchpad\n", "Symbolic & numerical checks beside your Kandinsky note.\n"] },
-    { cell_type: "code", execution_count: null, metadata: {}, outputs: [], source: ["import sympy as sp\n", "x, k = sp.symbols('x k', real=True)\n"] },
-  ],
-  metadata: { kernelspec: { display_name: "Python 3", language: "python", name: "python3" }, language_info: { name: "python" } },
-  nbformat: 4,
-  nbformat_minor: 5,
-}, null, 2);
-
-async function readJson(path: string): Promise<unknown | null> {
-  const text = await readText(path);
-  try { return text === null ? null : JSON.parse(text); } catch { return null; }
 }
 
 function sameSession(): boolean {
@@ -249,36 +210,13 @@ function applyShellState(shell?: WorkspaceShellState): void {
   }
 }
 
-// --- Named Workspaces & `.kandinsky/workspaces.json` Persistence -------------------------------------
-
-async function readIndex(): Promise<WorkspacesIndexFile> {
-  const p = (await readJson(INDEX_FILE)) as Partial<WorkspacesIndexFile> | null;
-  if (p && typeof p === "object" && p.workspaces && typeof p.workspaces === "object") {
-    return {
-      version: 1,
-      active: typeof p.active === "string" ? p.active : undefined,
-      updatedAt: typeof p.updatedAt === "string" ? p.updatedAt : new Date().toISOString(),
-      workspaces: { ...p.workspaces },
-    };
-  }
-  return { version: 1, updatedAt: new Date().toISOString(), workspaces: {} };
-}
-
-async function writeIndex(idx: WorkspacesIndexFile): Promise<void> {
-  try {
-    if (!(await exists(STATE_FOLDER))) await api.mkdir(STATE_FOLDER).catch(() => {});
-    idx.updatedAt = new Date().toISOString();
-    await api.putFile(INDEX_FILE, JSON.stringify(idx, null, 2));
-  } catch (e) { console.warn("[kandinsky] could not sync .kandinsky/workspaces.json", e); }
-}
-
 function unwrapWorkspaceRecord(name: string, raw: unknown): SavedWorkspaceRecord | null {
   if (!raw || typeof raw !== "object") return null;
   const obj = raw as Record<string, unknown>;
   if (obj.version === 2 && "dock" in obj && obj.dock) {
     return {
       version: 2,
-      name: typeof obj.name === "string" ? obj.name : name,
+      name,
       updatedAt: typeof obj.updatedAt === "string" ? obj.updatedAt : new Date().toISOString(),
       dock: obj.dock,
       shell: (obj.shell && typeof obj.shell === "object" ? obj.shell : {}) as WorkspaceShellState,
@@ -287,99 +225,253 @@ function unwrapWorkspaceRecord(name: string, raw: unknown): SavedWorkspaceRecord
   return { version: 2, name, updatedAt: new Date().toISOString(), dock: raw, shell: {} };
 }
 
+// The individual files are authoritative. Older vaults can also have workspaces
+// stored only in their index, so a failed read must never become an empty write.
+type Revision = Awaited<ReturnType<typeof api.editorFile>>;
+const revision = async (path: string) => await api.exists(path) ? api.editorFile(path) : null;
+
+async function writeRecord(path: string, value: unknown, before: Revision | null) {
+  const text = JSON.stringify(value, null, 2);
+  const result = before
+    ? await api.putFile(path, text, before.mtime, false, false, false, { ifMatch: before.tag, onTag: () => {} })
+    : await api.createFile(path, text);
+  if (!result.written) throw Error("That name is already in use. Choose another name.");
+  return { text, mtime: result.mtime };
+}
+
+async function readIndex(): Promise<{index: WorkspacesIndexFile; doc: Revision | null}> {
+  const doc = await revision(INDEX_FILE);
+  if (!doc) return { index: { version: 1, updatedAt: "", workspaces: {} }, doc };
+  const index = JSON.parse(doc.text);
+  if (!index?.workspaces || typeof index.workspaces !== "object" || Array.isArray(index.workspaces))
+    throw Error("Could not read the workspace list. The original file is untouched.");
+  return { index, doc };
+}
+
+async function editIndex(change: (index: WorkspacesIndexFile) => void): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    const {index, doc} = await readIndex();
+    change(index);
+    index.updatedAt = new Date().toISOString();
+    try {
+      await writeRecord(INDEX_FILE, index, doc);
+      return;
+    } catch (e) {
+      // Only retry a stale index or a competing first save. Individual
+      // workspace content conflicts must always go back to the user.
+      const conflict = (e instanceof ApiError && e.status === 409) || (!doc && await api.exists(INDEX_FILE));
+      if (!conflict || attempt === 2) throw e;
+    }
+  }
+}
+
+function safeKey(name: string) {
+  return !!name.trim() && !/[\\/:\0]/.test(name) && name !== "." && name !== ".." && !(name in Object.prototype);
+}
+
+export function nameProblem(raw: string, names: string[]): string {
+  const name = raw.trim();
+  if (!safeKey(name) || /[*?"<>|]/.test(name) || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name))
+    return "Choose a name that can be used as a file name.";
+  if (name.length > 80) return "Use a name of 80 characters or fewer.";
+  if (names.some(n => n.toLowerCase() === name.toLowerCase()))
+    return "That name is already in use. Choose another name.";
+  return "";
+}
+
 export async function listWorkspaces(): Promise<string[]> {
-  const [dirEntries, indexed] = await Promise.all([
-    exists(DIR).then((ok) => (ok ? api.tree(DIR).catch(() => []) : [])),
-    readIndex(),
+  const [files, indexed] = await Promise.all([
+    api.exists(DIR).then(ok => ok ? api.tree(DIR, true) : []),
+    readIndex().catch(() => null),
   ]);
-  const set = new Set<string>();
-  for (const e of dirEntries) if (e.kind === "file" && e.name.endsWith(".json")) set.add(e.name.replace(/\.json$/, ""));
-  for (const k of Object.keys(indexed.workspaces)) if (k.trim()) set.add(k);
-  const sorted = [...set].sort((a, b) => a.localeCompare(b));
-  workspaceState.saved = sorted;
-  if (!workspaceState.active && indexed.active) workspaceState.active = indexed.active;
-  return sorted;
+  // A damaged index cannot hide the independently saved files.
+  workspaceState.indexUnavailable = !indexed;
+  const names = new Set(Object.keys(indexed?.index.workspaces ?? {}));
+  for (const e of files) if (e.kind === "file" && e.name.endsWith(".json")) names.add(e.name.slice(0, -5));
+  const result = [...names].filter(safeKey).sort((a, b) => a.localeCompare(b));
+  workspaceState.saved = result;
+  if (!result.includes(workspaceState.active)) {
+    const active = indexed?.index.active;
+    workspaceState.active = active && result.includes(active) ? active : "";
+  }
+  return result;
 }
 
-export async function saveWorkspace(name: string, silentToast = false): Promise<void> {
-  const clean = cleanName(name);
-  if (!clean) return;
-  const record: SavedWorkspaceRecord = {
-    version: 2, name: clean, updatedAt: new Date().toISOString(), dock: currentLayout(), shell: captureShellState(),
-  };
+export async function workspaceRevision(name: string) {
+  if (!safeKey(name)) throw Error("Invalid workspace name.");
+  const doc = await revision(fileOf(name));
+  const raw = doc ? JSON.parse(doc.text) : (await readIndex()).index.workspaces[name];
+  const record = unwrapWorkspaceRecord(name, raw);
+  if (!record) throw Error(`Could not read the saved layout for “${name}”.`);
+  return {record, doc, indexed: doc ? undefined : JSON.stringify(raw)};
+}
+
+export type WorkspaceRevision = Awaited<ReturnType<typeof workspaceRevision>>;
+
+export async function readNamedWorkspace(name: string) {
+  return (await workspaceRevision(name)).record;
+}
+
+async function addRecord(record: SavedWorkspaceRecord, activate: boolean) {
+  const name = record.name.trim();
+  const issue = nameProblem(name, await listWorkspaces());
+  if (issue) throw Error(issue);
+  const saved = {...record, name};
+  await writeRecord(fileOf(name), saved, null);
+  if (activate) workspaceState.active = name;
+  await remember(saved, activate);
+}
+
+async function remember(record: SavedWorkspaceRecord, activate: boolean) {
   try {
-    await api.putFile(fileOf(clean), JSON.stringify(record, null, 2));
-    const idx = await readIndex();
-    idx.workspaces[clean] = record;
-    idx.active = clean;
-    await writeIndex(idx);
-    workspaceState.active = clean;
-    await syncCommands();
-    if (!silentToast) toast(`Workspace “${clean}” saved`, `Synced to ${INDEX_FILE}`, "success");
-  } catch (e) { toast("Workspace not saved", errText(e), "error"); }
-}
-
-export async function updateWorkspace(name: string): Promise<void> {
-  const clean = cleanName(name);
-  if (!clean) return;
-  await saveWorkspace(clean, true);
-  toast(`Workspace “${clean}” updated`, "Overwrote saved workspace with current split layout.", "success");
-}
-
-export async function renameWorkspace(oldName: string, newName: string): Promise<void> {
-  const from = cleanName(oldName), to = cleanName(newName);
-  if (!from || !to || from === to) return;
-  try {
-    const idx = await readIndex();
-    const record = unwrapWorkspaceRecord(to, (await readJson(fileOf(from))) ?? idx.workspaces[from] ?? null);
-    if (!record) return void toast(`No workspace “${from}”`, "Could not read saved workspace to rename.", "error");
-    record.name = to;
-    record.updatedAt = new Date().toISOString();
-    await api.putFile(fileOf(to), JSON.stringify(record, null, 2));
-    if (await exists(fileOf(from))) await api.trash(fileOf(from)).catch(() => {});
-    delete idx.workspaces[from];
-    idx.workspaces[to] = record;
-    if (idx.active === from) idx.active = to;
-    await writeIndex(idx);
-    if (workspaceState.active === from) workspaceState.active = to;
-    await syncCommands();
-    toast(`Renamed to “${to}”`, `Was “${from}”`, "success");
-  } catch (e) { toast("Could not rename workspace", errText(e), "error"); }
-}
-
-export async function deleteWorkspace(name: string): Promise<void> {
-  const clean = cleanName(name);
-  if (!clean) return;
-  try {
-    if (await exists(fileOf(clean))) await api.trash(fileOf(clean));
-    const idx = await readIndex();
-    delete idx.workspaces[clean];
-    if (idx.active === clean) delete idx.active;
-    await writeIndex(idx);
-    if (workspaceState.active === clean) workspaceState.active = "";
-    await syncCommands();
-    toast(`Deleted workspace “${clean}”`, "Moved layout file to .kandinsky/trash/", "info");
-  } catch (e) { toast("Could not delete workspace", errText(e), "error"); }
-}
-
-export async function readNamedWorkspace(name:string) {
-  return unwrapWorkspaceRecord(name, (await readJson(fileOf(name))) ?? (await readIndex()).workspaces[name] ?? null);
-}
-
-export async function importWorkspace(record:SavedWorkspaceRecord) {
-  const name=cleanName(record.name);
-  if (!name || name in Object.prototype || (await listWorkspaces()).includes(name)) throw Error("Choose a new workspace name");
-  const saved=await api.createFile(fileOf(name),JSON.stringify({...record,name},null,2));
-  if(!saved.written) throw Error("A workspace with this name exists");
+    await editIndex(index => {
+      index.workspaces[record.name] = record;
+      if (activate) index.active = record.name;
+    });
+  } catch (e) {
+    // The named file was already saved. Never encourage a duplicate save.
+    toast("Layout saved, but the workspace list could not be updated", errText(e), "error");
+  }
   await syncCommands();
 }
 
-export async function switchWorkspace(name: string): Promise<void> {
-  const raw = (await readJson(fileOf(name))) ?? (await readIndex()).workspaces[name] ?? null;
-  const record = unwrapWorkspaceRecord(name, raw);
-  if (!record?.dock) return void toast(`No workspace “${name}”`, `${fileOf(name)} is missing or not valid JSON.`, "error");
-  if (!await settleUnsaved()) return;
-  if (!applyLayout(record.dock)) return void toast(`Workspace “${name}” could not be opened`, "Its file does not describe a valid layout.", "error");
+export async function importWorkspace(record: SavedWorkspaceRecord) {
+  await addRecord(record, false);
+}
+
+function currentWorkspace(name: string): SavedWorkspaceRecord {
+  const dock = currentLayout();
+  if (!dock || !getDock()?.panels.length) throw Error("Open a tab to save a workspace.");
+  return { ...layoutRecord(dock), name };
+}
+
+export async function saveWorkspace(name: string) {
+  await addRecord(currentWorkspace(name.trim()), true);
+  toast(`Workspace “${name.trim()}” saved`, undefined, "success");
+}
+
+const workspaceChanged = () => Error("This workspace changed. Reopen its options and try again.");
+
+// A rename or first edit of a legacy layout creates a file before committing
+// the index. Roll back only our own copy, even if another window edits it.
+async function createAndCommit(saved: SavedWorkspaceRecord, commit: () => Promise<void>) {
+  const path = fileOf(saved.name);
+  const copy = await writeRecord(path, saved, null);
+  try { await commit(); }
+  catch (e) {
+    try {
+      const current = await revision(path);
+      if (current) {
+        if (!current.tag || current.mtime !== copy.mtime || current.text !== copy.text) throw workspaceChanged();
+        await trashForUndo(path, current.tag);
+      }
+    } catch (cleanup) {
+      throw Error(`${errText(e)} Could not remove the copy “${saved.name}”. ${errText(cleanup)}`);
+    } finally { await syncCommands(); }
+    throw e;
+  }
+}
+
+export async function updateWorkspace({record, doc, indexed}: WorkspaceRevision) {
+  const name = record.name;
+  const saved = currentWorkspace(name);
+  if (doc) {
+    await writeRecord(fileOf(name), saved, doc);
+    await remember(saved, true);
+  } else {
+    await createAndCommit(saved, () => editIndex(index => {
+      if (JSON.stringify(index.workspaces[name]) !== indexed) throw workspaceChanged();
+      index.workspaces[name] = saved;
+      index.active = name;
+    }));
+    await syncCommands();
+  }
+  workspaceState.active = name;
+  toast(`Workspace “${name}” updated`, undefined, "success", 10000, {
+    label: "Undo", run: async () => {
+      try {
+        const latest = await revision(fileOf(name));
+        if (!latest || latest.text !== JSON.stringify(saved, null, 2))
+          throw Error("The workspace has changed since this update.");
+        await writeRecord(fileOf(name), record, latest);
+        await remember(record, false);
+        toast(`Previous layout restored for “${name}”`);
+      } catch (e) { toast("Could not undo workspace update", errText(e), "error"); }
+    },
+  });
+}
+
+// A conflicting source must leave the index untouched. If the index fails
+// afterwards, put back the source without replacing anything at its old path.
+async function removeOriginal({record, doc, indexed}: WorkspaceRevision, replacement?: SavedWorkspaceRecord) {
+  const name = record.name;
+  const entry = JSON.stringify((await readIndex()).index.workspaces[name]);
+  if (doc ? !doc.tag : entry !== indexed || await api.exists(fileOf(name))) throw workspaceChanged();
+  const removed = doc ? await trashForUndo(fileOf(name), doc.tag) : null;
+  try {
+    await editIndex(index => {
+      if (JSON.stringify(index.workspaces[name]) !== entry) throw workspaceChanged();
+      if (replacement) {
+        if (Object.hasOwn(index.workspaces, replacement.name)) throw workspaceChanged();
+        index.workspaces[replacement.name] = replacement;
+      }
+      delete index.workspaces[name];
+      if (index.active === name) index.active = replacement?.name;
+    });
+  } catch (e) {
+    if (removed && doc) {
+      if (removed.to.startsWith(TRASH_DIR + "/")) await restoreFromTrash(`${removed.to}/${removed.path}`);
+      else if (!(await api.createFile(removed.path, doc.text)).written) throw workspaceChanged();
+    }
+    throw e;
+  }
+  return removed;
+}
+
+export async function renameWorkspace(before: WorkspaceRevision, raw: string) {
+  const from = before.record.name;
+  const name = raw.trim();
+  if (from === name) return;
+  const issue = nameProblem(name, await listWorkspaces());
+  if (issue) throw Error(issue);
+  if (workspaceState.indexUnavailable) throw Error("Repair the workspace index before renaming a layout.");
+  const saved = {...before.record, name, updatedAt: new Date().toISOString()};
+  await createAndCommit(saved, async () => { await removeOriginal(before, saved); });
+  if (workspaceState.active === from) workspaceState.active = name;
+  await syncCommands();
+  toast(`Renamed workspace to “${name}”`, undefined, "success");
+}
+
+export async function deleteWorkspace(before: WorkspaceRevision) {
+  const {record} = before, name = record.name;
+  const removed = await removeOriginal(before);
+  if (workspaceState.active === name) workspaceState.active = "";
+  await syncCommands();
+  toast(`Deleted workspace “${name}”`, undefined, "info", 12000, {
+    label: "Undo", run: async () => {
+      try {
+        if (removed?.to.startsWith(TRASH_DIR + "/")) {
+          await restoreFromTrash(`${removed.to}/${removed.path}`);
+          await remember(record, false);
+        } else await addRecord(record, false);
+        toast(`Workspace “${name}” restored`);
+      } catch (e) { toast("Could not restore the workspace", errText(e), "error"); }
+    },
+  });
+}
+
+async function activateLayout(record: SavedWorkspaceRecord, name: string) {
+  const closing = getDock()?.panels.some(panel => panel.params?.kind === "terminal");
+  const panels = (record.dock as {panels?: Record<string, {params?: {kind?: string}}>})?.panels;
+  const opening = Object.values(panels ?? {}).some(panel => panel?.params?.kind === "terminal");
+  if (closing || opening) {
+    const hint = [closing && "This closes open terminals and may stop running jobs.",
+      opening && "The saved layout can start terminal commands. Open it only if you trust its source."].filter(Boolean).join(" ");
+    if (!await confirmDialog("Switch workspaces?", hint, "Switch")) return false;
+  }
+  await Promise.all(parkAll());
+  if (Object.values(app.dirty).some(Boolean)) throw Error("Save or recover open changes before switching layouts.");
+  if (!applyLayout(record.dock)) throw Error("This workspace does not describe a valid layout.");
   if (record.shell?.preserveTerminalSplit) {
     const dock = getDock();
     try {
@@ -389,256 +481,45 @@ export async function switchWorkspace(name: string): Promise<void> {
   }
   applyShellState(record.shell);
   workspaceState.active = name;
-  void readIndex().then((idx) => { idx.active = name; return writeIndex(idx); });
+  try { await editIndex(index => { index.active = name; }); }
+  catch (e) { toast("Could not remember the active workspace", errText(e), "error"); }
+  return true;
 }
 
-// --- 3 Built-in 1-Click Research Workspace Presets -----------------------------------------------
-
-async function settleUnsaved(): Promise<boolean> {
+export async function switchWorkspace(name: string): Promise<void> {
   try {
-    await Promise.all(parkAll());
-    if (Object.values(app.dirty).some(Boolean)) throw Error("Save or recover open changes before switching layouts.");
-    return true;
-  } catch (e) {
-    toast("Workspace unchanged", errText(e), "error");
-    return false;
-  }
-}
-
-async function firstRecentMatching(re: RegExp): Promise<string | null> {
-  for (const c of [...recentFiles(), ...(await api.recent(25).catch(() => []))]) {
-    if (re.test(c) && (await exists(c))) return c;
-  }
-  return null;
-}
-
-async function pickBestMarkdownSpec(): Promise<PaneSpec> {
-  const target = findTargetMarkdownEditor();
-  if (target?.handle.path) return { kind: "editor", path: target.handle.path };
-  for (const p of getDock()?.panels ?? []) {
-    const s = p.params as PaneSpec | undefined;
-    if (s?.kind === "editor" && /\.(md|markdown)$/i.test(s.path)) return { kind: "editor", path: s.path };
-  }
-  const rec = await firstRecentMatching(/\.(md|markdown)$/i);
-  if (rec) return { kind: "editor", path: rec };
-  const allMd = (await api.files({ index: true }).catch(() => [])).filter((f) => /\.(md|markdown)$/i.test(f));
-  const preferred = allMd.find((f) => /^(FOCUS|wiki\/overview|README)\.md$/i.test(f)) ?? allMd[0];
-  return preferred ? { kind: "editor", path: preferred } : { kind: "today" };
-}
-
-async function pickBestPdfSpec(): Promise<PaneSpec> {
-  const dock = getDock();
-  const activeSpec = dock?.activePanel?.params as PaneSpec | undefined;
-  if (activeSpec?.kind === "pdf") return activeSpec;
-  for (const p of dock?.panels ?? []) {
-    const s = p.params as PaneSpec | undefined;
-    if (s?.kind === "pdf") return s;
-  }
-  const rec = await firstRecentMatching(/\.pdf$/i);
-  if (rec) return { kind: "pdf", path: rec };
-  const devMode = Boolean(settings.config?.developer_mode);
-  const hasZaiPapers = devMode && (await exists("zAI/papers"));
-  const paperFiles = hasZaiPapers
-    ? (await api.files({ under: "zAI/papers" }).catch(() => [])).filter((f) => /\.pdf$/i.test(f)) : [];
-  if (paperFiles.length) return { kind: "pdf", path: paperFiles[0] };
-  const vaultPdfs = (await api.files().catch(() => [])).filter((f) => /\.pdf$/i.test(f));
-  if (vaultPdfs.length) return { kind: "pdf", path: vaultPdfs[0] };
-  return { kind: "explorer", source: "vault", place: "", ...(hasZaiPapers ? { path: "zAI/papers" } : {}) };
-}
-
-async function pickBestNotebookSpec(): Promise<PaneSpec> {
-  for (const p of getDock()?.panels ?? []) {
-    const s = p.params as PaneSpec | undefined;
-    if (s?.kind === "notebook") return s;
-  }
-  const rec = await firstRecentMatching(/\.ipynb$/i);
-  if (rec) return { kind: "notebook", path: rec };
-  const nbs = (await api.files().catch(() => [])).filter((f) => /\.ipynb$/i.test(f));
-  if (nbs.length) return { kind: "notebook", path: nbs[0] };
-  try {
-    if (!(await exists(STATE_FOLDER))) await api.mkdir(STATE_FOLDER).catch(() => {});
-    if (!(await exists(SCRATCH_NOTEBOOK))) await api.createFile(SCRATCH_NOTEBOOK, STARTER_IPYNB);
-    return { kind: "notebook", path: SCRATCH_NOTEBOOK };
-  } catch { return { kind: "explorer", source: "vault", place: "" }; }
-}
-
-function clearMainExcept(keepIds: Set<string>): void {
-  const dock = getDock();
-  if (!dock) return;
-  if (dock.hasMaximizedGroup()) dock.exitMaximizedGroup();
-  for (const p of [...dock.panels]) if (panelZone(p) === "main" && !isPinned(p.id) && !keepIds.has(p.id)) p.api.close();
-}
-
-export async function applyWorkspacePreset(preset: WorkspacePresetId): Promise<void> {
-  const dock = getDock();
-  if (!dock) return;
-
-  if (preset === "focus-sheet") {
-    const noteSpec = await pickBestMarkdownSpec();
-    if (!await settleUnsaved()) return;
-    if (dock.hasMaximizedGroup()) dock.exitMaximizedGroup();
-    open(noteSpec);
-    unsplit("main");
-    if (!tabs.sidebar.collapsed) toggleSidebar();
-    if (sideInBar()) sidePanel.visible = false;
-    else { const sg = zoneGroup("side"); if (sg?.api.isVisible) hidePanel(sg); }
-    const bg = zoneGroup("bottom");
-    if (bg?.api.isVisible) hidePanel(bg);
-    focusPanel(paneId(noteSpec));
-    workspaceState.active = "Focus Sheet";
-    window.dispatchEvent(new Event("kandinsky-layout"));
-    toast("◎ Focus Sheet", "Distraction-free writing sheet — sidebars & terminal folded cleanly.", "info");
-    return;
-  }
-
-  if (preset === "derivation-studio") {
-    const [noteSpec, nbSpec] = await Promise.all([pickBestMarkdownSpec(), pickBestNotebookSpec()]);
-    const existingShell = dock.panels.find((p) => {
-      const s = p.params as PaneSpec | undefined;
-      return s?.kind === "terminal" && s.preset === "shell" && !s.agent;
+    const record = await readNamedWorkspace(name);
+    const previous = getDock()?.panels.length ? currentWorkspace(workspaceState.active) : null;
+    if (!await activateLayout(record, name)) return;
+    if (previous) toast(`Opened “${name}”`, undefined, "info", 10000, {
+      label: "Undo", run: () => void activateLayout(previous, previous.name).catch(e =>
+        toast("Could not reopen the previous layout", errText(e), "error")),
     });
-    const shellSpec: PaneSpec = existingShell
-      ? (existingShell.params as PaneSpec)
-      : { kind: "terminal", preset: "shell", n: nextTerminalN(), title: "Shell" };
-
-    if (!await settleUnsaved()) return;
-    clearMainExcept(new Set([paneId(noteSpec), paneId(nbSpec), paneId(shellSpec)]));
-    open(noteSpec);
-    open(nbSpec);
-    const leftP = dock.getPanel(paneId(noteSpec)), rightP = dock.getPanel(paneId(nbSpec));
-    if (leftP && rightP && leftP.id !== rightP.id) rightP.api.moveTo({ group: leftP.group, position: "right" });
-    if (settings.config?.developer_mode) open(shellSpec);
-    const termP = dock.getPanel(paneId(shellSpec));
-    if (termP && settings.config?.developer_mode) {
-      reveal(termP.group);
-      placeTerminalPanel("bottom", Math.round(Math.max(230, (dock.height || 820) * 0.3)));
-    }
-    focusPanel(paneId(noteSpec));
-    workspaceState.active = "Derivation Studio";
-    window.dispatchEvent(new Event("kandinsky-layout"));
-    toast("● Derivation Studio", "Markdown note and computational notebook.", "success");
-    return;
-  }
-
-  // preset === "research-quad"
-  const [pdfSpec, noteSpec] = await Promise.all([pickBestPdfSpec(), pickBestMarkdownSpec()]);
-  const notebookSpec = await pickBestNotebookSpec();
-  const researchSpec: PaneSpec = { kind: "research" };
-  const researchId = paneId(researchSpec);
-  if (!await settleUnsaved()) return;
-  clearMainExcept(new Set([paneId(pdfSpec), paneId(noteSpec), paneId(notebookSpec), researchId]));
-  open(pdfSpec);
-  open(noteSpec);
-  open(notebookSpec);
-  open(researchSpec);
-
-  const tl = dock.getPanel(paneId(pdfSpec)), tr = dock.getPanel(paneId(noteSpec));
-  const bl = dock.getPanel(paneId(notebookSpec)), br = dock.getPanel(researchId);
-  if (br) reveal(br.group);
-  if (tl && tr && tl.id !== tr.id) tr.api.moveTo({ group: tl.group, position: "right" });
-  if (tl && bl && tl.id !== bl.id) bl.api.moveTo({ group: tl.group, position: "bottom" });
-  if (tr && br && tr.id !== br.id) br.api.moveTo({ group: tr.group, position: "bottom" });
-
-  focusPanel(paneId(noteSpec));
-  workspaceState.active = "Research Quad";
-  window.dispatchEvent(new Event("kandinsky-layout"));
-  toast("● Research Quad", "PDF (top-left) · Note (top-right) · Notebook (bottom-left) · Journal (bottom-right)", "success");
+  } catch (e) { toast("Workspace unchanged", errText(e), "error"); }
 }
 
-// --- Command Palette Pickers & Sidebar Header Menu -----------------------------------------------
-
-export function askSaveWorkspace(): void {
-  pick({
-    placeholder: "Name this workspace layout (e.g. Chiral Anomaly Quad)…",
-    tag: "Save workspace",
-    icon: "panel-left",
-    items: async () => (await listWorkspaces()).map((n) => ({
-      value: n, title: `Overwrite “${n}”`, detail: "Update saved layout & sidebar state", icon: "check" as const, section: "Saved Workspaces",
-    })),
-    typed: (t) => (t.trim() ? `Save current layout as “${t.trim()}”` : null),
-    onpick: (v) => saveWorkspace(v),
-  });
-}
-
-function askRenameWorkspace(oldName: string): void {
-  pick({
-    placeholder: `New name for “${oldName}”…`, tag: "Rename workspace", icon: "edit", seed: oldName, items: [],
-    typed: (t) => { const c = cleanName(t); return c && c !== oldName ? `Rename “${oldName}” → “${c}”` : null; },
-    typedAs: { section: "Rename", icon: "edit" },
-    onpick: (v) => renameWorkspace(oldName, v),
-  });
-}
-
-export function askManageWorkspaces(): void {
-  pick({
-    placeholder: "Choose a 1-click preset or load / manage saved workspaces…", tag: "Workspaces", icon: "grid",
-    items: async () => {
-      const names = await listWorkspaces();
-      const presets = visiblePresets(Boolean(settings.config?.developer_mode));
-      return [
-        ...presets.map((p) => ({ value: `preset:${p.id}`, title: p.label, detail: p.detail, icon: p.icon, section: "1-Click Presets" })),
-        ...names.map((n) => ({ value: `load:${n}`, title: n, detail: workspaceState.active === n ? "Active · click to reload" : "Load saved workspace", icon: "panel-left" as const, section: "Saved Workspaces" })),
-        { value: "action:save", title: "Save current layout as workspace…", detail: "Persist multi-pane Dockview split & sidebar state", icon: "plus" as const, section: "Manage" },
-        ...names.flatMap((n) => [
-          { value: `update:${n}`, title: `Overwrite “${n}” with current layout`, icon: "check" as const, section: "Manage" },
-          { value: `rename:${n}`, title: `Rename “${n}”…`, icon: "edit" as const, section: "Manage" },
-          { value: `delete:${n}`, title: `Delete “${n}”`, icon: "trash" as const, section: "Manage" },
-        ]),
-      ];
-    },
-    onpick: (val) => {
-      if (val.startsWith("preset:")) return applyWorkspacePreset(val.slice(7) as WorkspacePresetId);
-      if (val === "action:save") return void askSaveWorkspace();
-      const idx = val.indexOf(":");
-      if (idx < 0) return;
-      const [op, name] = [val.slice(0, idx), val.slice(idx + 1)];
-      if (op === "load") return switchWorkspace(name);
-      if (op === "update") return updateWorkspace(name);
-      if (op === "rename") return void askRenameWorkspace(name);
-      if (op === "delete") return deleteWorkspace(name);
-    },
-  });
-}
-
-function openManageSubmenu(x: number, y: number, names: string[], onclose?: () => void): void {
-  const items: MenuItem[] = names.flatMap((n, i): MenuItem[] => [
-    ...(i > 0 ? ["sep" as const] : []),
-    { info: n, detail: workspaceState.active === n ? "Active workspace" : "Saved workspace", icon: "panel-left" },
-    { label: `Load “${n}”`, icon: "arrow-right", run: () => void switchWorkspace(n) },
-    { label: `Overwrite “${n}” with current layout`, icon: "check", run: () => void updateWorkspace(n) },
-    { label: `Rename “${n}”…`, icon: "edit", run: () => askRenameWorkspace(n) },
-    { label: `Delete “${n}”`, icon: "trash", danger: true, run: () => void deleteWorkspace(n) },
-  ]);
-  popMenu({ x, y, items }, onclose);
-}
-
-export async function openWorkspacesMenu(e: MouseEvent, onclose?: () => void): Promise<void> {
-  const target = e.currentTarget as HTMLElement | null;
-  const r = target ? target.getBoundingClientRect() : { left: e.clientX, bottom: e.clientY };
-  const x = r.left, y = r.bottom + 4;
-  const names = await listWorkspaces();
-  const presets = visiblePresets(Boolean(settings.config?.developer_mode));
-  const items: MenuItem[] = [
-    ...presets.map((p): MenuItem => ({ label: p.label, detail: p.detail, icon: p.icon, hint: keysOf(p.cmd), run: () => void applyWorkspacePreset(p.id) })),
-    { label: "Recovery Center…", icon: "clock", run: () => void import("./recovery-center").then(m => m.showRecovery()) },
-    "sep",
-    ...names.map((n): MenuItem => ({ label: n, detail: workspaceState.active === n ? "Active · click to reload" : "Saved workspace", icon: "panel-left", hint: keysOf(`workspace.${n}`), run: () => void switchWorkspace(n) })),
-    ...(names.length ? ["sep" as const] : []),
-    ...(workspaceState.active && names.includes(workspaceState.active)
-      ? [{ label: `Update “${workspaceState.active}”`, detail: "Overwrite with current layout", icon: "check" as const, run: () => void updateWorkspace(workspaceState.active) }] : []),
-    ...(names.length
-      ? [{ label: "Manage saved workspaces…", detail: "Overwrite, rename, or delete", icon: "sliders" as const, run: () => setTimeout(() => openManageSubmenu(x, y, names, onclose), 0) }] : []),
-    "sep",
-    { label: "Save current layout as workspace…", icon: "plus", hint: keysOf("ui.workspace.save"), run: () => askSaveWorkspace() },
-    { label: "Import or export…", icon: "arrow-down", run: () => { open({kind: "research", tool: "workspaces"}); } },
-  ];
-  popMenu({ x, y, items }, onclose);
+let showing = false;
+export async function showWorkspaces(create = false): Promise<void> {
+  if (showing) return;
+  showing = true;
+  try {
+    const {default: WorkspaceSwitcher} = await import("../components/WorkspaceSwitcher.svelte");
+    await new Promise<void>(resolve => {
+      const dialog = mount(WorkspaceSwitcher, {target: document.body, props: {create, onclose() {
+        void unmount(dialog);
+        resolve();
+      }}});
+    });
+  } catch (e) { toast("Could not open Workspaces", errText(e), "error"); }
+  finally { showing = false; }
 }
 
 const PREFIX = "workspace.";
 async function syncCommands(): Promise<void> {
-  const names = await listWorkspaces();
-  setCommands(PREFIX, names.map((n): Action => ({ id: `${PREFIX}${n}`, title: `Workspace: ${n}`, run: () => switchWorkspace(n) })));
+  try {
+    const names = await listWorkspaces();
+    setCommands(PREFIX, names.map((n): Action => ({ id: `${PREFIX}${n}`, title: `Workspace: ${n}`, run: () => switchWorkspace(n) })));
+  } catch (e) { console.warn("[kandinsky] could not refresh workspaces", e); }
 }
 
 export function initWorkspaces(): () => void {

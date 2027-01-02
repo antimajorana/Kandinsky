@@ -80,7 +80,7 @@
   <form class="new-row" onsubmit={create}>
     <header>
       <h2>New row</h2>
-      <p>{viewName} · The view fills in properties from its filters.</p>
+      <p>Creates a note for “{viewName}” using this view’s filters.</p>
     </header>
     <fieldset disabled={working !== null}>
       <label>Title<input bind:this={input} bind:value={title} placeholder="Untitled" spellcheck="false" /></label>

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import WorkspaceThemes from "./WorkspaceThemes.svelte";
   import { deviceChose, navigation, setCompactNavigation, setSinglePaneFocus } from "../../lib/device-look.svelte";
   import { inPhoneApp } from "../../lib/eink";
   import { oracleExplorer, setHidePlumbing } from "../../lib/oracle-explorer.svelte";
@@ -13,7 +12,6 @@
   const follows = $derived(valueOf("ui.theme") === "system" || (inPhoneApp() && !deviceChose("ui.theme")));
 </script>
 
-{#if !phone.on}<WorkspaceThemes />{/if}
 {#if !phone.on}
   <div class="row">
     <div>

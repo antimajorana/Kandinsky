@@ -202,8 +202,12 @@ test("closing during a code save preserves edits typed after that save", async (
     await expect(content).toBeHidden();
     await expect.poll(() => read(request, CODE_RECOVERY)).toBe("a = 1  # saved plus a newer draft\n");
 
+    // Closing also writes a checkpoint. Its response can arrive while the
+    // real save is still held, so wait for that file's own response as well.
+    const saved = page.waitForResponse(response => writes(CODE)(response.request()));
     const recoveryFinished = page.waitForResponse((response) => writes(CODE_RECOVERY)(response.request()) && response.ok());
     releaseSave();
+    expect((await saved).ok()).toBe(true);
     await recoveryFinished;
     expect(await read(request, CODE)).toBe("a = 1  # saved\n");
     expect(await read(request, CODE_RECOVERY)).toBe("a = 1  # saved plus a newer draft\n");
@@ -234,4 +238,112 @@ test("version restore rechecks the note after preview and requires a fresh compa
   await restore.click();
   await expect(modal).toBeHidden();
   expect(await read(request,NOTE)).toBe(INITIAL);
+});
+test("a stalled save has a recovery copy before it finishes and clears it on success", async ({page,request}) => {
+  let resume!: () => void;
+  const paused = new Promise<void>(resolve => { resume = resolve; });
+  let attempted = false;
+  await page.route("**/api/file", async route => {
+    const req = route.request();
+    if (req.method() === "PUT" && req.postDataJSON().path === NOTE) {
+      attempted = true;
+      await paused;
+    }
+    await route.continue();
+  });
+  const content = await openNote(page);
+  try {
+    await editDraft(page, content);
+    await expect.poll(() => read(request, RECOVERY), {timeout: 10000}).toContain(DRAFT_WORDS);
+    expect(attempted).toBe(true);
+    expect(await read(request, NOTE)).toBe(INITIAL);
+  } finally { resume(); }
+  await expect.poll(() => read(request, NOTE)).toContain(DRAFT_WORDS);
+  await expect.poll(() => read(request, RECOVERY)).toBe("");
+  await runCommand(page, "Recovery Center", "Recovery Center");
+  const dialog = page.getByRole("dialog", {name:"Recovery Center"});
+  await expect(dialog.getByRole("heading", {name:"Unsaved drafts"})).toBeVisible();
+  await expect(dialog.locator(".entry").filter({hasText: NOTE}).getByRole("button", {name:"Review"})).toHaveCount(0);
+});
+
+test("after a renderer crash a fresh window can restore the checkpoint of a stalled save", async ({page, browser, browserName, baseURL, request}) => {
+  test.skip(browserName !== "chromium", "Crash only the disposable Chromium renderer via CDP");
+  test.setTimeout(60_000);
+  const context = await browser.newContext({baseURL, storageState: await page.context().storageState()});
+  const draft = await context.newPage();
+  let writing = false;
+  try {
+    // Keep the main write in the renderer. There is deliberately no unload
+    // handler, normal close or successful save to rescue the text.
+    await draft.route("**/api/file", async route => {
+      const req = route.request();
+      if (req.method() === "PUT" && req.postDataJSON().path === NOTE) {
+        writing = true;
+        return;
+      }
+      await route.continue();
+    });
+    await editDraft(draft, await openNote(draft));
+    await expect.poll(() => read(request, RECOVERY), {timeout: 10000}).toContain(DRAFT_WORDS);
+    expect(writing).toBe(true);
+    const cdp = await context.newCDPSession(draft);
+    const crashed = draft.waitForEvent("crash");
+    void cdp.send("Page.crash").catch(() => {});
+    await crashed;
+  } finally { await context.close(); }
+  expect(await read(request, NOTE)).toBe(INITIAL);
+  const content = await openNote(page);
+  await page.getByTestId("editor-recovered").getByRole("button", {name: "Restore", exact:true}).click();
+  await expect(content).toContainText(DRAFT_WORDS);
+  await expect.poll(() => read(request, NOTE)).toContain(DRAFT_WORDS);
+});
+
+test("continuous typing checkpoints before the save debounce can fire", async ({page, request}) => {
+  const content = await openNote(page);
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 2000));
+  await content.getByText("Original paragraph.", {exact:true}).click();
+  await page.keyboard.press("i");
+  for (const word of ["One ", "long ", "line ", "of ", "typing "]) {
+    await page.keyboard.insertText(word);
+    await page.clock.fastForward(405);
+  }
+  await expect.poll(() => read(request, RECOVERY)).toContain("One long line of typing");
+  expect(await read(request, NOTE)).toBe(INITIAL);
+  await page.clock.fastForward(700);
+  await expect.poll(() => read(request, NOTE)).toContain("One long line of typing");
+  await expect.poll(() => read(request, RECOVERY)).toBe("");
+});
+test("closing behind two slow saves keeps the latest draft until the second write succeeds", async ({page,request}) => {
+  let first!: () => void, second!: () => void;
+  const waits = [new Promise<void>(resolve => { first = resolve; }), new Promise<void>(resolve => { second = resolve; })];
+  let attempts = 0;
+  let clearedEarly = false;
+  await page.route("**/api/file", async route => {
+    const req = route.request();
+    if (req.method() === "PUT") {
+      const {path,text} = req.postDataJSON();
+      if (path === NOTE) await waits[attempts++];
+      if (path === RECOVERY && !text) clearedEarly = true;
+    }
+    await route.continue();
+  });
+  const content = await openNote(page);
+  try {
+    await editDraft(page, content);
+    await expect.poll(() => attempts).toBe(1);
+    await page.keyboard.press("A");
+    await page.keyboard.insertText(" latest addition");
+    await page.keyboard.press("Escape");
+    await runCommand(page, "close tab", "Close tab");
+    await expect(content).toBeHidden();
+    await expect.poll(() => read(request, RECOVERY)).toContain("latest addition");
+    first();
+    await expect.poll(() => attempts).toBe(2);
+    expect(await read(request, NOTE)).toContain(DRAFT_WORDS);
+    expect(await read(request, RECOVERY)).toContain("latest addition");
+    expect(clearedEarly).toBe(false);
+  } finally { first(); second(); }
+  await expect.poll(() => read(request, NOTE)).toContain("latest addition");
+  await expect.poll(() => read(request, RECOVERY)).toBe("");
 });

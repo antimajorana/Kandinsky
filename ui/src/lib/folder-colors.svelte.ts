@@ -142,6 +142,9 @@ const noteIcons = new SvelteMap<string, string>(); // "" means checked & none
 const pendingIcons = new Map<string, symbol>();
 let refreshPending = $state(0);
 const ICON_LIMIT = 2048;
+// Leave connections available for opening and saving notes. The next
+// visible rows get a turn when a pending lookup updates the reactive cache.
+const ICON_READS = 3;
 const HEADER_BYTES = 16 * 1024;
 
 function cacheIcon(path: string, value: string) {
@@ -191,7 +194,7 @@ export function getNoteIcon(path: string, load = true, size?: number): string | 
   if (cached !== undefined) return cached || null;
   // An in-flight first read has no map entry to invalidate on a file change.
   void refreshPending;
-  if (load && !pendingIcons.has(np) && pendingIcons.size < 64) {
+  if (load && !pendingIcons.has(np) && pendingIcons.size < ICON_READS) {
     const token = Symbol();
     pendingIcons.set(np, token);
     void loadIcon(np, size).catch(() => "").then(icon => {

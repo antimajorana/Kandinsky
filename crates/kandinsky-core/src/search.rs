@@ -5,6 +5,7 @@ use crate::{files, Error, Result, Workspace};
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{sinks::UTF8, BinaryDetection, Searcher, SearcherBuilder};
 use std::path::Path;
+use std::sync::{atomic::{AtomicBool, Ordering}, Arc, LazyLock, Mutex};
 
 #[path = "search_trigram.rs"]
 mod trigram;
@@ -66,11 +67,12 @@ pub fn search_with(root: &Path, cfg: &Config, q: &str, o: Opts) -> SearchResults
 }
 
 /// The newest search of each lane (vault, asker): a search that is no longer the newest of its lane stops reading.
-static LANES: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<(std::path::PathBuf, String), u64>>> = std::sync::LazyLock::new(Default::default);
+type Lane = (std::path::PathBuf, String);
+static LANES: LazyLock<Mutex<std::collections::HashMap<Lane, Arc<AtomicBool>>>> = LazyLock::new(Default::default);
 
 /// A search's turn in its lane: [`Turn::stale`] once a newer search of the same lane started. No lane: never stale.
 pub struct Turn {
-    lane: Option<((std::path::PathBuf, String), u64)>,
+    lane: Option<(Lane, Arc<AtomicBool>)>,
 }
 
 impl Turn {
@@ -78,14 +80,26 @@ impl Turn {
         let lane = lane.filter(|l| !l.is_empty()).map(|l| {
             let key = (root.to_path_buf(), l.to_string());
             let mut lanes = LANES.lock().unwrap_or_else(|e| e.into_inner());
-            let n = lanes.entry(key.clone()).or_default();
-            *n += 1;
-            (key, *n)
+            let cancelled = Arc::new(AtomicBool::new(false));
+            if let Some(old) = lanes.insert(key.clone(), cancelled.clone()) {
+                old.store(true, Ordering::Relaxed);
+            }
+            (key, cancelled)
         });
         Turn { lane }
     }
     pub fn stale(&self) -> bool {
-        self.lane.as_ref().is_some_and(|(key, n)| LANES.lock().unwrap_or_else(|e| e.into_inner()).get(key) != Some(n))
+        self.lane.as_ref().is_some_and(|(_, cancelled)| cancelled.load(Ordering::Relaxed))
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        let Some((key, cancelled)) = &self.lane else { return };
+        let mut lanes = LANES.lock().unwrap_or_else(|e| e.into_inner());
+        if lanes.get(key).is_some_and(|current| Arc::ptr_eq(current, cancelled)) {
+            lanes.remove(key);
+        }
     }
 }
 
@@ -103,11 +117,13 @@ pub fn search_in_lane(root: &Path, cfg: &Config, q: &str, o: Opts, lane: Option<
     }
     // `key:value` lists the notes whose property holds the value, answered from the note index with no file read
     let index = crate::links::snapshot(root, cfg);
+    if stop() { return SearchResults::default(); }
     if let Some(files) = by_property(cfg, &index, q, o.agent) {
         return SearchResults { files, ..Default::default() };
     }
     // one walk for both the lines and the names; agent files stay in the walk so the trigram index keeps them for `o.agent`
     let walked = trigram::walk_vault(root, cfg);
+    if stop() { return SearchResults::default(); }
     crate::pdf_text::catch_up(root, cfg);
     if o.pdf {
         let mut out = SearchResults::default();
@@ -124,23 +140,33 @@ pub fn search_in_lane(root: &Path, cfg: &Config, q: &str, o: Opts, lane: Option<
     } else {
         match_names(root, cfg, &walked, q, o.agent, props)
     };
-    // trigram candidate filter (search_trigram.rs) + exact ripgrep verification of the files `o.within` reads, PDFs'
-    // text at the same time; then ranked
+    if stop() { return SearchResults::default(); }
+    // On a large vault the first answer needn't wait for indexing. Read only the requested files,
+    // then build the reusable index in the background once the user pauses typing.
+    let direct = trigram::scan_before_indexing(root, &walked);
     let (found, pdf) = std::thread::scope(|s| {
         let pdf = s.spawn(|| pdf_lines(root, cfg, q, o, &walked, &stop));
-        let candidates = trigram::vault_candidates(root, cfg, q, o, &walked, true).into_iter().filter(|(_, rel)| o.within.reads(rel));
-        (file_lines(q, o, candidates, false, &stop), pdf.join().unwrap_or_default())
+        let found = if direct {
+            file_lines(q, o, trigram::scan_candidates(cfg, o, &walked), true, &stop)
+        } else {
+            let candidates = trigram::vault_candidates(root, cfg, q, o, &walked, true).into_iter().filter(|(_, rel)| o.within.reads(rel));
+            file_lines(q, o, candidates, false, &stop)
+        };
+        (found, pdf.join().unwrap_or_default())
     });
-    let named: std::collections::HashSet<&str> = names.iter().map(String::as_str).collect();
-    let modified: std::collections::HashMap<&str, std::time::SystemTime> =
-        walked.iter().filter_map(|f| f.modified.map(|m| (f.rel.as_str(), m))).collect();
-    let incoming = index.incoming();
-    let mut ranked: Vec<(Rank, FileLines)> = found.into_iter().map(|f| (rank(&f, &named, &modified, incoming), f)).collect();
-    ranked.sort_by_key(|r| r.0);
+    if stop() { return SearchResults::default(); }
+    if direct { let _ = trigram::warm_vault(root, cfg); }
+    let mut ranked = found;
+    if ranked.len() > 1 {
+        let named = names.iter().map(String::as_str).collect();
+        let modified = walked.iter().filter_map(|f| f.modified.map(|m| (f.rel.as_str(), m))).collect();
+        let incoming = index.incoming();
+        ranked.sort_by_cached_key(|f| rank(f, &named, &modified, incoming));
+    }
     let mut out = SearchResults { files: Vec::new(), lines: Vec::new(), counts: Default::default() };
     // a hit in a hidden note is its thing's (a drawing's note text → the drawing; companion::thing_of), as the names are;
     // the notes' properties from the index (no note read for them; the watcher keeps it current without a walk)
-    for (_, f) in ranked.into_iter().take(MAX_FILES) {
+    for f in ranked.into_iter().take(MAX_FILES) {
         let path = crate::companion::thing_in(root, &f.rel, props).filter(|t| !t.ends_with(".md")).unwrap_or(f.rel);
         *out.counts.entry(path.clone()).or_default() += f.count as u32;
         out.lines.extend(f.lines.into_iter().map(|l| LineHit { path: path.clone(), ..l }));
@@ -166,7 +192,7 @@ fn rank(
 ) -> Rank {
     let mtime = modified.get(f.rel.as_str()).copied().unwrap_or(std::time::UNIX_EPOCH);
     let linked = incoming.get(&f.rel).copied().unwrap_or(0);
-    (!named.contains(f.rel.as_str()), !f.titled, !f.rel.ends_with(".md"), std::cmp::Reverse(f.count), std::cmp::Reverse(linked), std::cmp::Reverse(mtime))
+    (!named.contains(f.rel.as_str()), !f.titled, !Within::Notes.reads(&f.rel), std::cmp::Reverse(f.count), std::cmp::Reverse(linked), std::cmp::Reverse(mtime))
 }
 
 /// Only the names [`search_with`] would list, without reading a file: what the Search pane shows at once, while the
@@ -358,48 +384,54 @@ struct FileLines {
 }
 
 /// ripgrep's searcher over these files (absolute, relative), every file read, in the files' order. The files are read
-/// on several threads (a vault holds thousands; one thread took seconds); `sniff` first leaves out what is not worth
-/// reading ([`worth_reading`]). `stop` true: the search was superseded, the files left are not read.
-fn file_lines(q: &str, o: Opts, files: impl Iterator<Item = (std::path::PathBuf, String)>, sniff: bool, stop: &(dyn Fn() -> bool + Sync)) -> Vec<FileLines> {
+/// on several threads. A direct scan applies the index's text and quality checks during the same read.
+/// `stop` true: the search was superseded, the files left are not read.
+fn file_lines(q: &str, o: Opts, files: impl Iterator<Item = (std::path::PathBuf, String)>, direct: bool, stop: &(dyn Fn() -> bool + Sync)) -> Vec<FileLines> {
     use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
     let Ok(m) = grep_matcher(q, o) else { return Vec::new() }; // a regex being typed
-    let files: Vec<_> = files.collect();
+    let files: Vec<_> = files.take_while(|_| !stop()).collect();
+    if files.is_empty() || stop() { return Vec::new(); }
     let next = AtomicUsize::new(0);
     let per_file = std::sync::Mutex::new(Vec::<(usize, FileLines)>::new());
-    let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 8);
+    let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 8).min(files.len());
     let (next, per_file, files) = (&next, &per_file, &files);
     std::thread::scope(|s| {
         for _ in 0..workers {
             let m = m.clone();
             s.spawn(move || {
                 let mut searcher = searcher();
+                let mut buf = Vec::new();
                 loop {
                     let i = next.fetch_add(1, Relaxed);
                     let Some((abs, rel)) = files.get(i) else { break };
-                    if i % 64 == 0 && stop() {
+                    if stop() {
                         break; // superseded: a newer search of the same lane runs
                     }
-                    if sniff && !sniffed(abs, rel) {
-                        continue;
+                    let note = Within::Notes.reads(rel);
+                    if direct || note {
+                        if !trigram::read_small_text(abs, &mut buf).unwrap_or(false) { continue; }
+                        if direct && !worth_reading_head(&buf[..buf.len().min(4096)], rel) { continue; }
                     }
-                    let mut f = FileLines { rel: rel.clone(), count: 0, titled: false, lines: Vec::new() };
-                    // a note is searched as its words (its HTML blanked, lines kept: search_text.rs); other files as they are
-                    let note = rel.rsplit_once('.').is_some_and(|(_, e)| e.eq_ignore_ascii_case("md")).then(|| std::fs::read_to_string(abs).ok()).flatten();
+                    let mut f = FileLines { rel: String::new(), count: 0, titled: false, lines: Vec::new() };
                     let sink = UTF8(|n, line| {
                         if let Some(text) = shown_line(line) {
                             f.count += 1;
-                            f.titled |= rel.ends_with(".md") && is_title(&text); // a `#` in code is a comment
+                            f.titled |= note && is_title(&text); // a `#` in code is a comment
                             if f.lines.len() < LINES_PER_FILE {
                                 f.lines.push(LineHit { path: rel.clone(), line: n as u32, text });
                             }
                         }
                         Ok(f.count < MAX_COUNT)
                     });
-                    let _ = match &note {
-                        Some(text) => searcher.search_slice(&m, crate::search_text::searchable(text).as_bytes(), sink),
-                        None => searcher.search_path(&m, abs, sink),
+                    let _ = if direct || note {
+                        // A note is searched as its words (HTML blanked, lines kept). Other files are searched as written.
+                        let shown = if note { std::str::from_utf8(&buf).ok().map(crate::search_text::searchable) } else { None };
+                        searcher.search_slice(&m, shown.as_ref().map_or(buf.as_slice(), |text| text.as_bytes()), sink)
+                    } else {
+                        searcher.search_path(&m, abs, sink)
                     };
                     if f.count > 0 {
+                        f.rel = rel.clone();
                         per_file.lock().unwrap_or_else(|e| e.into_inner()).push((i, f));
                     }
                 }
@@ -419,11 +451,14 @@ fn is_title(line: &str) -> bool {
 
 /// Each file's [`worth_reading`] verdict, kept while its size and modified time stay the same: a vault's thousands of
 /// binaries (archives, pictures, a run's outputs) are not opened again by every search.
+#[cfg(test)]
 type Sniffs = std::collections::HashMap<std::path::PathBuf, (u64, std::time::SystemTime, bool)>;
+#[cfg(test)]
 static SNIFFED: std::sync::LazyLock<std::sync::Mutex<Sniffs>> =
     std::sync::LazyLock::new(Default::default);
 
 /// [`worth_reading`], remembered in [`SNIFFED`]; a file that cannot be read is not worth it (and not remembered).
+#[cfg(test)]
 fn sniffed(abs: &Path, rel: &str) -> bool {
     let Ok(meta) = std::fs::metadata(abs) else { return false };
     let stamp = (meta.len(), meta.modified().unwrap_or(std::time::UNIX_EPOCH));
@@ -441,8 +476,9 @@ fn sniffed(abs: &Path, rel: &str) -> bool {
 /// binary (a NUL: pictures, PDFs, archives), not an SVG picture, and — unless a note — not a table of numbers (a run's
 /// `.tsv`, a data dump), whose words are only a header: under one character in twenty is in a word of four or more
 /// letters (so `1.5e-3`, `nan`, `inf` do not count as words). Markdown notes short-circuit before opening the file.
+#[cfg(test)]
 fn worth_reading(abs: &Path, rel: &str) -> bool {
-    if rel.ends_with(".md") {
+    if Within::Notes.reads(rel) {
         return true;
     }
     use std::io::Read;
@@ -459,7 +495,7 @@ fn worth_reading(abs: &Path, rel: &str) -> bool {
 }
 
 pub(super) fn worth_reading_head(head: &[u8], rel: &str) -> bool {
-    if rel.ends_with(".md") {
+    if Within::Notes.reads(rel) {
         return true;
     }
     if head.contains(&0) {
@@ -579,7 +615,7 @@ pub fn replace(ws: &Workspace, q: &str, o: Opts, with: &str, only: Option<&[Stri
         if n == 0 {
             continue;
         }
-        files::write_text(ws, &FileWrite { path: path.to_string(), text, base_mtime: Some(doc.mtime), only_new: false, apply_here: false })?;
+        files::write_text_checked(ws, &FileWrite { path: path.to_string(), text, base_mtime: Some(doc.mtime), only_new: false, apply_here: false }, Some(&doc.text))?;
         res.replacements += n as u32;
         res.files.push(path.to_string());
     }
@@ -1070,6 +1106,69 @@ mod tests {
     }
 
     #[test]
+    fn large_vault_direct_scan_matches_background_index() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        let cfg = Config::default();
+        std::fs::create_dir_all(root.join("docs/memory")).unwrap();
+        for n in 0..trigram::DEFER_AT {
+            std::fs::write(root.join(format!("data-{n}.txt")), "plain text").unwrap();
+        }
+        std::fs::write(root.join("note.md"), "<div title='needle'>hidden</div>\nneedle &amp; thread\n").unwrap();
+        std::fs::write(root.join("upper.MD"), "<svg></svg>\nneedle").unwrap();
+        std::fs::write(root.join("docs/memory/agent.md"), "needle").unwrap();
+        std::fs::write(root.join("log.txt"), "needle").unwrap();
+        std::fs::write(root.join("image.svg"), "<svg>needle</svg>").unwrap();
+        std::fs::write(root.join("binary.md"), format!("needle\n{}\0", "x".repeat(5000))).unwrap();
+        let walked = trigram::walk_vault(root, &cfg);
+        assert!(trigram::scan_before_indexing(root, &walked));
+        let cases = [Opts::default(), Opts { agent: true, ..Default::default() }, Opts { within: Within::Everything, ..Default::default() }];
+        let hits = |lines: Vec<LineHit>| {
+            let mut rows: Vec<_> = lines.into_iter().map(|h| (h.path, h.line, h.text)).collect();
+            rows.sort();
+            rows
+        };
+        let direct = cases.map(|o| {
+            let files = trigram::scan_candidates(&cfg, o, &walked);
+            hits(file_lines("needle", o, files, true, &|| false).into_iter().flat_map(|f| f.lines).collect())
+        });
+        assert_eq!(direct[0], [("note.md".into(), 2, "needle & thread".into()), ("upper.MD".into(), 2, "needle".into())]);
+        assert_eq!(direct[1].len(), 3);
+        assert_eq!(direct[2].len(), 3);
+        assert!(trigram::scan_before_indexing(root, &walked));
+        trigram::warm_vault(root, &cfg).unwrap().join().unwrap();
+        assert!(!trigram::scan_before_indexing(root, &walked));
+        for (o, expected) in cases.into_iter().zip(direct) {
+            assert_eq!(hits(rg_lines(root, &cfg, "needle", o)), expected);
+        }
+    }
+
+    #[test]
+    fn unavailable_search_cache_lock_preserves_results_and_edits() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        let cfg = Config::default();
+        // A directory in the lock's place fails on every platform, including as an administrator.
+        std::fs::create_dir_all(root.join(".kandinsky/cache/search.idx.lock")).unwrap();
+        let settled = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+        for n in 0..trigram::DEFER_AT {
+            std::fs::File::create(root.join(format!("data-{n}.txt"))).unwrap().set_modified(settled).unwrap();
+        }
+        let path = root.join("note.md");
+        std::fs::write(&path, "needle").unwrap();
+        std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_modified(settled).unwrap();
+        let walked = trigram::walk_vault(root, &cfg);
+        assert!(trigram::scan_before_indexing(root, &walked));
+        trigram::warm_vault(root, &cfg).unwrap().join().unwrap();
+        assert!(!trigram::scan_before_indexing(root, &walked), "reuse the memory index without a disk cache");
+        assert_eq!(rg_lines(root, &cfg, "needle", Opts::default()).len(), 1);
+        std::fs::write(&path, "thread").unwrap();
+        assert!(rg_lines(root, &cfg, "needle", Opts::default()).is_empty());
+        assert_eq!(rg_lines(root, &cfg, "thread", Opts::default()).len(), 1);
+        assert!(!root.join(".kandinsky/cache/search.idx").exists());
+    }
+
+    #[test]
     fn trigram_immediate_single_file_edit_freshness() {
         let d = tempfile::tempdir().unwrap();
         let r = d.path();
@@ -1140,6 +1239,7 @@ mod tests {
     fn worth_reading_fast_path_skips_opening_markdown_notes() {
         let d = tempfile::tempdir().unwrap();
         assert!(worth_reading(&d.path().join("missing.md"), "missing.md"));
+        assert!(worth_reading(&d.path().join("missing.Md"), "missing.Md"));
         assert!(!worth_reading(&d.path().join("missing.py"), "missing.py"));
     }
 
@@ -1199,6 +1299,13 @@ mod tests {
         let second = Turn::take(root, Some("pane-1"));
         assert!(first.stale() && !second.stale(), "the older one stops");
         assert!(!other.stale() && !none.stale());
+        drop(first);
+        let third = Turn::take(root, Some("pane-1"));
+        assert!(second.stale(), "dropping an older turn must leave the active lane registered");
+        drop(third);
+        assert!(second.stale(), "a finished successor must not re-enable a cancelled scan");
+        drop(other);
+        assert!(!LANES.lock().unwrap().keys().any(|(path, _)| path == root));
     }
 
 }

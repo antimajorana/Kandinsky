@@ -12,7 +12,8 @@
   import { open } from "../../lib/dock";
   import { BUILTINS } from "../../lib/builtin-plugins";
   import { openSettingsAt } from "../../lib/settings-nav.svelte";
-  import { plugins, pluginOn, pluginBlocked, pluginSpec, loadPlugins } from "../../lib/plugins.svelte";
+  import { plugins, pluginOn, pluginBlocked, pluginSpec, loadPlugins, pluginUiPaused } from "../../lib/plugins.svelte";
+  import { reloadPluginMode } from "../../lib/ui-reload";
   import { changedSettings, confirmPluginPermissions, hasSensitivePermissions, installFrom, installPlugin, isOff, mayOf, partsOf, removePlugin, switchPlugin, updatePlugin } from "../../lib/plugin-manage";
   import { settings } from "../../lib/settings.svelte";
   import { toast } from "../../lib/state.svelte";
@@ -214,6 +215,9 @@
   {#if tab === "installed"}
     <div class="group-head">
       <h3>Installed &amp; Core Plugins</h3>
+      <button class="btn small" type="button" aria-haspopup="dialog" onclick={() => void reloadPluginMode(!pluginUiPaused)}>
+        {pluginUiPaused ? "Resume UI plugins…" : "Pause UI plugins…"}
+      </button>
       <button class="btn small" disabled={checking || !plugins.loaded} onclick={checkHelpers}>{checking ? "Checking…" : "Check health"}</button>
       {#if devMode}
         <span class="group-acts">
@@ -271,7 +275,7 @@
             {/if}
           </div>
           <span class="acts">
-            {#if pluginOn(p) && p.view}<button class="icon-btn" title="Open" aria-label="Open {p.title}" onclick={() => open(pluginSpec(p))}><Icon name="panel-right" size={13} /></button>{/if}
+            {#if !pluginUiPaused && pluginOn(p) && p.view}<button class="icon-btn" title="Open" aria-label="Open {p.title}" onclick={() => open(pluginSpec(p))}><Icon name="panel-right" size={13} /></button>{/if}
             {#if p.fields.length}<button class="btn small" aria-label="Settings of {p.title}" onclick={() => void openPluginSettings(p.id)}>Settings…</button>{/if}
             {#if p.from}<button class="icon-btn" title="Update from {p.from}" aria-label="Update {p.title}" onclick={() => void updatePlugin(p).then(refreshCatalog)}><Icon name="refresh" size={13} /></button>{/if}
             {#if devMode && p.fields.length}<button class="icon-btn" title="Its settings file (.kandinsky/plugin-settings/{p.id}.toml)" aria-label="Edit {p.title} settings file" onclick={() => void openPluginSettingsText(p)}><Icon name="file-text" size={13} /></button>{/if}
@@ -423,7 +427,7 @@
           </div>
           <span class="acts">
             {#if inst}
-              {#if pluginOn(inst) && inst.view}<button class="icon-btn" title="Open" aria-label="Open {inst.title}" onclick={() => open(pluginSpec(inst))}><Icon name="panel-right" size={13} /></button>{/if}
+              {#if !pluginUiPaused && pluginOn(inst) && inst.view}<button class="icon-btn" title="Open" aria-label="Open {inst.title}" onclick={() => open(pluginSpec(inst))}><Icon name="panel-right" size={13} /></button>{/if}
               <button class="btn small" onclick={() => void openPluginSettings(inst.id)}>Settings…</button>
             {:else}
               <button class="btn small accent-btn" disabled={!!busyIds[a.id]} onclick={() => void enableByTargetId(a.id)}>

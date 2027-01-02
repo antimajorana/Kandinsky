@@ -209,7 +209,7 @@
   {:else if view && view.kind === "cards"}
     <BaseCards {view} />
   {:else if view && view.kind === "calendar" && (!embedded || width === 0 || width >= 420)}
-    <BaseCalendar {view} onwrite={(p, k, v) => void write(p, k, v)} onnew={startNewRow} />
+    <BaseCalendar {view} onwrite={(p, k, v) => void write(p, k, v)} />
   {:else if view && view.kind === "timeline"}
     <BaseTimeline {view} props={fields} onedit={(e) => void editView(e)} onwrite={(p, k, v) => void write(p, k, v)} />
   {:else if view && (view.kind === "list" || view.kind === "calendar" || narrow)}

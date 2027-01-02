@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dragRow } from "../../lib/explorer/drag";
   // A Bases table view, as Obsidian's: a header to drag (reorder), to stretch by its edge (the width is saved as the
   // view's `columnSize`) and to click for its menu (sort, rename, hide); cells edited in place — a click on a property
   // cell opens its editor (CellEditor.svelte), a checkbox toggles at once, a note's name opens it. Every change is
@@ -639,6 +640,10 @@
             {@const rule = rules.get(col.id)}
             <td class:first={col.id === "file.name"} class:editable={!!kind} class:bool={kind === "bool"} class:num={(c.t === "num" || fmt === "percent" || fmt === "currency") && fmt !== "progress"} class:progress={fmt === "progress"} class:editing={isEditing(r, i)}
               role="gridcell" tabindex={tabCell.path === r.path && tabCell.column === col.id ? 0 : -1}
+              draggable={col.id === "file.name" && c.t === "link" ? true : undefined}
+              ondragstart={(e) => {
+                if (e.dataTransfer && col.id === "file.name" && c.t === "link") dragRow(e.dataTransfer, { vault: true, path: r.path });
+              }}
               aria-label={kind ? `${col.label} of ${r.path}` : undefined}
               aria-selected={hasSelection(r.path, i)} aria-readonly={!kind}
               class:cursor={cursor?.path === r.path && cursor.column === col.id}
@@ -650,7 +655,8 @@
               {#if isEditing(r, i) && kind}
                 <CellEditor {kind} fromPath={r.path} column={col} value={r.values[i]} label={col.label} oncommit={(v) => onwrite(r.path, col.key!, v)} onclose={closeEditor} />
               {:else if col.id === "file.name" && c.t === "link"}
-                <span class="name" style:padding-left={l.depth ? `${l.depth * 18}px` : undefined}>
+                <span class="name" style:padding-left={l.depth ? `${l.depth * 18}px` : undefined}
+                  title="Drag to a note to link this file. Shift drops the path.">
                   {#if l.childCount > 0}
                     <button type="button" class="tree-caret" aria-label="Toggle sub-items" onclick={(e) => { e.stopPropagation(); toggleParentRow(r.path); }}>
                       {collapsedParents.has(r.path) ? "▸" : "▾"}
@@ -674,7 +680,7 @@
       {/each}
       {#if last < lines.length}<tr class="pad" aria-hidden="true"><td colspan={view.columns.length + 1} style:height="{(lines.length - last) * win.rowH}px"></td></tr>{/if}
       {#if !view.rows.length}
-        <tr class="empty-row"><td class="empty" colspan={view.columns.length + 1}>No notes match this view. Change its filters, or add a note with “New”.</td></tr>
+        <tr class="empty-row"><td class="empty" colspan={view.columns.length + 1}>No notes match this view. Add a row or adjust the filters.</td></tr>
       {/if}
     </tbody>
     <tfoot>

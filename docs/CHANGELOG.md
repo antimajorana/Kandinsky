@@ -6,7 +6,22 @@ and versions follow [Semantic Versioning](https://semver.org/) once 1.0 is out.
 Kandinsky is based on Atlas by Alneb (github.com/Alneb/atlas). The sections from 0.4.2 down are
 upstream Atlas releases and keep the names that release used.
 
-## [Unreleased]
+## [1.3.0] - 2027-01-01
+
+Kandinsky 1.3 lets you save your own workspaces. Arrange your tabs, splits and sidebar, then press **Ctrl+Alt+W** and **Enter**. You can type a name before you save. Existing personal layouts remain available. The built-in workspace presets and their commands have been removed.
+
+- **Workspaces** — Reopen, rename and update saved layouts from a single list. Undo an update or a deletion. Imported layouts and appearance themes remain available.
+- **Writing** — Reopen an unchanged note at your selection. Drop a file or a table row into a note to add a link. Hold Shift to insert the path.
+- **Settings** — Find modified options by typing **modified** in Settings. Reset one option and undo it without replacing a later change.
+- **Files and Bases** — Preview bulk moves, undo a note rename or move, recover files from the app’s Trash and check for competing changes during bulk edits.
+- **Design** — Home has fewer repeated labels. Folio has clearer typography. Recovery Center keeps earlier layouts folded until needed.
+- **Recovery** — Create and verify a ZIP of saved files outside a desktop vault. Choose daily backups for that device if you want them. The editor also keeps a draft during sustained typing and slow saves.
+- **Search** — Open a matching note before the search index finishes building. Retry failed searches and cancel an active search by clearing the query.
+- **Startup** — Calendar reminders respect your preferences from the first scan. The file tree limits concurrent icon reads, and pasted or saved searches start immediately.
+- **Home and Files** — Start a note from the sidebar, see each task once on the default Home page and check it off in Focus. In Bases, **Add row** creates a record.
+- **Accessibility** — Navigate menus, dialogs, toolbars and theme choices with the keyboard. Focus returns to the control that opened a dialog.
+- **Troubleshooting** — Pause plugin interfaces in one window without changing which plugins are enabled. Background helpers continue to run.
+- **Windows** — Installation checks now cover upgrades and rollbacks from versions 1.0, 1.1 and 1.2, plus extraction and reopening of a test backup.
 
 ## [1.2.0] - 2027-01-01
 

@@ -1,7 +1,10 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import Dialog from "./Dialog.svelte";
-  import { api } from "../lib/api";
+  import { api, apiBase } from "../lib/api";
+  import { desktopApp } from "../lib/web-links";
+  import { guest } from "../lib/guest.svelte";
+  import Backups from "./Backups.svelte";
   import { context } from "../lib/context.svelte";
   import { recentFiles } from "../lib/recent";
   import { isNote, resolveInVault } from "../lib/paths";
@@ -20,6 +23,8 @@
   let files = $state.raw<Awaited<ReturnType<typeof drafts>>>([]);
   let layouts = $state.raw<Awaited<ReturnType<typeof snapshots>>>([]);
   let draft = $state.raw<{path:string; text:string}>();
+  let preview = $state<HTMLTextAreaElement>();
+  let reviewButton: HTMLButtonElement | undefined;
   let error = $state(""), busy = $state(false), loading = $state(true);
   let query = $state(""), finding = $state(false), lookupError = $state("");
   let matches = $state.raw<string[]>([]);
@@ -77,7 +82,19 @@
     try { await fn(); } catch(e) { error = errText(e); }
     finally { busy = false; }
   }
-  const browse = (path:string) => run(async () => { draft = {path, text:(await api.file(recoveryPath(path))).text}; });
+  const browse = (path:string, button: HTMLButtonElement) => run(async () => {
+    const text = (await api.file(recoveryPath(path))).text;
+    reviewButton = button;
+    draft = {path, text};
+    await tick();
+    preview?.focus();
+  });
+  async function back() {
+    draft = undefined;
+    error = "";
+    await tick();
+    reviewButton?.focus();
+  }
   const save = () => run(async () => {
     if (!draft) return;
     const dest = await saveDraftCopy(draft.path, draft.text);
@@ -88,84 +105,125 @@
 </script>
 
 <Dialog center label="Recovery Center" onclose={() => { if (!busy) onclose(); }}>
-  <section>
+  <section class="dialog">
     <header>
       <h2>Recovery Center</h2>
       <button class="btn btn-ghost" disabled={busy} onclick={onclose}>Close</button>
     </header>
-    {#if error}<div role="alert">{error} <button class="btn" disabled={busy} onclick={load}>Refresh</button></div>{/if}
-    {#if loading}<p role="status">Looking for recovery copies…</p>
-    {:else if draft}
-      <h3>{draft.path}</h3>
-      <textarea aria-label="Draft preview" readonly value={draft.text}></textarea>
-      <p>Save a new file in Recovered. Both the original and the draft stay in place.</p>
-      <footer>
-        <button class="btn" disabled={busy} onclick={() => { draft = undefined; error = ""; }}>Back</button>
-        <button class="btn" disabled={busy} onclick={() => run(async () => {
-          await navigator.clipboard.writeText(draft!.text);
-          toast("Draft copied");
-        })}>Copy text</button>
-        <button class="btn primary" disabled={busy} onclick={save}>Save a copy</button>
-      </footer>
-    {:else}
-      <h3>Unsaved drafts</h3>
-      {#each files as file}
-        <div class="entry">
-          <div>{file.path}{#if file.time}<small>{new Date(file.time).toLocaleString()}</small>{/if}</div>
-          <button class="btn" disabled={busy} onclick={() => browse(file.path)}>Review</button>
-        </div>
-      {:else}{#if !error}
-        <p>No unsaved drafts.</p>{/if}
-      {/each}
-      <h3>File versions</h3>
-      <p>Compare a saved version with the file on disk. For a deleted note, enter its previous path.</p>
-      <input type="search" bind:value={query} aria-label="Find file versions" placeholder="Find a note or page…" />
-      {#each candidates as path (path)}
-        <button type="button" class="file" disabled={busy} onclick={() => history(path)}>
-          <span>{path}</span><span>Versions</span>
-        </button>
-      {/each}
-      {#if finding}
-        <small role="status">Finding files…</small>
-      {:else if exactPath}
-        <button type="button" class="file" disabled={busy} onclick={() => history(exactPath)}>
-          <span>{exactPath}</span><span>Check history</span>
-        </button>
-      {:else if query.trim() && !candidates.length && !lookupError}
-        <small role="status">No matching notes or pages.</small>
-      {/if}
-      {#if lookupError}<small role="alert">{lookupError}</small>{/if}
-      <h3>Earlier layouts</h3>
-      <p>Restore tabs, groups and splits. Your files stay as they are. Terminal and plugin tabs are excluded.</p>
-      {#each layouts as item}
-        <div class="entry">
-          <div>{new Date(item.record.updatedAt).toLocaleString()} · {item.count} {item.count === 1 ? "tab" : "tabs"}
-            <small>{item.paths.slice(0,3).join(" · ")}{item.paths.length>3 ? " …" : ""}</small>
+    <div class="body scroll">
+      {#if error}<div role="alert">{error} <button class="btn" disabled={busy} onclick={load}>Refresh</button></div>{/if}
+      {#if loading}<p role="status">Looking for recovery copies…</p>
+      {:else}
+        {#if draft}
+          <h3>{draft.path}</h3>
+          <textarea aria-label="Draft preview" bind:this={preview} readonly value={draft.text}></textarea>
+          <p>Save a new file in Recovered. Both the original and the draft stay in place.</p>
+          <footer>
+            <button class="btn" disabled={busy} onclick={back}>Back</button>
+            <button class="btn" disabled={busy} onclick={() => run(async () => {
+              await navigator.clipboard.writeText(draft!.text);
+              toast("Draft copied");
+            })}>Copy text</button>
+            <button class="btn primary" disabled={busy} onclick={save}>Save a copy</button>
+          </footer>
+        {/if}
+        <!-- Preserve the disclosure states and the reviewed row while previewing a draft. -->
+        <div hidden={!!draft}>
+          <div class="drafts">
+            <h3>Unsaved drafts</h3>
+            {#if !error || files.length}<small>{files.length || "None"}</small>{/if}
           </div>
-          <button class="btn" disabled={busy} onclick={() => run(async () => { await restoreSnapshot(item.record); onclose(); })}>Restore layout</button>
+          {#each files as file (file.path)}
+            <div class="entry">
+              <div>{file.path}{#if file.time}<small>{new Date(file.time).toLocaleString()}</small>{/if}</div>
+              <button class="btn btn-ghost" disabled={busy} onclick={(e) => browse(file.path, e.currentTarget)}>Review</button>
+            </div>
+          {/each}
+          <h3 class="versions">File versions</h3>
+          <p>Find a note or page to compare versions. For a deleted file, use its previous path.</p>
+          <input type="search" bind:value={query} aria-label="Find file versions" placeholder="Find a note or page…" />
+          {#each candidates as path (path)}
+            <button type="button" class="file" disabled={busy} onclick={() => history(path)}>
+              <span>{path}</span><span>Versions</span>
+            </button>
+          {/each}
+          {#if finding}
+            <small role="status">Finding files…</small>
+          {:else if exactPath}
+            <button type="button" class="file" disabled={busy} onclick={() => history(exactPath)}>
+              <span>{exactPath}</span><span>Check history</span>
+            </button>
+          {:else if query.trim() && !candidates.length && !lookupError}
+            <small role="status">No matching notes or pages.</small>
+          {/if}
+          {#if lookupError}<small role="alert">{lookupError}</small>{/if}
+          {#if desktopApp && !guest.info && !/^(?:https?:|\/remote\/)/.test(apiBase())}
+            <Backups />
+          {/if}
+          <details>
+            <summary>Earlier layouts{#if layouts.length}<span>{layouts.length}</span>{/if}</summary>
+            {#if layouts.length}
+              <p>Restore tabs, groups and splits. Files stay unchanged. Terminal and plugin tabs are excluded.</p>
+            {/if}
+            {#each layouts as item}
+              <div class="entry">
+                <div>{new Date(item.record.updatedAt).toLocaleString()} · {item.count} {item.count === 1 ? "tab" : "tabs"}
+                  <small>{item.paths.slice(0,3).join(" · ")}{item.paths.length>3 ? " …" : ""}</small>
+                </div>
+                <button class="btn btn-ghost" disabled={busy} onclick={() => run(async () => { await restoreSnapshot(item.record); onclose(); })}>Restore layout</button>
+              </div>
+            {:else}
+              {#if !error}
+                <p>{settings.config?.ui.restore_layout === false ? "Enable layout restoration to keep automatic snapshots." : "Your previous layouts will appear here as you open and close files."}</p>
+              {/if}
+            {/each}
+          </details>
         </div>
-      {:else}{#if !error}
-        <p>{settings.config?.ui.restore_layout === false ? "Enable layout restoration to keep automatic snapshots." : "Your previous layouts will appear here as you open and close files."}</p>{/if}
-      {/each}
-    {/if}
+      {/if}
+    </div>
   </section>
 </Dialog>
 
 <style>
-  section { width:min(580px, 100%); max-height:80dvh; padding:20px; overflow:auto; background:var(--bg-elev); color:var(--text); border-radius:var(--radius-xl); }
-  input { width:100%; margin:8px 0; border-radius:var(--radius); background:var(--bg); border:1px solid var(--border-strong); color:var(--text); padding:7px 10px; }
-  .file { display:flex; text-align:left; gap:12px; align-items:center; justify-content:space-between; width:100%; padding:8px; border-radius:var(--radius); font-size:13px; }
-  .file:hover { background:var(--bg-hover); }
-  .file span:first-child { overflow-wrap:anywhere; }
+  section {
+    display:flex; flex-direction:column; width:min(560px, 100%); max-height:min(85dvh, 760px);
+    background:var(--bg-elev); color:var(--text); border:1px solid var(--border);
+    border-radius:var(--radius-lg); box-shadow:var(--shadow-pop); overflow:hidden;
+    font-size:calc(13px * var(--ui-scale, 1));
+  }
+  .body { padding:0 20px 10px; overflow:auto; overscroll-behavior:contain; }
+  input, textarea { font:inherit; width:100%; margin:6px 0; border-radius:var(--radius); background:var(--bg); border:1px solid var(--border-strong); color:var(--text); padding:8px 10px; }
+  .file { display:flex; text-align:start; gap:12px; align-items:center; justify-content:space-between; width:100%; padding:8px; border-radius:var(--radius); }
+  .file:hover, .file:focus-visible { background:var(--bg-hover); }
+  .file span:first-child { overflow-wrap:anywhere; min-width:0; }
   .file span:last-child { color:var(--accent-strong); flex-shrink:0; }
-  header, footer, .entry { display:flex; gap:10px; align-items:center; justify-content:space-between; }
-  footer { justify-content:flex-end; flex-wrap:wrap; }
+  header, footer, .drafts, .entry { display:flex; gap:10px; align-items:center; justify-content:space-between; }
+  header { padding:14px 20px 10px; }
+  .drafts { padding:8px 0; }
+  .versions { border-top:1px solid var(--border); padding-top:14px; }
+  footer { justify-content:flex-end; flex-wrap:wrap; margin:14px 0 6px; }
   .entry { padding:10px 0; border-top:1px solid var(--border); }
-  .entry > div, h3 { overflow-wrap:anywhere; }
-  button { flex-shrink:0; }
-  h2 { font-size:19px; margin:0; }
-  h3 { font-size:14px; margin:22px 0 8px; }
-  p, small { display:block; font-size:13px; color:var(--text-muted); line-height:1.55; }
-  textarea { font:inherit; width:100%; min-height:32dvh; padding:10px; resize:vertical; }
+  .entry > div, h2, h3 { min-width:0; overflow-wrap:anywhere; }
+  button { flex-shrink:0; max-width:100%; }
+  h2 { font-size:1.42em; letter-spacing:-.02em; margin:0; color:var(--heading); }
+  h3 { font-size:1.04em; font-weight:600; margin:0; color:var(--heading); }
+  p, small { display:block; font-size:1em; color:var(--text-muted); line-height:1.5; }
+  p { margin:5px 0; }
+  textarea { min-height:32dvh; resize:vertical; }
+  section :global(details) { border-top:1px solid var(--border); margin-top:10px; }
+  section :global(details + details) { margin-top:0; }
+  section :global(details[open]) { padding-bottom:12px; }
+  section :global(summary) { cursor:pointer; padding:12px 0; font-weight:600; color:var(--heading); }
+  section :global(summary:hover) { color:var(--accent-strong); }
+  summary span { color:var(--text-muted); font-weight:400; margin-inline-start:8px; }
   [role="alert"] { color:var(--red); }
+  @media (max-width:480px) {
+    section { max-height:calc(100dvh - 26px); }
+    header { padding:10px 14px; }
+    .body { padding:0 14px 8px; }
+    .file, .entry { flex-wrap:wrap; }
+  }
+  @media (any-pointer:coarse) {
+    .file, input { min-height:44px; }
+  }
 </style>

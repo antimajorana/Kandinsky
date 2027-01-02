@@ -52,7 +52,10 @@ test("Git: after a discard (or its cancel) the focus is back in the list", async
     const discard = pane.getByRole("button", { name: `Discard changes to ${C}`, exact: true });
     await discard.focus();
     await page.keyboard.press("Enter");
-    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toHaveAccessibleDescription(/new files go to the Trash/);
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(discard).toBeFocused();
 
     await page.keyboard.press("Enter");

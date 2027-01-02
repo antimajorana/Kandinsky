@@ -4,7 +4,7 @@
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import Dialog from "./Dialog.svelte";
   import Icon from "./Icon.svelte";
-  import { api } from "../lib/api";
+  import { api, ApiError } from "../lib/api";
   import { open, openPath } from "../lib/dock";
   import { fileIcon } from "../lib/panes";
   import { toast } from "../lib/state.svelte";
@@ -16,6 +16,7 @@
 
   let roots = $state<TreeEntry[]>([]);
   let loading = $state(true);
+  let loadError = $state("");
   let query = $state("");
   let busyPath = $state<string | null>(null);
   const expanded = new SvelteSet<string>();
@@ -29,18 +30,25 @@
 
   async function loadTrash(): Promise<void> {
     loading = true;
+    loadError = "";
+    subEntries.clear();
     try {
-      const hasTrash = await api.exists(TRASH_DIR).catch(() => false);
+      const hasTrash = await api.exists(TRASH_DIR);
       if (!hasTrash) {
         roots = [];
-        subEntries.clear();
+        expanded.clear();
         return;
       }
-      roots = await api.tree(TRASH_DIR, true).catch(() => []);
+      roots = (await api.tree(TRASH_DIR, true)).sort((a,b) => b.name.localeCompare(a.name, undefined, { numeric: true }));
       for (const dir of [...expanded]) {
-        const kids = await api.tree(dir, true).catch(() => []);
-        subEntries.set(dir, kids);
+        try { subEntries.set(dir, await api.tree(dir, true)); }
+        catch (e) {
+          if (e instanceof ApiError && e.status === 404) expanded.delete(dir);
+          else throw e;
+        }
       }
+    } catch (e) {
+      loadError = errText(e);
     } finally {
       loading = false;
     }
@@ -53,9 +61,19 @@
     }
     expanded.add(entry.path);
     if (!subEntries.has(entry.path)) {
-      const kids = await api.tree(entry.path, true).catch(() => []);
-      subEntries.set(entry.path, kids);
+      try { subEntries.set(entry.path, await api.tree(entry.path, true)); }
+      catch (e) {
+        expanded.delete(entry.path);
+        toast("Could not load folder", errText(e), "error");
+      }
     }
+  }
+
+  function bucketName(name: string) {
+    const parts = /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)(?:-\d+)?$/.exec(name);
+    if (!parts) return name;
+    return new Date(+parts[1], +parts[2] - 1, +parts[3], +parts[4], +parts[5], +parts[6])
+      .toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
   }
 
   const rows = $derived.by((): FlatTrashRow[] => {
@@ -77,7 +95,7 @@
   });
 
   async function pickFreeTarget(entry: TreeEntry, base: string): Promise<string> {
-    if (!(await api.exists(base).catch(() => false))) return base;
+    if (!(await api.exists(base))) return base;
     const slash = base.lastIndexOf("/");
     const dot = base.lastIndexOf(".");
     const hasExt = entry.kind !== "dir" && dot > slash + 1;
@@ -85,7 +103,7 @@
     const ext = hasExt ? base.slice(dot) : "";
     for (let n = 1; n < 100; n++) {
       const candidate = n === 1 ? `${stem} (restored)${ext}` : `${stem} (restored ${n})${ext}`;
-      if (!(await api.exists(candidate).catch(() => false))) return candidate;
+      if (!(await api.exists(candidate))) return candidate;
     }
     return `${stem}-${Date.now()}${ext}`;
   }
@@ -115,8 +133,7 @@
     <header class="trash-head">
       <div class="trash-title">
         <Icon name="trash" size={16} />
-        <span>Trash</span>
-        {#if roots.length > 0}<span class="count">{roots.length}</span>{/if}
+        <span>Vault Trash</span>
       </div>
       <div class="trash-head-actions">
         {#if roots.length > 0}
@@ -130,31 +147,36 @@
       </div>
     </header>
 
-    {#if roots.length > 3}
+    {#if roots.length > 3 || query}
       <div class="trash-search">
         <Icon name="search" size={14} />
-        <input type="search" placeholder="Filter trashed notes…" aria-label="Filter trashed items" bind:value={query} />
+        <input type="search" placeholder="Filter visible items…" aria-label="Filter visible items" bind:value={query} />
       </div>
     {/if}
 
     <div class="trash-body">
       {#if loading}
-        <p class="empty-msg">Loading trash…</p>
+        <p class="empty-msg">Loading Trash…</p>
+      {:else if loadError}
+        <div class="empty-msg" role="alert">
+          <p>Could not load Trash. {loadError}</p>
+          <button type="button" class="ghost-btn" onclick={loadTrash}>Retry</button>
+        </div>
       {:else if roots.length === 0}
-        <p class="empty-msg">Trash is empty — deleted notes appear here (.kandinsky/trash/)</p>
+        <p class="empty-msg">Vault Trash is empty. Earlier deletions may be in your system Trash.</p>
       {:else if rows.length === 0}
-        <p class="empty-msg">No trashed items match “{query}”.</p>
+        <p class="empty-msg">No visible items match “{query}”. Clear the filter and expand more folders.</p>
       {:else}
         <ul class="trash-list">
           {#each rows as { entry, depth, originalPath } (entry.path)}
             <li class="trash-row" style:padding-left="{12 + depth * 16}px">
               {#if entry.kind === "dir"}
-                <button type="button" class="item-main dir-btn" onclick={() => void toggleDir(entry)} title={entry.path}>
+                <button type="button" class="item-main dir-btn" aria-expanded={expanded.has(entry.path)} onclick={() => void toggleDir(entry)} title={entry.path}>
                   <span class="chev" class:open={expanded.has(entry.path)}><Icon name="chevron" size={12} /></span>
                   <Icon name={expanded.has(entry.path) ? "folder-open" : "folder"} size={15} />
                   <span class="item-meta">
-                    <span class="item-name">{entry.name}</span>
-                    <span class="item-path">{entry.path}</span>
+                    <span class="item-name">{depth ? entry.name : bucketName(entry.name)}</span>
+                    {#if originalPath && originalPath !== entry.name}<span class="item-path">{originalPath}</span>{/if}
                   </span>
                 </button>
               {:else}
@@ -162,7 +184,7 @@
                   <Icon name={fileIcon(entry.path)} size={15} />
                   <span class="item-meta">
                     <span class="item-name">{entry.name}</span>
-                    <span class="item-path">{entry.path}</span>
+                    {#if originalPath && originalPath !== entry.name}<span class="item-path">{originalPath}</span>{/if}
                   </span>
                 </div>
               {/if}
@@ -171,7 +193,7 @@
                   <button type="button" class="act-btn" onclick={() => { openPath(entry.path); onclose(); }}>Open</button>
                 {/if}
                 {#if originalPath}
-                  <button type="button" class="act-btn restore" disabled={busyPath === entry.path} onclick={() => void restore(entry, originalPath)}>
+                  <button type="button" class="act-btn restore" disabled={busyPath !== null} onclick={() => void restore(entry, originalPath)}>
                     {busyPath === entry.path ? "Restoring…" : "Restore"}
                   </button>
                 {/if}
@@ -188,7 +210,6 @@
   .trash-modal { width: min(560px, 94vw); max-height: 72vh; display: flex; flex-direction: column; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow-pop); overflow: hidden; }
   .trash-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--border); }
   .trash-title { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: calc(14px * var(--ui-scale, 1)); color: var(--heading); }
-  .count { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: var(--bg-hover); color: var(--text-muted); }
   .trash-head-actions { display: inline-flex; align-items: center; gap: 6px; }
   .ghost-btn { font-size: 12px; color: var(--text-muted); padding: 4px 8px; border-radius: 5px; border: 1px solid var(--border); }
   .ghost-btn:hover { background: var(--bg-hover); color: var(--text); }

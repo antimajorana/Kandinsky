@@ -28,6 +28,7 @@ lopdf = { version = "0.46", default-features = false }
 pdf_oxide = "0.3.78"
 thiserror = "2"
 walkdir = "2"
+tempfile = "3"
 base64 = "0.22"
 mime_guess = "2"
 notify = "8"
@@ -111,7 +112,6 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage
 windows = { version = "0.62", features = ["Foundation", "Data_Xml_Dom", "UI_Notifications"] }
 
 [dev-dependencies]
-tempfile = "3"
 # a folder's time set in tests: std opens no folder for writing on Windows
 filetime = "0.2"
 sevenz-rust2 = { version = "0.24", default-features = false, features = ["compress", "util"] } # a .cb7 made in a test

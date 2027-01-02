@@ -7,6 +7,7 @@
   import { fileIcon } from "../lib/panes";
   import { below, popMenu, type MenuItem } from "../lib/menu";
   import { app } from "../lib/state.svelte";
+  import { settings } from "../lib/settings.svelte";
   import { isNotionShell } from "../lib/shell-mode.svelte";
   import { tabs, toggleSidebar } from "../lib/tabs.svelte";
   import Icon from "./Icon.svelte";
@@ -48,6 +49,9 @@
   const workspace = $derived(app.workspace?.name ?? "Workspace");
   const pathSegments = $derived(path.split("/"));
   const folders = $derived(path.startsWith(".kandinsky/") ? [] : pathSegments.slice(0, -1));
+  // Home can be a page or a Markdown note, including one in a subfolder.
+  const atHome = $derived(path === (settings.config?.home ?? "Home.page"));
+  const hasParent = $derived(showLocation && (!atHome || folders.length > 0));
   const location = $derived(folders.at(-1) ?? workspace);
   const parentLabel = $derived(folders.length ? `Show ${folders.join("/")} in the explorer` : `Open ${workspace} home`);
 
@@ -64,7 +68,7 @@
     const trigger = e.currentTarget as HTMLButtonElement;
     const items: MenuItem[] = [
       { info: title, detail: editedLabel || undefined },
-      { label: `Open ${workspace} home`, icon: "home", run: () => void openHome() },
+      ...(!atHome && folders.length ? [{ label: `Open ${workspace} home`, icon: "home" as const, run: () => void openHome() }] : []),
       ...folders.slice(0, -1).map((label, index): MenuItem => ({
         label: `Show ${label} in the explorer`,
         detail: folders.slice(0, index + 1).join("/"),
@@ -82,14 +86,17 @@
 <header class="topbar kandinsky-pane-topbar" aria-label={ariaLabel}>
   <div class="location">
     {#if isNotionShell() && tabs.sidebar.collapsed}
-      <button type="button" class="control expand" onclick={toggleSidebar} title="Expand sidebar (Super+S)" aria-label="Expand sidebar">
+      <button type="button" class="control expand" onclick={toggleSidebar} title={tipFor("Expand sidebar", "ui.sidebar")} aria-label="Expand sidebar">
         <Icon name="panel-left" size={15} />
       </button>
     {/if}
     {#if history.back}
       <button type="button" class="control back" title={tipFor("Back", "ui.back")} aria-label="Go back" onclick={() => navigate(-1)}><Icon name="arrow-left" size={16} /></button>
     {/if}
-    {#if showLocation}
+    {#if history.forward && !hasParent}
+      <button type="button" class="control forward" title={tipFor("Forward", "ui.forward")} aria-label="Go forward" onclick={() => navigate(1)}><Icon name="arrow-right" size={16} /></button>
+    {/if}
+    {#if hasParent}
       <button type="button" class="control trail" title={parentLabel} aria-label={parentLabel} onclick={openParent}>
         <Icon name={folders.length ? "folder" : "home"} size={14} />
         <span dir="auto">{location}</span>
@@ -108,11 +115,11 @@
   <div class="top-actions">
     {#if actions}{@render actions()}{/if}
     {#if onContents}
-      <button type="button" class="control" aria-label="Contents of {title}" title="Contents" aria-haspopup="menu" onclick={onContents}>
+      <button type="button" class="control secondary" aria-label="Contents of {title}" title="Contents" aria-haspopup="menu" onclick={onContents}>
         <Icon name="contents" size={16} />
       </button>
     {/if}
-    <button type="button" class="control focus" title={tipFor("Focus", "ui.zen")} aria-label="Focus (Zen mode)" onclick={() => void setZenMode(true)}>
+    <button type="button" class="control secondary focus" title={tipFor("Focus", "ui.zen")} aria-label="Focus (Zen mode)" onclick={() => void setZenMode(true)}>
       <Icon name="maximize" size={15} /> <span>Focus</span>
     </button>
     {#if onMore}
@@ -130,21 +137,36 @@
   }
   .location, .top-actions { display: flex; align-items: center; gap: 3px; }
   .location { min-width: 0; }
-  .top-actions { flex: none; margin-inline-start: auto; }
+  .top-actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; margin-inline-start: auto; }
   .control {
     display: inline-flex; align-items: center; justify-content: center; gap: 5px;
     min-width: 28px; min-height: 28px; flex: none; padding: 0 5px; border-radius: var(--radius-sm);
     color: var(--text-muted); font: inherit;
   }
-  .control:hover { background: var(--bg-hover); color: var(--heading); }
+  .control:hover, .control:focus-visible { background: var(--bg-hover); color: var(--heading); }
   .control:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .control :global(.icon) { flex: none; }
   .trail { flex: 0 1 auto; max-width: 25ch; }
-  .details { min-width: 22px; }
+  .details { min-width: 24px; }
   .doc-crumb { display: inline-flex; align-items: center; gap: 5px; min-width: 0; color: var(--heading); font-weight: 550; }
   .doc-crumb > span, .trail > span { overflow: hidden; text-overflow: ellipsis; }
   @container (max-width: 480px) {
     .focus > span, .trail > span { display: none; }
+    .location, .top-actions { gap: 1px; }
+    .location { flex-wrap: wrap; }
+    .top-actions { max-width: 100%; }
+  }
+  /* Keep the actions menu and warnings in view. Reserve the other buttons' space
+     so revealing them by keyboard or pointer never shifts a click target. */
+  @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) and (forced-colors: none) {
+    :global(html:not(.phone):not([data-contrast="high"])) .topbar:not(:hover):not(:focus-within) .secondary { opacity: 0; }
+  }
+  @media (prefers-reduced-motion: no-preference) and (hover: hover) {
+    .control { transition: background-color .12s, color .12s, opacity .1s; }
+    .topbar:focus-within .control { transition: none; }
+  }
+  @media (any-pointer: coarse) {
+    .control { min-width: 40px; min-height: 44px; }
   }
   :global(html.phone) .topbar { min-height: 46px; padding: 0 6px; overflow-x: auto; }
   :global(html.phone) .topbar :global(button) { min-width: 40px; min-height: 44px; }

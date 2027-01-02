@@ -135,9 +135,12 @@ test("50k synthetic entries: startup, navigation, search and tree scrolling", as
   expect(scroll.maxRows).toBeLessThan(150); // a viewport and its overscan, even with 50,000 files
   expect(scroll.reused).toBeGreaterThan(120); // large jumps recycle buttons instead of remounting every row
 
+  const searchStart = await page.evaluate(() => performance.now());
   await page.keyboard.press("Control+Shift+F");
   const search = page.locator(".search-pane");
-  await expect(search).toBeVisible();
+  // Loading the search bundle under 4x throttling is separate from typing
+  // a query. Measure both, with the same deadline as opening the editor.
+  await expect(search).toBeVisible({ timeout: 60_000 });
   const beforeSearch = await page.evaluate(() => performance.now());
   await search.getByLabel("Search", { exact: true }).fill("record-00001");
   await expect(search.locator(".file-hit").filter({ hasText: "record-00001" }).first()).toBeVisible({ timeout: 60_000 });
@@ -146,9 +149,15 @@ test("50k synthetic entries: startup, navigation, search and tree scrolling", as
   await expect(search.locator(".suggestion.sel")).toHaveAttribute("data-path", path(49_999), {timeout: 60_000});
   console.log(`[perf] ${browserName} synthetic 50k (API fixture; ${cdp ? "CPU 4×" : "unthrottled"}; single run): ` +
     `Home ${startup.toFixed(0)} ms (JS heap ${startupHeap ?? "unavailable"} MiB); keyboard open ${open.toFixed(0)} ms; switch ${switching.toFixed(0)} ms; ` +
-    `search UI ${searchTime.toFixed(0)} ms; 120 scroll frames ${scroll.elapsed.toFixed(0)} ms, ` +
+    `open search ${(beforeSearch - searchStart).toFixed(0)} ms; search UI ${searchTime.toFixed(0)} ms; 120 scroll frames ${scroll.elapsed.toFixed(0)} ms, ` +
     `${scroll.longFrames} gaps >50 ms (worst ${scroll.worst.toFixed(0)} ms), max ${scroll.maxRows} tree rows, ${scroll.reused} reused`);
   await cdp?.detach();
+  const ms = (value: number) => Number(value.toFixed(1));
+  console.log("[perf] synthetic 50k vs targets", JSON.stringify({
+    openMs: {measured:ms(open), target:100},
+    switchMs: {measured:ms(switching), target:50},
+    scrollingFps: {measured:ms(120000 / scroll.elapsed), target:60},
+  }));
 });
 
 // Opt in locally with both KANDINSKY_PERF and KANDINSKY_SOAK_MINUTES.

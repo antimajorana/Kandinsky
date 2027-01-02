@@ -43,7 +43,7 @@ test("the theme gallery keeps readable contrast and respects device-only appeara
   page.on("request", r => { if (r.method() === "PUT" && r.url().endsWith("/api/config")) writes.push(r.url()); });
   await appearance(page);
   const root = page.locator("html");
-  const group = page.getByRole("group", { name: "Theme presets" });
+  const group = page.getByRole("group", { name: "Colour presets" });
   for (const [name, theme, palette] of [
     ["Light", "light", "plain"], ["Dark", "dark", "plain"], ["Warm paper", "light", "ink"],
     ["System", "light", "plain"], ["Monochrome", "light", "graphite"],
@@ -91,8 +91,12 @@ test("settings search finds device controls, handles synonyms and offers a way b
   const search = page.getByRole("textbox", { name: "Search settings" });
   const theme = page.locator('[id="ui.theme"]');
   await expect(theme).toBeHidden();
-  await expect(page.getByRole("group", { name: "Theme presets" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Colour presets" })).toBeVisible();
   await expect(page.getByRole("switch", { name: "Follow the system’s theme" })).toHaveCount(0);
+  await search.fill("workspace layout");
+  await page.locator(".hit .feat").filter({ hasText: "Workspace layout" }).press("Enter");
+  await expect(page.getByRole("group", { name: "Workspace layout" }).getByRole("radio", { checked: true })).toBeFocused();
+  await expect(page.getByTestId("settings-advanced")).toHaveJSProperty("open", false);
   await search.fill("dark mode");
   await expect(theme).toHaveCount(1);
   await search.fill("compact sidebar");

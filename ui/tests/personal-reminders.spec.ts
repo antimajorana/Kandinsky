@@ -4,6 +4,25 @@ import { runCommand } from "./open";
 
 const now = new Date(2026, 6, 1, 10, 0);
 
+test("calendar reminder opt-out is respected before the first search", async ({page}) => {
+  const requests: string[] = [];
+  page.on("request", r => {
+    const url = new URL(r.url());
+    if (url.pathname === "/api/search" && url.searchParams.get("lane") === "reminders") requests.push(url.pathname);
+  });
+  await page.route("**/api/config", async route => {
+    const res = await route.fetch();
+    const data = await res.json();
+    data.config.notifications.calendar_reminders = false;
+    await route.fulfill({ response:res, json:data });
+  });
+  await page.clock.install({time:now});
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  await page.clock.fastForward(61_000);
+  expect(requests).toEqual([]);
+});
+
 async function openReminders(page: Page) {
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();

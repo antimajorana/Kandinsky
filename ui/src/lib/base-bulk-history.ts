@@ -31,16 +31,16 @@ function validBatches(batches: Batch[]) {
   return Array.isArray(batches) && batches.every(b => b && typeof b.id === "string" && Array.isArray(b.rows) && b.rows.every(validRevision) &&
     new Set(b.rows.map(r => r.path)).size === b.rows.length);
 }
-async function read(base: string): Promise<{ history: History; mtime?: number }> {
+async function read(base: string): Promise<{ history: History; mtime?: number; tag?: string }> {
   if (!pathIs(base, ".base")) throw Error("A vault Base file is required for bulk edit history.");
   const path = cachePath(base);
   try {
-    const file = await api.file(path);
+    const file = await api.editorFile(path);
     const history: History = JSON.parse(file.text);
     if (history?.version !== 1 || !validBatches(history.undo) || !validBatches(history.redo)) {
       throw Error("The Base’s bulk edit history could not be read.");
     }
-    return { history, mtime: file.mtime };
+    return { history, mtime: file.mtime, tag: file.tag };
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return { history: blank() };
     throw e;
@@ -68,15 +68,22 @@ function encode(history: History, protect: string): string {
   return text;
 }
 
+// The disk clock can give two revisions the same timestamp. Ask the core to
+// compare the exact version we inspected at the point of every write.
+function saveChecked(path: string, text: string, mtime: number, tag?: string) {
+  if (!tag) throw Error("Could not verify the current version. Reopen this vault and try again.");
+  return api.putFile(path, text, mtime, false, false, false, { ifMatch: tag, onTag: () => {} });
+}
+
 // Other Base tabs and windows can share this cache. Replay a mutation on the latest copy after a cache conflict.
 async function amend(base: string, id: string, edit: (h: History) => void): Promise<void> {
   const path = cachePath(base);
   for (let attempt = 0; attempt < 5; attempt++) {
-    const { history, mtime } = await read(base);
+    const { history, mtime, tag } = await read(base);
     edit(history);
     const text = encode(history, id);
     try {
-      const saved = mtime === undefined ? await api.createFile(path, text) : await api.putFile(path, text, mtime);
+      const saved = mtime === undefined ? await api.createFile(path, text) : await saveChecked(path, text, mtime, tag);
       if (saved.written) return;
     } catch (e) { if (!(e instanceof ApiError) || e.status !== 409) throw e; }
   }
@@ -101,13 +108,13 @@ function dirty(path: string) {
 class RevisionChanged extends Error {}
 
 async function write(row: Revision, current: string, mtime: number, next: string, conflict: string): Promise<number> {
-  const file = await api.file(row.path).catch((e: unknown) => {
+  const file = await api.editorFile(row.path).catch((e: unknown) => {
     if (e instanceof ApiError && e.status === 404) throw new RevisionChanged("The note was moved or deleted.");
     throw e;
   });
   if (file.path !== row.path || file.mtime !== mtime || file.text !== current) throw new RevisionChanged(conflict);
   if (dirty(row.path)) throw Error("The note has unsaved changes in an editor.");
-  const saved = await api.putFile(row.path, next, file.mtime);
+  const saved = await saveChecked(row.path, next, file.mtime, file.tag);
   if (!saved.written) throw Error("Could not save this note.");
   const check = await api.file(row.path);
   if (check.path !== row.path || check.mtime !== saved.mtime || check.text !== next) {

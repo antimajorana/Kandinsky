@@ -8,6 +8,8 @@ export interface EditorHandle {
   insertBlock(text: string): void;
   /** Save now if dirty (a search's replace, which works on the files on disk). */
   flush(): Promise<void>;
+  /** Disk version displayed by this editor. Other panes can check it before moving the note to Trash. */
+  savedRevision(): string;
   /** The tab goes away (closed, the window closing or reloading, another workspace): a note is saved; a code
    *  file that saves only by Ctrl+S keeps its unsaved text in its recovery copy instead. */
   park(): Promise<void>;
@@ -68,6 +70,7 @@ export const lastEditorId = (): string | null => (lastEditor && editors.has(last
 const captureBoxes = new Set<HTMLElement>();
 export const capture = {
   add(box: HTMLElement): () => void { captureBoxes.add(box); return () => captureBoxes.delete(box); },
+  hasDraft: () => [...captureBoxes].some(b => b instanceof HTMLTextAreaElement && b.value.trim().length > 0),
   /** Focuses the most recent box that is on screen (not in a hidden tab or an inert preview); false: none. */
   focus(): boolean {
     const shown = [...captureBoxes].filter((b) => b.isConnected && b.getClientRects().length > 0 && !b.closest("[inert]"));

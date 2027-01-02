@@ -7,6 +7,7 @@
   import { errText } from "../lib/text";
   import { onMount, untrack } from "svelte";
   import { api } from "../lib/api";
+  import { notifyTrashed, trashForUndo } from "../lib/trash";
   import { onFilesAddedOrRemoved } from "../lib/vault";
   import { app } from "../lib/state.svelte";
   import { toggleShowAll, treeView } from "../lib/tree-view.svelte";
@@ -22,7 +23,7 @@
   import InputDialog from "../components/InputDialog.svelte";
   import { open, openPath } from "../lib/dock";
   import { materialsPane } from "../lib/materials";
-  import { movedTabs } from "../lib/gone-files";
+  import { moveTo } from "../lib/rename-file";
   import { openWith } from "../lib/actions";
   import { toast } from "../lib/state.svelte";
   import Icon from "../components/Icon.svelte";
@@ -45,19 +46,15 @@
   function newFile(dir: string) {
     dialog = { title: dir ? `New file in ${dir}/` : "New file", hint: "No extension → a note (.md)", ok: "Create", submit: async (name) => {
       const path = join(dir, /\.[a-z0-9]+$/i.test(name) ? name : `${name}.md`);
-      const exists = await api.file(path).then(() => true, () => false);
-      if (exists) { toast("Could not create the file", "Something with that name already exists.", "error"); return; }
-      try { await api.putFile(path, ""); openPath(path); } catch (e) { fail("Could not create the file")(e); }
+      try {
+        const { written } = await api.createFile(path, "");
+        if (written) openPath(path);
+        else toast("Could not create the file", "Something with that name already exists.", "error");
+      } catch (e) { fail("Could not create the file")(e); }
     } };
   }
   function newFolder(dir: string) {
     dialog = { title: dir ? `New folder in ${dir}/` : "New folder", ok: "Create", submit: (name) => void api.mkdir(join(dir, name)).catch(fail("Could not create the folder")) };
-  }
-  /** Move or rename; the tabs that showed it follow to the new place (the old ones close: gone-files.ts). */
-  async function moveTo(from: string, to: string): Promise<void> {
-    const follow = movedTabs(from, to);
-    await api.move(from, to);
-    for (const p of follow) openPath(p);
   }
   // the row a dialog was about: the keyboard goes back to it when the dialog closes (its new name after a rename)
   let tree = $state<ReturnType<typeof FileTree>>();
@@ -72,8 +69,8 @@
     } };
   }
   function remove(path: string) {
-    dialog = { title: `Move “${path}” to the Trash?`, confirm: "Move to Trash", hint: "Recoverable from the Trash.", submit: async () => {
-      try { const r = await api.trash(path); toast("Moved to " + r.to, path); } catch (e) { fail("Could not delete")(e); }
+    dialog = { title: `Move “${path}” to the Trash?`, confirm: "Move to Trash", hint: "Restore it later from Vault Trash.", submit: async () => {
+      try { notifyTrashed([await trashForUndo(path)]); } catch (e) { fail("Could not delete")(e); }
     } };
   }
   function onContext(e: MouseEvent) {

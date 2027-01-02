@@ -10,8 +10,8 @@
   // A `.page` file (docs/guides/PAGES.md): rows and columns of blocks. The file is the source — "Arrange"
   // reshapes it by hand (drag, add, resize, remove; each gesture is one write of the file) and
   // "Edit as text" opens the same YAML in the editor. Saving either way redraws the page at once.
-  import { onMount } from "svelte";
-  import { SvelteSet } from "svelte/reactivity";
+  import { onMount, tick } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
   import defaultHome from "../../../crates/kandinsky-core/src/home-default.page?raw";
   import legacyHome from "../../../crates/kandinsky-core/src/home-legacy.page?raw";
   import type { Document } from "yaml";
@@ -38,7 +38,7 @@
   import { pluginMenu } from "../lib/plugin-menus";
   import Icon from "../components/Icon.svelte";
   import { openPageHistory } from "../lib/page-history.svelte";
-  import { trashUndo } from "../lib/trash";
+  import { notifyTrashed, trashForUndo } from "../lib/trash";
 
   let { spec, panel }: PaneProps<"page"> = $props();
   // svelte-ignore state_referenced_locally -- a pane's spec is fixed for its lifetime
@@ -59,7 +59,8 @@
   let newPropKey = $state("");
   let newPropVal = $state("");
   let pickerDrop = $state<((b: PageBlock) => void) | null>(null);
-  const viewedRows = new SvelteSet<PageRow>();
+  // Absent rows have never been opened. Keep mounted blocks when a row closes.
+  const viewedRows = new SvelteMap<PageRow, boolean>();
 
   const normalizeLines = (src: string) => src.replaceAll("\r\n", "\n").replace(/\n$/, "");
   const stockHome = normalizeLines(legacyHome);
@@ -296,8 +297,14 @@
   const pageTitle = $derived(page.title || shownName(path));
   // Pair the stock date block with the editable title. Custom rows and layout editing keep file order.
   const homeStyle = $derived(page.rows[0]?.columns[0]?.[0]?.type === "greeting" && page.rows[0].columns[0][0].options.home === true);
+  // Share the visible Focus card with Home's task list only at render time.
+  // Moving or removing a block must never leave a filter in the user's file.
+  const focusVisible = $derived(page.rows.some(row => (!row.collapsed || viewedRows.get(row))
+    && row.columns.some(col => col.some(b => b.type === "focus" && b.options.home === true))));
+  const renderedSrc = (b: PageBlock) => blockSrc(b.type === "tasks" && b.options.home === true
+    ? { ...b, options: { ...b.options, focusVisible } } : b);
   const dayHeader = $derived.by(() => {
-    if (arranging || editingTitle || showPageProps || (!homeStyle && pageTitle !== "Today")) return -1;
+    if (arranging || showPageProps || (!homeStyle && pageTitle !== "Today")) return -1;
     const single = (i: number, type: string) => {
       const row = page.rows[i]?.columns;
       return row?.length === 1 && row[0].length === 1 && row[0][0].type === type && !row[0][0].title;
@@ -405,8 +412,10 @@
 
   async function trashThisPage(): Promise<void> {
     try {
-      const res = await api.trash(path);
-      toast("Moved to Trash", `${shownPath(path)} → ${res.to}`, "info", 7000, trashUndo(res, () => openPath(path)));
+      const current = await api.editorFile(path);
+      if (current.text !== text || current.mtime !== mtime) throw Error("The page changed. Review it before moving it to Trash.");
+      const res = await trashForUndo(path, current.tag);
+      notifyTrashed([res], () => openPath(path));
       await closePanel(panel);
     } catch (e) {
       toast(`Could not move ${shownPath(path)} to Trash`, errText(e), "error");
@@ -470,6 +479,7 @@
 {/snippet}
 
 {#snippet block(b: PageBlock)}
+  {@const src = renderedSrc(b)}
   <div class="pb" class:card={carded(b)} class:moving={dragging === b.id} data-block={b.type}>
     {#if arranging}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -479,7 +489,7 @@
       </div>
     {/if}
     {#if b.title && !arranging}<h2>{b.title}</h2>{/if}
-    {#key blockSrc(b)}<div class="content" inert={arranging} use:draw={blockSrc(b)}></div>{/key}
+    {#key src}<div class="content" inert={arranging} use:draw={src}></div>{/key}
   </div>
 {/snippet}
 
@@ -514,12 +524,17 @@
     onMore={openPageActions}
   >
     {#snippet actions()}
+      {#if !error && page.rows.length && (homeStyle ? arranging : !arranging)}
+        <button type="button" class="tool" aria-label="Add block" onclick={() => openVisualPicker((b) => insertRow(page, page.rows.length, b))} title="Add a dashboard block"><Icon name="plus" size={13} /><span>Add block</span></button>
+      {/if}
       {#if arranging}
-        <button type="button" class="tool" onclick={undoLast} disabled={!undo.length} title="Undo the last change (Ctrl+Z)"><Icon name="undo" size={13} /> Undo</button>
-        <button type="button" class="tool primary" onclick={() => (arranging = false)} title="Finish arranging (Esc)"><Icon name="check" size={13} /> Done</button>
-      {:else}
-        <button type="button" class="tool" onclick={() => openVisualPicker((b) => insertRow(page, page.rows.length, b))} title="Add a dashboard block"><Icon name="plus" size={13} /> Add block</button>
-        <button type="button" class="tool" onclick={() => (arranging = true)} title="Rearrange blocks and columns"><Icon name="sliders" size={13} /> Layout</button>
+        <button type="button" class="tool" aria-label="Undo" onclick={undoLast} disabled={!undo.length} title="Undo the last change (Ctrl+Z)"><Icon name="undo" size={13} /><span>Undo</span></button>
+      {/if}
+      {#if arranging || (!error && page.rows.length)}
+        <button type="button" class="tool" class:primary={arranging} onclick={() => (arranging = !arranging)}
+          title={arranging ? "Finish arranging (Esc)" : "Add or rearrange blocks and columns"}>
+          <Icon name={arranging ? "check" : "sliders"} size={13} /> {arranging ? "Done" : "Layout"}
+        </button>
       {/if}
     {/snippet}
   </PaneTopbar>
@@ -553,12 +568,16 @@
               aria-label="Page title" onblur={commitTitleEdit}
               onkeydown={(e) => {
                 e.stopPropagation();
-                if (e.key === "Enter") { e.preventDefault(); commitTitleEdit(); }
-                else if (e.key === "Escape") { e.preventDefault(); editingTitle = false; }
+                if (e.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
+                e.preventDefault();
+                if (e.key === "Enter") commitTitleEdit();
+                else editingTitle = false;
+                void tick().then(() => pageRootEl?.querySelector<HTMLButtonElement>(".page-title button")?.focus({preventScroll:true}));
               }} />
           {:else}
-            <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
-            <h1 class="page-title" dir="auto" title="Click to rename page title" onclick={startTitleEdit}>{pageTitle}</h1>
+            <h1 class="page-title" dir="auto" aria-label={pageTitle}>
+              <button type="button" aria-label="Rename page title" title="Rename page title" onclick={startTitleEdit}>{pageTitle}</button>
+            </h1>
           {/if}
         </div>
 
@@ -593,7 +612,7 @@
           {#if arranging}{@render slot({ kind: "row", row: i }, `r${i}`, "row")}{/if}
           {#if row.collapsed && !arranging}
             {#key row}
-              <details class="folded-row" ontoggle={(e) => { if (e.currentTarget.open) viewedRows.add(row); }}>
+              <details class="folded-row" open={viewedRows.get(row) ?? false} ontoggle={(e) => viewedRows.set(row, e.currentTarget.open)}>
                 <summary>{row.collapsed}<Icon name="chevron-down" size={14}/></summary>
                 {#if viewedRows.has(row)}{@render pageRow(row, i)}{/if}
               </details>
@@ -645,7 +664,8 @@
     color: var(--heading, var(--text)); margin: 0; padding: 2px 4px; margin-left: -4px; border-radius: 5px;
     cursor: text; min-width: 0; overflow-wrap: anywhere;
   }
-  .page-title:hover { background: var(--bg-hover); }
+  .page-title button { text-align:start; cursor:text; letter-spacing:inherit; border-radius:var(--radius-sm); }
+  .page-title:hover, .page-title:focus-within { background: var(--bg-hover); }
   .page-title-input {
     flex: 1; min-width: 0; font: 500 calc(38px * var(--ui-scale, 1))/1.18 var(--journal-serif);
     letter-spacing: -.03em; color: var(--heading, var(--text)); background: var(--bg-hover);
@@ -680,7 +700,7 @@
   .pb.card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius-lg); padding: 16px 18px; }
   .page:not(.arranging) .pb[data-block="welcome"] { background: none; border: 0; padding: 0; }
   .page:not(.arranging) .pb[data-block="suggestions"]:has(:global(.drafts.is-empty)) { display: none; }
-  .daily { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; }
+  .daily { display: grid; grid-template-columns: fit-content(56%) minmax(0,1fr); align-items: center; }
   .daily .row, .daily .folded-row { grid-column: 1 / -1; min-width: 0; }
   .daily .date-row { grid-area: 1 / 2; justify-self: stretch; text-align: right; max-width: 100%; }
   .daily .date-row :global(.today-date) { font-size: calc(17px * var(--ui-scale,1)); font-weight: 550; letter-spacing: -.01em; }
@@ -688,7 +708,7 @@
   .daily .date-row :global(.today-head) { margin: 0; }
   .daily .page-head { margin: 0 16px 16px 0; grid-area: 1 / 1; }
   .home-style { max-width: 960px; padding-top: calc(20px * var(--ui-scale, 1)); }
-  .home-style .page-title { font: var(--journal-title); }
+  .home-style .page-title, .home-style .page-title-input { font: var(--journal-title); }
   .home-style.daily .page-head { margin-bottom: 20px; }
   .home-style.daily .date-row :global(.today-date) { font: var(--journal-section); }
   .folded-row { border-top: 1px solid var(--border); }
@@ -699,8 +719,8 @@
   .folded-row[open] summary :global(svg) { rotate: 180deg; }
   @container (max-width: 550px) {
     .daily .date-row :global(.eyebrow) { display: none; }
-    .daily .date-row :global(.today-date) { font-size: 14px; color: var(--text-muted); }
-    .daily .page-title { font-size: calc(26px * var(--ui-scale,1)); }
+    .daily .date-row :global(.today-date), .home-style.daily .date-row :global(.today-date) { font-size: calc(14px * var(--ui-scale,1)); color: var(--text-muted); }
+    .daily .page-title, .daily .page-title-input { font-size: calc(26px * var(--ui-scale,1)); }
     .daily .page-head { gap: 8px; }
   }
   .pb h2 { font: 500 calc(20px * var(--ui-scale, 1))/1.2 var(--journal-serif); letter-spacing: -.015em; color: var(--heading); margin: 0 0 8px; }
@@ -716,6 +736,11 @@
   .tool:disabled { opacity: .45; }
   .tool.primary { color: var(--accent-fg); background: var(--accent); }
   .tool.primary:hover { background: var(--accent-strong); color: var(--accent-fg); }
+  @container (max-width: 550px) { .tool span { display: none; } }
+  @media (any-pointer:coarse) {
+    .tool { min-height:44px; min-width:40px; justify-content:center; }
+    .folded-row summary { min-height:44px; }
+  }
 
   /* arranging: every block is an object you hold by its bar; its content rests */
   .arranging .pb { outline: 1px dashed var(--border-strong); outline-offset: 3px; border-radius: var(--radius-lg); }

@@ -105,7 +105,39 @@ async function save(label: string, mut: Parameters<typeof updateSettings>[0]): P
 }
 
 export const setValue = (path: string, value: unknown) => (deviceKeeps(path) ? setDeviceLook(path, value) : save("Setting", (c) => put(c, path, value)));
-export const resetValue = (path: string) => (deviceKeeps(path) ? resetDeviceLook(path) : setValue(path, JSON.parse(JSON.stringify(defaultOf(path) ?? null))));
+/** A reset can replace an entire list. Undo changes only that field and
+ * leaves a more recent edit, or a switch of settings scope, untouched. */
+export async function resetValue(path: string, label: string): Promise<void> {
+  const local = deviceKeeps(path);
+  const clone = (v: unknown) => JSON.parse(JSON.stringify(v ?? null));
+  const before = clone(valueOf(path)), initial = clone(defaultOf(path));
+  async function replace(undo: boolean): Promise<boolean> {
+    try {
+      const check = (v: unknown) => {
+        if (deviceKeeps(path) !== local || JSON.stringify(v ?? null) !== JSON.stringify(undo ? initial : before)) {
+          throw Error("This setting changed again. Review its current value in Settings.");
+        }
+      };
+      if (local) {
+        check(valueOf(path));
+        if (undo) setDeviceLook(path, before);
+        else resetDeviceLook(path);
+      } else {
+        await updateSettings((config) => {
+          check(at(config, path));
+          put(config, path, undo ? before : initial);
+        }, { fresh: true });
+      }
+      return true;
+    } catch (e) {
+      toast(undo ? "Could not undo reset" : "Setting not reset", errText(e), "error");
+      return false;
+    }
+  }
+  if (await replace(false)) {
+    toast(`${label} reset`, undefined, "info", 8000, { label: "Undo", run: () => void replace(true) });
+  }
+}
 
 // Zoom: the four text sizes move together, each inside its schema range (config.rs `#[schemars(range)]`). The
 // interface's size is a screen's look (device-look.svelte.ts): moved where it is kept, the device's or the vault's.

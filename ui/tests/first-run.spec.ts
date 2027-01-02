@@ -41,6 +41,8 @@ test("Home offers a first note, recents and Journal without requiring a notebook
   await expect(page.getByTestId("sidebar").getByRole("button", { name: "New note", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Recent work" })).toBeVisible();
+  await expect(page.locator(".recent-empty")).toContainText("New note");
+  await expect(page.getByRole("button", { name: "Add block", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Open tasks" })).toBeVisible();
   await expect(page.getByTestId("capture")).toBeVisible();
   await expect(page.getByTestId("daybook")).toHaveCount(0);
@@ -53,7 +55,15 @@ test("Home offers a first note, recents and Journal without requiring a notebook
   await page.getByText("More on Home", { exact: true }).click();
   await expect(page.getByText("Nothing captured yet today.")).toBeVisible();
   await page.getByText("More on Home", { exact: true }).click();
-  await expect(page.getByRole("button", { name: "Getting started" })).toBeVisible();
+  const guide = page.getByRole("button", { name: "Getting started" });
+  await guide.click();
+  await expect(page.locator('.tour [data-command="ui.settings"]')).toBeVisible();
+  await expect(page.locator('.tour [data-command="ui.workspace.switch"]')).toBeVisible();
+  await expect(page.locator('.tour [data-command="ui.recovery"]')).toBeVisible();
+  await expect(page.locator('.tour [data-command="ui.terminal.new"]')).toHaveCount(0);
+  await expect(page.locator(".recent-work").getByRole("button", { name: "Open a file" })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Optional extensions" })).toHaveCount(0);
+  await guide.click();
   await page.waitForTimeout(1500);
   await expect(page.locator("body")).not.toContainText(/invalid date|\bundefined\b|\bNaN\b/i);
   await expect(page.locator(".toast[data-kind=error]")).toHaveCount(0);
@@ -99,6 +109,7 @@ test("an untouched former Home shows the new layout without rewriting the file",
     await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Recent work" })).toBeVisible();
     await page.getByRole("button", { name: "Layout", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Add block", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Block menu: Today's log" })).toBeVisible();
     expect(readFileSync(path, "utf8")).toBe(windows);
 
@@ -121,6 +132,44 @@ test("the phone layout keeps New note on Home", async ({ page }) => {
   const first = page.locator(".recent-work").getByRole("button", { name: "New note", exact: true });
   await first.click();
   await expect(page.getByRole("dialog", { name: "New note" })).toBeVisible();
+});
+
+test("Home shows Focus tasks once, keeps tasks with the same title, and follows a folded Focus card", async ({ page }) => {
+  const url = `http://127.0.0.1:${PORT}/`;
+  await page.request.get(`${url}api/home`, { headers: { "x-kandinsky": "1" } });
+  const home = join(VAULT, "Home.page"), focus = join(VAULT, "FOCUS.md"), other = join(VAULT, "Elsewhere.md");
+  const original = [home, focus, other].map(path => [path, existsSync(path) ? readFileSync(path) : undefined] as const);
+  try {
+    writeFileSync(focus, "# Focus\r\n\r\n- [ ] Review plans\r\n- [ ] Confirm dates\r\n");
+    writeFileSync(other, "- [ ] Review plans\n");
+    await page.goto(url);
+    const list = page.locator(".task-card");
+    const rows = list.locator(".task");
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toHaveAttribute("data-path", "Elsewhere.md");
+    await expect(list.locator(".count")).toHaveText("1");
+    const box = page.locator(".focus-md").getByRole("checkbox", { name: "Mark done: Confirm dates" });
+    await box.press("Space");
+    await expect.poll(() => readFileSync(focus, "utf8")).toContain("- [ ] Review plans\r\n- [x] Confirm dates");
+    await list.getByRole("button", { name: "All" }).click();
+    await expect(page.locator(".tasks .task .title", { hasText: "Review plans" })).toHaveCount(2);
+
+    const custom = "title: Home\nrows:\n  - columns:\n      - [{ view: focus, home: true }]\n    collapsed: Priorities\n  - [{ view: tasks, home: true }]\n";
+    writeFileSync(home, custom);
+    await page.goto(url);
+    await expect(rows).toHaveCount(2);
+    const toggle = page.getByText("Priorities", { exact: true });
+    await toggle.click();
+    await expect(rows).toHaveCount(1);
+    await toggle.click();
+    await expect(rows).toHaveCount(2);
+    expect(readFileSync(home, "utf8")).toBe(custom);
+  } finally {
+    for (const [path, content] of original) {
+      if (content) writeFileSync(path, content);
+      else rmSync(path, { force: true });
+    }
+  }
 });
 
 test("the vaults block offers a new vault and an existing folder, as the vault switcher does", async ({ page }) => {

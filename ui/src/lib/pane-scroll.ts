@@ -14,10 +14,16 @@ export interface ScrollKeeper {
 export function keepScroll(root: HTMLElement): ScrollKeeper {
   const at = new Map<Element, [number, number]>();
   let noting = true;
+  let frame = 0;
   const onScroll = (e: Event) => {
     if (!noting || !root.isConnected) return;
     const el = e.target instanceof Element ? e.target : null;
-    if (el) at.set(el, [el.scrollTop, el.scrollLeft]);
+    if (!el) return;
+    // Drop replaced scrollers even when the user never switches tabs.
+    if (!at.has(el)) {
+      for (const old of at.keys()) if (!root.contains(old)) at.delete(old);
+    }
+    at.set(el, [el.scrollTop, el.scrollLeft]);
   };
   // scroll does not bubble: capture sees every scroller inside
   root.addEventListener("scroll", onScroll, { capture: true, passive: true });
@@ -29,13 +35,14 @@ export function keepScroll(root: HTMLElement): ScrollKeeper {
     }
   };
   return {
-    hidden() { noting = false; },
+    hidden() { cancelAnimationFrame(frame); noting = false; },
     shown() {
       if (!root.isConnected) return;
+      cancelAnimationFrame(frame);
       put();
       // a scroller sized a frame later (an editor measuring itself) takes it then
-      requestAnimationFrame(() => { put(); noting = true; });
+      frame = requestAnimationFrame(() => { put(); noting = true; });
     },
-    dispose() { root.removeEventListener("scroll", onScroll, { capture: true }); at.clear(); },
+    dispose() { cancelAnimationFrame(frame); root.removeEventListener("scroll", onScroll, { capture: true }); at.clear(); },
   };
 }

@@ -434,6 +434,7 @@ fn folder_dialog(app: &tauri::AppHandle) {
         let window = app.get_webview_window(MAIN_WINDOW)?;
         let title = match purpose {
             PickPurpose::Open => "Choose a folder of notes to open as a vault",
+            PickPurpose::Backup => "Save an unencrypted ZIP backup outside your vault",
             PickPurpose::Create => "Create a folder or choose an empty one for your notes",
             PickPurpose::Guest => "Open a folder as a guest — read-only until Edit is switched on, never added to the vaults",
         };
@@ -617,6 +618,9 @@ fn main() -> anyhow::Result<()> {
     let root = vault_to_open(folder)?;
     // `--background`: the core and the tray, no window until asked (the session's autostart entry, autostart.rs)
     let background_start = args.iter().any(|a| a == autostart::BACKGROUND);
+    // A broken startup script can make Settings unreachable. Only the first window
+    // needs this flag, so resuming plugins survives a later reopen from the tray.
+    let pause_ui = std::sync::atomic::AtomicBool::new(args.iter().any(|a| a == "--pause-ui-plugins"));
     // one Kandinsky per vault: a second launch brings the first one's window forward (it may be hidden in the tray)
     if let Some(base) = kandinsky_core::vaults::running_server(&root) {
         let asked = if background_start { Ok(String::new()) } else { tauri::async_runtime::block_on(post(&base, "/api/shell/show", "{}")) };
@@ -692,6 +696,9 @@ fn main() -> anyhow::Result<()> {
             let spec = MainSpec { home: url.clone(), core: core.clone(), vault: vault.clone(), frames };
             let open_main: background::OpenMain = Box::new(move |app, open| {
                 let mut to = fresh_link().and_then(|l| l.parse::<tauri::Url>().ok()).unwrap_or_else(|| spec.home.clone());
+                if pause_ui.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                    to.query_pairs_mut().append_pair("safe", "1");
+                }
                 if let Some(path) = open {
                     to.query_pairs_mut().append_pair("open", path);
                 }

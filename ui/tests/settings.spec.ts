@@ -92,6 +92,56 @@ test("search spans pages and matches descriptions", async ({ page }) => {
   await expect(page.locator('.row[data-path="editor.line_numbers"]')).toBeVisible();
 });
 
+test("a competing edit between reset and save leaves both settings intact", async ({page, request}) => {
+  const before = await cfg(request);
+  try {
+    const current = await cfg(request);
+    current.ui.accent = "#137957";
+    expect((await request.put("/api/config", {headers: H, data: current})).ok()).toBe(true);
+    await openSettings(page);
+    await page.getByRole("textbox", { name: "Search settings" }).fill("modified accent");
+    await page.route("**/api/config", async route => {
+      if (route.request().method() === "PUT") {
+        current.vim = !current.vim;
+        expect((await request.put("/api/config", {headers: H, data: current})).ok()).toBe(true);
+      }
+      await route.continue();
+    });
+    await page.locator('.row[data-path="ui.accent"] .reset').click();
+    await expect(page.getByRole("alert").filter({hasText:"Setting not reset"})).toBeVisible();
+    expect(await cfg(request)).toMatchObject({vim:current.vim, ui:{accent: "#137957"}});
+  } finally { await request.put("/api/config", { headers:H, data:before }); }
+});
+
+test("changed settings can be narrowed, reset and undone without overwriting a newer edit", async ({page, request}) => {
+  const before = await cfg(request);
+  const write = async (accent: string) => {
+    const config = await cfg(request);
+    config.ui.accent = accent;
+    expect((await request.put("/api/config", {headers: H, data: config})).ok()).toBe(true);
+  };
+  try {
+    await write("#137957");
+    await openSettings(page);
+    await page.getByRole("button", {name: "Show changed settings"}).click();
+    const search = page.getByRole("textbox", { name: "Search settings" });
+    await expect(search).toHaveValue("modified ");
+    await search.fill("modified accent");
+    const reset = page.locator('.row[data-path="ui.accent"] .reset');
+    const undo = page.locator(".toast").getByRole("button", {name:"Undo"});
+    await reset.click();
+    await expect.poll(async () => (await cfg(request)).ui.accent).toBe("");
+    await undo.click();
+    await expect.poll(async () => (await cfg(request)).ui.accent).toBe("#137957");
+    await reset.click();
+    await expect(undo).toBeVisible();
+    await write("#1166bb");
+    await undo.click();
+    await expect(page.getByRole("alert").filter({hasText:"Could not undo reset"})).toBeVisible();
+    expect((await cfg(request)).ui.accent).toBe("#1166bb");
+  } finally { await request.put("/api/config", { headers:H, data:before }); }
+});
+
 test("accent colour applies live and resets to the theme's", async ({ page, request }) => {
   await openSettings(page);
   await nav(page).getByRole("button", { name: "Appearance" }).click();

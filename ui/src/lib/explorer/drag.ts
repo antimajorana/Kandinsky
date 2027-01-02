@@ -5,6 +5,9 @@ import { basename } from "../paths";
 
 /** A vault path. */
 export const VAULT_DRAG = "application/x-kandinsky-path";
+const FOLDER_DRAG = "application/x-kandinsky-folder";
+export const vaultFileDrag = (data: DataTransfer | null): data is DataTransfer =>
+  !!data && data.types.includes(VAULT_DRAG) && !data.types.includes(FOLDER_DRAG);
 /** A remote row (SSH, copyparty): where it is. */
 export const REMOTE_DRAG = "application/x-kandinsky-remote";
 export type RemoteRow = { source: string; place: string; path: string; dir: boolean };
@@ -15,6 +18,7 @@ export type RemoteRow = { source: string; place: string; path: string; dir: bool
 export function dragRow(dt: DataTransfer, row: { vault: true; path: string; dir?: boolean } | ({ vault: false } & RemoteRow)): void {
   if (row.vault) {
     dt.setData(VAULT_DRAG, row.path);
+    if (row.dir) dt.setData(FOLDER_DRAG, "1");
     dt.setData("text/plain", row.path);
     const root = app.workspace?.root;
     if (root && isLocalCore()) dt.setData("text/uri-list", fileUrl(root, row.path));

@@ -179,6 +179,10 @@
   let stationaryAt = $state<number>();
   $effect(() => {
     const top = win.top;
+    // A folder expansion can replace every visible row without scrolling.
+    // Let navigation settle before fetching their Markdown headers.
+    void rows;
+    stationaryAt = undefined;
     const timer = setTimeout(() => { stationaryAt = top; }, large ? 700 : 180);
     return () => clearTimeout(timer);
   });

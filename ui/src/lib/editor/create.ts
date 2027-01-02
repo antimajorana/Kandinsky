@@ -56,6 +56,8 @@ export interface EditorOptions {
   parent: HTMLElement;
   doc: string;
   path: string;
+  /** Only a selection from the same saved revision is safe to restore. */
+  savedRevision?: (content: string) => string;
   vim: boolean;
   /** 1-based line to place the caret on; default = start of body (after frontmatter). */
   line?: number;
@@ -105,6 +107,7 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
   yankToClipboard();
   defineWordMotions();
   let keepTimer: ReturnType<typeof setTimeout> | undefined;
+  let last: Place | null = null;
   let keep = () => {}; // set once the view exists: remembers the place it is left at
   const vimSlot = new Compartment();
   const lang = new Compartment();
@@ -167,6 +170,9 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
     /\.tex$/i.test(o.path) ? [texCite, mathPreview(() => settings.config?.editor.math_preview ?? true, true)] : [],
     EditorView.updateListener.of((u) => {
       if (u.docChanged) {
+        // A hidden editor can reload while detached. Its last visible range
+        // must never be saved with the replacement document's revision.
+        if (last) last.anchor = undefined;
         const user = u.transactions.filter((t) => t.docChanged && t.annotation(Transaction.userEvent) !== undefined);
         o.onChange?.(user.length > 0, user.length > 0 && user.every((t) => t.isUserEvent("input.type") || t.isUserEvent("delete")),
           { before: u.startState.doc, changes: u.changes, after: u.state.doc });
@@ -197,26 +203,35 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
   else if (o.caretEnd) anchor = Math.max(0, docText.length - (o.vim ? 1 : 0));
   else if (left) anchor = Math.min(left.head, docText.length);
 
+  const range = left?.anchor;
+  const restoreRange = !o.vim && left?.revision && range !== undefined && Number.isSafeInteger(range)
+    && range >= 0 && range <= docText.length && left.head <= docText.length
+    && left.revision === o.savedRevision?.(o.doc);
+
   const view = new EditorView({
-    state: EditorState.create({ doc: o.doc, extensions, selection: { anchor } }),
+    state: EditorState.create({ doc: o.doc, extensions, selection: restoreRange ? { anchor: range, head: anchor } : { anchor } }),
     parent: o.parent,
     scrollTo: o.line === undefined ? undefined : EditorView.scrollIntoView(anchor, { y: "center" }),
   });
   viewRef.view = view;
   let destroyed = false;
-  // the place is read while the view is on screen (a closing tab is detached before it is destroyed), written later
-  let last: Place | null = null;
+  // The place is read while visible. A closing tab is detached before it is destroyed.
   // the caret now (a tab closed at once keeps it); the top line in the view's measure phase, as reading the scroll
   // position inside an update forces a layout on every key
   const readKey = {};
   const read = () => {
     if (!view.dom.isConnected) return;
-    last = { head: view.state.selection.main.head, top: last?.top ?? view.viewport.from };
+    const { anchor, head } = view.state.selection.main;
+    last = { head, top: last?.top ?? view.viewport.from, anchor: anchor === head ? undefined : anchor };
     view.requestMeasure({ key: readKey, read: (v) => { if (v.dom.isConnected && last) last = { ...last, top: topIn(v) }; } });
   };
   const savePlace = (p: Place) => {
     const line = view.state.doc.lineAt(Math.min(p.head, view.state.doc.length)).number;
-    keepPlace(o.path, { ...p, line });
+    // Keep offsets and the disk revision only. Never copy selected text into
+    // browser storage or select potentially unrelated text after an external edit.
+    const revision = p.anchor !== undefined && view.state.doc.length <= 1_000_000
+      ? o.savedRevision?.(view.state.doc.toString()) : undefined;
+    keepPlace(o.path, { head: p.head, top: p.top, line, ...(revision ? { anchor: p.anchor, revision } : {}) });
     return line;
   };
   // The old pane may survive a rename until its file watcher closes it. It must
@@ -232,12 +247,28 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
     const line = savePlace(last);
     for (const f of placeHooks) f(o.path, line); // the other devices hear the line (lib/where.svelte.ts)
   }, 500); };
+  let stopRestore: (() => void) | undefined;
   if (left) {
     // after the first layout, and again once rendered blocks have their heights
     const top = Math.min(left.top, view.state.doc.length);
-    const scroll = () => { if (!destroyed) view.dispatch({ effects: EditorView.scrollIntoView(top, { y: "start" }) }); };
-    requestAnimationFrame(scroll);
-    setTimeout(scroll, 400);
+    const scroll = () => {
+      if (!destroyed && view.state.doc === original && view.state.selection.main.head === anchor) {
+        view.dispatch({ effects: EditorView.scrollIntoView(top, { y: "start" }) });
+      }
+    };
+    const original = view.state.doc;
+    const frame = requestAnimationFrame(scroll);
+    const retry = setTimeout(() => { stopRestore?.(); scroll(); }, 400);
+    // A scroll or click made while images load takes precedence over the old position.
+    const cancel = () => stopRestore?.();
+    const events = ["wheel", "pointerdown", "keydown", "touchstart"];
+    for (const name of events) view.dom.addEventListener(name, cancel, { capture: true, passive: true });
+    stopRestore = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(retry);
+      for (const name of events) view.dom.removeEventListener(name, cancel, true);
+      stopRestore = undefined;
+    };
   }
   view.scrollDOM.addEventListener("scroll", keep, { passive: true });
   // Code languages load lazily (language-data splits one chunk per language).
@@ -309,6 +340,7 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
       view.dispatch({ changes: change, annotations });
     },
     gotoLine(line) {
+      stopRestore?.();
       const doc = view.state.doc;
       const l = doc.line(Math.max(1, Math.min(line, doc.lines)));
       // a line asked for inside the properties (a search hit in one) shows them as text: the one jump that may land there
@@ -333,6 +365,7 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
     setBlame: (b, open) => view.dispatch({ effects: blameSlot.reconfigure(b ? blameExtension(b, open) : []) }),
     problems: () => (md || !lastProblems ? null : countProblems(view.state)),
     destroy() {
+      stopRestore?.();
       offMove();
       if (!moved) {
         read();

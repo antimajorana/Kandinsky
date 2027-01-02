@@ -94,67 +94,71 @@
 </script>
 
 <footer class="status" class:notion={isNotionShell()} class:quiet={!devMode && app.conn === "open" && !dirtyCount && !activeMdInfo && !nowPlaying.s && !elsewhere.length && !statusCells.length && zoomShown.percent === 100 && context.active?.kind !== "editor"}>
-  {#if isNotionShell()}
-    {#if activeMdInfo?.hasVerification}
-      <span class="sb-verify">
-        <span class="v-dot" class:clean={activeMdInfo.verifyClean}>●</span>
-        Evidence · {activeMdInfo.rawVerify}
+  {#if dirtyCount}<span class="saving">{dirtyCount} unsaved</span>{/if}
+  <div class="items">
+    {#if isNotionShell()}
+      {#if activeMdInfo?.hasVerification}
+        <span class="sb-verify">
+          <span class="v-dot" class:clean={activeMdInfo.verifyClean}>●</span>
+          Evidence · {activeMdInfo.rawVerify}
+        </span>
+      {/if}
+    {:else if tabs.layout !== "vertical"}
+      <!-- the tab sidebar names the workspace itself -->
+      <span class="ws" title={app.workspace?.root ?? ""}>{app.workspace?.name ?? "—"}</span>
+    {/if}
+    {#if zoomShown.percent !== 100}
+      <button class="cell zoom" data-cell="zoom" onclick={() => zoomPane(0)} title={tipFor(`This tab is shown at ${zoomShown.percent} % of the settings' sizes. Click for 100 %`, "ui.zoomReset")}>{zoomShown.percent} %</button>
+    {/if}
+    <!-- what the other devices show (lib/where.svelte.ts): a click opens it here -->
+    {#each elsewhere.slice(0, 2) as d (d.peer)}
+      <button class="cell elsewhere" data-testid="elsewhere" onclick={() => openElsewhere(d.peer)} title="{d.name} shows {placeDetail(d.at)}. Click to open it here, at that place">
+        <Icon name="eye" size={12} />{d.name}: {short(d.at.path)}{d.at.page ? ` · p. ${d.at.page}` : ""}
+      </button>
+    {/each}
+    {#if elsewhere.length > 2}<button class="cell elsewhere" onclick={() => openElsewhere()} title="Other devices: what they show">+{elsewhere.length - 2}</button>{/if}
+    <span class="grow"></span>
+    {#if nowPlaying.s}
+      {@const s = nowPlaying.s}
+      <span class="playing" data-testid="now-playing">
+        <button class="cell" onclick={showPlaying} title="{s.title}{s.author ? ` — ${s.author}` : ''}{s.chapter >= 0 ? ` · ${s.chapters[s.chapter].title}` : ''}{s.error ? ` · ${s.error}` : ''}. Click to show the player">
+          <Icon name={s.video ? "film" : "headphones"} size={12} />{s.title} · {clockOf(s.at)}</button>
+        <button class="pp" onclick={() => shellPlayer.toggle()} aria-label={s.playing ? "Pause" : "Play"} title={s.playing ? "Pause" : "Play"}>{s.playing ? "❚❚" : "▶"}</button>
       </span>
     {/if}
-  {:else if tabs.layout !== "vertical"}
-    <!-- the tab sidebar names the workspace itself -->
-    <span class="ws" title={app.workspace?.root ?? ""}>{app.workspace?.name ?? "—"}</span>
-  {/if}
-  {#if zoomShown.percent !== 100}
-    <button class="cell zoom" data-cell="zoom" onclick={() => zoomPane(0)} title={tipFor(`This tab is shown at ${zoomShown.percent} % of the settings' sizes. Click for 100 %`, "ui.zoomReset")}>{zoomShown.percent} %</button>
-  {/if}
-  {#if dirtyCount}<span class="saving">{dirtyCount} unsaved</span>{/if}
-  <!-- what the other devices show (lib/where.svelte.ts): a click opens it here -->
-  {#each elsewhere.slice(0, 2) as d (d.peer)}
-    <button class="cell elsewhere" data-testid="elsewhere" onclick={() => openElsewhere(d.peer)} title="{d.name} shows {placeDetail(d.at)}. Click to open it here, at that place">
-      <Icon name="eye" size={12} />{d.name}: {short(d.at.path)}{d.at.page ? ` · p. ${d.at.page}` : ""}
-    </button>
-  {/each}
-  {#if elsewhere.length > 2}<button class="cell elsewhere" onclick={() => openElsewhere()} title="Other devices: what they show">+{elsewhere.length - 2}</button>{/if}
-  <span class="grow"></span>
-  {#if nowPlaying.s}
-    {@const s = nowPlaying.s}
-    <span class="playing" data-testid="now-playing">
-      <button class="cell" onclick={showPlaying} title="{s.title}{s.author ? ` — ${s.author}` : ''}{s.chapter >= 0 ? ` · ${s.chapters[s.chapter].title}` : ''}{s.error ? ` · ${s.error}` : ''}. Click to show the player">
-        <Icon name={s.video ? "film" : "headphones"} size={12} />{s.title} · {clockOf(s.at)}</button>
-      <button class="pp" onclick={() => shellPlayer.toggle()} aria-label={s.playing ? "Pause" : "Play"} title={s.playing ? "Pause" : "Play"}>{s.playing ? "❚❚" : "▶"}</button>
-    </span>
-  {/if}
-  {#each statusCells as c (c.key)}
-    {#if c.panel}<button class="cell" class:open={opened?.cell.key === c.key} title={c.title} data-cell={c.key} aria-haspopup="dialog" aria-expanded={opened?.cell.key === c.key} onclick={(e) => toggle(c, e.currentTarget)}>{c.text}</button>
-    {:else if c.run}<button class="cell" title={c.title} data-cell={c.key} onclick={() => void c.run?.()}>{c.text}</button>
-    {:else}<span class="cell" title={c.title} data-cell={c.key}>{c.text}</span>{/if}
-  {/each}
-  {#if isNotionShell() && activeMdInfo}
-    {@const mins = Math.max(1, Math.ceil(activeMdInfo.words / 220))}
-    <button
-      type="button"
-      class="sb-words"
-      data-testid="sb-words"
-      title={activeMdInfo.words > 0 ? `Estimated reading time (~${mins} min at 220 wpm) — click to toggle` : "Word count"}
-      onclick={() => { showReadingTime = !showReadingTime; }}
-    >{plural(activeMdInfo.words, "word")}{#if activeMdInfo.words > 0 && showReadingTime} · {mins} min read{/if}</button>
-    {#key activeMdInfo.path}
-      <WritingProgress path={activeMdInfo.path} words={activeMdInfo.words}/>
-    {/key}
-  {/if}
-  {#if devMode && app.problems}
-    <button class="problems" class:bad={app.problems.errors > 0} onclick={showProblems} title={tipFor("Problems in this file", "ui.problems")}
-      aria-label="Problems: {plural(app.problems.errors, 'error')}, {plural(app.problems.warnings, 'warning')}">
-      <Icon name="error" size={12} />{app.problems.errors}<Icon name="warning" size={12} />{app.problems.warnings}
-    </button>
-  {/if}
-  {#if devMode || app.vimEnabled}
-    <button class="vim" class:off={!app.vimEnabled} data-mode={app.vimMode} onclick={toggleVim} title="Toggle vim mode" data-testid="vim-mode">
-      {#if app.vimEnabled}{app.vimMode || "VIM"}{:else}vim off{/if}
-    </button>
-  {/if}
-  <span class="conn" title={connLabel} data-state={app.conn} data-testid="conn"><span class="dot"></span>{connLabel}</span>
+    {#each statusCells as c (c.key)}
+      {#if c.panel}<button class="cell" class:open={opened?.cell.key === c.key} title={c.title} data-cell={c.key} aria-haspopup="dialog" aria-expanded={opened?.cell.key === c.key} onclick={(e) => toggle(c, e.currentTarget)}>{c.text}</button>
+      {:else if c.run}<button class="cell" title={c.title} data-cell={c.key} onclick={() => void c.run?.()}>{c.text}</button>
+      {:else}<span class="cell" title={c.title} data-cell={c.key}>{c.text}</span>{/if}
+    {/each}
+    {#if isNotionShell() && activeMdInfo}
+      {@const mins = Math.max(1, Math.ceil(activeMdInfo.words / 220))}
+      <button
+        type="button"
+        class="sb-words"
+        data-testid="sb-words"
+        title={activeMdInfo.words > 0 ? `Estimated reading time (~${mins} min at 220 wpm) — click to toggle` : "Word count"}
+        onclick={() => { showReadingTime = !showReadingTime; }}
+      >{plural(activeMdInfo.words, "word")}{#if activeMdInfo.words > 0 && showReadingTime} · {mins} min read{/if}</button>
+      {#key activeMdInfo.path}
+        <WritingProgress path={activeMdInfo.path} words={activeMdInfo.words}/>
+      {/key}
+    {/if}
+    {#if devMode && app.problems}
+      <button class="problems" class:bad={app.problems.errors > 0} onclick={showProblems} title={tipFor("Problems in this file", "ui.problems")}
+        aria-label="Problems: {plural(app.problems.errors, 'error')}, {plural(app.problems.warnings, 'warning')}">
+        <Icon name="error" size={12} />{app.problems.errors}<Icon name="warning" size={12} />{app.problems.warnings}
+      </button>
+    {/if}
+    {#if devMode || app.vimEnabled}
+      <button class="vim" class:off={!app.vimEnabled} data-mode={app.vimMode} onclick={toggleVim} title="Toggle vim mode" data-testid="vim-mode">
+        {#if app.vimEnabled}{app.vimMode || "VIM"}{:else}vim off{/if}
+      </button>
+    {/if}
+  </div>
+  <span class="conn" role="status" title={connLabel} data-state={app.conn} data-testid="conn">
+    <span class="dot"></span><span class="conn-label">{connLabel}</span>
+  </span>
 </footer>
 
 {#if opened}
@@ -166,9 +170,14 @@
 {/if}
 
 <style>
-  .status { height: var(--status-h); flex: none; display: flex; align-items: center; gap: 14px; padding: 0 12px 0 14px; background: var(--bg-alt, var(--bg-app)); border-top: 1px solid var(--border); color: var(--text-muted); font-size: calc(11.5px * var(--ui-scale, 1)); user-select: none; }
-  .status.notion { --status-h: 24px; height: 24px; padding: 0 14px; font-size: calc(11px * var(--ui-scale, 1)); }
+  .status { min-height: var(--status-h); min-width: 0; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 14px; background: var(--bg-alt, var(--bg-app)); border-top: 1px solid var(--border); color: var(--text-muted); font-size: calc(11.5px * var(--ui-scale, 1)); user-select: none; }
+  .status.notion { --status-h: 24px; padding: 0 14px; font-size: calc(11px * var(--ui-scale, 1)); }
   .status.quiet { display: none; }
+  /* Lots of plugin cells must never push a save or connection warning off screen. */
+  .items { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; overflow-x: auto; scrollbar-width: thin; white-space: nowrap; }
+  .items > :global(:not(.grow)) { flex-shrink: 0; }
+  .items :global(button) { min-height: 24px; }
+  .items :global(button:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
   .ws { color: var(--text-muted); font-weight: 500; }
   .sb-verify { display: inline-flex; align-items: center; gap: 5px; color: var(--text-muted); white-space: nowrap; }
   .sb-verify .v-dot { font-size: 9.5px; line-height: 1; color: var(--yellow); }
@@ -185,7 +194,7 @@
   .playing .cell { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
   .pp { padding: 1px 6px; border-radius: 5px; color: var(--accent); font-size: .9em; }
   .pp:hover { background: var(--bg-hover); }
-  .saving { color: var(--yellow); }
+  .saving { color: var(--heading); font-weight: 500; white-space: nowrap; }
   .vim { font-family: var(--font-mono); font-size: calc(10.5px * var(--ui-scale, 1)); font-weight: 600; letter-spacing: .06em; padding: 1px 8px; border-radius: 5px; color: var(--text-muted); background: var(--bg-hover); min-width: 64px; text-align: center; }
   .vim[data-mode="INSERT"] { color: var(--bg); background: var(--green); }
   .vim[data-mode="VISUAL"], .vim[data-mode="V-LINE"], .vim[data-mode="V-BLOCK"] { color: var(--bg); background: var(--purple); }
@@ -193,9 +202,12 @@
   .problems { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); padding: 1px 6px; border-radius: 5px; font-variant-numeric: tabular-nums; }
   .problems:hover { background: var(--bg-hover); color: var(--text); }
   .problems.bad { color: var(--red); }
-  .conn { display: inline-flex; align-items: center; gap: 6px; }
+  .conn { display: inline-flex; align-items: center; gap: 6px; color: var(--heading); white-space: nowrap; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-faint); transition: background .2s; }
-  .conn[data-state="open"] .dot { background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 18%, transparent); }
+  .conn[data-state="open"] .dot { background: var(--green); }
+  @media (forced-colors: none) {
+    :global(html:not([data-contrast="high"])) .conn[data-state="open"] .conn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
   .conn[data-state="connecting"] .dot { background: var(--yellow); animation: pulse 1.2s ease-in-out infinite; }
   .conn[data-state="closed"] .dot { background: var(--red); }
 </style>

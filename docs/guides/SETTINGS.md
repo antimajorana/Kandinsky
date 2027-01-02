@@ -2,11 +2,15 @@
 
 Open Settings from the gear on the icon rail or press **Ctrl+,** on Windows. Search across pages by setting name, description or related words. Results include settings inside collapsed sections and commands from **Quick actions**. Press **Down** or **Enter** in the search box to focus the first match. Press **Esc** to clear the search, or choose **Clear settings search** to return focus to the box.
 
+Select **Show changed settings** beside the search box or type `modified` to see which options differ from their defaults. Add a word to narrow the results, for example `modified accent`. Use the reset control beside an option to restore its default. **Undo** restores the previous value if it is still safe to do so.
+
 ## Appearance
 
 Choose **System**, **Light**, **Dark**, **Warm paper** or **Monochrome** in **Settings → Appearance**. A preset sets the mode, palettes and accent. System and Monochrome follow your system’s light or dark mode. Use **Use one look across vaults** to keep appearance choices on this device. With the switch off, the colour presets apply to the current vault.
 
-Open **Display, reading and navigation** to choose individual day and night palettes, an accent colour, pane shapes and tab position. Choose Kandinsky, Notion, Obsidian or Folio under **Workspace layout**. Layouts change the page and tab styling and apply on this device. The desktop shortcuts use the same icon rail in every layout. **Compact navigation** fits more files and tabs on this screen. **Focus on one pane** temporarily hides the other split panes when you enter Focus.
+Below **Colour presets**, choose Kandinsky, Notion, Obsidian or Folio under **Workspace layout**. Layouts change page and tab styling on this device without changing your colours. The desktop shortcuts use the same icon rail in every layout.
+
+Open **Display, reading and navigation** to choose individual day and night palettes, an accent colour, pane shapes and tab position. **Compact navigation** fits more files and tabs on this screen. **Focus on one pane** temporarily hides the other split panes when you enter Focus.
 
 Text size and contrast have controls on the main Appearance page. Use **Preview reading style…** to try a note font, line spacing and width before applying them. The full font settings and **Appearance preview** are in **Display, reading and navigation**. An active Obsidian community theme takes precedence over the built-in choices. To switch back, choose **Workspace palette** under **Obsidian community theme**.
 

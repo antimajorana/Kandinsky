@@ -28,17 +28,24 @@
   const tour = $derived.by(() => {
     const known = new Set(allCommands().map((c) => c.id));
     const items: { id: string; icon: IconName; title: string; what: string }[] = [
-      { id: "ui.palette", icon: "command", title: "Commands", what: "Everything Kandinsky does, by name: type a few letters" },
+      { id: "ui.palette", icon: "command", title: "Commands", what: "Find an action by typing a few letters" },
       { id: "ui.quickOpen", icon: "file", title: "Open a file", what: "Any note, PDF or drawing, by a part of its name" },
-      { id: "ui.search", icon: "search", title: "Search", what: "The words inside every note" },
+      { id: "ui.search", icon: "search", title: "Search", what: "Find a phrase inside your notes" },
       { id: "ui.note.new", icon: "file-text", title: "Use a template", what: "Create a note from a saved template" },
       { id: "ui.capture", icon: "inbox", title: "Capture", what: "A thought, a task or a link into today's log, without leaving what you do" },
       { id: "ui.sidePanel", icon: "panel-left", title: "Side panel", what: devMode ? "Files, search, outline and git, beside the page" : "Toggle the workspace navigation sidebar" },
       { id: "ui.libraries", icon: "library", title: "Library", what: "Browse your collections of books, drawings and papers" },
-      { id: "ui.terminal.new", icon: "terminal", title: "Terminal", what: "A shell in the vault; AI agents run here too" },
-      { id: "ui.settings", icon: "settings", title: "Settings", what: "Personalize themes, writing, calendar and extensions" },
+      { id: "ui.terminal.new", icon: "terminal", title: "Terminal", what: "Open a shell in this folder" },
+      { id: "ui.bases", icon: "table", title: "Bases", what: "Organize notes in a table or board" },
+      { id: "ui.workspace.switch", icon: "columns", title: "Workspaces", what: "Save or reopen a group of tabs and splits" },
+      { id: "ui.recovery", icon: "clock", title: "Recovery Center", what: "Recover drafts and compare saved versions" },
+      { id: "ui.settings", icon: "settings", title: "Settings", what: "Change the theme, text size or shortcuts" },
     ];
-    return items.filter((t) => known.has(t.id));
+    // Keep the full tour for a standalone welcome page. On Home, skip the
+    // actions already visible alongside the guide and the specialist tools.
+    const home = new Set(["ui.palette", "ui.search", "ui.bases", "ui.workspace.switch", "ui.recovery", "ui.settings"]);
+    return items.filter(t => known.has(t.id) && (!recentLayout || home.has(t.id)) &&
+      !(phone.on && t.id === "ui.workspace.switch"));
   });
   const run = (id: string) => void allCommands().find((c) => c.id === id)?.run();
 
@@ -50,7 +57,9 @@
   let requested = false;
   function toggle() {
     expanded = !expanded;
-    if (expanded && !requested) { requested = true; void load(); }
+    // The short Home tour points to Settings for extensions. The standalone
+    // welcome block still offers its inline catalogue when explicitly opened.
+    if (expanded && !recentLayout && !requested) { requested = true; void load(); }
   }
   const recent = $derived(recentFiles().filter(path => path !== doc && !path.startsWith(".")).slice(0, 3));
   function detail(path: string) {
@@ -119,10 +128,14 @@
         {#each recent as path (path)}<li>{@render recentFile(path)}</li>{/each}
       </ul>
     {:else}
-      <p class="recent-empty">Open a file to find it here later</p>
+      {#if phone.on}
+        <button class="quick first" onclick={() => void askNewNote()}><Icon name="file-plus" size={16}/>New note</button>
+      {:else}
+        <p class="recent-empty">Start with <strong><Icon name="file-plus" size={15}/>New note</strong> in the sidebar. Files you open will appear here.</p>
+      {/if}
     {/if}
     <div class="home-shortcuts">
-      {#if phone.on}<button class="guide" onclick={() => void askNewNote()}><Icon name="plus" size={15}/>New note</button>{/if}
+      {#if phone.on && recent.length}<button class="guide" onclick={() => void askNewNote()}><Icon name="file-plus" size={15}/>New note</button>{/if}
       {@render tools()}
       {@render startGuide()}
     </div>
@@ -155,6 +168,7 @@
     {/each}
   </div>
 
+  {#if !recentLayout}
   <h3>Optional extensions</h3>
   {#if failed}
     <p class="faint">Optional extensions are unavailable ({failed}).</p>
@@ -173,7 +187,8 @@
       {/each}
     </ul>
   {/if}
-  {#if doc && !recentLayout}<footer><button class="link" onclick={removeFromHome}>Remove this guide from {doc}</button></footer>{/if}
+  {#if doc}<footer><button class="link" onclick={removeFromHome}>Remove this guide from {doc}</button></footer>{/if}
+  {/if}
   {/if}
 </section>
 
@@ -202,7 +217,8 @@
   .recent-files .quick { width: 100%; min-height: calc(45px * var(--ui-scale, 1)); padding: 7px 8px; }
   .recent-files .quick span { white-space: normal; overflow-wrap: anywhere; }
   .recent-files .quick :global(svg) { flex: none; }
-  .recent-empty { color: var(--text-muted); margin: 3px 0; font-size: calc(13px * var(--ui-scale, 1)); }
+  .recent-empty { color: var(--text-muted); margin: 3px 0; font-size: calc(13px * var(--ui-scale, 1)); line-height: 1.6; }
+  .recent-empty strong { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; color: var(--heading); font-weight: 600; }
   .home-shortcuts .guide { min-height: calc(28px * var(--ui-scale, 1)); }
   @container (max-width: 850px) {
     .strip .guide span { display: none; }

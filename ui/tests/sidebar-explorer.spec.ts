@@ -57,6 +57,7 @@ test("the tree reads custom note icons when their rows come into view", async ({
   const dir = "icon-fixture";
   const notes = Array.from({length: 80}, (_,i) => `${dir}/row-${String(i).padStart(2,"0")}.md`);
   const read = new Set<string>();
+  let inFlight = 0, peak = 0;
   const headersRead = new Map<string, string | undefined>();
   try {
     await put(request, notes[0]);
@@ -73,6 +74,9 @@ test("the tree reads custom note icons when their rows come into view", async ({
         }
         if (url.pathname === "/api/file") {
           read.add(path);
+          peak = Math.max(peak, ++inFlight);
+          await new Promise(resolve => setTimeout(resolve, 50));
+          inFlight--;
           return route.fulfill({json:{path,text:"---\nicon: ★\n---\n",mtime:1}});
         }
       }
@@ -83,6 +87,8 @@ test("the tree reads custom note icons when their rows come into view", async ({
     const first = row(page,notes[0]), last = row(page,notes[79]);
     await first.scrollIntoViewIfNeeded();
     await expect(first.locator(".custom-glyph")).toHaveText("★");
+    await expect(row(page,notes[4]).locator(".custom-glyph")).toHaveText("★");
+    expect(peak).toBeLessThanOrEqual(3);
     expect(read.has(notes[79])).toBe(false);
     expect(headersRead.has(notes[79])).toBe(false);
     await last.scrollIntoViewIfNeeded();
@@ -127,6 +133,7 @@ test("the Files toolbar sorts siblings and keeps folders first", async ({ page, 
     await page.route("**/api/tree?**", async (route) => {
       if (new URL(route.request().url()).searchParams.get("path") !== dir) return route.continue();
       const response = await route.fetch();
+      if (!response.ok()) return route.fulfill({ response });
       const listing = await response.json() as { name: string; modified?: number }[];
       const times: Record<string, number> = { "A.md": 10, "M.md": 30, "Z.md": 20 };
       await route.fulfill({ response, json: listing.map((entry) => ({ ...entry, modified: times[entry.name] ?? 0 })) });
@@ -151,6 +158,8 @@ test("the Files toolbar sorts siblings and keeps folders first", async ({ page, 
     await options.getByRole("menuitem", { name: "Last modified", exact: true }).click();
     await expect(children).toHaveText(["nested", "M", "Z", "A"]);
   } finally {
+    // Let pending tree refreshes finish before trashing the folder they read.
+    await page.unrouteAll({ behavior: "wait" });
     await request.post("/api/fs/trash", { headers, params: { path: dir } });
   }
 });

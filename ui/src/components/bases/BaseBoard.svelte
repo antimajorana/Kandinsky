@@ -117,7 +117,7 @@
       {/each}
     </section>
   {:else}
-    <p class="empty">No notes match this view.</p>
+    <p class="empty">No notes match this view. Add a row or adjust the filters.</p>
   {/each}
 </div>
 
