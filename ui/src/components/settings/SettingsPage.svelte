@@ -44,11 +44,12 @@
 
   const def = $derived(pageDef(page.page));
   const devMode = $derived(Boolean(settings.config?.developer_mode));
-  const features = $derived(
-    (def?.features ?? [])
+  const features = $derived.by(() => {
+    const commands = allCommands();
+    return (def?.features ?? [])
       .filter((id) => devMode || !isDevSettingFeature(id))
-      .flatMap((id) => { const a = allCommands().find((x) => x.id === id); return a ? [a] : []; }),
-  );
+      .flatMap((id) => { const a = commands.find((x) => x.id === id); return a ? [a] : []; });
+  });
   let naming = $state<null | "snippet" | "plugin" | "block">(null);
   onMount(() => {
     if (embedded && page.page === "appearance") void api.obsidianThemes().then(t => { obsidianThemes = t; }, () => {});
@@ -223,10 +224,11 @@
   .quick-actions, .preview-disclosure { border-block: 1px solid var(--border); }
   .preview-disclosure summary, .next summary { cursor: pointer; color: var(--text-muted); font-weight: 600; padding: 10px 0; }
   .preview-disclosure :global(.preview) { margin-bottom: 12px; }
-  :is(.quick-actions, .adv-box) summary { display: flex; gap: 8px; align-items: center; min-height: 40px; font-size: .94em; font-weight: 550; color: var(--text-muted); cursor: pointer; list-style: none; }
-  :is(.quick-actions, .adv-box) summary::-webkit-details-marker { display: none; }
-  :is(.quick-actions, .adv-box) summary:hover { color: var(--accent-strong); }
-  :is(.quick-actions, .adv-box)[open] summary :global(svg) { transform: rotate(90deg); }
+  :is(.quick-actions, .adv-box) > summary { display: flex; gap: 8px; align-items: center; min-height: 40px; font-size: .94em; font-weight: 550; color: var(--text-muted); cursor: pointer; list-style: none; overflow-wrap: anywhere; }
+  :is(.quick-actions, .adv-box) > summary::-webkit-details-marker { display: none; }
+  :is(.quick-actions, .adv-box) > summary:hover { color: var(--accent-strong); }
+  :is(.quick-actions, .adv-box)[open] > summary :global(svg) { transform: rotate(90deg); }
+  .quick-actions + .adv-box, .adv-box + .next { border-block-start: 0; margin-top: -12px; }
   .number { color: var(--text-faint); font-weight: 400; font-variant-numeric: tabular-nums; }
   .features { padding-bottom: 8px; }
   .feature { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 10px; text-align: left; font-size: .94em; border-radius: var(--radius-sm); }
@@ -237,7 +239,7 @@
   .fields, :global(:where(.settings-panel)), .panel { padding: 4px 0 8px; min-width: 0; }
   .fields :global(.row + h3) { margin-top: 20px; }
   .fields h3 + :global(.row) { border-top: 0; }
-  .reading-style { align-self: flex-start; min-height: 32px; }
+  .reading-style { align-self: flex-start; color: var(--accent-strong); min-height: 32px; }
   .next { border-top: 1px solid var(--border); }
   .next[open] { display: flex; flex-direction: column; gap: 6px; }
   .rung { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; text-align: left; border-block-start: 1px solid var(--border); }
@@ -245,6 +247,6 @@
   .rung b { color: var(--accent); }
   .rung span { color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); }
   .adv-box { border-block: 1px solid var(--border); }
-  .adv-box .number { margin-left: auto; white-space: nowrap; }
+  .adv-box .number { margin-left: auto; }
   .adv-inner { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
 </style>

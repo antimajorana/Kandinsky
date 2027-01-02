@@ -1,5 +1,8 @@
 <script lang="ts">
   // Keep the guide available without fetching a plugin catalogue each time Home opens.
+  import { tick } from "svelte";
+  import { onScreen } from "../../lib/back";
+  import { openPalette } from "../../lib/palette.svelte";
   import { recentFiles } from "../../lib/recent";
   import { verticalKeys } from "../../lib/vertical-keys";
   import { parseDocument, isSeq, isScalar } from "yaml";
@@ -68,10 +71,27 @@
   }
   let expanded = $state(false);
   let moreRecent = $state(false);
+  const sectionId = $props.id();
+  let list = $state<HTMLUListElement>();
+  let moreButton = $state<HTMLButtonElement>();
   const recent = $derived(recentFiles().filter(path =>
     path !== doc && path !== (settings.config?.home ?? "Home.page") && !path.startsWith(".")
   ).slice(0, recentLayout ? 10 : 3));
   const visibleRecent = $derived(moreRecent ? recent : recent.slice(0, 3));
+  async function toggleRecent(e: MouseEvent) {
+    moreRecent = !moreRecent;
+    if (e.detail !== 0 || !moreRecent) return;
+    // Expanded rows appear *before* the button in the tab order.
+    await tick();
+    list?.querySelector<HTMLButtonElement>("li:nth-child(4) .quick")?.focus();
+  }
+  function foldRecent(e: KeyboardEvent) {
+    if (e.key !== "Escape" || !moreRecent || !moreButton || e.defaultPrevented || e.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    moreRecent = false;
+    void tick().then(() => moreButton?.focus());
+  }
   function displayName(path: string) {
     return path.startsWith(folders[0]) ? journalTitle(path) : shownName(path);
   }
@@ -86,9 +106,20 @@
     const line = !page && lastLine(path);
     return page ? `Page ${page}` : line ? `Line ${line}` : "";
   }
-  async function resume(path: string) {
-    if (!(await exists(path))) {
-      toast("Could not open recent file", `Check the connection or use Search to find ${shownName(path)}.`, "error");
+  let opening = $state("");
+  let request = 0;
+  async function resume(path: string, button: HTMLButtonElement) {
+    if (opening === path) return;
+    const current = ++request;
+    opening = path;
+    const found = await exists(path);
+    // The user may already have chosen another file or left Home.
+    if (request !== current) return;
+    opening = "";
+    if (!onScreen(button)) return;
+    if (!found) {
+      toast("Could not open recent file", `Check your connection or look for ${shownName(path)} in another folder.`, "error", 8000,
+        { label: "Find file", run: () => openPalette("files", shownName(path)) });
       return;
     }
     // Let the viewer restore the exact caret and scroll position, including PDF zoom.
@@ -128,7 +159,7 @@
 {#snippet recentFile(path: string)}
   {@const folder = location(path)}
   {@const place = position(path)}
-  <button class="quick" title={path} onclick={() => void resume(path)}>
+  <button class="quick" title={path} aria-busy={opening === path} onclick={e => void resume(path, e.currentTarget)} onkeydown={foldRecent}>
     <Icon name={fileIcon(path)} size={16}/><span>{displayName(path)}
       {#if folder}<small>{folder}</small>{/if}
       {#if !recentLayout && place}<small>{place}</small>{/if}
@@ -143,7 +174,7 @@
 {/snippet}
 
 {#snippet startGuide()}
-  <button class="guide" aria-expanded={expanded} onclick={() => expanded = !expanded}>
+  <button class="guide" aria-expanded={expanded} aria-controls={expanded ? sectionId + "-guide" : undefined} onclick={() => expanded = !expanded}>
     Getting started <Icon name={expanded ? "chevron-down" : "chevron"} size={14}/>
   </button>
 {/snippet}
@@ -157,11 +188,11 @@
       </button>
     </div>
     {#if recent.length}
-      <ul class="recent-files" {@attach verticalKeys(".quick")}>
+      <ul class="recent-files" id={sectionId + "-recent"} bind:this={list} {@attach verticalKeys(".quick")}>
         {#each visibleRecent as path (path)}<li>{@render recentFile(path)}</li>{/each}
       </ul>
       {#if recent.length > 3}
-        <button class="guide recent-more" aria-expanded={moreRecent} onclick={() => moreRecent = !moreRecent}>
+        <button class="guide recent-more" bind:this={moreButton} aria-controls={sectionId + "-recent"} aria-expanded={moreRecent} onclick={toggleRecent} onkeydown={foldRecent}>
           <Icon name="chevron" size={13}/>{moreRecent ? "Show fewer" : "More recent files"}
         </button>
       {/if}
@@ -195,12 +226,12 @@
     </div>
   {/if}
   {#if expanded}
-  <div class="tour">
+  <div class="tour" id={sectionId + "-guide"}>
     {#each tour as t (t.id)}
       <button class="stop" onclick={() => run(t.id)} data-command={t.id}>
         <Icon name={t.icon} size={18} />
         <span class="name">{t.title}</span>
-        {#if keysOf(t.id)}<kbd>{keysOf(t.id)}</kbd>{/if}
+        {#if keysOf(t.id)}<kbd class="keys-only">{keysOf(t.id)}</kbd>{/if}
         <span class="what">{t.what}</span>
       </button>
     {/each}
@@ -239,7 +270,8 @@
   .resume { flex: 1; }
   h2 { flex: none; margin: 0; line-height: 1.4; font-weight: 500; font-size: 1em; }
   .caption, .guide { color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale,1)); }
-  .quick, .guide { padding: 7px 8px; border-radius: var(--radius); }
+  .quick, .guide { padding: 7px 8px; border-radius: var(--radius); overflow-wrap: anywhere; }
+  .quick[aria-busy="true"] { cursor: progress; background: var(--accent-soft); }
   .quick { color: var(--text); font-size: calc(13px * var(--ui-scale,1)); }
   .quick.first { background:var(--accent-soft); color:var(--accent-strong); font-weight:550; }
   .quick span, .quick small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -257,13 +289,14 @@
   .recent-files .quick { width: 100%; min-height: calc(45px * var(--ui-scale, 1)); padding: 7px 8px; }
   .recent-files .quick span { white-space: normal; overflow-wrap: anywhere; font-weight: 500; }
   .recent-files .quick small { white-space: normal; overflow-wrap: anywhere; font-weight: 400; }
-  .recent-files .quick .place { flex: none; margin: 0 0 0 auto; font-variant-numeric: tabular-nums; }
-  .recent-more { align-self: flex-start; margin-block: -6px; }
+  .recent-files .quick .place { flex: none; max-width: 35%; margin: 0 0 0 auto; font-variant-numeric: tabular-nums; }
+  .recent-more { align-self: flex-start; margin-block: -6px; color: var(--accent-strong); }
   .recent-more[aria-expanded="true"] :global(svg) { transform: rotate(90deg); }
   .recent-files .quick :global(svg) { flex: none; }
   .recent-empty { color: var(--text-muted); margin: 3px 0; font-size: calc(13px * var(--ui-scale, 1)); line-height: 1.6; }
   .recent-empty strong { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; color: var(--heading); font-weight: 600; }
-  .home-shortcuts .guide { min-height: calc(28px * var(--ui-scale, 1)); }
+  .home-shortcuts .guide { min-height: var(--control-h); }
+  .home-shortcuts .guide:last-child { margin-inline-start: auto; }
   @container (max-width: 850px) {
     .strip .guide span { display: none; }
   }
@@ -277,13 +310,15 @@
   @container (max-width: 315px) { .strip .guide span { display: none; } }
   .catalogue summary { padding-block: 8px; font-size: .9em; font-weight: 500; color: var(--text-muted); cursor: pointer; }
   .catalogue summary:hover { color: var(--text); }
-  .tour { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 8px; }
-  .stop { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "icon name key" "what what what"; align-items: center; gap: 4px 8px;
-    text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius, 8px); background: var(--bg); color: var(--text); cursor: pointer; }
-  .stop:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .tour { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 2px 12px; border-top: 1px solid var(--border); padding-top: 6px; }
+  .stop { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, auto); grid-template-areas: "icon name key" ". what what"; align-items: center; gap: 2px 10px;
+    text-align: left; padding: 9px 8px; border-radius: var(--radius); color: var(--text); overflow-wrap: anywhere; }
+  .stop:hover, .stop:focus-visible { background: var(--bg-hover); }
   .stop :global(svg) { grid-area: icon; color: var(--accent); }
   .name { grid-area: name; font-weight: 600; }
-  kbd { grid-area: key; font-family: var(--font-mono); font-size: .78em; padding: 1px 6px; border: 1px solid var(--border); border-radius: 5px; color: var(--text-muted); background: var(--bg-alt); white-space: nowrap; }
+  kbd { grid-area: key; justify-self: end; height: auto; }
+  @container (max-width: 250px) { .stop { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "icon name" ". what" ". key"; } kbd { justify-self: start; } }
+  @media (any-pointer: coarse) { .guide, .home-shortcuts .guide, .quick { min-height: 44px; } }
   .what { grid-area: what; color: var(--text-muted); font-size: .9em; line-height: 1.35; }
   .plugins { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 6px; }
   .plugins li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius, 8px); }

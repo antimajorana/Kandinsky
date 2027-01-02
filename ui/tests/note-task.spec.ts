@@ -64,8 +64,11 @@ test("a task's box in a note ticks as on Home: done date, next occurrence, and b
   await expect.poll(text).toMatch(/- \[ \] water 🔁 every day 📅 \d{4}-\d{2}-\d{2}\n- \[x\] water 🔁 every day ✅ \d{4}-\d{2}-\d{2}\n/);
   await box("pay").dispatchEvent("mousedown"); // opened again: the date goes
   await expect.poll(text).toContain("- [ ] pay 📅 2026-10-20\n");
-  await box("plain").dispatchEvent("mousedown"); // no fields: only ticked
+  await expect(box("plain")).toHaveAccessibleName("plain");
+  await box("plain").press("Space");
   await expect.poll(text).toContain("- [x] plain\n");
+  await box("plain").click();
+  await expect.poll(text).toContain("- [ ] plain\n");
 
   await ed.locator(".cm-line", { hasText: "pay" }).click({ position: { x: 200, y: 5 } });
   await page.keyboard.press("Control+l");

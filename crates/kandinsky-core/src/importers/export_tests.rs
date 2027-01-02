@@ -85,6 +85,60 @@ fn notion_zip_keeps_same_title_databases_separate_and_links_their_rows() {
     assert_eq!(read("Copy/Tasks/Order.md"), "Local changes");
 }
 
+#[test]
+fn notion_retains_unlabelled_cells_and_opening_lines_that_are_not_exported_properties() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = Workspace::open(dir.path()).unwrap();
+    let archive = make_zip(&[
+        ("Tasks.csv", b"Name,,Status\nOrder,0017,Waiting,Parcel\nPack,,Ready,Bag\n"),
+        ("Tasks/Order.md", b"# Order\n\nStatus: Waiting\nName: Confirm the recipient.\n\nBody\n"),
+        ("Tasks/Pack.md", b"# Pack\n\nStatus: Ask for an update.\n"),
+    ]);
+    let run = || import_archive_bytes(&ws, &archive, ImportFormat::Notion, "Copy", None).unwrap();
+    let report = run();
+    assert_eq!(report.warnings.len(), 2);
+    let read = |file: &str| fs::read_to_string(dir.path().join("Copy").join(file)).unwrap();
+    let base = read("Tasks.base");
+    assert!(base.contains("Column 2") && base.contains("Column 4"));
+    let order = read("Tasks/Order.md");
+    let props = crate::links::frontmatter(&order);
+    assert_eq!(props["column_2"].as_str(), Some("0017"));
+    assert_eq!(props["column_4"].as_str(), Some("Parcel"));
+    assert!(order.contains("Name: Confirm the recipient.") && !order.contains("Status: Waiting"));
+    let pack = read("Tasks/Pack.md");
+    assert_eq!(crate::links::frontmatter(&pack)["column_4"].as_str(), Some("Bag"));
+    assert!(pack.contains("Status: Ask for an update."));
+    assert!(run().created_paths.is_empty());
+}
+
+#[test]
+fn conflicting_zip_parts_and_folder_paths_are_caught_before_import() {
+    use crate::api::{ImportBundleFile, ImportBundleRequest};
+    let dir = tempfile::tempdir().unwrap();
+    let ws = Workspace::open(dir.path()).unwrap();
+    let first = make_zip(&[("Note.md", b"first")]);
+    let second = make_zip(&[("Note.md", b"other")]);
+    let archive = make_zip(&[("Part1.zip", &first), ("Part2.zip", &second)]);
+    let error = import_archive_bytes(&ws, &archive, ImportFormat::Notion, "Copy", None).unwrap_err();
+    assert!(error.to_string().contains("Note.md"));
+    let mut bundle = ImportBundleRequest {
+        format: ImportFormat::Obsidian,
+        target_dir: "Copy".into(),
+        files: vec![
+            ImportBundleFile { rel_path: "Note.md".into(), data_base64: "YQ==".into() },
+            ImportBundleFile { rel_path: "./Note.md".into(), data_base64: "Yg==".into() },
+        ],
+    };
+    assert!(super::import_bundle(&ws, &bundle).unwrap_err().to_string().contains("Note.md"));
+    assert!(!dir.path().join("Copy").exists());
+    bundle.files[1].data_base64 = "YQ==".into();
+    assert_eq!(super::import_bundle(&ws, &bundle).unwrap().notes_created, 1);
+    assert_eq!(fs::read(dir.path().join("Copy/Note.md")).unwrap(), b"a");
+    bundle.target_dir = "./.kandinsky/plugins".into();
+    assert!(super::import_bundle(&ws, &bundle).is_err());
+    assert!(!dir.path().join(".kandinsky/plugins/Note.md").exists());
+}
+
 /// Read only the ZIP bytes. Never open the source as a workspace or print paths, titles, or warnings.
 #[test]
 #[ignore = "provide KANDINSKY_TEST_OBSIDIAN_ZIP or KANDINSKY_TEST_NOTION_ZIP to validate private exports locally"]

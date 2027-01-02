@@ -208,21 +208,12 @@ fn write_bytes(ws: &Workspace, rel: &str, bytes: &[u8], guard: Guard, keep: Opti
     vault_write::locked(&path, || checked_write(&path, bytes, guard, keep, expected, config))
 }
 
-// Compare in chunks so restoring a large drawing does not need another full copy.
-fn same_contents(path: &std::path::Path, mut expected: &[u8]) -> std::io::Result<bool> {
-    use std::io::Read;
-    let mut file = std::fs::File::open(path)?;
-    let mut buf = [0; 16 * 1024];
-    loop {
-        let n = file.read(&mut buf)?;
-        if n == 0 { return Ok(expected.is_empty()); }
-        let Some(rest) = expected.strip_prefix(&buf[..n]) else { return Ok(false) };
-        expected = rest;
-    }
-}
-
 fn checked_write(path: &std::path::Path, bytes: &[u8], guard: Guard, keep: Option<&std::path::Path>, expected: Option<&str>, config: bool) -> Result<FileWritten> {
-    let existing = std::fs::metadata(path).ok();
+    let existing = match std::fs::metadata(path) {
+        Ok(meta) => Some(meta),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
     match guard {
         Guard::None => {}
         Guard::Mtime(base) => {
@@ -237,21 +228,36 @@ fn checked_write(path: &std::path::Path, bytes: &[u8], guard: Guard, keep: Optio
             }
         }
     }
-    if let Some(text) = expected {
-        if existing.is_none() || !same_contents(path, text.as_bytes())? {
-            return Err(Error::Conflict { current: existing.as_ref().map(Mtime::of).transpose()? });
-        }
+    if expected.is_some() && existing.is_none() {
+        return Err(Error::Conflict { current: None });
     }
     if config { crate::config::validate_edit(bytes)?; }
     if let Some(keep) = keep {
-        if existing.as_ref().is_some_and(std::fs::Metadata::is_file) && !keep.exists() {
-            vault_write::link_or_copy(path, keep)?;
+        if existing.as_ref().is_some_and(std::fs::Metadata::is_file) {
+            if !keep.try_exists()? {
+                vault_write::link_or_copy(path, keep)?;
+            }
+            if !keep.symlink_metadata()?.is_file() {
+                return Err(Error::BadRequest("The original copy must be a regular file.".into()));
+            }
         }
     }
     let written = match guard {
         Guard::OnlyNew => vault_write::create(path, bytes)? == vault_write::Created::New,
-        Guard::None | Guard::Mtime(_) => {
+        Guard::None if keep.is_some() && existing.is_none() => {
+            if vault_write::create(path, bytes)? == vault_write::Created::Taken {
+                return Err(Error::Conflict { current: Some(Mtime::of(&path.metadata()?)?) });
+            }
+            true
+        }
+        Guard::None if expected.is_none() && keep.is_none() => {
             vault_write::write(path, bytes)?;
+            true
+        }
+        Guard::None | Guard::Mtime(_) => {
+            // The guard can wait for a lease and a large file can take time to flush.
+            // Compare against the version we opened immediately before replacement.
+            vault_write::write_checked(path, bytes, existing.as_ref(), expected)?;
             true
         }
     };
@@ -482,6 +488,35 @@ mod tests {
         assert_eq!(read_text(&w, path).unwrap().text, after);
         assert!(write_text_checked(&w, &req, Some(&after)).unwrap().written);
         assert_eq!(read_text(&w, path).unwrap().text, req.text);
+    }
+
+    #[test]
+    fn an_edit_while_waiting_for_a_lease_aborts_the_save_even_with_the_same_time_and_size() {
+        struct Interloper(std::path::PathBuf);
+        impl vault_write::WriteGuard for Interloper {
+            fn before(&self, _: &str, _: &vault_write::WriteKind, _: Option<vault_write::ContentHash>) -> Result<()> {
+                let at = self.0.metadata()?.modified()?;
+                std::fs::write(&self.0, "new")?;
+                std::fs::File::options().write(true).open(&self.0)?.set_modified(at)?;
+                Ok(())
+            }
+            fn after(&self, _: &str, _: &vault_write::WriteKind, _: Option<vault_write::ContentHash>) {
+                panic!("a stale save cannot commit");
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let ws = Workspace::open(dir.path()).unwrap();
+        let file = ws.root().join("note.md");
+        std::fs::write(&file, "old").unwrap();
+        let base_mtime = Some(read_text(&ws, "note.md").unwrap().mtime);
+        let req = FileWrite { path: "note.md".into(), text: "ours".into(), base_mtime, only_new: false, apply_here: false };
+        ws.set_write_guard(std::sync::Arc::new(Interloper(file.clone())));
+        let result = write_text_checked(&ws, &req, Some("old"));
+        ws.clear_write_guard();
+        assert!(matches!(result, Err(Error::Conflict { current }) if current == base_mtime));
+        assert_eq!(std::fs::read(&file).unwrap(), b"new");
+        assert!(!std::fs::read_dir(ws.root()).unwrap().any(|e| is_write_tmp(&e.unwrap().file_name().to_string_lossy())));
     }
 
     #[test]
@@ -903,6 +938,18 @@ mod manage_tests {
         ws.clear_write_guard();
         assert!(matches!(written, Err(Error::Conflict { .. })));
         assert_eq!(std::fs::read(path).unwrap(), b"another upload");
+    }
+
+    #[test]
+    fn a_folder_in_the_original_slot_cannot_authorize_overwriting_a_pdf() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = Workspace::open(dir.path()).unwrap();
+        write_raw(&ws, "paper.pdf", b"first", None).unwrap();
+        let slot = ws.root().join(ORIGINALS_DIR).join("paper.pdf");
+        std::fs::create_dir_all(&slot).unwrap();
+        assert!(write_raw(&ws, "paper.pdf", b"annotated", None).is_err());
+        assert_eq!(std::fs::read(ws.root().join("paper.pdf")).unwrap(), b"first");
+        assert!(slot.is_dir());
     }
 
     #[test]

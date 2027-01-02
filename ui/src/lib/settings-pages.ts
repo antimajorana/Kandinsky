@@ -121,7 +121,7 @@ export const PAGES: PageDef[] = [
     icon: "files",
     blurb: "Folders, excluded paths, search indexing, web links, and default file openers.",
     fields: ["ignore", "editor.index_exclude", "files.*", "web.*"],
-    features: ["ui.files", "ui.explorer", "ui.quickOpen", "ui.search", "ui.vault"],
+    features: ["ui.files", "ui.explorer", "ui.quickOpen", "ui.search", "ui.vault", "ui.import", "ui.recovery"],
     panels: ["libraries", "webdata", "vaultssync", "syncconflicts", "openwith"],
   },
   {

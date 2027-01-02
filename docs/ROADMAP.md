@@ -2,6 +2,13 @@
 
 [Windows download and setup](guides/WINDOWS.md) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/antimajorana/Kandinsky/issues/new?template=bug.yml) · [Give feedback](https://github.com/antimajorana/Kandinsky/issues/new?template=feedback.yml)
 
+## Available in 2.0
+
+- Search Settings, return from a narrow detail view and navigate menus with the keyboard. Home shows recent files in the right folder even when their details arrive out of order.
+- Import notes with a clearer record of changes, duplicates and warnings. Resolve conflicting paths before importing.
+- Reopen tabs and search an unchanged folder with less repeated work. Saves recheck the file after waiting for access.
+- See the [release checklist](guides/QUALITY.md) for what the automated checks measure and what needs hands-on testing.
+
 ## Available in 1.5
 
 - Use the keyboard to move through the rail and Settings, reorder pins and resize columns in a Base.

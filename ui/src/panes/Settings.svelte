@@ -14,7 +14,7 @@
   import { me, loadMe } from "../lib/me.svelte";
   import { phone } from "../lib/phone.svelte";
   import { verticalKeys } from "../lib/vertical-keys";
-  import { actions } from "../lib/actions";
+  import { allCommands } from "../lib/keymap.svelte";
   import Icon from "../components/Icon.svelte";
   import EmptyState from "../components/EmptyState.svelte";
   import SettingsPage from "../components/settings/SettingsPage.svelte";
@@ -125,6 +125,8 @@
     "ui.palette_dark": "night color colour scheme",
     "ui.font_size": "zoom interface text size",
     "ui.restore_layout": "reopen previous tabs session startup",
+    "ui.recovery": "backups back up recover restore previous versions drafts history",
+    "ui.import": "import migrate transfer vaults notebooks",
     "editor.prose_font_size": "note font text size",
     "editor.prose_line_height": "note line spacing",
   };
@@ -153,6 +155,11 @@
     filter = "";
     search?.focus();
   }
+  // The pane itself scrolls. A new search could otherwise open halfway down
+  // the results left by the last query or by a long settings page.
+  $effect(() => { if (filter.trim() && body) body.scrollTop = 0; });
+  // Use the same available actions as Quick actions, including plugin switches.
+  const commands = $derived(new Map(allCommands().map(c => [c.id, c])));
   const hits = $derived.by(() => {
     if (!words.length) return [];
     const seen = new Set<string>();
@@ -167,8 +174,8 @@
       }
       const feats = (pageDef(p.page)?.features ?? [])
         .filter((id) => devMode || !isDevSettingFeature(id))
-        .flatMap((id) => { const a = actions.find((x) => x.id === id); return a ? [a] : []; })
-        .filter((a) => words.every((w) => a.title.toLowerCase().includes(w)))
+        .flatMap((id) => { const a = commands.get(id); return a ? [a] : []; })
+        .filter((a) => words.every((w) => (a.title.toLowerCase() + " " + (aliases[a.id] ?? "")).includes(w)))
         .filter((a) => !seen.has(a.id) && seen.add(a.id));
       const links = p.page === "appearance" ? deviceOptions.filter(d => words.every(w => d.terms.includes(w))) : [];
       const allPageFields = [...p.fields, ...p.advancedFields].filter(fieldVisible);
@@ -184,14 +191,18 @@
   });
   // the search box by keyboard: Esc empties it (VS Code), ↓ or Enter goes to the first option found
   function searchKeys(e: KeyboardEvent) {
+    if (e.isComposing || e.defaultPrevented) return;
     if (e.key === "Escape" && filter) { e.preventDefault(); e.stopPropagation(); filter = ""; }
-    else if (!words.length && e.key === "ArrowDown" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    else if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+    else if (!words.length && e.key === "ArrowDown") {
       e.preventDefault();
       navEl?.querySelector<HTMLButtonElement>(".nav")?.focus();
     }
     else if ((e.key === "ArrowDown" || e.key === "Enter") && words.length) {
-      const first = body?.querySelector<HTMLElement>(".hit :is(input, select, textarea, button):not(.hit-h):not([disabled]):not([tabindex='-1']), .hit .summary, .empty-btn");
-      if (first) { e.preventDefault(); first.focus(); }
+      // Modified rows put Reset before the actual setting in reading order.
+      // Pressing Enter twice must never reset a value.
+      const first = body?.querySelector<HTMLElement>(".hit .control :is(input, select, textarea, button):enabled:not([tabindex='-1'], .chip-rm), .hit .feat, .hit .summary, .empty-btn");
+      if (first) { e.preventDefault(); e.stopPropagation(); first.focus(); }
     }
   }
   const changedIn = (fs: string[]) => fs.filter((f) => fieldVisible(f) && isModified(f)).length;
@@ -320,9 +331,10 @@
   .config-error [role="alert"] { white-space: pre-wrap; max-height: 35vh; overflow: auto; }
   .settings { height: 100%; display: flex; background: var(--bg); container-type: inline-size; }
   nav { flex: none; width: clamp(196px, 26cqw, 250px); display: flex; flex-direction: column; gap: 2px; padding: 26px 14px; border-right: 1px solid var(--border); overflow-y: auto; scroll-padding-block: 74px 12px; }
-  .filter-line { display: flex; align-items: center; flex: none; gap: 8px; margin: 0 0 12px; color: var(--text-muted); padding: 0 8px; border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-lg); }
-  .filter-line { position: sticky; top: 0; z-index: 1; background: var(--bg); box-shadow: 0 0 0 8px var(--bg); }
-  .filter-line:focus-within { border-color: var(--accent); background: var(--bg); }
+  .filter-line { display: flex; align-items: center; flex: none; gap: 8px; margin: 0 0 12px; color: var(--text-muted); padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius);
+    position: sticky; top: 0; z-index: 1; background: var(--bg); box-shadow: 0 0 0 8px var(--bg); }
+  .filter-line .icon-btn { flex: none; margin-inline-end: -4px; }
+  .filter-line:focus-within { border-color: var(--accent); color: var(--accent-strong); }
   .filter { min-width: 0; width: 100%; padding: 8px 0; font: inherit; font-size: calc(13px * var(--ui-scale, 1)); color: var(--text); background: transparent; border: 0; outline: none; }
   .filter-line :global(svg) { flex-shrink: 0; }
   .match-count { font: var(--journal-section); color: var(--heading); overflow-wrap: anywhere; }
@@ -339,7 +351,7 @@
   .nav.on { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
   .group { margin: 14px 10px 4px; font-size: calc(10.5px * var(--ui-scale, 1)); letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); font-weight: 600; }
   .nav i { font-style: normal; font-size: calc(10.5px * var(--ui-scale, 1)); color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 0 6px; }
-  main { flex: 1; min-width: 0; overflow-y: auto; padding: 32px clamp(18px, 4cqw, 64px) 80px; }
+  main { flex: 1; min-width: 0; overflow-y: auto; scroll-padding-block: 16px; padding: 32px clamp(18px, 4cqw, 64px) 80px; }
   main > :global(article), .hit, .match-count { max-width: 780px; margin-inline: auto; }
   @container (max-width: 680px) {
     .settings:not(.phone) nav { width: 168px; padding: 16px 8px; }
@@ -349,7 +361,8 @@
   .back-ext:hover { background: var(--bg-hover); color: var(--text); }
   h1 { margin: 0 6px 16px; font: 500 calc(26px * var(--ui-scale, 1))/1.2 var(--journal-serif); color: var(--heading); letter-spacing: -.025em; }
   .muted { color: var(--text-muted); }
-  .hit { margin-top: 14px; padding: 6px 0 8px; border-top: 1px solid var(--border); container-type: inline-size; }
+  .hit { margin-top: 14px; padding: 6px 0 8px; container-type: inline-size; }
+  .hit + .hit { border-top: 1px solid var(--border); }
   .hit-h { display: inline-flex; gap: 8px; align-items: center; margin: 8px 0 4px; font-size: calc(11px * var(--ui-scale, 1)); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
   .hit-h:hover { color: var(--accent); }
   .feat { display: flex; align-items: baseline; gap: 8px; min-height: 28px; padding: 6px 0; color: var(--text); text-align: start; }

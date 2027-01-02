@@ -60,8 +60,9 @@
   .dialog { width: min(460px, 92vw); background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-xl); padding: 20px; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; gap: 8px; }
   label { display: flex; flex-direction: column; gap: 12px; color: var(--heading); font: var(--journal-section); letter-spacing: -.02em; overflow-wrap: anywhere; }
   input { min-width: 0; font: 400 calc(14px * var(--ui-scale, 1))/1.5 var(--font-ui); color: var(--text); background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 6px 9px; }
-  .choice { flex-direction: row; align-items: center; justify-content: space-between; font: 500 13px var(--font-ui); color: var(--text-muted); margin: 4px 0; }
-  select { min-width: 0; color: var(--text); background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 5px 8px; }
+  .choice { flex-flow: row wrap; gap: 6px 12px; align-items: center; justify-content: space-between; font: 500 calc(13px * var(--ui-scale, 1))/1.4 var(--font-ui); letter-spacing: normal; color: var(--text-muted); margin: 4px 0; }
+  select { max-width: 100%; min-width: 0; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 5px 8px; text-overflow: ellipsis; }
+  @media (any-pointer: coarse) { input, select { font-size: max(16px, calc(14px * var(--ui-scale, 1))); min-height: 44px; } }
   .hint, .q { overflow-wrap:anywhere; white-space:pre-wrap; max-height:40vh; overflow:auto; }
   .hint { margin: 0; color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); line-height: 1.45; }
   .btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }

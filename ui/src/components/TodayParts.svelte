@@ -19,6 +19,7 @@
   import { captureHint } from "../lib/capture-hints.svelte";
   import { complete } from "../lib/textarea-complete";
   import { renderInlineMarkdown } from "../lib/markdown";
+  import { followLinksIn } from "../lib/rendered-links";
   import { chipEl, sayDate, taskTextWithChips } from "../lib/task-chips";
   import { taskMenu } from "../lib/task-menu";
   import type { Today } from "../lib/types";
@@ -443,10 +444,11 @@
               {#each tasks as t (t.path + ":" + t.line)}
                 <li class="task-li" oncontextmenu={(e) => taskMenu(e, { path: t.path, line: t.line, title: titleOf(t.text) }, () => void markDone(t))}>
                   <button class="task-box" aria-label="Mark done: {t.text}" title="Mark done (writes [x] in {t.path})" onclick={() => markDone(t)}></button>
-                  <button class="task" data-path={t.path} data-line={t.line} onclick={() => openPath(t.path, t.line)} title="{t.path}:{t.line}">
-                    <span class="task-text">{@html inline(titleOf(t.text))}<span class="task-chips" use:chips={t.text}></span></span>
-                    <span class="task-src">{sourceOf(t.path)}</span>
-                  </button>
+                  <div class="task" data-path={t.path} data-line={t.line}>
+                    <span class="task-text" use:followLinksIn={t.path}>{@html inline(titleOf(t.text))}<span class="task-chips" use:chips={t.text}></span></span>
+                    <button class="task-src" aria-label="Open {sourceOf(t.path)} at task {titleOf(t.text)}"
+                      onclick={() => openPath(t.path, t.line)} title="{t.path}:{t.line}">{sourceOf(t.path)}</button>
+                  </div>
                 </li>
               {/each}
             </ul>
@@ -617,7 +619,7 @@
 
   .tasks, .activity { list-style: none; margin: 0; padding: 0; }
   /* the source under the text, small: a narrow column keeps the task's words, and the date never takes a column of its own */
-  .task { display: flex; flex-direction: column; gap: 0; width: 100%; text-align: left;
+  .task { display: flex; position: relative; isolation: isolate; flex-direction: column; gap: 0; text-align: left;
     padding: 4px 8px; margin: 0 -8px; width: calc(100% + 16px); border-radius: var(--radius-sm); color: var(--text); font-size: calc(12.5px * var(--ui-scale, 1)); line-height: 1.35; }
   .task:hover { background: var(--bg-hover); }
   .task-li { display: flex; align-items: baseline; gap: 4px; }
@@ -627,7 +629,10 @@
   .task-box:hover { border-color: var(--accent); background: var(--accent-soft); }
   .task-text { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .task-text :global(code) { font-size: .9em; }
-  .task-text :global(a) { color: var(--link); text-decoration: none; }
+  /* The source button covers the row except for the task's own links. */
+  .task-text :global(a) { position: relative; z-index: 1; color: var(--link); text-decoration: none; }
+  .task-src::after { content: ""; position: absolute; inset: 0; }
+  .task-src { text-align: left; }
   .task-chips:not(:empty) { margin-left: 4px; }
   .task-src { color: var(--text-faint); font-size: calc(10.5px * var(--ui-scale, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .more { margin-top: 6px; font-size: calc(12.5px * var(--ui-scale, 1)); }

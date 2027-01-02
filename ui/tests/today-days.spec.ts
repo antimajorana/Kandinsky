@@ -61,6 +61,32 @@ test("a task on Today has the Tasks tab's right-click: Mark done, then its file'
   expect(text).toContain("- [x] tick me from its menu");
 });
 
+test("a Home task opens its inline link separately from the source note", async ({page,request}) => {
+  const headers = { "x-kandinsky": "1" };
+  const path = "notes/task-links.md";
+  try {
+    await request.put("/api/file", {headers, data:{path, text:"# Plans\n\n- [ ] Review [[hubbard]] today\n"}});
+    await page.goto("/");
+    const task = page.locator('.task-li .task[data-path="notes/task-links.md"]');
+    const show = page.getByRole("button", {name:/^Show all \d+ tasks$/});
+    const reveal = async () => {
+      await page.locator('.card.task-card[aria-busy="false"]').first().waitFor();
+      if (!await task.count() && await show.count()) await show.click();
+    };
+    await reveal();
+    const link = task.locator("a");
+    await expect(link).toHaveText("hubbard");
+    await expect(task.locator("button a")).toHaveCount(0);
+    await link.click();
+    await expect(page.locator('.live-cm[data-note$="hubbard.md"]:visible')).toHaveCount(1);
+    await expect(page.locator('.live-cm[data-note="notes/task-links.md"]')).toHaveCount(0);
+    await page.getByTestId("nav-home").click();
+    await reveal();
+    await task.getByRole("button",{name:/^Open /}).press("Enter");
+    await expect(page.locator('.live-cm[data-note="notes/task-links.md"]:visible')).toHaveCount(1);
+  } finally { await request.delete("/api/file", {headers, params:{path}}); }
+});
+
 // the user's log, 2026-10-09: a task holding a long `code` path wrapped one word per line, since the
 // flex task item made each text run and the code its own column
 test("a log task with inline code wraps as one paragraph, not as columns", async ({ page, request }) => {

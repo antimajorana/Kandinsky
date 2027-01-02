@@ -3,7 +3,7 @@
 // - Bauhaus pigment inline spans (<span data-color="…"> & <mark data-bg="…">)
 // - Interactive Table of Contents card ([[_TOC_]] / [TOC] on its own line)
 // - Collapsible Notion-style <details><summary>…</summary>…</details> toggles
-import { Prec, StateEffect, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
+import { Prec, StateEffect, StateField, type EditorState, type Extension, type Range, type Transaction } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import { fences } from "../fence-walk";
@@ -69,24 +69,24 @@ function getDocMeta(state: EditorState): DocMeta {
   const detailsStack: { openLine: number; openPos: number; defaultOpen: boolean }[] = [];
   const detailsBlocks: DetailsSpan[] = [];
 
-  for (let n = 1; n <= doc.lines; n++) {
-    const line = doc.line(n);
-    if (n <= fmClose) continue;
-    if (walk.code(line.text)) {
+  let n = 0;
+  for (const text of doc.iterLines()) {
+    if (++n <= fmClose) continue;
+    if (walk.code(text)) {
       fencedLines.add(n);
       continue;
     }
-    const h = ATX_HEADING_RE.exec(line.text);
+    const h = ATX_HEADING_RE.exec(text);
     if (h) {
       const title = cleanHeadingTitle(h[2]);
       if (title) headings.push({ line: n, level: h[1].length, title });
     }
-    const dOpen = DETAILS_OPEN_RE.exec(line.text);
-    if (dOpen && !/<\/details\s*>/i.test(line.text)) {
-      detailsStack.push({ openLine: n, openPos: line.from, defaultOpen: /\bopen\b/i.test(dOpen[1]) });
+    const dOpen = DETAILS_OPEN_RE.exec(text);
+    if (dOpen && !/<\/details\s*>/i.test(text)) {
+      detailsStack.push({ openLine: n, openPos: doc.line(n).from, defaultOpen: /\bopen\b/i.test(dOpen[1]) });
       continue;
     }
-    if (DETAILS_CLOSE_RE.test(line.text) && detailsStack.length > 0) {
+    if (DETAILS_CLOSE_RE.test(text) && detailsStack.length > 0) {
       const top = detailsStack.pop()!;
       let summaryEndLine = top.openLine;
       for (let k = top.openLine; k < Math.min(n, top.openLine + 5); k++) {
@@ -117,6 +117,28 @@ function getDocMeta(state: EditorState): DocMeta {
   metaCache.set(doc, meta);
   return meta;
 }
+
+/** The heading controls use the same fence walk as the table of contents. */
+export function fencedLinesOf(state: EditorState): ReadonlySet<number> {
+  return getDocMeta(state).fencedLines;
+}
+
+// An ordinary edit within a paragraph leaves all line numbers unchanged.
+// Details blocks also store offsets and depend on blank lines, so rescan those.
+function carryMeta(tr: Transaction): void {
+  const before = tr.startState.doc, after = tr.newDoc;
+  const meta = metaCache.get(before);
+  if (!meta || meta.detailsBlocks.length || before.lines !== after.lines || meta.fmClose !== frontmatterClose(after)) return;
+  let unchanged = true;
+  tr.changes.iterChangedRanges((a, b, c, d) => {
+    if (!unchanged) return;
+    const old = before.lineAt(a), next = after.lineAt(c);
+    unchanged = b <= old.to && d <= next.to && old.number === next.number &&
+      !STRUCTURE.test(old.text) && !STRUCTURE.test(next.text);
+  });
+  if (unchanged) metaCache.set(after, meta);
+}
+const STRUCTURE = /^[ \t]*(?:#|`{3}|~{3}|<\/?details\b)/i;
 
 /** Extracts `#`..`####` headings in `state.doc`, skipping YAML frontmatter and fenced code blocks. */
 export function extractTocHeadings(state: EditorState): TocHeading[] {
@@ -158,6 +180,7 @@ const EMPTY_DETAILS_MAP: ReadonlyMap<number, boolean> = new Map();
 const detailsStateField = StateField.define<ReadonlyMap<number, boolean>>({
   create: () => EMPTY_DETAILS_MAP,
   update(map, tr) {
+    if (tr.docChanged) carryMeta(tr);
     let next: Map<number, boolean> | null = null;
     if (tr.docChanged && map.size > 0) {
       next = new Map();

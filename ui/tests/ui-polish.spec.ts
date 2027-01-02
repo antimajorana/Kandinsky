@@ -47,6 +47,25 @@ test.describe("vertical sidebar tabs", () => {
   });
 });
 
+test("dragging from a prompt onto its backdrop keeps the draft until a deliberate outside click", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  const button = page.getByTestId("sidebar").getByRole("button", { name: "New note" });
+  await button.press("Enter");
+  const prompt = page.getByRole("dialog", { name: "New note" });
+  const input = prompt.getByRole("textbox");
+  await input.fill("Unfinished title");
+  const form = await prompt.locator("form").boundingBox();
+  await page.mouse.move(form!.x + 8, form!.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(8, 8, { steps: 4 });
+  await page.mouse.up();
+  await expect(input).toHaveValue("Unfinished title");
+  await page.mouse.click(8, 8);
+  await expect(prompt).toHaveCount(0);
+  await expect(button).toBeFocused();
+});
+
 test("rail shortcuts and the sidebar divider work without a mouse", async ({ page }) => {
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();

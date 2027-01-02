@@ -906,6 +906,18 @@ Each top header has a New button and a Recent tabs menu (`components/EditorTabAc
 
 ## Everyday features and performance checks
 
+The [release checklist](QUALITY.md) separates repeatable checks from hands-on review. The browser shards load `ui/tests/quality-reporter.mjs`, which records skip reasons and retries in the workflow summary. A skipped case without a reason fails the run. The performance step runs the two workspace fixtures three times. With a built UI and server, run the same check from `ui/` using
+
+```sh
+KANDINSKY_PERF=1 KANDINSKY_PERF_GATE=1 npm test -- --workers=1 --repeat-each=3 --reporter=list,./tests/quality-reporter.mjs tests/perf-workspace.spec.ts tests/perf-real-vault.spec.ts
+```
+
+The reporter consumes numeric Playwright attachments from each successful attempt. It fails on missing samples and compares the median against the regression limits. Only compare equivalent browsers, hardware and build profiles. Keep the unfiltered driver timings in the logs.
+
+On startup, `restoreLayout` loads shell preferences alongside the current layout read. Apply the preferences before mounting the saved panes. `App.svelte` requests the Home renderer as soon as the home document is known, but leaves focus to the restored workspace. In the search core, folded filenames belong to the immutable walk. Invalidating that walk drops both the spelling cache and its ranking.
+
+When replacing a file with a known version, `vault_write::write_checked` checks the destination again after flushing the staged bytes and during Windows retries. A conflicting version fails the save. An external program that ignores file locks can still race the final operating system rename. In the Windows upgrade job, silent removal and clean reinstall run only on a disposable runner. Both must preserve the test vault and its verified archive.
+
 The desktop workspace layout in `device-look.svelte.ts` sets `data-workspace-theme` on the document. Every layout uses the same icon rail in `NotionSidebar.svelte`. Keep tooltips and accessible names on all shortcuts. Layouts can change typography, spacing and tab styling. Colour palettes remain independent. Check keyboard navigation, collapsed sidebars and split panes when adding a layout.
 
 An editor reads the file revision from the ETag returned with its text and sends that value in If-Match on save. The server checks the bytes under the file lock as well as the timestamp. Return the revision of the actual write on save or restore, including edits made by an automation. A template offered for a later edit belongs to the editor buffer until it is saved.

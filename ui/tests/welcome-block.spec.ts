@@ -42,7 +42,9 @@ test("Getting started: a button runs its command and shows its key; removing the
 });
 
 test("Recent work distinguishes matching names and reveals more files on demand", async ({ page, request }) => {
-  const paths = ["Work/Plans/Agenda.md", "Home/Plans/Agenda.md", "Books.md", "Travel.md"];
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+  const paths = ["Work/Plans/Agenda.md", "Home/Plans/Agenda.md", "Books.md", "Travel.md", "Books.md"];
   await request.put("/api/file", { headers: H, data: { path: "RecentGuide.page", text: "title: RecentGuide\nrows:\n  - [{ view: welcome, layout: recent-work }]\n" } });
   await page.route("**/api/recent?*", route => route.fulfill({ json: paths }));
   await page.goto("/");
@@ -54,9 +56,20 @@ test("Recent work distinguishes matching names and reveals more files on demand"
   await expect(rows.nth(1)).toContainText("Home/Plans");
   await block.getByRole("button", { name: "More recent files" }).press("Enter");
   await expect(rows).toHaveCount(4);
+  await expect(rows.last()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(block.getByRole("button", { name: "More recent files" })).toBeFocused();
+  await expect(rows).toHaveCount(3);
+  await page.keyboard.press("Enter");
   await rows.first().press("End");
   await expect(rows.last()).toBeFocused();
   await expect(rows.last()).toContainText("Travel");
+  await page.route("**/api/exists?path=Travel.md", route => route.fulfill({ json: false }));
+  await rows.last().press("Enter");
+  await page.getByRole("button", { name: "Find file", exact: true }).click();
+  await expect(page.getByTestId("palette").locator("input")).toHaveValue("Travel");
+  await page.keyboard.press("Escape");
   await block.getByRole("button", { name: "Show fewer" }).click();
   await expect(rows).toHaveCount(3);
+  expect(errors).toEqual([]);
 });

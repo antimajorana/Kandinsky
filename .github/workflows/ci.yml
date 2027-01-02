@@ -80,7 +80,9 @@ jobs:
           KANDINSKY_PERF: "1"
           KANDINSKY_PW_WS: ${{ runner.temp }}/perf-vault
           KANDINSKY_SERVER_CMD: ${{ github.workspace }}/target/debug/kandinsky
-        run: npm --prefix ui test -- --output="$RUNNER_TEMP/perf-output" --reporter=list --workers=1 tests/perf-start.spec.ts tests/perf-media.spec.ts tests/perf-workspace.spec.ts tests/perf-real-vault.spec.ts
+        run: |
+          npm --prefix ui test -- --output="$RUNNER_TEMP/perf-media" --reporter=list --workers=1 tests/perf-start.spec.ts tests/perf-media.spec.ts
+          KANDINSKY_PERF_GATE=1 npm --prefix ui test -- --output="$RUNNER_TEMP/perf-output" --reporter=list,./tests/quality-reporter.mjs --workers=1 --repeat-each=3 tests/perf-workspace.spec.ts tests/perf-real-vault.spec.ts
       - name: Gate logs
         if: failure()
         uses: actions/upload-artifact@v7
@@ -88,6 +90,7 @@ jobs:
           name: gate-logs
           path: |
             /tmp/kandinsky-gate/
+            ${{ runner.temp }}/perf-media/
             ${{ runner.temp }}/perf-output/
           if-no-files-found: ignore
 

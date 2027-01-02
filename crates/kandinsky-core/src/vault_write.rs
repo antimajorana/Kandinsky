@@ -221,7 +221,7 @@ pub fn modify(abs: &Path, edit: impl FnOnce(&str) -> Result<String>) -> Result<(
     let text = std::fs::read_to_string(abs)?;
     let next = edit(&text)?;
     if next != text {
-        write(abs, next.as_bytes())?;
+        write_checked(abs, next.as_bytes(), None, Some(&text))?;
     }
     Ok(())
 }
@@ -243,6 +243,26 @@ fn path_lock(abs: &Path) -> std::sync::Arc<std::sync::Mutex<()>> {
 /// Replace `abs` atomically (a temporary file beside it renamed into place); parents made, permissions kept.
 pub fn write(abs: &Path, bytes: &[u8]) -> Result<()> {
     run(abs, |_| WriteKind::Write, Some(abs), || raw::atomic(abs, raw::Replace::Always, |f| Ok(f.write_all(bytes)?)).map(|_| ()))
+}
+
+/// Recheck the version after staging the new bytes, including any retry of a busy Windows file.
+pub(crate) fn write_checked(abs: &Path, bytes: &[u8], original: Option<&std::fs::Metadata>, expected: Option<&str>) -> Result<()> {
+    run(abs, |_| WriteKind::Write, Some(abs), || {
+        raw::atomic(abs, raw::Replace::Checked { original, expected }, |f| Ok(f.write_all(bytes)?)).map(|_| ())
+    })
+}
+
+// Compare in chunks so restoring a large drawing does not need another full copy.
+fn same_contents(path: &std::path::Path, mut expected: &[u8]) -> std::io::Result<bool> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let mut buf = [0; 16 * 1024];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 { return Ok(expected.is_empty()); }
+        let Some(rest) = expected.strip_prefix(&buf[..n]) else { return Ok(false) };
+        expected = rest;
+    }
 }
 
 /// A folder of Kandinsky's own that is not the vault's history (caches, local copies of remote files): it carries a
@@ -306,12 +326,16 @@ pub fn link_or_copy(from: &Path, to: &Path) -> Result<()> {
             Ok(()) => Ok(()),
             // made meanwhile (two first saves at once): kept — a copy over it would write into the linked original
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
-            // another file system, or no links there: a copy, made only if still missing
-            Err(_) => {
-                let mut out = std::fs::File::options().write(true).create_new(true).open(to)?;
-                std::io::copy(&mut std::fs::File::open(from)?, &mut out)?;
+            // Stage and sync the copy before publishing. A partial original must
+            // never suppress the next attempt to preserve the PDF.
+            Err(_) => raw::atomic(to, raw::Replace::IfAbsent, |out| {
+                let mut input = std::fs::File::open(from)?;
+                let size = input.metadata()?.len();
+                if std::io::copy(&mut input, out)? != size {
+                    return Err(Error::Conflict { current: None });
+                }
                 Ok(())
-            }
+            }).map(|_| ())
         }
     })
 }
@@ -355,10 +379,38 @@ mod raw {
 
     use crate::files::WRITE_TMP;
 
-    pub enum Replace {
+    #[derive(Clone, Copy)]
+    pub enum Replace<'a> {
         Always,
+        Checked { original: Option<&'a std::fs::Metadata>, expected: Option<&'a str> },
         /// Linked into place, which fails when the name is taken.
         IfAbsent,
+    }
+
+    impl Replace<'_> {
+        fn check(self, abs: &Path) -> Result<()> {
+            let Self::Checked { original, expected } = self else { return Ok(()) };
+            let current = match abs.symlink_metadata() {
+                Ok(meta) => meta,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    return Err(Error::Conflict { current: None });
+                }
+                Err(e) => return Err(e.into()),
+            };
+            let unchanged = match original {
+                Some(old) => old.len() == current.len() && old.modified()? == current.modified()?
+                    && old.created().ok() == current.created().ok(),
+                None => expected.is_some(),
+            };
+            if unchanged && current.is_file() {
+                match expected {
+                    None => return Ok(()),
+                    Some(text) if same_contents(abs, text.as_bytes())? => return Ok(()),
+                    Some(_) => {}
+                }
+            }
+            Err(Error::Conflict { current: Some(crate::api::Mtime::of(&current)?) })
+        }
     }
 
     pub fn mkdir_parent(abs: &Path) -> Result<()> {
@@ -371,7 +423,7 @@ mod raw {
     // On Windows a reader can briefly block replacement of a just-saved file, especially
     // while a PDF is being indexed. Only retry the final rename of the already synced bytes.
     #[cfg(any(windows, test))]
-    pub(super) fn windows_replace(abs: &Path, original: Option<&std::fs::Metadata>, mut rename: impl FnMut() -> std::io::Result<()>) -> Result<()> {
+    pub(super) fn windows_replace(abs: &Path, original: Option<&std::fs::Metadata>, mode: Replace<'_>, mut rename: impl FnMut() -> std::io::Result<()>) -> Result<()> {
         let Some(old) = original.filter(|m| m.is_file() && !m.permissions().readonly()) else {
             return Ok(rename()?);
         };
@@ -384,6 +436,7 @@ mod raw {
             }
             std::thread::sleep(std::time::Duration::from_millis(delay));
             // An external writer can still change the destination while we wait.
+            mode.check(abs)?;
             let current = std::fs::symlink_metadata(abs)?;
             if !current.is_file() || old.len() != current.len() || old.modified()? != current.modified()? || old.created().ok() != current.created().ok() {
                 return Err(Error::Conflict { current: Some(crate::api::Mtime::of(&current)?) });
@@ -392,7 +445,7 @@ mod raw {
         Ok(rename()?)
     }
 
-    pub fn atomic(abs: &Path, mode: Replace, fill: impl FnOnce(&mut std::fs::File) -> Result<()>) -> Result<Created> {
+    pub fn atomic(abs: &Path, mode: Replace<'_>, fill: impl FnOnce(&mut std::fs::File) -> Result<()>) -> Result<Created> {
         let dir = abs.parent().ok_or_else(|| Error::BadPath(abs.display().to_string()))?;
         std::fs::create_dir_all(dir)?;
         let existing = std::fs::metadata(abs).ok();
@@ -402,8 +455,9 @@ mod raw {
         let file_name = abs.file_name().unwrap_or_default().to_string_lossy();
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
         let tmp = dir.join(format!(".{file_name}{WRITE_TMP}{}-{nanos}", std::process::id()));
+        // A collision must never truncate or unlink a temp file owned by another writer.
+        let mut f = std::fs::File::create_new(&tmp)?;
         let result = (|| -> Result<Created> {
-            let mut f = std::fs::File::create(&tmp)?;
             fill(&mut f)?;
             f.sync_all()?;
             drop(f);
@@ -421,16 +475,20 @@ mod raw {
                     let r = match linked {
                         Ok(()) => Ok(Created::New),
                         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(Created::Taken),
-                        // no hard links there (Android's shared storage says "permission denied"): the same promise
-                        // by an exclusive create, the bytes copied in
-                        Err(_) => copy_if_absent(&tmp, abs),
+                        // Some volumes support an exclusive move even without hard links.
+                        Err(_) => match rename_exclusive(&tmp, abs) {
+                            Ok(()) => return Ok(Created::New),
+                            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(Created::Taken),
+                            Err(_) => copy_if_absent(&tmp, abs),
+                        },
                     };
                     std::fs::remove_file(&tmp)?;
                     r
                 }
-                Replace::Always => {
+                Replace::Always | Replace::Checked { .. } => {
+                    mode.check(abs)?;
                     #[cfg(windows)]
-                    windows_replace(abs, existing.as_ref(), || std::fs::rename(&tmp, abs))?;
+                    windows_replace(abs, existing.as_ref(), mode, || std::fs::rename(&tmp, abs))?;
                     #[cfg(not(windows))]
                     std::fs::rename(&tmp, abs)?;
                     Ok(Created::New)
@@ -445,12 +503,13 @@ mod raw {
 
     /// `abs` made from `tmp`'s bytes only if it does not exist (O_EXCL): `Replace::IfAbsent` where hard links are refused.
     pub(super) fn copy_if_absent(tmp: &Path, abs: &Path) -> Result<Created> {
+        let mut input = std::fs::File::open(tmp)?;
         let mut out = match std::fs::File::options().write(true).create_new(true).open(abs) {
             Ok(f) => f,
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Ok(Created::Taken),
             Err(e) => return Err(e.into()),
         };
-        let copied = std::io::copy(&mut std::fs::File::open(tmp)?, &mut out).and_then(|_| out.sync_all());
+        let copied = std::io::copy(&mut input, &mut out).and_then(|_| out.sync_all());
         if let Err(e) = copied {
             let _ = std::fs::remove_file(abs); // never a half file where none was
             return Err(e.into());
@@ -558,13 +617,14 @@ mod raw {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
         let tmp = abs.with_extension(format!("tmp-{}-{nanos}", std::process::id()));
         let mut opts = std::fs::OpenOptions::new();
-        opts.write(true).create(true).truncate(true);
+        opts.write(true).create_new(true);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+        let mut f = opts.open(&tmp)?;
         let result = (|| -> Result<()> {
-            let mut f = opts.open(&tmp)?;
             f.write_all(bytes)?;
             f.sync_all()?;
+            drop(f);
             Ok(std::fs::rename(&tmp, abs)?)
         })();
         if result.is_err() {
@@ -803,7 +863,7 @@ mod tests {
         std::fs::write(&tmp, b"annotated").unwrap();
         let old = std::fs::metadata(&pdf).unwrap();
         let mut attempts = 0;
-        raw::windows_replace(&pdf, Some(&old), || {
+        raw::windows_replace(&pdf, Some(&old), raw::Replace::Always, || {
             attempts += 1;
             if attempts == 1 {
                 return Err(std::io::Error::from_raw_os_error(5));
@@ -814,7 +874,7 @@ mod tests {
         assert_eq!(std::fs::read(&pdf).unwrap(), b"annotated");
 
         let old = std::fs::metadata(&pdf).unwrap();
-        let result = raw::windows_replace(&pdf, Some(&old), || {
+        let result = raw::windows_replace(&pdf, Some(&old), raw::Replace::Always, || {
             std::fs::write(&pdf, b"external edit")?;
             Err(std::io::Error::from_raw_os_error(32))
         });
@@ -844,6 +904,39 @@ mod tests {
         std::fs::write(&tmp, "- another\n").unwrap();
         assert!(matches!(raw::copy_if_absent(&tmp, &note).unwrap(), Created::Taken));
         assert_eq!(std::fs::read_to_string(&note).unwrap(), "- a capture\n", "the file made first is kept");
+    }
+
+    #[test]
+    fn failed_copies_leave_the_original_slot_available_for_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("missing.pdf");
+        let target = dir.path().join("original.pdf");
+        assert!(raw::copy_if_absent(&input, &target).is_err());
+        assert!(!target.exists());
+        assert!(link_or_copy(&input, &target).is_err());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        std::fs::write(&input, b"complete").unwrap();
+        link_or_copy(&input, &target).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"complete");
+    }
+
+    #[test]
+    fn modify_cannot_erase_an_outside_edit_or_recreate_a_deleted_note() {
+        let dir = tempfile::tempdir().unwrap();
+        let note = dir.path().join("note.md");
+        std::fs::write(&note, "start").unwrap();
+        let result = modify(&note, |text| {
+            std::fs::write(&note, "other")?;
+            Ok(format!("{text}!"))
+        });
+        assert!(matches!(result, Err(Error::Conflict { current: Some(_) })));
+        assert_eq!(std::fs::read(&note).unwrap(), b"other");
+        let result = modify(&note, |text| {
+            std::fs::remove_file(&note)?;
+            Ok(format!("{text}!"))
+        });
+        assert!(matches!(result, Err(Error::Conflict { current: None })));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 
     /// Edits of one file at once, each reading what the one before wrote: none is lost.

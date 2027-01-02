@@ -116,9 +116,16 @@ function refresh(): void {
   const activeId = d.activePanel?.id ?? null;
   // order: terminal, editors left→right / top→bottom (hidden groups measure 0). With vertical tabs the
   // side panel is not a group of tabs: its tools are the row on top of it (SideHead.svelte).
-  const all = d.groups.map((g) => ({ g, zone: groupZone(g), r: g.element.getBoundingClientRect() }));
+  // Only splits within the same zone need screen coordinates. Avoid forcing
+  // layout of a newly attached editor on every ordinary tab switch.
+  const all = d.groups.map((g) => ({ g, zone: groupZone(g), rect: null as DOMRect | null }));
   const gs = all.filter((x) => !v || x.zone !== "side")
-    .sort((a, b) => ZONE_RANK[a.zone] - ZONE_RANK[b.zone] || Math.round(a.r.left - b.r.left) || Math.round(a.r.top - b.r.top));
+    .sort((a, b) => {
+      if (a.zone !== b.zone) return ZONE_RANK[a.zone] - ZONE_RANK[b.zone];
+      a.rect ??= a.g.element.getBoundingClientRect();
+      b.rect ??= b.g.element.getBoundingClientRect();
+      return Math.round(a.rect.left - b.rect.left) || Math.round(a.rect.top - b.rect.top);
+    });
   const mains = gs.filter((x) => x.zone === "main").length;
   let n = 0;
   const hints = titleHints(d.panels);
@@ -128,6 +135,7 @@ function refresh(): void {
       if (zone !== "main") continue;
       for (const el of g.element.querySelectorAll<HTMLElement>(".dv-tab[data-tab-panel-id]")) {
         const p = d.getPanel(el.dataset.tabPanelId!);
+        if (!el.hasAttribute("aria-keyshortcuts")) el.setAttribute("aria-keyshortcuts", "Delete Backspace");
         const spec = p?.params as PaneSpec | undefined;
         const icon = el.querySelector<HTMLElement>(".kandinsky-tab-icon");
         if (p && spec && icon && el.classList.contains("tab-pinned") !== isPinned(p.id)) {

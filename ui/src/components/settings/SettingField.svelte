@@ -326,12 +326,12 @@
   /* a list of records needs the row's width: its control goes under the description */
   .row.stacked { flex-direction: column; align-items: stretch; gap: 8px; }
   .row.modified { box-shadow: inset 2px 0 0 var(--accent); padding-left: 10px; margin-left: -12px; }
-  .label { min-width: 0; }
+  .label { min-width: 0; overflow-wrap: anywhere; }
   .label label { font-weight: 500; color: var(--text); }
   .label p { margin: 2px 0 0; color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1)); }
   .reset { margin-top: 3px; padding: 0; color: var(--accent); font-size: calc(11.5px * var(--ui-scale, 1)); }
   .reset:hover { text-decoration: underline; }
-  .control { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .control { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; max-width: 62%; }
   select { width: min(240px, 100%); min-height: 32px; }
   input, textarea, select { font: inherit; font-size: calc(13px * var(--ui-scale, 1)); color: var(--text); background: var(--bg-elev); border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm); padding: 5px 9px; }
@@ -341,14 +341,15 @@
   input[type="number"] { width: 80px; text-align: right; }
   input[type="range"] { width: 150px; padding: 0; border: 0; background: none; accent-color: var(--accent); }
   input[type="color"] { width: 34px; height: 30px; padding: 2px; cursor: pointer; }
-  .range, .colour { display: flex; gap: 8px; align-items: center; }
+  .range, .colour { display: flex; gap: 8px; align-items: center; max-width: 100%; }
+  .range input[type="range"], .colour input[type="text"] { min-width: 0; }
   textarea { width: 240px; font-family: var(--font-mono); resize: vertical; }
   /* a list of records: one per line, read whole (no wrapping), as wide as the row allows */
   textarea.records { width: 100%; box-sizing: border-box; white-space: pre; overflow-x: auto; font-size: calc(12px * var(--ui-scale, 1)); }
   input:focus, textarea:focus { outline: none; border-color: var(--accent); }
   .hint { color: var(--text-faint); font-size: calc(11px * var(--ui-scale, 1)); }
-  .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
-  .seg button { padding: 4px 12px; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text-muted); border-right: 1px solid var(--border); }
+  .seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
+  .seg button { padding: 4px 12px; flex: auto; overflow-wrap: anywhere; min-height: 30px; font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--text-muted); border-right: 1px solid var(--border); }
   .seg button:last-child { border-right: 0; }
   .seg button:hover { background: var(--bg-hover); color: var(--text); }
   .seg button:focus-visible { outline-offset: -2px; }
@@ -359,24 +360,25 @@
     .label { flex: 1 1 58%; }
     .control { align-items: flex-start; max-width: 100%; }
     .control :global(.select), input:not([type="checkbox"]):not([type="color"]):not([type="range"]), textarea { max-width: 100%; }
-    .seg, .range { flex-wrap: wrap; }
+    .range { flex-wrap: wrap; }
   }
   :global(html.phone) .seg button { padding: 8px 14px; }
   .icon-btn { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-sm); color: var(--text-muted); }
   .icon-btn:hover { background: var(--bg-active); color: var(--text); }
-  .row.stacked .control { width: 100%; align-items: stretch; }
+  .row.stacked .control { width: 100%; max-width: 100%; align-items: stretch; }
   .rules-editor { display: flex; flex-direction: column; gap: 6px; width: 100%; }
   .rule-row { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr auto; gap: 6px; align-items: center; }
   input.rule-in { width: 100%; min-width: 0; box-sizing: border-box; }
   .add-rule-btn, .add-item-btn { align-self: flex-start; padding: 4px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg-elev); color: var(--text); font-size: calc(12px * var(--ui-scale, 1)); font-weight: 500; cursor: pointer; }
   .add-rule-btn:hover, .add-item-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
   .add-item-btn:disabled { opacity: .45; cursor: default; }
-  .list-editor { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 320px; }
-  .chip-list { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+  .list-editor { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: min(320px, 100%); }
+  .chip-list { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; max-width: 100%; }
+  .list-chip, .hint { max-width: 100%; overflow-wrap: anywhere; }
   .list-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px 2px 8px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--bg-alt); color: var(--text); font-family: var(--font-mono); font-size: calc(11.5px * var(--ui-scale, 1)); }
-  .chip-rm { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; color: var(--text-muted); cursor: pointer; }
+  .chip-rm { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: var(--text-muted); cursor: pointer; }
   .chip-rm:hover { background: var(--bg-hover); color: var(--red); }
-  .list-add-row { display: flex; align-items: center; gap: 6px; }
-  input.list-input { width: 184px; font-family: var(--font-mono); }
-  @media (max-width: 640px) { .rule-row { grid-template-columns: 1fr; } }
+  .list-add-row { display: flex; align-items: center; gap: 6px; max-width: 100%; }
+  input.list-input { width: 184px; min-width: 0; font-family: var(--font-mono); }
+  @container (max-width: 640px) { .rule-row { grid-template-columns: 1fr; } }
 </style>

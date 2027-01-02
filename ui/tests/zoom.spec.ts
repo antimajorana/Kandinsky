@@ -10,6 +10,11 @@ const rootVar = (page: import("@playwright/test").Page, name: string) => page.ev
 test("Ctrl++ zooms the tab it is pressed in, not the others; Ctrl+0 puts it back", async ({ page }) => {
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
+  const zooms = await page.evaluateHandle(() => {
+    const events: string[] = [];
+    window.addEventListener("kandinsky-pane-zoom", e => events.push((e as CustomEvent<string>).detail));
+    return events;
+  });
   for (const name of ["journal.md", "paste.md"]) {
     await openFile(page, name);
     await expect(page.locator(".dv-tab", { hasText: shownName(name) })).toHaveCount(1);
@@ -17,9 +22,11 @@ test("Ctrl++ zooms the tab it is pressed in, not the others; Ctrl+0 puts it back
   }
   const size = () => page.locator(".cm-content:visible").first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   const base = await size(), scale = await rootVar(page, "--ui-scale");
+  expect(await zooms.jsonValue(), "Opening a tab at the default size leaves other panes alone").toEqual([]);
   await page.keyboard.press("Control++");
   await page.keyboard.press("Control+=");
   await expect.poll(size).toBeCloseTo(base * 1.21, 1);
+  expect((await zooms.jsonValue()).length).toBeGreaterThan(0);
   expect(await rootVar(page, "--ui-scale"), "the window's own size is untouched").toBe(scale);
   // the other tab is as it was; coming back, this one is still zoomed
   await page.locator(".dv-tab", { hasText: "journal" }).click();

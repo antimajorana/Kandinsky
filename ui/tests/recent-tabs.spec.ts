@@ -30,6 +30,8 @@ test("Recent tabs switches to open apps and reopens the right file by keyboard",
     const rightTab = page.locator(`.dv-tab .kandinsky-tab[title="${rightPath}"]`);
     await expect(page.getByRole("tab", { name: "same-tab, left", exact: true })).toBeVisible();
     await expect(page.getByRole("tab", { name: "same-tab, right", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "same-tab, right", exact: true })).toHaveAttribute("aria-keyshortcuts", /Delete/);
+    await expect(rightTab.locator("button")).toHaveCount(0);
 
     await trigger.press("Enter");
     await expect(trigger).toHaveAttribute("aria-expanded", "true");

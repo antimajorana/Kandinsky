@@ -1,6 +1,7 @@
 <script lang="ts">
   import { errText } from "../lib/text";
   import { keyText } from "../lib/keys";
+  import { builtinOn } from "../lib/builtin-plugins";
   import { keysOf } from "../lib/keymap.svelte";
   // Commands & shortcuts: every command (Kandinsky's own and the workspace's scripts), where each script
   // came from (you or Claude, from git), its shortcut (click → press keys → saved to .kandinsky/keys.toml),
@@ -33,8 +34,19 @@
   const cmds = $derived.by(() => {
     void keymap.overrides; void keymap.server; // re-derive when the keymap reloads
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return allCommands().filter((c) => {
-      const hay = `${c.title} ${c.id} ${c.description ?? ""} ${c.keys ?? ""}`.toLowerCase();
+    // Keep old names searchable and any assigned shortcuts editable. Without
+    // a separate binding, show a single row for the same destination.
+    const commands = allCommands();
+    const aliases = new Map([["ui.daybook", "ui.research"]]);
+    if (!builtinOn("library")) aliases.set("ui.libraries", "ui.library");
+    const extra = new Map<string, string>();
+    for (const c of commands) {
+      const target = aliases.get(c.id);
+      if (target && !c.keys) extra.set(target, c.id + " " + c.title);
+    }
+    return commands.filter((c) => {
+      if (aliases.has(c.id) && !c.keys) return false;
+      const hay = `${c.title} ${c.id} ${c.description ?? ""} ${c.keys ?? ""} ${extra.get(c.id) ?? ""}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     });
   });

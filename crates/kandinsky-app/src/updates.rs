@@ -358,6 +358,8 @@ mod tests {
     #[test]
     fn only_a_newer_stable_tag_and_expected_asset_are_accepted() {
         assert_eq!(filename("v1.10.0", "1.9.9").unwrap(), "Kandinsky_1.10.0_x64-setup.exe");
+        assert_eq!(filename("v2.0.0", "1.5.0").unwrap(), "Kandinsky_2.0.0_x64-setup.exe");
+        assert!(filename("v1.5.0", "2.0.0").is_err());
         for bad in ["v1.0.0", "v1.1.0", "v1.2.0-beta.3", "v1.3.0/extra", "v1.03.1", "v1.9.4.0", "v1.2.3?"] {
             assert!(filename(bad, "1.1.0").is_err());
         }

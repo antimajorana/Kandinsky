@@ -19,15 +19,14 @@ class Caption extends WidgetType {
 
 function captions(view: EditorView, equationsOf: (s: EditorState) => Equations): DecorationSet {
   const { state } = view, b = new RangeSetBuilder<Decoration>();
-  const figures = equationsOf(state).figures;
-  if (!figures.size) return Decoration.none;
   const caret = state.selection.ranges.map((r) => [state.doc.lineAt(r.from).number, state.doc.lineAt(r.to).number]);
   for (const { from, to } of view.visibleRanges) {
     for (let pos = from; pos <= to;) {
       const line = state.doc.lineAt(pos);
       pos = line.to + 1;
       if (!line.text.includes("^") || caret.some(([a, z]) => line.number >= a && line.number <= z)) continue;
-      const m = FIGURE_LINE.exec(line.text), n = m && figures.get(m[3]);
+      // Numbering needs the entire note. Only a visible caption needs a number.
+      const m = FIGURE_LINE.exec(line.text), n = m && equationsOf(state).figures.get(m[3]);
       if (!m || !n) continue;
       const id = /[ \t]+\^[A-Za-z0-9-]+[ \t]*$/.exec(line.text)!;
       const caption = figureCaption(m[1]);

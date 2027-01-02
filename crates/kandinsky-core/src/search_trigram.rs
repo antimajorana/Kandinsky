@@ -34,13 +34,24 @@ pub(super) struct WalkedFile { pub abs: PathBuf, pub rel: String, pub len: u64, 
 
 pub(super) struct Walk {
     files: Vec<WalkedFile>,
+    folded: std::sync::OnceLock<Vec<Option<Box<str>>>>,
     settled: std::sync::OnceLock<(SystemTime, (usize, u64))>,
     pub(super) ranking: Mutex<Option<Arc<super::NameRanking>>>,
 }
 
 impl Walk {
     fn new(files: Vec<WalkedFile>) -> Self {
-        Self { files, settled: Default::default(), ranking: Mutex::default() }
+        Self { files, folded: Default::default(), settled: Default::default(), ranking: Mutex::default() }
+    }
+
+    // Share Unicode case conversion across successive queries. Keep a second
+    // spelling only when it differs, with the same lifetime as the walk.
+    pub(super) fn names(&self) -> impl Iterator<Item = (&str, &str)> {
+        let folded = self.folded.get_or_init(|| self.files.iter().map(|file| {
+            let low = file.rel.to_lowercase();
+            (low != file.rel).then(|| low.into_boxed_str())
+        }).collect());
+        self.files.iter().zip(folded).map(|(f, low)| (f.rel.as_str(), low.as_deref().unwrap_or(&f.rel)))
     }
 
     // A watcher reuses this immutable listing until the vault changes.
@@ -290,6 +301,17 @@ fn aggregate_stamp(walked: &[WalkedFile], now: SystemTime) -> ((usize, u64), boo
 fn is_racy(modified: Option<SystemTime>, now: SystemTime) -> bool {
     modified.is_none_or(|m| !now.duration_since(m).is_ok_and(|age| age >= RACY_WINDOW))
 }
+#[test]
+fn folded_names_keep_original_paths_across_queries() {
+    let files = ["Notes/Été.md", "notes/été.md", "other.md"].map(|rel| {
+        WalkedFile { abs: rel.into(), rel: rel.into(), len: 0, modified: None }
+    });
+    let walk = Walk::new(files.into());
+    assert_eq!(super::rank_names(walk.names(), "ÉTÉ"), [0, 1]);
+    assert_eq!(super::rank_names(walk.names(), "Other"), [2]);
+    assert_eq!(walk.names().next(), Some(("Notes/Été.md", "notes/été.md")));
+}
+
 #[test]
 fn unreadable_entries_stay_in_the_exact_scan_until_reindexed() {
     let dir = tempfile::tempdir().unwrap();

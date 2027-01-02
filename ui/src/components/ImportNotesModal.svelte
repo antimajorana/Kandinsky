@@ -54,11 +54,13 @@
     const files = pending?.kind === "folder" ? pending.files : [];
     const obsidian = format === "obsidian" || (format === "auto" &&
       files.some(f => /(^|\/)\.obsidian\/|\.(base|canvas|excalidraw)$/i.test(relativePath(f))));
-    const excluded = obsidian ? /(^|\/)\./ : /(^|\/)\.(obsidian|git|kandinsky|trash)(\/|$)/i;
+    const excluded = obsidian ? /(^|\/)\./ : /(^|\/)\.(obsidian|git|kandinsky|atlas|trash)(\/|$)/i;
     const included = files.filter(f => !excluded.test(relativePath(f)));
     return { included, skipped: files.length - included.length, source: obsidian ? "obsidian" as const : format };
   });
   let review = $state<HTMLDivElement>();
+  let results = $state<HTMLElement>();
+  let visibleWarnings = $state(10);
   async function prepare(selection: Selection) {
     if (busy) return;
     pending = selection;
@@ -88,11 +90,19 @@
     return btoa(chunks.join(""));
   }
 
+  function resultTitle(res: ImportReport): string {
+    if (res.warnings.length) return "Import needs review";
+    return res.created_paths.length ? "Import complete" : "No new files";
+  }
+
   function finishImport(res: ImportReport): void {
     pending = null;
     report = res;
-    const summary = `${res.notes_created} note${res.notes_created === 1 ? "" : "s"}, ${res.bases_created} database${res.bases_created === 1 ? "" : "s"}`;
-    toast("Import complete", `${res.detected_format} → ${res.target_dir || "vault root"} (${summary})`, "success");
+    visibleWarnings = 10;
+    const count = res.created_paths.length;
+    const summary = `${count} new ${count === 1 ? "file" : "files"} in ${res.target_dir || "the vault root"}`;
+    toast(resultTitle(res), summary, count && !res.warnings.length ? "success" : "info");
+    void tick().then(() => results?.focus());
   }
 
   async function runArchiveImport(file: File): Promise<void> {
@@ -264,6 +274,7 @@
               data-testid="import-target-dir"
               placeholder="Imported (or leave blank for vault root)"
               bind:value={targetDir}
+              oninput={() => { report = null; }}
               disabled={busy}
             />
           </div>
@@ -374,11 +385,16 @@
 
         <!-- Import Summary Card -->
         {#if report}
-          <section class="report-card" data-testid="import-report">
+          <section class="report-card" class:warning={report.warnings.length > 0}
+            data-testid="import-report" tabindex="-1" bind:this={results} aria-label={resultTitle(report)}>
             <div class="report-top">
               <div class="report-title">
-                <span class="ok-dot"><Icon name="check" size={13} /></span>
-                <strong>Imported ({report.detected_format})</strong>
+                {#if report.warnings.length}
+                  <Icon name="warning" size={15} />
+                {:else if report.created_paths.length}
+                  <span class="ok-dot"><Icon name="check" size={13} /></span>
+                {/if}
+                <strong>{resultTitle(report)}</strong>
                 <span class="dest-chip">→ {report.target_dir || "/"}</span>
               </div>
               {#if firstOpenTarget}
@@ -388,7 +404,7 @@
                   data-testid="import-open-btn"
                   onclick={() => { openPath(firstOpenTarget); handleClose(); }}
                 >
-                  <span>Open imported note / database</span>
+                  <span>Open imported file</span>
                   <Icon name="arrow-right" size={13} />
                 </button>
               {/if}
@@ -405,19 +421,29 @@
               </div>
               <div class="stat-tile">
                 <span class="stat-num">{report.attachments_saved}</span>
-                <span class="stat-lbl">Attachments in <code>{attachFolder}/</code></span>
+                <span class="stat-lbl">
+                  {#if report.detected_format === "obsidian"}Attachments in original folders
+                  {:else}Attachments in <code>{attachFolder}/</code>{/if}
+                </span>
               </div>
             </div>
 
-            <p class="guide">Check a note, a link and an attachment before retiring your original workspace. Keep your export until everything you need is here.</p>
-            <button type="button" class="btn" onclick={()=>download("import-report.json",JSON.stringify(report,null,2))}>Download import report</button>
             {#if report.warnings.length > 0}
-              <ul class="warn-list">
-                {#each report.warnings as warn, idx (idx)}
-                  <li><Icon name="warning" size={12} /> <span>{warn}</span></li>
+              <ul class="warn-list" aria-label="Import warnings">
+                {#each report.warnings.slice(0, visibleWarnings) as warn, idx (idx)}
+                  <li>{warn}</li>
                 {/each}
               </ul>
+              {#if report.warnings.length > visibleWarnings}
+                <button type="button" class="btn" onclick={() => visibleWarnings += 10}>
+                  Show more warnings ({report.warnings.length - visibleWarnings} left)
+                </button>
+              {/if}
+            {:else if !report.created_paths.length}
+              <p class="guide">The files may already be here. Check the source format and destination folder.</p>
             {/if}
+            <p class="guide">Keep your export until you’ve checked your notes, links and attachments.</p>
+            <button type="button" class="btn" onclick={()=>download("import-report.json",JSON.stringify(report,null,2))}>Download import report</button>
           </section>
         {/if}
       </div>
@@ -432,7 +458,7 @@
   .review p { margin: 6px 0; }
   .review details { margin: 8px 0; }
   .imp-modal {
-    width: min(640px, 95vw); max-height: 88vh;
+    width: min(640px, 100%); min-width: 0; max-height: 88vh;
     display: flex; flex-direction: column;
     background: var(--bg-elev); border: 1px solid var(--border-strong);
     border-radius: var(--radius-lg, 10px); box-shadow: var(--shadow-pop); overflow: hidden;
@@ -463,6 +489,7 @@
   .fmt-card-top { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
   .fmt-desc { font-size: 11.5px; color: var(--text-muted); line-height: 1.35; }
 
+  .target-row input, .local-row input { min-width: 0; }
   .target-row, .local-row { display: flex; align-items: center; gap: 8px; }
   .target-row {
     padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 6px;
@@ -526,8 +553,10 @@
     background: color-mix(in srgb, var(--green) 7%, var(--bg));
     border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px;
   }
+  .report-card, .err-banner { overflow-wrap: anywhere; }
+  .report-card.warning { border-color: var(--border-strong); background: var(--bg); }
   .report-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-  .report-title { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text); }
+  .report-title { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 13px; color: var(--text); }
   .ok-dot {
     display: grid; place-items: center; width: 20px; height: 20px; border-radius: 999px;
     background: var(--green-soft); color: var(--green);
@@ -553,5 +582,5 @@
     background: var(--yellow-soft); border: 1px solid color-mix(in srgb, var(--yellow) 35%, transparent);
     display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text);
   }
-  .warn-list li { display: flex; align-items: flex-start; gap: 6px; }
+  .warn-list li + li { border-top: 1px solid var(--border); padding-top: 4px; }
 </style>
