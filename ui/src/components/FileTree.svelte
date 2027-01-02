@@ -233,11 +233,16 @@
     let i = offset >= 0 ? first + offset : locations ? (locations.get(p) ?? -1) : rows.findIndex((r) => r.kind === "entry" && r.e.path === p);
     if (i < 0 && !large) i = rows.findIndex((r) => r.kind === "entry" && r.e.note === p);
     if (i < 0) return;
-    centred = ask;
-    const y = i * win.rowH;
-    // The scroll listener and ResizeObserver already measured the viewport.
-    // Reading it synchronously here forces layout during each tab change.
-    if (y < win.top || y > win.top + win.height - win.rowH) scroller.scrollTop = Math.max(0, y - win.height / 2);
+    const tree = scroller, rowH = win.rowH, y = i * rowH;
+    // An immediate reopen can precede the scroll event. Read the actual
+    // position on the next frame, after the dock and rows have updated.
+    const frame = requestAnimationFrame(() => {
+      const top = tree.scrollTop, height = tree.clientHeight;
+      if (!height) return;
+      centred = ask;
+      if (y < top || y > top + height - rowH) tree.scrollTop = Math.max(0, y - height / 2);
+    });
+    return () => cancelAnimationFrame(frame);
   });
 
   const showGit = $derived(settings.config?.files.git_status ?? true);
