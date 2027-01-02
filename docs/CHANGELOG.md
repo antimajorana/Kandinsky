@@ -14,6 +14,7 @@ Kandinsky 2.0 focuses on writing, finding files and keeping edits safe. It uses 
 
 - Use the same icon rail across themes. Search Settings for “backup” or “migrate vault” to reach recovery and import tools. Menus stay within reach when the on-screen keyboard opens.
 - Find Journal under either name in Commands. Switching off References hides its paper tools while leaving other collections available.
+- Task checkboxes use the task text as their accessible name. Press Space on a focused checkbox to change it. On Home you can follow a link inside a task or open its source note separately.
 - Home loads alongside workspace preferences. Opening notes, switching tabs and editing long documents avoid repeated layout and text processing. Filename searches reuse case conversions until the folder listing changes.
 
 ### Fixed

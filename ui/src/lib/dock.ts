@@ -64,10 +64,11 @@ class KandinskyTab implements ITabRenderer {
     const title = document.createElement("span");
     title.className = "kandinsky-tab-title atlas-tab-title";
     title.textContent = p.api.title ?? paneTitle(spec);
-    const close = document.createElement("button");
+    // The accessible control is the tab itself (Delete, backspace or
+    // its context menu). An interactive child inside role=tab is invalid.
+    const close = document.createElement("span");
     close.className = "kandinsky-tab-close atlas-tab-close";
-    close.setAttribute("aria-label", `Close ${title.textContent}`);
-    close.tabIndex = -1; // the tab itself takes focus and handles Delete
+    close.setAttribute("aria-hidden", "true");
     close.title = `Close (${keyText("Super+Q")}, Ctrl+W)`;
     close.innerHTML = iconSvg("close");
     close.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -98,7 +99,6 @@ class KandinskyTab implements ITabRenderer {
     if (spec.kind === "terminal") this.element.addEventListener("dblclick", () => renameTab(p.api, title, spec));
     const sub = p.api.onDidTitleChange((e) => {
       title.textContent = e.title;
-      close.setAttribute("aria-label", `Close ${e.title}`);
     });
     this.off.push(() => sub.dispose());
     // dirty flag lives in app state; poll it through a tiny $effect-free watcher

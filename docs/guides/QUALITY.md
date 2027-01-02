@@ -9,6 +9,7 @@ Use this list with the [CI runs](https://github.com/antimajorana/Kandinsky/actio
 - [ ] Import sample Markdown and database exports. Check attachments, internal links, repeated imports, duplicate paths and malformed metadata. Compare copies against originals before discarding anything. [Compatibility limits](COMPATIBILITY.md) apply.
 - [ ] Interrupt an edit, reopen a draft and resolve an external change without overwriting it. Check an invalid configuration, a failed extension and startup with UI plugins paused.
 - [ ] Review Home, Files, search, editing, a Base, Settings and recovery on narrow and wide screens. Confirm visible keyboard focus, readable labels, useful empty states, Escape and focus return. Check forced colours and reduced motion. Verify that disabled tools disappear and important actions remain discoverable.
+- [ ] With each workspace theme, check task names and Space activation in the editor. On the tab strip, confirm that a tab has one keyboard stop and that Delete and the close icon both use the same save checks.
 
 Use a disposable vault with fictional notes and attachments. Keep a second copy for comparison. Record the version, machine, display scaling and theme. Check a narrow window, a maximized window and 200% scaling. Repeat keyboard tasks with reduced motion and high contrast.
 

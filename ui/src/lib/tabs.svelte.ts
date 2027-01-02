@@ -135,6 +135,7 @@ function refresh(): void {
       if (zone !== "main") continue;
       for (const el of g.element.querySelectorAll<HTMLElement>(".dv-tab[data-tab-panel-id]")) {
         const p = d.getPanel(el.dataset.tabPanelId!);
+        if (!el.hasAttribute("aria-keyshortcuts")) el.setAttribute("aria-keyshortcuts", "Delete Backspace");
         const spec = p?.params as PaneSpec | undefined;
         const icon = el.querySelector<HTMLElement>(".kandinsky-tab-icon");
         if (p && spec && icon && el.classList.contains("tab-pinned") !== isPinned(p.id)) {

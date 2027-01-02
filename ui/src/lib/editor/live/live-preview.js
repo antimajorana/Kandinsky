@@ -766,26 +766,28 @@ class ListMarkWidget extends WidgetType {
 /** A task checkbox, matching the reader's `li > input[type=checkbox]`. */
 class TaskMarkWidget extends WidgetType {
   // Kandinsky: the status as written (` `, `x`, `-`…), on the box as `data-task` the way the reader marks it
-  constructor(status, toggle) {
+  constructor(status, toggle, label) {
     super();
     this.status = status;
+    this.label = label;
     this.checked = status !== " ";
     this.toggle = toggle;
   }
   eq(other) {
-    return other.status === this.status;
+    return other.status === this.status && other.label === this.label;
   }
   toDOM(view) {
     const box = document.createElement("input");
     box.type = "checkbox";
     box.checked = this.checked;
+    box.setAttribute("aria-label", this.label || "Task");
+    if (view.state.readOnly) box.setAttribute("aria-disabled", "true");
     box.className = "cm-task-mark";
     box.dataset.task = this.status;
     // Toggling is an edit, and the edit has to go through the document rather
     // than the DOM -- letting the box flip on its own would show a state the
     // markdown does not have. (Kandinsky: a click now makes that edit, `[ ]` ↔ `[x]`.)
-    box.addEventListener("mousedown", (e) => {
-      e.preventDefault();
+    const change = () => {
       if (view.state.readOnly) return;
       const line = view.state.doc.lineAt(view.posAtDOM(box));
       if (this.toggle && this.toggle(view, line.number)) return; // Kandinsky: the caller's tick (done date, recurrence)
@@ -793,8 +795,16 @@ class TaskMarkWidget extends WidgetType {
       if (!m) return;
       const at = line.from + m.index + 1;
       view.dispatch({ changes: { from: at, to: at + 1, insert: m[1] === " " ? "x" : " " } });
+    };
+    box.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      if (e.button === 0) change();
     });
-    box.addEventListener("click", (e) => { if (view.state.readOnly) e.preventDefault(); });
+    box.addEventListener("click", (e) => {
+      e.preventDefault();
+      // Keyboard and assistive activation have no preceding mouse press.
+      if (e.detail === 0) change();
+    });
     return box;
   }
 }
@@ -1541,7 +1551,8 @@ export function buildDecorations(state, ranges, options = {}) {
             const status = state.doc.sliceString(node.from + 1, node.from + 2) || " ";
             let to = node.to;
             if (state.doc.sliceString(to, to + 1) === " ") to++;
-            add(node.from, to, Decoration.replace({ widget: new TaskMarkWidget(status, opts.toggleTask) }));
+            const label = state.doc.sliceString(to, Math.min(to + 160, state.doc.lineAt(node.from).to)).trim();
+            add(node.from, to, Decoration.replace({ widget: new TaskMarkWidget(status, opts.toggleTask, label) }));
           }
           return;
         }
