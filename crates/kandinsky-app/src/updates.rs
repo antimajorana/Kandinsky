@@ -285,18 +285,19 @@ fn approve(
 // No executable, arguments, working directory or URL come from the webview.
 // Silent NSIS modes can force other sessions to close, so never select one.
 fn launch(window: &tauri::WebviewWindow, path: &Path) -> Result<bool, String> {
-    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
-    use std::ptr::null;
     can_install(window)?;
     let handle = window.hwnd().map_err(|_| LAUNCH_FAILED.to_owned())?;
+    exit_after_launch(shell_open(handle.0, path), || window.app_handle().exit(0))
+}
+
+fn shell_open(parent: windows_sys::Win32::Foundation::HWND, path: &Path) -> isize {
+    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+    use std::ptr::null;
     let name: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
     let verb: Vec<u16> = "open".encode_utf16().chain([0]).collect();
-    // SAFETY: the live parent owns the HWND and the nul-terminated absolute
+    // SAFETY: the HWND belongs to the live parent or is null. The nul-terminated absolute
     // path remains allocated for the duration of this synchronous call.
-    let opened = unsafe {
-        ShellExecuteW(handle.0, verb.as_ptr(), name.as_ptr(), null(), null(), SW_SHOWNORMAL)
-    };
-    exit_after_launch(opened as isize, || window.app_handle().exit(0))
+    unsafe { ShellExecuteW(parent, verb.as_ptr(), name.as_ptr(), null(), null(), SW_SHOWNORMAL) as isize }
 }
 
 fn exit_after_launch(status: isize, quit: impl FnOnce()) -> Result<bool, String> {
@@ -381,6 +382,41 @@ mod tests {
         assert_eq!(exits, 0);
         assert!(exit_after_launch(33, || exits += 1).unwrap());
         assert_eq!(exits, 1);
+    }
+
+    #[test]
+    fn windows_shell_handoff_starts_the_selected_executable_without_arguments() {
+        // A local stand-in exercises the OS handoff without installing software or
+        // accepting a security prompt on behalf of a user.
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("probe.rs");
+        let exe = dir.path().join("Kandinsky test – probe.exe");
+        let marker = exe.with_extension("ok");
+        std::fs::write(&source, r#"
+            fn main() {
+                let path = std::env::current_exe().unwrap();
+                std::fs::write(path.with_extension("tmp"), std::env::args_os().count().to_string()).unwrap();
+                std::fs::rename(path.with_extension("tmp"), path.with_extension("ok")).unwrap();
+            }
+        "#).unwrap();
+        let status = std::process::Command::new("rustc")
+            .current_dir(dir.path()).arg(source).arg("-o").arg(&exe).status().unwrap();
+        assert!(status.success());
+        let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&exe).unwrap();
+        let opened = shell_open(std::ptr::null_mut(), &exe);
+        drop(held);
+        assert!(opened > 32, "ShellExecuteW returned {opened}");
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        while !marker.is_file() {
+            assert!(std::time::Instant::now() < deadline, "Windows did not run the probe");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        // The probe can still be exiting when its output appears.
+        while std::fs::remove_file(&exe).is_err() {
+            assert!(std::time::Instant::now() < deadline, "Windows did not release the probe");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert_eq!(std::fs::read_to_string(marker).unwrap(), "1");
     }
 
     #[test]

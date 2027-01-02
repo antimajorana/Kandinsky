@@ -16,7 +16,7 @@ import type { RemoteRow } from "./drag";
 
 export type SayKind = "ok" | "bad" | "";
 /** A question in the bar above the list (Delete, Replace): `run` on yes. */
-export type Confirm = { text: string; yes: string; danger?: boolean; run: () => unknown };
+export type Confirm = { text: string; names?: string[]; yes: string; danger?: boolean; run: () => unknown };
 /** A name being typed in the list: a new folder, or a row renamed. */
 export type Editing = { kind: "new" } | { kind: "rename"; name: string };
 
@@ -85,6 +85,7 @@ export function askDeleteMany(h: Here, es: Entry[]): void {
   h.ask({
     text: h.isVault ? `Move ${label} to Vault Trash?` : `Delete ${single && es[0].kind === "dir" ? "the folder " : ""}${label} from ${h.title}? It cannot be undone.`,
     yes: h.isVault ? "Move to Trash" : "Delete", danger: true,
+    names: single ? undefined : es.map((e) => e.name),
     run: async () => {
       const failed: string[] = [];
       const receipts: Trashed[] = [];

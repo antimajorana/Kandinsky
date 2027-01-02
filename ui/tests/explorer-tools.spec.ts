@@ -53,6 +53,33 @@ test("a folder’s README opens above its files", async ({ page, request }) => {
   await expect(readme.getByText("The runs of November.")).toBeVisible();
 });
 
+test("Shift extends and shrinks a selection, Delete only targets selected files", async ({ page, request }) => {
+  const folder = "pick-range";
+  for (const name of ["a.md", "b.md", "c.md"]) await put(request, folder + "/" + name);
+  await explorerAt(page, folder + "/a.md", folder);
+  const selected = page.locator('.explorer .x-row[aria-selected="true"]');
+  await xrow(page, "a.md").click();
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(selected).toHaveCount(3);
+  await page.keyboard.press("Shift+ArrowUp");
+  await expect(selected).toHaveCount(2);
+  await page.keyboard.press("Delete");
+  const confirm = page.getByRole("alertdialog");
+  await confirm.getByText("Review selection").click();
+  await expect(confirm.getByRole("listitem")).toHaveText(["a.md", "b.md"]);
+  await confirm.getByText("Cancel").click();
+  await xrow(page, "b.md").click({ modifiers: ["Control"] });
+  await expect(selected).toHaveAttribute("data-name", "a.md");
+  await page.keyboard.press("Delete");
+  await expect(confirm).toContainText("“a.md”");
+  await confirm.getByText("Cancel").click();
+  await xrow(page, "a.md").click({ modifiers: ["Control"] });
+  await expect(selected).toHaveCount(0);
+  await page.keyboard.press("Delete");
+  await expect(confirm).toHaveCount(0);
+});
+
 test("several rows picked with Ctrl move together through one Move to…", async ({ page, request }) => {
   await put(request, "pk/a.md", "# A\n");
   await put(request, "pk/b.md", "# B\n");

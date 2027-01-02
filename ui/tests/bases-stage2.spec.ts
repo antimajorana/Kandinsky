@@ -175,8 +175,33 @@ test("bases: guided formula builder inline typing autocomplete, function search,
     await expect(ac).toHaveCount(0);
     await expect(pop).toBeVisible();
 
+    // A delayed valid sample cannot authorize a newer invalid expression.
+    const previewRoute = "**/api/base/formula-preview";
+    let release!: () => void;
+    const delay = new Promise<void>(resolve => { release = resolve; });
+    const slow = "1 + 2";
+    const matching = (url: string, expr: string) => url.endsWith("/api/base/formula-preview") && expr === slow;
+    await page.route(previewRoute, async route => {
+      if (route.request().postDataJSON().expr === slow) await delay;
+      await route.continue();
+    });
+    const slowRequest = page.waitForRequest(r => matching(r.url(), r.postDataJSON()?.expr));
+    await textarea.fill(slow);
+    await slowRequest;
+    await textarea.fill("prop(");
+    const save = pop.getByRole("button", { name: "Save formula" });
+    await expect(pop.locator(".pv-err")).toBeVisible();
+    const slowResponse = page.waitForResponse(r => matching(r.url(), r.request().postDataJSON()?.expr));
+    release();
+    await (await slowResponse).finished();
+    await page.unroute(previewRoute);
+    await expect(textarea).toHaveAttribute("aria-invalid", "true");
+    await expect(save).toBeDisabled();
+
     // Complete expression and switch sample row between alpha and beta
+    await page.route(previewRoute, route => route.fulfill({ status: 503 }), { times: 1 });
     await textarea.fill('prop("points") * prop("weight")');
+    await pop.getByRole("button", { name: "Retry" }).click();
     await expect(pop.locator(".pv-list")).toContainText("24");
     await pop.getByRole("button", { name: "Sample note" }).click();
     await page.getByRole("option", { name: /beta/ }).click();

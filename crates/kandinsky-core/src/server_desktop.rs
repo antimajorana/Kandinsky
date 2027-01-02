@@ -170,7 +170,12 @@ impl DesktopVaults {
                 started.insert(name.to_string(), Arc::new(s));
                 Ok(router)
             }
-            Ok(Err(e)) => Err(Box::new((StatusCode::INTERNAL_SERVER_ERROR, format!("the vault {name} could not start: {e:#}")).into_response())),
+            Ok(Err(e)) => {
+                if let Some(super::SettingsUnavailable(folder)) = e.downcast_ref() {
+                    return Err(Box::new(settings_unavailable(name, folder)));
+                }
+                Err(Box::new((StatusCode::INTERNAL_SERVER_ERROR, format!("the vault {name} could not start: {e:#}")).into_response()))
+            }
             Err(e) => Err(Box::new((StatusCode::INTERNAL_SERVER_ERROR, format!("the vault {name} could not start: {e}")).into_response())),
         }
     }
@@ -192,7 +197,16 @@ impl DesktopVaults {
         };
         let router = match self.router(&name).await {
             Ok(r) => r,
-            Err(refused) => return *refused,
+            Err(refused) => {
+                // A repair may take longer than the one-use launch link lasts.
+                // Redeem it and remove it from the URL before showing an error.
+                if refused.status().is_server_error() {
+                    if let Some(response) = self.lock.as_ref().and_then(|lock| super::locked(lock, &req)) {
+                        return response;
+                    }
+                }
+                return *refused;
+            }
         };
         let (mut parts, body) = req.into_parts();
         let original = parts.uri.clone();
@@ -253,6 +267,20 @@ fn ahead_of(list: &[crate::vaults::Vault], first: &Path) -> Vec<PathBuf> {
     list.iter().filter(|v| v.always_on && v.url.is_none() && !v.missing).map(|v| canonical(Path::new(&v.path))).filter(|root| root != first).collect()
 }
 
+// This page precedes the vault's router and authentication. Never include a
+// parser diagnostic here, as it may quote private configuration values.
+fn settings_unavailable(name: &str, folder: &str) -> Response {
+    let body = format!(r#"<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open vault · Kandinsky</title><style>
+:root{{color-scheme:light dark;font:16px/1.55 system-ui}}main{{max-width:31rem;margin:14vh auto;padding:1.5rem}}
+h1{{font-size:1.55rem;line-height:1.2;overflow-wrap:anywhere}}a{{display:inline-block;margin-top:.5rem}}
+</style><main><small>Kandinsky</small><h1>Couldn’t open {}</h1>
+<p>Check that you can read <code>{}/config.toml</code> in your vault. If you recently edited it, make a copy before correcting it in a text editor or restoring a working backup.</p>
+<p>Your settings have been left in place.</p><a href="">Try again</a></main></html>"#, esc(name), esc(folder));
+    (StatusCode::INTERNAL_SERVER_ERROR, [("cache-control", "no-store")], axum::response::Html(body)).into_response()
+}
+
 fn not_here(name: &str) -> Response {
     (StatusCode::NOT_FOUND, axum::response::Html(format!("<!doctype html><meta charset=utf-8><title>Kandinsky</title><p>No vault called <b>{}</b> on this computer's list. <a href=\"/\">Back</a></p>", esc(name)))).into_response()
 }
@@ -281,6 +309,31 @@ pub(super) fn of(st: &AppState) -> Option<Arc<DesktopVaults>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn malformed_settings_offer_retry_without_quoting_the_file_or_starting_the_vault() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("Studio");
+        let file = root.join(crate::config::CONFIG_FILE);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let broken = "vim = private_setting";
+        std::fs::write(&file, broken).unwrap();
+        let lock = Arc::new(crate::local_lock::LocalLock::for_test());
+        let desktop = DesktopVaults::new(&root, 0, Some(lock.clone()), dir.path().join("vaults.toml"));
+        let request = Request::builder().uri(format!("/v/Studio/?k={}", lock.code())).body(axum::body::Body::empty()).unwrap();
+        let redirect = desktop.clone().dispatch(request).await;
+        assert_eq!(redirect.headers()["location"], "/v/Studio/");
+        let cookie = redirect.headers()["set-cookie"].to_str().unwrap().split(';').next().unwrap();
+        let request = Request::builder().uri("/v/Studio/").header("Cookie", cookie).body(axum::body::Body::empty()).unwrap();
+        let response = desktop.clone().dispatch(request).await;
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let bytes = axum::body::to_bytes(response.into_body(), 8192).await.unwrap();
+        let body = std::str::from_utf8(&bytes).unwrap();
+        assert!(body.contains(crate::config::CONFIG_FILE) && body.contains("Try again"));
+        assert!(!body.contains("private_setting"));
+        assert!(desktop.started.lock().await.is_empty());
+        assert_eq!(std::fs::read_to_string(file).unwrap(), broken);
+    }
 
     fn vault(path: &Path, last_opened: i64) -> crate::vaults::Vault {
         crate::vaults::Vault { name: String::new(), path: path.to_string_lossy().into_owned(), last_opened, missing: false, url: None, mirror: None, warm: false, always_on: true, unseen: None }

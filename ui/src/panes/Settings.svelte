@@ -4,7 +4,7 @@
   // the next rung. Options are generated from the config schema (Rust doc comments → descriptions) and
   // placed by lib/settings-pages.ts, so a new config field shows up with no UI work. Search spans all pages.
   import { onMount, tick } from "svelte";
-  import { settings, loadSuggestions } from "../lib/settings.svelte";
+  import { settings, loadSettings, loadSuggestions } from "../lib/settings.svelte";
   import { load, save } from "../lib/prefs";
   import { leaves, sectionDescription, isModified, fieldHere } from "../lib/settings-schema";
   import { placeFields, GROUPS, hostOf, pageDef, canonicalPage, isDevSettingField, isDevSettingFeature } from "../lib/settings-pages";
@@ -13,6 +13,7 @@
   import type { ObsidianThemeInfo } from "../lib/types";
   import { me, loadMe } from "../lib/me.svelte";
   import { phone } from "../lib/phone.svelte";
+  import { verticalKeys } from "../lib/vertical-keys";
   import { actions } from "../lib/actions";
   import Icon from "../components/Icon.svelte";
   import EmptyState from "../components/EmptyState.svelte";
@@ -28,7 +29,20 @@
   import { isOff } from "../lib/plugin-manage";
   import SettingField from "../components/settings/SettingField.svelte";
   import { forgetPaths } from "../components/settings/SettingField.svelte";
-  import type { PaneProps } from "../lib/dock";
+  import { open, type PaneProps } from "../lib/dock";
+  let retrying = $state(false);
+  async function retrySettings() {
+    if (retrying) return;
+    retrying = true;
+    try {
+      await loadSettings();
+      await tick();
+      if (narrow && reading) body?.querySelector<HTMLButtonElement>(".all")?.focus();
+      else if (!phone.on) search?.focus();
+    }
+    catch { /* The same panel shows the current error. */ }
+    finally { retrying = false; }
+  }
 
   let { panel: _panel }: PaneProps<"settings"> = $props();
 
@@ -71,9 +85,16 @@
   // opened at a page from elsewhere (a plugin's openSettings(), the phone app): followed, and once
   $effect(() => { const want = settingsNav.want; if (want) { settingsNav.want = ""; go(want); } });
 
-  // a phone: the list of areas, or one area's page (with its way back) — never both side by side
+  // A narrow split on desktop needs the same single-column navigation as a phone.
+  let paneWidth = $state(0);
+  const narrow = $derived(phone.on || (paneWidth > 0 && paneWidth < 520));
   let reading = $state(false);
-  $effect(() => { if (phone.on && reading) return closable(() => (reading = false), () => onScreen(body)); }); // Back: the list of areas, while on screen (lib/back.ts)
+  $effect(() => { if (phone.on && reading) return closable(allSettings, () => onScreen(body)); });
+
+  function allSettings() {
+    reading = false;
+    void tick().then(() => navEl?.querySelector<HTMLButtonElement>(".nav.on")?.focus());
+  }
 
   function go(id: string) {
     current = normalizePage(id);
@@ -81,6 +102,9 @@
     filter = "";
     save(PAGE_KEY, current);
     body?.scrollTo({ top: 0 });
+    void tick().then(() => {
+      if (narrow && reading) body?.querySelector<HTMLButtonElement>(".all")?.focus({ preventScroll: true });
+    });
   }
 
   const devMode = $derived(Boolean(settings.config?.developer_mode));
@@ -161,6 +185,10 @@
   // the search box by keyboard: Esc empties it (VS Code), ↓ or Enter goes to the first option found
   function searchKeys(e: KeyboardEvent) {
     if (e.key === "Escape" && filter) { e.preventDefault(); e.stopPropagation(); filter = ""; }
+    else if (!words.length && e.key === "ArrowDown" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      navEl?.querySelector<HTMLButtonElement>(".nav")?.focus();
+    }
     else if ((e.key === "ArrowDown" || e.key === "Enter") && words.length) {
       const first = body?.querySelector<HTMLElement>(".hit :is(input, select, textarea, button):not(.hit-h):not([disabled]):not([tabindex='-1']), .hit .summary, .empty-btn");
       if (first) { e.preventDefault(); first.focus(); }
@@ -185,15 +213,16 @@
   onMount(() => {
     forgetPaths();
     void api.obsidianThemes().then(t => { obsidianThemes = t; }, () => {});
-    if (!phone.on) search?.focus({ preventScroll: true }); // typing right away searches (VS Code); on a phone that would raise the keyboard
+    if (settings.loadError) body?.querySelector<HTMLButtonElement>(".config-error button")?.focus({ preventScroll: true });
+    else if (!phone.on) search?.focus({ preventScroll: true }); // typing right away searches (VS Code); on a phone that would raise the keyboard
     loadSuggestions().catch(() => {});
     void loadMe();
     if (!plugins.loaded) void loadPlugins();
   });
 </script>
 
-<div class="settings" class:phone={phone.on} class:reading={reading && !words.length} class:searching={words.length > 0}>
-  <nav aria-label="Settings pages" bind:this={navEl}>
+<div class="settings" bind:clientWidth={paneWidth} class:unavailable={!!settings.loadError} class:phone={narrow} class:reading={reading && !words.length} class:searching={words.length > 0}>
+  <nav aria-label="Settings pages" bind:this={navEl} {@attach verticalKeys(".nav", () => search)}>
     <h1 class="phone-duplicate">Settings</h1>
     <div class="filter-line">
       <Icon name="search" size={15}/>
@@ -239,8 +268,16 @@
   </nav>
 
   <main bind:this={body}>
-    {#if phone.on && !words.length}<button class="all" onclick={() => (reading = false)}><span class="flip"><Icon name="chevron" size={16} /></span> All settings</button>{/if}
-    {#if !settings.config || !settings.schema}
+    {#if narrow && !words.length && !settings.loadError}<button class="all" onclick={allSettings}><span class="flip"><Icon name="chevron" size={16} /></span> All settings</button>{/if}
+    {#if settings.loadError}
+      <section class="config-error">
+        <h2>Couldn’t load workspace settings</h2>
+        <p role="alert">{settings.loadError}</p>
+        <p>Check your connection or review <code>{settings.path}</code>. Your saved settings stay in place.</p>
+        <button class="btn primary" disabled={retrying} onclick={retrySettings}>{retrying ? "Retrying…" : "Try again"}</button>
+        <button class="btn btn-ghost" onclick={() => open({kind:"editor", path:settings.path})}>Open settings file</button>
+      </section>
+    {:else if !settings.config || !settings.schema}
       <p class="kandinsky-loading" role="status">Loading settings…</p>
     {:else if words.length}
       {@const n = hits.reduce((n, h) => n + h.opts.length, 0)}
@@ -274,14 +311,22 @@
 </div>
 
 <style>
+  .settings.unavailable nav { display: none; }
+  .settings.unavailable main { display: block; }
+  .config-error { max-width: 62ch; margin: 3rem auto; overflow-wrap: anywhere; }
+  .config-error h2 { font: var(--journal-title); color: var(--heading); letter-spacing: -.025em; }
+  .config-error button { margin: 4px 4px 0 0; }
+  .config-error p { line-height: 1.5; color: var(--text-muted); }
+  .config-error [role="alert"] { white-space: pre-wrap; max-height: 35vh; overflow: auto; }
   .settings { height: 100%; display: flex; background: var(--bg); container-type: inline-size; }
-  nav { flex: none; width: clamp(196px, 26cqw, 250px); display: flex; flex-direction: column; gap: 2px; padding: 26px 14px; border-right: 1px solid var(--border); overflow-y: auto; }
+  nav { flex: none; width: clamp(196px, 26cqw, 250px); display: flex; flex-direction: column; gap: 2px; padding: 26px 14px; border-right: 1px solid var(--border); overflow-y: auto; scroll-padding-block: 74px 12px; }
   .filter-line { display: flex; align-items: center; flex: none; gap: 8px; margin: 0 0 12px; color: var(--text-muted); padding: 0 8px; border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-lg); }
+  .filter-line { position: sticky; top: 0; z-index: 1; background: var(--bg); box-shadow: 0 0 0 8px var(--bg); }
   .filter-line:focus-within { border-color: var(--accent); background: var(--bg); }
   .filter { min-width: 0; width: 100%; padding: 8px 0; font: inherit; font-size: calc(13px * var(--ui-scale, 1)); color: var(--text); background: transparent; border: 0; outline: none; }
   .filter-line :global(svg) { flex-shrink: 0; }
   .match-count { font: var(--journal-section); color: var(--heading); overflow-wrap: anywhere; }
-  .nav { display: flex; gap: 8px; align-items: center; padding: 7px 8px; border-radius: var(--radius-lg); color: var(--text); text-align: left; overflow-wrap: anywhere; }
+  .nav { display: flex; flex: none; gap: 8px; align-items: center; padding: 7px 8px; border-radius: var(--radius-sm); color: var(--text); text-align: left; overflow-wrap: anywhere; }
   /* each entry's icon on a small tile, as System Settings does: the eye finds an area by its colour and shape */
   .nav .ico { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--text-muted); }
   .ico.acc { color: var(--accent-fg); border-color: transparent; background: var(--accent); }

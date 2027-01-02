@@ -21,7 +21,9 @@
   import { navigation, shortcuts, hideShortcut, moveShortcut } from "../lib/navigation.svelte";
   import { settings } from "../lib/settings.svelte";
   import { paneIcon } from "../lib/panes";
-  import { tabs, activate, closeTab, unsplit, unpin, isPinned, pinId, setSidebarWidth, toggleSidebar, toggleSection } from "../lib/tabs.svelte";
+  import { tabs, activate, closeTab, unsplit, pin, unpin, isPinned, pinId, setSidebarWidth, toggleSidebar, toggleSection } from "../lib/tabs.svelte";
+  import { sidebarSize } from "../lib/sidebar-layout";
+  import { verticalKeys } from "../lib/vertical-keys";
   import { fullscreen } from "../lib/fullscreen.svelte";
   import { toggleZenMode } from "../lib/zen.svelte";
   import { notificationsInbox, openNotificationsModal, requestNotificationsSync } from "../lib/notifications-inbox.svelte";
@@ -36,7 +38,7 @@
   import { onGitWorthyChange, refreshGitTree } from "../lib/gitstatus.svelte";
   import { VAULT_DRAG, dragRow } from "../lib/explorer/drag";
   import { dirOf, basename } from "../lib/paths";
-  import { atPointer, below, menuButtonKey, type MenuAt } from "../lib/menu";
+  import { atPointer, below, buttonMenu, menuButtonKey, type MenuAt } from "../lib/menu";
   import { revealItems } from "../lib/reveal-items";
   import { pluginMenu } from "../lib/plugin-menus";
   import { moveTo } from "../lib/rename-file";
@@ -85,6 +87,34 @@
   });
   const vaultKey = $derived(keysOf("ui.vault") ?? keysOf("ui.vault.next"));
   const nav = $derived(shortcuts());
+  // Native title hints only appear under a pointer. Give keyboard users the
+  // same names and shortcuts without keeping text alongside the icon rail.
+  let hint = $state<{ title: string; top: number; left: number }>();
+  function keyboardHints(root: HTMLElement) {
+    let active: HTMLElement | null = null;
+    function show() {
+      if (!active?.isConnected || !active.matches(":focus-visible")) return hide();
+      const rect = active.getBoundingClientRect();
+      hint = { title: active.title, top: rect.top + rect.height / 2, left: rect.right + 10 };
+    }
+    function hide() { active = null; hint = undefined; }
+    function focus(e: FocusEvent) {
+      if (!(e.target instanceof HTMLElement) || !e.target.matches(".nav-list .nav-row, .pane-mini-btn, .pin")) return;
+      active = e.target;
+      show();
+    }
+    function key(e: KeyboardEvent) { if (e.key === "Escape") hide(); }
+    root.addEventListener("focusin", focus);
+    root.addEventListener("focusout", hide);
+    root.addEventListener("keydown", key);
+    root.addEventListener("scroll", show, true);
+    return () => {
+      root.removeEventListener("focusin", focus);
+      root.removeEventListener("focusout", hide);
+      root.removeEventListener("keydown", key);
+      root.removeEventListener("scroll", show, true);
+    };
+  }
   const isAppActive = (a: AppTile) => a.key === "home" ? isHomeActive : a.ids.includes(tabs.active ?? "");
   function openAppId(a: AppTile) {
     return a.ids.find(id => id === tabs.active) ?? a.ids.find(id => tabs.open.includes(id));
@@ -144,17 +174,35 @@
     return { pinned, visible };
   });
 
-  function onPinMenu(e: MouseEvent, p: { id: string; title: string; open: boolean }) {
+  function onPinMenu(e: MouseEvent, p: { id: string; title: string; open: boolean }, viaButton = false) {
     e.preventDefault();
     e.stopPropagation();
+    if (viaButton && menu?.trigger === e.currentTarget) { menu = null; return; }
     const items: MenuItem[] = [
       { label: p.open ? "Focus" : "Open", icon: "arrow-right", run: () => activate(p.id) },
       { label: "Unpin", icon: "pin", hint: keysOf("ui.tabs.pin"), run: () => unpin(p.id) },
     ];
+    const index = tabs.pins.findIndex(t => pinId(t) === p.id);
+    if (index < 0) return;
+    if (tabs.pins.length > 1) {
+      const trigger = e.currentTarget as HTMLElement;
+      function move(delta: number) {
+        pin(p.id, index + delta);
+        void tick().then(() => trigger.focus());
+      }
+      items.push(
+        { label: "Move up", icon: "arrow-up", disabled: !index, run: () => move(-1) },
+        { label: "Move down", icon: "arrow-down", disabled: index === tabs.pins.length - 1, run: () => move(1) },
+      );
+    }
     const favorite = favorites.pinned.get(p.id);
+    const { target } = bookmarkOf(tabs.pins[index].spec);
     if (favorite) items.push({ label: "Remove from Favorites", icon: "bookmark", run: () => void removeBookmark(favorite) });
+    else if (target.kind === "file" && !target.heading && !isFileStarred(target.path)) {
+      items.push({ label: "Add to Favorites", detail: "Keep it here after unpinning", icon: "bookmark", run: () => toggleFileStar(target.path) });
+    }
     if (p.open) items.push("sep", { label: "Close", icon: "close", hint: keysOf("ui.close"), run: () => closeTab(p.id) });
-    menu = atPointer(e, items);
+    menu = viaButton ? buttonMenu(e, `Options for pinned ${p.title}`, items) : atPointer(e, items);
   }
 
   // The Open section is the vertical tabs layout. Apps with their own nav row and pins are already in the sidebar.
@@ -193,7 +241,7 @@
     const items: MenuItem[] = [
       { label: "Quick capture", icon: "edit", hint: captureKey && chordLabel(captureKey).join(" "), run: () => openQuickCapture() },
       { label: "Open Inbox", icon: "inbox", run: () => openCaptures() },
-      { label: "Notifications", icon: "bell", run: () => openNotificationsModal() },
+      { label: "Notifications", icon: "bell", count: notificationsInbox.totalBadgeCount, run: () => openNotificationsModal() },
       { label: "Focus mode", icon: "maximize", hint: keysOf("ui.zen"), run: () => void toggleZenMode() },
       "sep",
     ];
@@ -302,6 +350,20 @@
   }
   $effect(() => { if (!collapsed && peek) peek = false; });
   $effect(() => { void peek; void collapsed; window.dispatchEvent(new Event("kandinsky-layout")); });
+
+  function resizeKey(e: KeyboardEvent) {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const step = e.shiftKey ? 32 : 8;
+    const sizes: Record<string, number> = {
+      ArrowLeft: tabs.sidebar.width - step,
+      ArrowRight: tabs.sidebar.width + step,
+      Home: sidebarSize.min, End: sidebarSize.max, Enter: sidebarSize.initial,
+    };
+    if (!Object.hasOwn(sizes, e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setSidebarWidth(sizes[e.key]);
+  }
 
   let stopResize: (() => void) | null = null;
   function resize(e: PointerEvent) {
@@ -533,7 +595,7 @@
 </script>
 
 <div class="slot notion-slot" style:width={collapsed ? "var(--sb-collapsed-w)" : `${tabs.sidebar.width}px`}>
-  <aside class="notion-sidebar" class:wide class:peek={collapsed && peek}
+  <aside class="notion-sidebar" class:wide class:peek={collapsed && peek} {@attach keyboardHints}
     style:width={wide ? `${tabs.sidebar.width}px` : undefined} aria-label="Workspace navigation" onmouseenter={enterNav} onmouseleave={leaveNav} data-testid="sidebar">
     <header class="vault-head">
       {#if wide}
@@ -579,7 +641,7 @@
       </div>
     </header>
 
-    <nav class="nav-list" aria-label="Primary">
+    <nav class="nav-list" aria-label="Primary" {@attach verticalKeys(".nav-row")}>
       <div class="quick">
         <button class="nav-row search-row" aria-label="Search" title={searchKey ? `Search notes & commands · ${searchKey}` : "Search notes & commands"} onclick={() => openPalette("all")}>
           <Icon name="search" size={17} />
@@ -605,17 +667,18 @@
       <div class="side-foot">
         <button class="nav-row tool-launcher" aria-label="More tools" aria-haspopup="menu" aria-expanded={!!menu?.filter} title="More tools" onclick={moreTools} onkeydown={menuButtonKey}>
           <Icon name="grid" size={17}/>
-          {#if notificationsInbox.totalBadgeCount > 0}<span class="nav-badge">{notificationsInbox.totalBadgeCount}</span>{/if}
+          {#if notificationsInbox.totalBadgeCount > 0}<span class="nav-badge">{notificationsInbox.totalBadgeCount > 99 ? "99+" : notificationsInbox.totalBadgeCount}</span>{/if}
         </button>
         <button class="nav-row foot-btn" aria-label="Trash" title="Trash" onclick={() => (trashOpen = true)}><Icon name="trash" size={15} /></button>
         <button class="nav-row foot-btn" class:active={tabs.active === "settings"} aria-label="Settings" title={tipFor("Settings", "ui.settings")} onclick={() => open({ kind: "settings" })}><Icon name="settings" size={15} /></button>
       </div>
     </nav>
 
+    <div class="collections">
     {#if pinnedItems.length > 0}
       <section class="pins-sec" aria-label="Pinned">
         {#if wide}<div class="sec-row"><span class="sec-label">Pinned</span></div>{/if}
-        <div class="pins-list" role="listbox" aria-label="Pinned tabs" data-testid="pins">
+        <div class="pins-list" role="listbox" aria-label="Pinned tabs" data-testid="pins" {@attach verticalKeys(".pin")}>
           {#each pinnedItems as p (p.id)}
             {@const icon = sidebarIcon()}
             {@const customIcon = icon.read(p.path)}
@@ -643,11 +706,15 @@
                 <button
                   type="button"
                   class="pane-close"
-                  aria-label="Unpin {p.title}"
-                  title="Unpin"
-                  onclick={(e) => { e.stopPropagation(); unpin(p.id); }}
+                  aria-label="Options for pinned {p.title}"
+                  title="Pin options"
+                  aria-haspopup="menu"
+                  data-pin={p.id}
+                  aria-expanded={menu?.trigger?.dataset.pin === p.id}
+                  onkeydown={menuButtonKey}
+                  onclick={(e) => onPinMenu(e, p, true)}
                 >
-                  <Icon name="close" size={11} />
+                  <Icon name="more" size={14} />
                 </button>
               {/if}
             </div>
@@ -672,7 +739,7 @@
             {/if}
           </div>
           {#if panesOpen}
-            <div class="panes-list">
+            <div class="panes-list" {@attach verticalKeys(".pane-main")}>
               {#each openPanes as t (t.id)}
                 {@const icon = sidebarIcon()}
                 {@const customIcon = icon.read(t.path)}
@@ -699,7 +766,7 @@
             </div>
           {/if}
         {:else}
-          <div class="panes-mini" role="group" aria-label="Open tabs">
+          <div class="panes-mini" role="group" aria-label="Open tabs" {@attach verticalKeys(".pane-mini-btn")}>
             {#each openPanes as t (t.id)}
               {@const icon = sidebarIcon()}
               {@const customIcon = icon.read(t.path)}
@@ -720,7 +787,7 @@
           <span class="sec-chev" class:open={favOpen}><Icon name="chevron" size={11} /></span>
         </button>
         {#if favOpen}
-          <div class="fav-list">
+          <div class="fav-list" {@attach verticalKeys(".fav-row")}>
             {#each favorites.visible as b, idx (`${idx}:${bookmarkDetail(b)}`)}
               {@const icon = sidebarIcon()}
               {@const customIcon = b.target.kind === "file" ? icon.read(b.target.path) : null}
@@ -731,7 +798,7 @@
                   {#if customIcon}<span class="fav-glyph">{customIcon}</span>{:else}<Icon name={bookmarkIcon(b)} size={14} />{/if}
                   <span class="trunc">{bookmarkTitle(b)}</span>
                 </span>
-              </button><button type="button" class="fav-options" aria-label="Options for {bookmarkTitle(b)}" aria-haspopup="menu" onclick={(e) => onFavMenu(e, b, true)}><Icon name="more" size={14} /></button></div>
+              </button><button type="button" class="fav-options" aria-label="Options for {bookmarkTitle(b)}" aria-haspopup="menu" onkeydown={menuButtonKey} onclick={(e) => onFavMenu(e, b, true)}><Icon name="more" size={14} /></button></div>
             {/each}
           </div>
         {/if}
@@ -747,7 +814,7 @@
         {#if currentFile && !currentInView}<button class="sec-btn" title="Reveal current file" aria-label="Reveal current file" onclick={revealCurrent}><Icon name="folder-tree" size={15} /></button>{/if}
         <button class="sec-btn" title="Open file explorer" aria-label="Open file explorer" onclick={browseFiles}><Icon name="folder-open" size={15} /></button>
         <button class="sec-btn file-options" class:on={treeView.showAll || menu?.trigger?.classList.contains("file-options")} title="File options" aria-label="File options" aria-haspopup="menu"
-          aria-expanded={menu?.trigger?.classList.contains("file-options") ?? false} onclick={fileOptions}><Icon name="more" size={15} /></button>
+          aria-expanded={menu?.trigger?.classList.contains("file-options") ?? false} onkeydown={menuButtonKey} onclick={fileOptions}><Icon name="more" size={15} /></button>
       </div>
     </div>
 
@@ -759,11 +826,20 @@
         <FileTree visible={treeVisible} highlight={context.active?.kind === "explorer" || (!!context.active?.path && !navAppIds.has(tabs.active ?? ""))} bind:this={tree} {roots} {version} {sort} scroller={treeScroller} />
       {/if}
     </div>
+    </div>
 
-
-
-    {#if !collapsed}<div class="edge" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" onpointerdown={resize} ondblclick={() => setSidebarWidth(252)}></div>{/if}
+    {#if !collapsed}
+      <!-- A focusable separator with a current value is a window splitter (WAI-ARIA). -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+      <div class="edge" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize sidebar"
+        aria-valuemin={sidebarSize.min} aria-valuemax={sidebarSize.max} aria-valuenow={tabs.sidebar.width}
+        aria-valuetext="{tabs.sidebar.width} pixels" title="Drag or use Left and Right to resize. Double-click or press Enter to reset."
+        onkeydown={resizeKey} onpointerdown={resize} ondblclick={() => setSidebarWidth(sidebarSize.initial)}></div>
+    {/if}
   </aside>
+  {#if hint}
+    <span class="rail-hint" style:top="{hint.top}px" style:left="{hint.left}px" aria-hidden="true">{hint.title}</span>
+  {/if}
 </div>
 
 {#if menu}<ContextMenu {...menu} onclose={() => (menu = null)} />{/if}
@@ -798,7 +874,13 @@
   .head-icon { width: 27px; height: 30px; border-radius: 5px; display: grid; place-items: center; color: var(--text-faint); }
   .head-icon:hover, .head-icon.on { background: var(--bg-hover); color: var(--text); }
   /* The rail shares a single keyboard order, independent of theme and density. */
-  .notion-sidebar.wide { padding: 6px 7px 10px 52px; container: sidebar / inline-size; overflow-y: auto; scrollbar-width: thin; }
+  .notion-sidebar.wide { padding: 6px 7px 10px 52px; container: sidebar / inline-size; }
+  .collections { display: contents; }
+  .wide .collections { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow-y: auto; scrollbar-width: thin; }
+  .rail-hint { position: fixed; z-index: 62; transform: translateY(-50%); pointer-events: none; max-width: min(320px, 42vw);
+    padding: 5px 9px; color: var(--text); background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-card); font: 500 calc(12px * var(--ui-scale, 1))/1.4 var(--font-ui); overflow-wrap: anywhere; }
+  @media print { .rail-hint { display: none; } }
   .wide .vault-head { padding-inline: 3px; padding-bottom: 6px; }
   .wide .brand-emblem { width: 18px; height: 18px; }
   .wide .tree-scroll { min-height: 100px; }
@@ -817,7 +899,8 @@
   .wide .side-foot { margin-top: auto; }
   .side-foot { border-top: 1px solid var(--border); padding-top: 8px; }
   .nav-list .nav-row { width: 32px; min-height: 32px; padding: 0; justify-content: center; border-radius: 7px; }
-  .nav-list .nav-row.active { color: var(--accent-strong); background: var(--accent-soft); }
+  .nav-list .nav-row.active { position: relative; color: var(--accent-strong); background: var(--accent-soft); }
+  .nav-list .nav-row.active::before { content: ""; position: absolute; width: 3px; height: 14px; left: -5px; border-radius: 3px; background: currentColor; }
   .nav-list .nav-row:focus-visible { background: var(--bg-hover); }
   @media (forced-colors: active) { .nav-list .nav-row.active { box-shadow: none; border: 2px solid Highlight; } }
   .notion-sidebar:not(.wide) .nav-list { margin-bottom: 8px; }
@@ -848,7 +931,7 @@
   .pin-row:has(.pin.active) { background: var(--accent-soft, var(--bg-active)); }
   .pin.resting { opacity: .65; }
   .pin.resting:hover { opacity: 1; }
-  .pin-row:hover .pane-close, .pane-row:hover .pane-close { opacity: 1; }
+  :is(.pin-row, .pane-row):is(:hover, :focus-within) .pane-close { opacity: 1; }
   .panes-head { gap: 4px; }
   .panes-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 0; color: var(--text-faint); }
   .panes-toggle:hover .sec-chev { opacity: 1; }
@@ -895,11 +978,16 @@
   @container sidebar (max-width: 219px) {
     .tree-head { flex-wrap: wrap; row-gap: 2px; }
     .file-actions { margin-inline-start: auto; }
+    .vault-btn { gap: 5px; }
+    .vault-name { font-size: calc(15px * var(--ui-scale, 1)); }
   }
+  @container sidebar (max-width: 165px) { .wide .brand-emblem { display: none; } }
   .tree-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding: 1px 0 8px; }
   .tree-scroll.drop-root { box-shadow: inset 0 0 0 1px var(--accent); border-radius: 6px; }
   .tree-scroll :global(.row.drop-into) { box-shadow: inset 0 0 0 1px var(--accent); background: var(--bg-hover); }
   .err-msg { margin: 0; padding: 6px 8px; font-size: 12px; color: var(--red); }
-  .edge { position: absolute; top: 0; bottom: 0; right: -3px; width: 6px; cursor: col-resize; z-index: 2; }
+  .edge { position: absolute; top: 0; bottom: 0; right: -3px; width: 6px; cursor: col-resize; z-index: 2; touch-action: none; }
+  .edge:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  @media (hover: none) { .pane-close, .fav-options { opacity: 1; } }
   .edge:hover { background: linear-gradient(to right, transparent 2px, color-mix(in srgb, var(--accent) 45%, transparent) 2px 4px, transparent 4px); transition: background .12s .25s; }
 </style>

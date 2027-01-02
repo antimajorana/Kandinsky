@@ -6,7 +6,7 @@ import { openFile } from "./open";
 const H = { "x-kandinsky": "1" };
 
 test("Getting started: a button runs its command and shows its key; removing the guide edits only its row", async ({ page, request }) => {
-  await request.put("/api/file", { headers: H, data: { path: "Wel.page", text: "# mine\ntitle: Wel\nrows:\n  - [welcome]\n  - [greeting]\n" } });
+  await request.put("/api/file", { headers: H, data: { path: "Wel.page", text: "# welcome, reader\ntitle: Wel\nrows:\n  - [welcome]\n  - [greeting]\n" } });
   const text = () => request.get("/api/file?path=Wel.page", { headers: H }).then((r) => r.json()).then((j) => j.text as string);
   await page.goto("/");
   await openFile(page, "Wel.page");
@@ -16,8 +16,15 @@ test("Getting started: a button runs its command and shows its key; removing the
   await block.getByRole("button", { name: "Getting started" }).click();
   await expect(block.locator('[data-command="ui.settings"] .name')).toHaveText("Settings");
   await expect(block.locator('[data-command="ui.palette"] kbd')).not.toBeEmpty();
-  // the plugins: a list, or why there is none (the test server has no release to read)
-  await expect(block.locator(".plugins li, .faint").first()).toBeVisible();
+  // The extension catalogue only loads on demand. A failed request can be retried in place.
+  await expect(block.locator(".catalogue")).toHaveJSProperty("open", false);
+  let attempts = 0;
+  await page.route("**/api/plugins/available", route => ++attempts === 1 ?
+    route.fulfill({ status: 503, body: "Offline" }) : route.fulfill({ json: [] }));
+  await block.getByText("Optional extensions", { exact: true }).click();
+  await block.getByRole("button", { name: "Try again" }).click();
+  await expect(block.locator(".faint")).toContainText("Manage optional extensions");
+  expect(attempts).toBe(2);
   for (const theme of ["light", "dark"]) {
     await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
     await block.screenshot({ path: `../target/snip/welcome-${theme}.png` });
@@ -31,5 +38,25 @@ test("Getting started: a button runs its command and shows its key; removing the
   const guide = block.getByRole("button", { name: "Getting started" });
   if (await guide.getAttribute("aria-expanded") === "false") await guide.click();
   await page.locator(".kandinsky-pane-page .welcome").getByRole("button", { name: /Remove this guide/ }).click();
-  await expect.poll(text).toBe("# mine\ntitle: Wel\nrows:\n  - [greeting]\n");
+  await expect.poll(text).toBe("# welcome, reader\ntitle: Wel\nrows:\n  - [greeting]\n");
+});
+
+test("Recent work distinguishes matching names and reveals more files on demand", async ({ page, request }) => {
+  const paths = ["Work/Plans/Agenda.md", "Home/Plans/Agenda.md", "Books.md", "Travel.md"];
+  await request.put("/api/file", { headers: H, data: { path: "RecentGuide.page", text: "title: RecentGuide\nrows:\n  - [{ view: welcome, layout: recent-work }]\n" } });
+  await page.route("**/api/recent?*", route => route.fulfill({ json: paths }));
+  await page.goto("/");
+  await openFile(page, "RecentGuide.page");
+  const block = page.locator(".kandinsky-pane-page .recent-work");
+  const rows = block.locator(".recent-files button");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("Work/Plans");
+  await expect(rows.nth(1)).toContainText("Home/Plans");
+  await block.getByRole("button", { name: "More recent files" }).press("Enter");
+  await expect(rows).toHaveCount(4);
+  await rows.first().press("End");
+  await expect(rows.last()).toBeFocused();
+  await expect(rows.last()).toContainText("Travel");
+  await block.getByRole("button", { name: "Show fewer" }).click();
+  await expect(rows).toHaveCount(3);
 });

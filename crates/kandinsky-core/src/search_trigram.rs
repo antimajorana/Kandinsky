@@ -34,7 +34,26 @@ pub(super) struct WalkedFile { pub abs: PathBuf, pub rel: String, pub len: u64, 
 
 pub(super) struct Walk {
     files: Vec<WalkedFile>,
+    settled: std::sync::OnceLock<(SystemTime, (usize, u64))>,
     pub(super) ranking: Mutex<Option<Arc<super::NameRanking>>>,
+}
+
+impl Walk {
+    fn new(files: Vec<WalkedFile>) -> Self {
+        Self { files, settled: Default::default(), ranking: Mutex::default() }
+    }
+
+    // A watcher reuses this immutable listing until the vault changes.
+    // Reuse the aggregate only after all timestamps have settled, and
+    // recompute it if the clock moves back into the unsafe interval.
+    fn stamp(&self, now: SystemTime) -> ((usize, u64), bool) {
+        if let Some(&(at, stamp)) = self.settled.get() {
+            if now >= at { return (stamp, false); }
+        }
+        let (stamp, recent) = aggregate_stamp(self, now);
+        if !recent { let _ = self.settled.set((now, stamp)); }
+        (stamp, recent)
+    }
 }
 
 impl std::ops::Deref for Walk {
@@ -57,6 +76,10 @@ struct TrigramMeta { trigram: u32, offset: u32, byte_len: u32, count: u32, last_
 
 #[derive(Default)]
 struct TrigramIndex {
+    // Both belong to the in-memory snapshot, under the same lock as its
+    // postings. Another search can reconcile the slot during a cache lookup.
+    agg_stamp: Option<(usize, u64)>,
+    unindexed: Vec<usize>,
     docs: Vec<DocEntry>,
     by_rel: HashMap<String, u32>,
     table: Vec<TrigramMeta>,
@@ -70,7 +93,6 @@ struct VaultCache {
     canon_root: PathBuf,
     kind: IndexKind,
     used: Instant,
-    agg_stamp: Option<(usize, u64)>,
     disk_stamp: Option<(u64, Option<SystemTime>)>,
     index: Arc<RwLock<TrigramIndex>>,
 }
@@ -100,7 +122,7 @@ pub(super) fn walk_vault(root: &Path, cfg: &Config) -> Arc<Walk> {
     let iter = WalkDir::new(root).follow_links(false).into_iter().filter_entry(|e| {
         crate::paths::rel_path(root, e.path()).is_some_and(|r| walk::keep(cfg, &r) && !crate::state_dir::names_stale_twin(root, &r))
     });
-    let files = Arc::new(Walk { files: collect_walked(root, iter, |_| true), ranking: Mutex::default() });
+    let files = Arc::new(Walk::new(collect_walked(root, iter, |_| true)));
     let now_sys = SystemTime::now();
     if let Some(s) = stamp.filter(|_| !files.iter().any(|f| is_racy(f.modified, now_sys))) {
         let mut warm = WALK_CACHE.lock().unwrap_or_else(|e| e.into_inner());
@@ -157,7 +179,7 @@ pub(super) fn warm_vault(root: &Path, cfg: &Config) -> std::io::Result<std::thre
 }
 
 /// Candidate `(abs, rel)` pairs for vault content search (`q`, `o`).
-pub(super) fn vault_candidates(root: &Path, cfg: &Config, q: &str, o: super::Opts, walked: &[WalkedFile], require_worth: bool) -> Vec<(PathBuf, String)> {
+pub(super) fn vault_candidates(root: &Path, cfg: &Config, q: &str, o: super::Opts, walked: &Walk, require_worth: bool) -> Vec<(PathBuf, String)> {
     let required = required_trigrams(q, o);
     query_index(
         root,
@@ -176,7 +198,7 @@ pub(super) fn vault_candidates(root: &Path, cfg: &Config, q: &str, o: super::Opt
 pub(super) fn pdf_candidates(root: &Path, q: &str, o: super::Opts) -> Vec<(PathBuf, String)> {
     let cache_dir = crate::state_dir::join(root, crate::pdf_text::CACHE);
     if !cache_dir.is_dir() { return Vec::new(); }
-    let walked = collect_walked(root, WalkDir::new(&cache_dir).follow_links(false).into_iter(), |r| r.ends_with(".txt"));
+    let walked = Walk::new(collect_walked(root, WalkDir::new(&cache_dir).follow_links(false).into_iter(), |r| r.ends_with(".txt")));
     if walked.is_empty() { return Vec::new(); }
     let required = required_trigrams(q, o);
     query_index(root, IndexKind::Pdf, &crate::state_dir::join(root, PDF_IDX), &walked, false, true, &required, |_| true, |_| true)
@@ -187,7 +209,7 @@ fn query_index(
     root: &Path,
     kind: IndexKind,
     idx_path: &Path,
-    walked: &[WalkedFile],
+    walked: &Walk,
     sniff_non_md: bool,
     require_worth: bool,
     required: &[u32],
@@ -196,7 +218,7 @@ fn query_index(
 ) -> Vec<(PathBuf, String)> {
     let canon_root = crate::paths::real(root).unwrap_or_else(|_| root.to_path_buf());
     let now_sys = SystemTime::now();
-    let (stamp, has_racy) = aggregate_stamp(walked, now_sys);
+    let (stamp, has_racy) = walked.stamp(now_sys);
     let disk_now = file_disk_stamp(idx_path);
     let existing = {
         let mut cache = MEM_CACHE.lock().unwrap_or_else(|e| e.into_inner());
@@ -204,13 +226,17 @@ fn query_index(
         cache.retain(|w| now.saturating_duration_since(w.used) < IDLE);
         cache.iter_mut().find(|w| w.canon_root == canon_root && w.kind == kind).map(|w| {
             w.used = now;
-            (w.agg_stamp == Some(stamp) && !has_racy && w.disk_stamp == disk_now, w.index.clone())
+            (!has_racy && w.disk_stamp == disk_now, w.index.clone())
         })
     };
     let slot = match existing {
         Some((true, hit)) => {
             let idx = hit.read().unwrap_or_else(|e| e.into_inner());
-            return idx.candidates(root, walked, required, require_worth, allow);
+            if idx.agg_stamp == Some(stamp) {
+                return idx.candidates(root, walked, required, require_worth, allow);
+            }
+            drop(idx);
+            hit
         }
         Some((false, s)) => s,
         None => Arc::new(RwLock::new(TrigramIndex::default())),
@@ -223,7 +249,9 @@ fn query_index(
         if idx.docs.is_empty() && disk_meta.is_some() {
             if let Some(loaded) = std::fs::read(idx_path).ok().and_then(|b| TrigramIndex::deserialize(&b)) { *idx = loaded; }
         }
+        idx.agg_stamp = None;
         let changed = idx.reconcile(walked, sniff_non_md, now_sys, &prune_when);
+        idx.agg_stamp = (!has_racy).then_some(stamp);
         if changed || disk_meta.is_none() {
             if (idx.tombstones >= COMPACT_MIN_TOMBSTONES && idx.tombstones * 5 > idx.docs.len()) || idx.overlay_postings >= 100_000 {
                 idx.compact();
@@ -242,7 +270,7 @@ fn query_index(
     let mut cache = MEM_CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let now = Instant::now();
     cache.retain(|w| (w.canon_root != canon_root || w.kind != kind) && now.saturating_duration_since(w.used) < IDLE);
-    cache.insert(0, VaultCache { canon_root, kind, used: now, agg_stamp: (!has_racy).then_some(stamp), disk_stamp: final_disk, index: slot });
+    cache.insert(0, VaultCache { canon_root, kind, used: now, disk_stamp: final_disk, index: slot });
     cache.truncate(WARM_SLOTS);
     out
 }
@@ -261,6 +289,38 @@ fn aggregate_stamp(walked: &[WalkedFile], now: SystemTime) -> ((usize, u64), boo
 }
 fn is_racy(modified: Option<SystemTime>, now: SystemTime) -> bool {
     modified.is_none_or(|m| !now.duration_since(m).is_ok_and(|age| age >= RACY_WINDOW))
+}
+#[test]
+fn unreadable_entries_stay_in_the_exact_scan_until_reindexed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("draft.md");
+    let now = SystemTime::now();
+    let files = [WalkedFile { abs: path.clone(), rel: "draft.md".into(), len: 5, modified: Some(now) }];
+    let mut idx = TrigramIndex::default();
+    idx.reconcile(&files, false, now, &|_| true);
+    let candidates = |idx: &TrigramIndex| idx.candidates(dir.path(), &files, &[0], false, |_| true);
+    assert_eq!(candidates(&idx), vec![(path.clone(), "draft.md".into())]);
+    std::fs::write(&path, "hello").unwrap();
+    idx.reconcile(&files, false, now, &|_| true);
+    assert!(candidates(&idx).is_empty());
+    std::fs::remove_file(&path).unwrap();
+    idx.reconcile(&files, false, now, &|_| true);
+    assert_eq!(candidates(&idx), vec![(path, "draft.md".into())]);
+    idx.reconcile(&[], false, now, &|_| true);
+    assert!(idx.unindexed.is_empty());
+}
+
+#[test]
+fn reuse_only_settled_walks_and_recheck_after_a_clock_change() {
+    let now = SystemTime::now();
+    let walk = Walk::new(vec![WalkedFile { abs: "draft.md".into(), rel: "draft.md".into(), len: 7, modified: Some(now) }]);
+    assert!(walk.stamp(now).1);
+    assert!(walk.settled.get().is_none());
+    let settled = now + RACY_WINDOW;
+    assert!(!walk.stamp(settled).1);
+    assert_eq!(walk.stamp(settled), aggregate_stamp(&walk, settled));
+    assert!(walk.settled.get().is_some());
+    assert!(walk.stamp(now).1);
 }
 fn system_time_parts(t: Option<SystemTime>) -> (i64, u32) {
     match t.map(|t| t.duration_since(SystemTime::UNIX_EPOCH)) {
@@ -296,6 +356,7 @@ impl TrigramIndex {
         for (id, d) in self.docs.iter_mut().enumerate() {
             if d.alive && !seen[id] && prune_when(&d.rel) { d.alive = false; self.by_rel.remove(&d.rel); self.tombstones += 1; changed = true; }
         }
+        self.unindexed.clear();
         if to_read.is_empty() { return changed; }
         let (entries, failed_existing) = read_batch_parallel(walked, &to_read, sniff_non_md, now_sys);
         for (wi, old_id) in failed_existing {
@@ -325,6 +386,11 @@ impl TrigramIndex {
             for t in item.trigrams { self.overlay.entry(t).or_default().push(new_id); self.overlay_postings += 1; }
             changed = true;
         }
+        // Keep the exact-scan fallback for files we couldn't read, without
+        // hashing every path again on each warm query.
+        self.unindexed.extend(to_read.into_iter().filter_map(|(i, _)| {
+            (!self.by_rel.contains_key(&walked[i].rel)).then_some(i)
+        }));
         changed
     }
 
@@ -391,8 +457,8 @@ impl TrigramIndex {
                 .filter(|f| f.len <= super::MAX_FILE && allow(&f.rel) && self.by_rel.get(&f.rel).is_none_or(|&id| doc_ok(&self.docs[id as usize])))
                 .map(|f| (f.abs.clone(), f.rel.clone())).collect();
         }
-        let mut out: Vec<(PathBuf, String)> = walked.iter()
-            .filter(|f| f.len <= super::MAX_FILE && !self.by_rel.contains_key(&f.rel) && allow(&f.rel))
+        let mut out: Vec<(PathBuf, String)> = self.unindexed.iter().map(|&i| &walked[i])
+            .filter(|f| f.len <= super::MAX_FILE && allow(&f.rel))
             .map(|f| (f.abs.clone(), f.rel.clone()))
             .collect();
         let mut ranked: Vec<(usize, u32)> = required.iter().map(|&t| (self.posting_count(t), t)).collect();
@@ -483,7 +549,7 @@ impl TrigramIndex {
         }
         let arena = bytes.get(blob_base..blob_base.checked_add(cursor)?)?;
         if blob_base + cursor != bytes.len() { return None; }
-        Some(Self { docs, by_rel, table, arena: arena.to_vec(), overlay: HashMap::new(), tombstones, overlay_postings: 0 })
+        Some(Self { docs, by_rel, table, arena: arena.to_vec(), tombstones, ..Default::default() })
     }
 }
 

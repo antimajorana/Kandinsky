@@ -91,6 +91,10 @@ html.phone .live-cm .cm-note-hero-slot:has(.note-cover) ~ .cm-content { padding-
 .live-cm .cm-header-1.cm-page-title-h1 { padding-top: 0; padding-bottom: .16em; }
 .live-cm .cm-header-2 { padding-top: .66em; padding-bottom: .14em; }
 .live-cm .cm-header-3, .live-cm .cm-header-4 { padding-top: .5em; padding-bottom: .06em; }
+/* A blank Markdown line already supplies a full line of space. Keep the
+   heading close to its paragraph without shrinking the editable blank line. */
+.live-cm .cm-line:has(> br:only-child) + :is(.cm-header-2,.cm-header-3,.cm-header-4) { padding-top: .2em; }
+.live-cm :is(.cm-header-2,.cm-header-3,.cm-header-4):has(+ .cm-line > br:only-child) { padding-bottom: 0; }
 .live-cm:not(.is-source-mode) .cm-header { font-kerning: normal; }
 .live-cm .cm-header .cm-formatting, .live-cm .cm-formatting { color: var(--text-faint); }
 
@@ -164,6 +168,7 @@ html.phone .live-cm .cm-note-hero-slot:has(.note-cover) ~ .cm-content { padding-
 }
 .markdown .cm-img-handle-left { left: 6px; }
 .markdown .cm-img-handle-right { right: 6px; }
+.markdown .cm-img-handle:focus-visible { opacity: 1; outline: 2px solid var(--accent); outline-offset: 2px; }
 .markdown .cm-img-frame:hover .cm-img-handle,
 .markdown .cm-embed-image-host.is-resizing .cm-img-handle { opacity: 1; }
 .markdown .cm-img-handle:hover,
@@ -175,6 +180,7 @@ html.phone .live-cm .cm-note-hero-slot:has(.note-cover) ~ .cm-content { padding-
   pointer-events: none; opacity: 0; transition: opacity .12s; z-index: 4;
 }
 .markdown .cm-embed-image-host.is-resizing .cm-img-width-badge,
+.markdown .cm-img-handle:focus-visible ~ .cm-img-width-badge:not(:empty),
 .markdown .cm-img-frame:hover .cm-img-width-badge:not(:empty) { opacity: 1; }
 .markdown .cm-img-align-bar {
   /* one line, as wide as its buttons: at `left: 50%` it would get half the picture's width, its labels wrapping letter

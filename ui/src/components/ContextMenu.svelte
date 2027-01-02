@@ -7,6 +7,7 @@
   // leaves the window (it flips above / left of the pointer when there is no room).
   import Icon from "./Icon.svelte";
   import type { MenuItem } from "../lib/menu";
+  const menuId = $props.id();
   let { x, y, items, label, filter, trigger, focusTriggerOnSelect = false, onclose }: { x: number; y: number; items: MenuItem[]; label?: string; filter?: string; trigger?: HTMLElement; focusTriggerOnSelect?: boolean; onclose: () => void } = $props();
   // Long lists share the same search control. Only launchers that ask for it take typing focus on open.
   const prompt = $derived(filter ?? (label !== "Recent tabs" && items.filter(it => it !== "sep" && "label" in it).length >= 8 ? "Find a command" : undefined));
@@ -112,13 +113,15 @@
       {#if !filter && !query}<kbd aria-hidden="true" class="keys-only">/</kbd>{/if}
     </label>
   {/if}
-  {#each shown as it}
+  {#each shown as it, i}
     {#if it === "sep"}<div class="sep" role="separator"></div>
     {:else if "info" in it}
       <!-- a line that explains (what a chip means, a state), not a choice: readable, wrapping, never focused -->
       <div class="info">{#if icons}<span class="ic">{#if it.icon}<Icon name={it.icon} size={14} />{/if}</span>{/if}<span><b>{it.info}</b>{#if it.detail}<small>{it.detail}</small>{/if}</span></div>
     {:else}
-      <button type="button" role="menuitem" class:danger={it.danger} disabled={it.disabled} data-label={it.label} onpointermove={followPointer} onclick={() => {
+      <button type="button" role="menuitem" class:danger={it.danger} disabled={it.disabled}
+        aria-describedby={it.count ? `${menuId}-count-${i}` : undefined}
+        data-label={it.label} onpointermove={followPointer} onclick={() => {
         // The parent can clear the spread menu props synchronously on close.
         const restore = focusTriggerOnSelect ? trigger : undefined;
         onclose();
@@ -127,6 +130,10 @@
       }}>
         {#if icons}<span class="ic">{#if it.icon}<Icon name={it.icon} size={14} />{/if}</span>{/if}
         <span class="label">{it.label}{#if it.detail}<small>{it.detail}</small>{/if}</span>{#if it.hint}<kbd>{it.hint}</kbd>{/if}
+        {#if it.count}
+          <span class="count" aria-hidden="true">{it.count > 99 ? "99+" : it.count}</span>
+          <span hidden id="{menuId}-count-{i}">{it.count} {it.count === 1 ? "item" : "items"}</span>
+        {/if}
       </button>
     {/if}
   {:else}
@@ -150,6 +157,7 @@
   button:disabled { color: var(--text-faint); }
   .ic { width: 14px; height: 14px; flex: none; display: grid; place-items: center; color: var(--text-muted); }
   .label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
   small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: .9em; }
   .danger, .danger .ic { color: var(--red); }
   kbd { color: var(--text-muted); font-family: var(--font-mono); font-size: .85em; margin-left: 12px; }

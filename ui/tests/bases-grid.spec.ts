@@ -264,6 +264,59 @@ test("a formula is written, changed and removed from the Properties popover, its
   await expect(pane.getByRole("button", { name: "View options" })).toBeFocused(); // Esc gives the focus back
 });
 
+test("keyboard edits step across properties and columns expose resize, order and sort", async ({ page, request }) => {
+  const base = "db/grid-keys.base", a = "db/grid-keys/a.md", b = "db/grid-keys/b.md";
+  try {
+    await put(request, a, "---\nlabel: Alpha\npoints: 1\n---\n");
+    await put(request, b, "---\nlabel: Beta\npoints: 2\n---\n");
+    await put(request, base, `filters: 'file.inFolder("db/grid-keys")'
+form: [{key: points, kind: number}]
+views:
+  - name: Keyboard
+    order: [file.name, label, points]
+    sort: [{property: file.name, direction: ASC}]
+`);
+    const pane = await openBase(page, "grid-keys.base");
+    const headers = pane.locator("thead th");
+    await expect(headers.first()).toHaveAttribute("aria-sort", "ascending");
+    const row = pane.locator("tbody tr").first();
+    const label = row.getByRole("gridcell").nth(1), points = row.getByRole("gridcell").nth(2);
+    await label.press("Enter");
+    await label.locator("input").fill("Updated");
+    await page.keyboard.press("Tab");
+    await expect(points).toBeFocused();
+    await expect(label).toHaveText("Updated");
+    await points.press("Enter");
+    await points.locator("input").fill("8");
+    await page.keyboard.press("Shift+Tab");
+    await expect(label).toBeFocused();
+    await expect(points).toHaveText("8");
+    await expect.poll(() => text(request, a)).toContain("points: 8");
+    await expect.poll(() => text(request, a)).toContain("label: Updated");
+
+    await page.keyboard.press("Control+a");
+    await expect(pane.locator('td[aria-selected="true"]')).toHaveCount(6);
+    await page.keyboard.press("Control+Home");
+    await expect(row.getByRole("gridcell").first()).toBeFocused();
+    const resize = pane.getByRole("separator", { name: /Resize label/i });
+    await resize.press("ArrowRight");
+    await resize.press("Shift+ArrowLeft");
+    await expect.poll(() => text(request, base)).toContain("note.label: 169");
+    await expect(resize).toHaveAttribute("aria-valuenow", "169");
+    await resize.press("Enter");
+    await expect.poll(() => text(request, base)).not.toContain("columnSize");
+    const header = pane.locator("thead .head").filter({ hasText: /label/i });
+    await header.press("Alt+Shift+ArrowRight");
+    await expect(headers.nth(2)).toContainText(/label/i);
+    await header.press("ArrowDown");
+    await page.getByRole("menuitem", { name: "Sort descending" }).click();
+    await expect(headers.nth(2)).toHaveAttribute("aria-sort", "descending");
+    await expect(header).toBeFocused();
+  } finally {
+    for (const path of [a, b, base]) await request.post(`/api/fs/trash?path=${encodeURIComponent(path)}`, { headers: H });
+  }
+});
+
 test("a Base range copies as TSV and pastes through a revision-checked review", async ({ page, request }) => {
   const base = "db/grid-clipboard.base", a = "db/grid-clipboard/a.md", b = "db/grid-clipboard/b.md";
   const first = "---\nlabel: Alpha\npoints: 1\n---\nFirst body.\n";
@@ -326,6 +379,7 @@ views:
     columnSize: {file.name: 120, note.points: 120, note.comment: 1200}
 `)).ok()).toBe(true);
     const pane = await openBase(page, "grid-display.base");
+    await expect(pane.getByRole("heading", { name: "grid-display", exact: true })).toHaveAttribute("title", "grid-display.base");
     const points = pane.getByRole("button", {name: "Points", exact:true});
     await points.click();
     await page.getByRole("menuitem", {name: "Freeze through “Points”"}).click();

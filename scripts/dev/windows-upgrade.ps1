@@ -13,6 +13,7 @@ $releases = [ordered]@{
     '1.1.0' = '28978bf8c211c219c3d9a8e0242b32217169dbd1131c9837e82dc5b3131345c2'
     '1.2.0' = '2c56d50adb935b704ff0243b83fe96a6a17b5f0795f02d5a7edc5e47d12a0fac'
     '1.3.0' = '4aa8f45792ba6e85e9639958a13b651146e5adb6ef93571cc6a1f6141c79e2b9'
+    '1.4.0' = 'c327ff401a30427bd7982f585505646a3861bfbb013bbf08623c83bb4ff41061'
 }
 $version = (Get-Content -Raw -LiteralPath 'ui/package.json' | ConvertFrom-Json).version
 if ($version -notmatch '^[1-9]\d*\.\d+\.\d+(-beta\.\d+)?$' -or
@@ -30,6 +31,25 @@ $candidate = $artifacts[0].FullName
 $candidateHash = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash
 $root = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ("upgrade-" + [guid]::NewGuid().ToString('N')))).FullName
 
+# A terminated process can leave its executable mapped briefly. The silent
+# installer must be able to replace every program before we start it.
+function Wait-ProgramRelease {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    foreach ($name in 'kandinsky-app.exe','kandinsky.exe','kandinsky-capture.exe') {
+        $file = Join-Path $programs $name
+        while ($true) {
+            try {
+                $handle = [IO.File]::Open($file, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+                $handle.Dispose()
+                break
+            } catch [IO.IOException], [UnauthorizedAccessException] {
+                if ($timer.Elapsed.TotalSeconds -ge 30) { throw "Still waiting for $name to close. $($_.Exception.Message)" }
+                Start-Sleep -Milliseconds 200
+            }
+        }
+    }
+}
+
 function Install-KandinskyPackage([string] $Setup, [string] $ExpectedVersion, [string] $ExpectedHash, [switch] $Initial) {
     if ((Get-FileHash -LiteralPath $Setup -Algorithm SHA256).Hash -ne $ExpectedHash) {
         throw "The installer for $ExpectedVersion failed SHA256 verification."
@@ -37,8 +57,17 @@ function Install-KandinskyPackage([string] $Setup, [string] $ExpectedVersion, [s
     # NSIS takes an unquoted destination last. Both the upgrade and the rollback
     # must rediscover the directory registered by this baseline's first install.
     $options = if ($Initial) { "/S /D=$programs" } else { "/S" }
-    $process = Start-Process -FilePath $Setup -ArgumentList $options -Wait -PassThru
-    if ($process.ExitCode -ne 0) { throw "Setup for $ExpectedVersion exited with $($process.ExitCode)" }
+    if (!$Initial) { Wait-ProgramRelease }
+    Write-Host "Installing $ExpectedVersion in the $baseline upgrade check."
+    $process = Start-Process -FilePath $Setup -ArgumentList $options -PassThru
+    try {
+        if (!$process.WaitForExit(120000)) {
+            $process.Kill($true)
+            throw "Setup for $ExpectedVersion did not finish in two minutes."
+        }
+        if ($process.ExitCode -ne 0) { throw "Setup for $ExpectedVersion exited with $($process.ExitCode)" }
+    } finally { $process.Dispose() }
+    Wait-ProgramRelease
     foreach ($name in 'kandinsky.exe','kandinsky-app.exe','kandinsky-capture.exe') {
         $file = Get-Item -LiteralPath (Join-Path $programs $name)
         if ($file.Length -le 0) { throw "Empty program after setup for $ExpectedVersion" }
@@ -156,8 +185,12 @@ function Test-DesktopBackup([object[]] $Files) {
             }
         } finally {
             # Only the background process started by this test, before rolling back its installer.
-            if (!$app.HasExited) { $app.Kill($true); $app.WaitForExit() }
+            if (!$app.HasExited) {
+                $app.Kill($true)
+                if (!$app.WaitForExit(15000)) { throw 'The test desktop did not exit.' }
+            }
             $app.Dispose()
+            Wait-ProgramRelease
         }
     }
 }

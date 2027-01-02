@@ -10,7 +10,7 @@ import { LSPPlugin, findReferences, formatDocument, jumpToImplementation, jumpTo
 import type { MenuItem } from "../menu";
 import { atPointer, popMenu, pressedByHand } from "../menu";
 import { keysOf } from "../keymap.svelte";
-import { toast } from "../state.svelte";
+import { copy, paste } from "./clipboard";
 import { formatNote } from "./md-format";
 import { pluginRows } from "../plugin-menus";
 import { editRawProperties, frontmatterClose } from "./live/live-preview.js";
@@ -29,12 +29,6 @@ function linkAt(el: HTMLElement): string | null {
 }
 
 const selected = (view: EditorView): string => view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to);
-const copy = (text: string) => navigator.clipboard.writeText(text).catch(() => toast("Clipboard", "Could not copy — the browser refused."));
-
-async function paste(view: EditorView): Promise<void> {
-  try { view.dispatch(view.state.replaceSelection(await navigator.clipboard.readText()), { userEvent: "input.paste", scrollIntoView: true }); }
-  catch { toast("Clipboard", "This window may not read the clipboard — paste with Ctrl+V."); }
-}
 
 /** A code file's own rows, first in its menu: what its language server knows about the name under the pointer. */
 function codeItems(view: EditorView): MenuItem[] {
@@ -51,7 +45,7 @@ function codeItems(view: EditorView): MenuItem[] {
 }
 
 function items(view: EditorView, target: HTMLElement, o: EditorMenuOptions): MenuItem[] {
-  const some = !view.state.selection.main.empty, link = linkAt(target);
+  const some = view.state.selection.ranges.some(r => !r.empty), link = linkAt(target);
   const list: MenuItem[] = [];
   if (link && o.onOpenLink) list.push({ label: "Open link", icon: "link", run: () => o.onOpenLink!(link) }, "sep");
   // a DOI link the library has not got yet (doi-links.ts): Catalog's own dialog files it
@@ -59,16 +53,16 @@ function items(view: EditorView, target: HTMLElement, o: EditorMenuOptions): Men
   if (unfiled) list.push({ label: "Add to library…", icon: "library", run: () => void import("../doi-links").then((m) => m.addToLibrary(unfiled)) }, "sep");
   if (o.kind === "code") list.push(...codeItems(view), "sep");
   list.push(
-    { label: "Cut", icon: "scissors", hint: "Ctrl+X", disabled: !some, run: () => { void copy(selected(view)); view.dispatch(view.state.replaceSelection(""), { userEvent: "delete.cut" }); } },
-    { label: "Copy", icon: "copy", hint: "Ctrl+C", disabled: !some, run: () => void copy(selected(view)) },
-    { label: "Paste", icon: "clipboard", hint: "Ctrl+V", run: () => void paste(view) },
+    { label: "Cut", icon: "scissors", hint: "Ctrl+X", disabled: !some || view.state.readOnly, run: () => void copy(view, true) },
+    { label: "Copy", icon: "copy", hint: "Ctrl+C", disabled: !some, run: () => void copy(view) },
+    { label: "Paste", icon: "clipboard", hint: "Ctrl+V", disabled: view.state.readOnly, run: () => void paste(view) },
     { label: "Select all", icon: "select-all", hint: "Ctrl+A", run: () => { selectAll(view); } },
   );
-  if (o.kind !== "code") list.push("sep",
+  if (o.kind !== "code" && !view.state.readOnly) list.push("sep",
     { label: "Bold", icon: "bold", hint: o.kind === "note" ? keysOf("note.bold") : undefined, run: () => formatNote(view, "bold") },
     { label: "Italic", icon: "italic", hint: o.kind === "note" ? keysOf("note.italic") : undefined, run: () => formatNote(view, "italic") },
   );
-  if (o.kind === "note") list.push(
+  if (o.kind === "note" && !view.state.readOnly) list.push(
     { label: "Link", icon: "link", hint: keysOf("note.link"), run: () => formatNote(view, "link") },
     { label: "To-do", icon: "check", hint: keysOf("note.task"), run: () => formatNote(view, "task") },
     { label: "Task…", icon: "calendar", run: () => formatNote(view, "taskDialog") },

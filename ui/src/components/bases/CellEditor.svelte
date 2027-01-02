@@ -10,6 +10,7 @@
   import { dirOf } from "../../lib/paths";
   import { asLink, asNumber, asTag, fromInput, isListKind, linkLabel, linkTarget, listOf, scalarText, toInput } from "../../lib/property-model";
   import { propertySpec } from "../../lib/property-spec.svelte";
+  import { toast } from "../../lib/state.svelte";
   import { resolveLink, vaultReady } from "../../lib/vault";
 
   let { kind, value, label, column, fromPath, oncommit, onclose }: {
@@ -19,7 +20,7 @@
     column?: BaseColumn;
     fromPath?: string;
     oncommit: (v: unknown) => void;
-    onclose: () => void;
+    onclose: (step?: number) => void;
   } = $props();
 
   const colSpec = $derived.by(() => {
@@ -129,15 +130,23 @@
     if (isDate) return text ? fromInput(text, kind as "date" | "datetime", "", value) : null;
     return text.trim() === "" ? null : text;
   }
-  function finish(save: boolean) {
+  function finish(save: boolean, step = 0) {
     if (done) return;
+    // Incomplete dates and numbers (e.g. "1e") look like an empty value to JS.
+    // Never turn a typo into deletion of an existing property on blur.
+    const field = (isNum || isDate) && root?.querySelector("input");
+    if (save && field && field.validity.badInput) {
+      if (field === document.activeElement) { field.reportValidity(); return; }
+      toast(`Could not change ${label}`, field.validationMessage, "error");
+      save = false;
+    }
     done = true;
     if (save && !list) {
       const v = scalar();
       if (scalarText(v) !== scalarText(value)) oncommit(v);
     }
     if (save && list && draft.trim()) add();
-    onclose();
+    onclose(step);
   }
   function pickStatus(next: string) {
     if (done) return;
@@ -167,6 +176,10 @@
     }
     else if (e.key === "Escape") { e.preventDefault(); if (pickerOpen) closePicker(); else finish(false); }
     else if ((e.target as HTMLElement).classList.contains("browse-files")) return;
+    else if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey && !isLink && !list && !isDate && !isStatus && !isRating) {
+      e.preventDefault();
+      finish(true, e.shiftKey ? -1 : 1);
+    }
     else if (e.key === "Enter" && !(list && draft.trim())) { e.preventDefault(); finish(true); }
     else if (list && (e.key === "Enter" || e.key === ",")) { e.preventDefault(); add(); }
     else if (list && e.key === "Backspace" && !draft && items.length) { e.preventDefault(); remove(items.length - 1); }

@@ -43,6 +43,11 @@ pub struct LocalLock {
 }
 
 impl LocalLock {
+    #[cfg(test)]
+    pub(crate) fn for_test() -> Self {
+        Self { key: crate::auth::LocalKeyFile::unwritten("atl_k"), codes: Mutex::default() }
+    }
+
     /// A lock for the core on `port`; the key is written owner-only where this machine's `kandinsky` CLI looks for it
     /// ([`crate::auth::local_key_file`]), so the CLI and `kandinsky mcp` need nothing more.
     pub fn new(port: u16, fixed: Option<String>) -> anyhow::Result<Self> {
@@ -94,7 +99,7 @@ mod tests {
     use axum::http::HeaderValue;
 
     fn lock() -> LocalLock {
-        LocalLock { key: crate::auth::LocalKeyFile::unwritten("atl_k"), codes: Mutex::default() }
+        LocalLock::for_test()
     }
     fn with(name: &str, value: &str) -> HeaderMap {
         let mut h = HeaderMap::new();

@@ -31,6 +31,10 @@ Give a first-time participant the goals in the left column. Keep the checks in t
 
 ## Recovery and updates
 
+- Deny clipboard access, try Cut and verify the original selection. Start inserting an attachment, edit an earlier paragraph and check the eventual position. Undo the insertion separately from your typing.
+- Select multiple files, clear the selection and press Delete. Confirm that no file is affected. Edit a cell, scroll several screens away, then reopen the backing note. Check a second rapid edit to the same record.
+- With a copy of the vault in use, try an invalid configuration edit and compare the file with the original. If the file was damaged by another program, correct it and retry Settings. Confirm that a plugin failing during startup leaves no commands behind.
+
 - Edit the same file from two windows, including an external save with a matching timestamp. Keep both versions and compare the results. Repeat a move, rename, workspace update and Base edit with an intervening change.
 - With an unsaved edit, wait for a draft checkpoint. Interrupt the renderer during a pending save. Reopen, inspect recovery and compare the saved file with the draft. The last keystrokes before a checkpoint can still be lost.
 - On Windows, install over a previous version with Kandinsky closed. Check sample files and preferences. Make a backup, verify it, extract into an empty folder and open it as a new vault. Compare file hashes and follow a link. Check rollback on a separate test profile. The [Windows guide](WINDOWS.md) lists backup exclusions.
@@ -38,6 +42,8 @@ Give a first-time participant the goals in the left column. Keep the checks in t
 - On the Windows build, check that an open terminal, a second vault window or a failed save stops installation. Decline the native prompt and return to the editor. On a disposable profile, accept it and finish the interactive install.
 
 ## Performance targets
+
+The search report includes two timings for each query. The full time starts before the automation fills the field. The frame time starts at the input event and ends at the first animation callback with the correct highlighted result in the document. Keep both when reporting results.
 
 The browser tests report both the original end-to-end times and the renderer's first frame with an editor. The original measurements include browser automation and visibility polling. Compare like measurements across builds. Repeated opens and tab switches report the median and 90th percentile across ten operations.
 
@@ -54,3 +60,9 @@ The browser tests report both the original end-to-end times and the renderer's f
 Use the [development guide](DEVELOPING.md) to reproduce both performance tests. The 10,000-file scenario includes real disk reads, indexing and a save. Calendar reminders are off in this fixture so a background date search cannot warm the index. It samples Chromium main-thread work at idle. Measure whole-process CPU separately on the installed desktop. The 50,000-entry scenario uses synthetic responses to isolate the file tree and tab behavior. For a long run, inspect latency, heap and retained nodes over time.
 
 Report misses even if the regression tests pass. Compare like hardware, build profile and power mode. A frame callback precedes painting, and headless browser timing cannot establish smoothness on a physical display.
+
+## Reading the test report
+
+Review the reasons for skipped tests on each platform. A skipped case provides no evidence of a pass. Browser performance, long sessions and keyboard diagnostics use separate opt-ins. The crash test needs Chromium. Some checks require tools such as clangd, dictionary data, a slow remote fixture or locally supplied drawings and papers. A scrollbar or drag test can also skip when the geometry is unsuitable.
+
+The regular suite creates small PDFs with direct and named internal links. PDFium can miss a destination in malformed name trees that combine child nodes and entries at the same level. Try PDF.js for such a file. The optional checks with larger papers remain separate.

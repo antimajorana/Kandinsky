@@ -1,15 +1,15 @@
-# Kandinsky 1.4 for Windows
+# Kandinsky 1.5 for Windows
 
-[Windows x64 installer](https://github.com/antimajorana/Kandinsky/releases/download/v1.4.0/Kandinsky_1.4.0_x64-setup.exe) · [SHA-256 checksum](https://github.com/antimajorana/Kandinsky/releases/download/v1.4.0/SHA256SUMS.txt) · [Release notes](https://github.com/antimajorana/Kandinsky/releases/tag/v1.4.0)
+[Windows x64 installer](https://github.com/antimajorana/Kandinsky/releases/download/v1.5.0/Kandinsky_1.5.0_x64-setup.exe) · [SHA-256 checksum](https://github.com/antimajorana/Kandinsky/releases/download/v1.5.0/SHA256SUMS.txt) · [Release notes](https://github.com/antimajorana/Kandinsky/releases/tag/v1.5.0)
 
 ## Installing or upgrading
 
 1. **Save your work, back up your vault and close Kandinsky.** Include hidden files in the backup. The regular and beta builds share the installation and local profile. Keep the existing profile if you want to keep local preferences and reminders.
 2. Download the setup program from the official release. The other archives are optional plugins. Read the signature status in the release notes. Windows may warn about an unsigned installer.
-3. To check the file, open PowerShell in your Downloads folder and run `Get-FileHash .\Kandinsky_1.4.0_x64-setup.exe`. Compare the complete result with the checksum above. You can also use GitHub CLI to check the build provenance with `gh attestation verify .\Kandinsky_1.4.0_x64-setup.exe --repo antimajorana/Kandinsky`. Run only software you trust.
+3. To check the file, open PowerShell in your Downloads folder and run `Get-FileHash .\Kandinsky_1.5.0_x64-setup.exe`. Compare the complete result with the checksum above. You can also use GitHub CLI to check the build provenance with `gh attestation verify .\Kandinsky_1.5.0_x64-setup.exe --repo antimajorana/Kandinsky`. Run only software you trust.
 4. Run the installer. Windows may need Internet access to install the WebView2 runtime. After upgrading, open **Settings → About & feedback** and confirm the version. Check your notes and attachments before removing older copies.
 5. To get future releases, go to **Settings → About & feedback → Check for updates**. Choose **Download and verify**, then **Install update**. Close other windows and finish recordings and terminal sessions first. Kandinsky saves pending edits and checks the installer against GitHub again. Choose **Quit and install** in the Windows dialog to open setup, then **Run Kandinsky** at the end to reopen. If you cancel the confirmation or setup cannot start, Kandinsky stays open.
-6. If upgrading from 1.3 or earlier, choose **Show in folder**, close Kandinsky and start setup from Explorer. You can still use this option in 1.4.
+6. If upgrading from 1.3 or earlier, choose **Show in folder**, close Kandinsky and start setup from Explorer. You can still use this option in 1.4 and later.
 7. For automatic downloads, enable **Check weekly** and then **Download automatically**. Both start off. The app checks while running. Turning off weekly checks also turns off automatic downloads. Download verification checks the bytes published on GitHub. Windows separately checks the publisher when you run the installer.
 
 ## Getting comfortable

@@ -73,7 +73,7 @@
   import { pageHistoryModal } from "./lib/page-history.svelte";
   import { importNotesModal } from "./lib/import-modal.svelte";
   import { paperWorkflowModal, zoteroModal } from "./lib/paper-modals.svelte";
-  import NotificationsModal, { recordLiveNotice, withdrawLiveNotice } from "./components/NotificationsModal.svelte";
+  import NotificationsModal from "./components/NotificationsModal.svelte";
   import { notificationsInbox, closeNotificationsModal } from "./lib/notifications-inbox.svelte";
 
   let dockEl: HTMLDivElement;
@@ -258,8 +258,8 @@
     const events = connectEvents(emit, (s) => (app.conn = s));
     const offs = [
       on("open", (e) => openPath(e.path, e.line)),
-      on("notify", (e) => { showNotice(e); recordLiveNotice(e); }),
-      on("withdraw", (e) => { withdrawNotice(e.id); withdrawLiveNotice(e.id); }),
+      on("notify", showNotice),
+      on("withdraw", (e) => withdrawNotice(e.id)),
       on("focus", (e) => focusPane(e.pane)),
       on("palette", (e) => runForAgent(e.command)),
       on("fs", (e) => { if (e.paths.length) e.paths.forEach(invalidate); else invalidateAll(); }),

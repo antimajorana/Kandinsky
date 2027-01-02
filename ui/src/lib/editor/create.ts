@@ -13,7 +13,8 @@ import { formatNote } from "./md-format"; // registers the note keys' formatter 
 import { settings, onSettings } from "../settings.svelte";
 import { EditorState, Compartment, Prec, Transaction, type Extension, type ChangeSet, type Text } from "@codemirror/state";
 import { EditorView, keymap, dropCursor, rectangularSelection, highlightActiveLine, highlightSpecialChars } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, redo } from "@codemirror/commands";
+import { isMac } from "../keys";
 import { indentOnInput, LanguageDescription } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { searchKeymap, highlightSelectionMatches, search } from "@codemirror/search";
@@ -123,6 +124,16 @@ export function createEditor(o: EditorOptions): KandinskyEditor {
   const mdx = md ? noteExtensions(o.path, viewRef, o.onOpenLink) : null;
 
   const extensions: Extension[] = [
+    // Some keyboards send a lowercase "z" even with Shift held. CodeMirror
+    // then tries undo first. Honor the redo chord before its character map.
+    Prec.highest(EditorView.domEventHandlers({
+      keydown: (e, view) => {
+        if (!e.shiftKey || e.altKey || e.key.toLowerCase() !== "z" || e.isComposing) return false;
+        if ((isMac() ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey) || getCM(view)) return false;
+        if (!view.state.readOnly) redo(view);
+        return true;
+      },
+    })),
     // Escape leaves snippet fields AND still reaches vim. A completion still *pending* (sources
     // queried, no popup yet — every keystroke in a note) is dropped too: otherwise closeCompletion
     // eats the key and vim stays in insert. An open popup keeps Escape (closes only the popup).

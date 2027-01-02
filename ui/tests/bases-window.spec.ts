@@ -52,7 +52,29 @@ test("a base's table draws only the rows in view, and scrolling reaches the last
   const tall = await scroll.evaluate((el) => el.scrollHeight);
   expect(tall).toBeGreaterThan(N * 30);
 
+  await expect(pane.getByRole("grid")).toHaveAttribute("aria-rowcount", String(N + 2));
+  const first = pane.locator('tbody tr[aria-rowindex="2"]').getByRole("gridcell").first();
+  // The trailing spacer under “Add column” also has an implicit gridcell role.
+  const end = pane.locator(`tbody tr[aria-rowindex="${N + 1}"]`).getByRole("gridcell").nth(1);
+  await first.press("Control+End");
+  await expect(end).toBeFocused();
+  await expect(end).toBeInViewport();
+  await expect(end).toHaveText("399");
+  await page.keyboard.press("Control+Home");
+  await expect(first).toBeFocused();
+  await expect(first).toBeInViewport();
+
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await pane.locator(".cell-edit").fill("999");
   await scroll.evaluate((el) => { el.scrollTop = el.scrollHeight; });
   await expect(pane.locator("tbody tr").filter({ hasText: "n399" })).toBeVisible();
   await expect(pane.locator("tbody tr").filter({ hasText: "n000" })).toHaveCount(0);
+  await expect.poll(async () => {
+    const note = await request.get("/api/file", { headers: H, params: { path: "db/many/n000.md" } });
+    return (await note.json()).text;
+  }).toMatch(/k: ['"]?999/);
+  await scroll.evaluate(el => { el.scrollTop = 0; });
+  await expect(first).toBeVisible();
+  await expect(pane.locator(".cell-edit")).toHaveCount(0);
 });

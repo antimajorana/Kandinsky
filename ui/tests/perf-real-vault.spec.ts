@@ -112,11 +112,31 @@ test("10k Markdown files on disk, cold Home, content search and reopening", asyn
     await input.waitFor();
     const hit = pane.locator(`.line-hit[data-path="${target}"]`);
     const search = async (query: string, label: string) => {
+      // Separate input-to-visible-result latency from the driver's locator polling.
+      // Keep the full driver measurement as well, for comparison with older runs.
+      const read = await input.evaluateHandle((field, { query, target }) => ({
+        frame: new Promise<number>(resolve => {
+          field.addEventListener("input", () => {
+            const start = performance.now();
+            const check = () => {
+              const found = Array.from(document.querySelectorAll(".search-pane .line-hit mark"))
+                .some(el => el.textContent === query && el.closest(".line-hit")?.getAttribute("data-path") === target && el.getClientRects().length);
+              if (found) resolve(Math.round(performance.now() - start));
+              else if (performance.now() - start < 60_000) requestAnimationFrame(check);
+              else resolve(-1);
+            };
+            requestAnimationFrame(check);
+          }, { once: true });
+        }),
+      }), { query, target });
       const before = now();
       await input.fill(query);
       await hit.locator("mark").filter({ hasText: query }).waitFor({ timeout: 60_000 });
       await frame();
       record(label, before);
+      timings[label.replace("Ms", "ToFrameMs")] = await read.evaluate(o => o.frame);
+      await read.dispose();
+      expect(timings[label.replace("Ms", "ToFrameMs")]).toBeGreaterThanOrEqual(0);
       await expect(pane.locator(".line-hit")).toHaveCount(1);
     };
     const index = join(vault, ".kandinsky/cache/search.idx");
@@ -159,6 +179,20 @@ test("10k Markdown files on disk, cold Home, content search and reopening", asyn
     console.log("[perf] 10k repeated opens (ms)", JSON.stringify({
       clickToFrame: distribution(opens), clickToFile: files.length ? distribution(files) : null,
     }));
+    // Alternate targets so every sample requires a fresh highlight.
+    await page.keyboard.press("Control+Shift+F");
+    await input.waitFor();
+    const indexed = [], frames = [];
+    for (let i = 0; i < 10; i++) {
+      await search(i % 2 ? "harborwindow" : "starlightchroma", "repeatSearchMs");
+      indexed.push(timings.repeatSearchMs);
+      frames.push(timings.repeatSearchToFrameMs);
+    }
+    console.log("[perf] 10k repeated indexed search (ms)", JSON.stringify({
+      driver: distribution(indexed), inputToFrame: distribution(frames),
+    }));
+    await hit.click();
+    await editor.waitFor();
     // Sample main-thread activity separately from the CLI and the OS.
     if (browserName === "chromium") {
       const session = await page.context().newCDPSession(page);

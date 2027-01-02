@@ -61,8 +61,9 @@
   import { chooseVault } from "../lib/vaults";
   import type { Problems } from "../lib/state.svelte";
   import { noteHeadings } from "../lib/note-anchor";
-  import { mapHeadings } from "../lib/editor/heading-map";
-  import { attachDroppedFiles, extractDropUriHint, takeFiles } from "../lib/attach";
+  import { headingAt, mapHeadings } from "../lib/editor/heading-map";
+  import { extractDropUriHint, takeFiles } from "../lib/attach";
+  import { attachAt } from "../lib/editor/note-attachments";
   import { bodyStart } from "../lib/editor/live/live-preview.js";
   import { openPageHistory } from "../lib/page-history.svelte";
   /** Vim, as the setting says — never in the mobile apps or on a phone's screen: a touch keyboard has no Escape, and normal mode ate the taps. */
@@ -809,23 +810,7 @@
     const clampedX = Math.min(Math.max(e.clientX, contentRect.left + 8), Math.max(contentRect.left + 8, contentRect.right - 8));
     const at = view.posAtCoords({ x: clampedX, y: e.clientY })
       ?? (e.clientY < contentRect.top ? bodyStart(view.state.doc) : view.state.doc.length);
-    void pending.then(async (files) => {
-      if (!files.length || disposed || !ed || ed.view.state.readOnly) return;
-      const done = await attachDroppedFiles(path, files, uriHint);
-      if (!done.length || disposed || !ed) return;
-      const curView = ed.view;
-      const pos = Math.min(at, curView.state.doc.length);
-      const before = pos > 0 ? curView.state.sliceDoc(pos - 1, pos) : "\n";
-      const prefix = before === "\n" ? "" : "\n";
-      const insert = `${prefix}${done.map((a) => a.embed).join("\n")}\n`;
-      curView.dispatch({
-        changes: { from: pos, insert },
-        selection: { anchor: pos + insert.length },
-        scrollIntoView: true,
-        userEvent: "input.drop",
-      });
-      curView.focus();
-    });
+    void attachAt(view, path, pending, at, "pane", uriHint);
   }
 
   // Reuse the editor's live outline so unsaved sections appear here too.
@@ -957,7 +942,9 @@
         void vaultReady();
         const f = await (openingFile ?? api.editorFile)(path);
         revision = f.tag;
-        if (isMarkdown(path) && /\$|\\[([]/.test(f.text)) await loadMath().catch(() => null);
+        // The live renderer shows source until KaTeX arrives. Start the
+        // fetch early but let the user type while the renderer loads.
+        if (isMarkdown(path) && /\$|\\[([]/.test(f.text)) void loadMath().catch(() => null);
         text = fromDisk(f.text);
         mtime = f.mtime;
       } catch (err) {
@@ -994,7 +981,7 @@
         onProblems: (p) => { problems = p; if (panel.isActive) app.problems = p; },
         onSelection: (s) => {
           // the section around the caret: the last heading at or above it (shared context, R3)
-          const h = editors.get(panel.id)?.headings().filter((x) => x.line <= s.from_line).pop();
+          const h = headingAt(currentHeadings(), s.from_line);
           setSelection({ path, ...s }, h ? { path, heading: h.text, line: h.line } : undefined);
         },
         onSave: () => void save(),
@@ -1052,16 +1039,15 @@
           const from = doc.line(lo).from;
           ed.view.dispatch({ changes: { from, to: doc.line(hi - 1).to, insert: text }, selection: { anchor: from + head }, scrollIntoView: true, userEvent: "move.section" });
         },
-        headings: () => {
-          if (!ed) return [];
-          // asked on every caret move: scanned once per version of the text (a doc is immutable, so its identity is
-          // the version)
-          const doc = ed.view.state.doc;
-          if (headCache?.doc !== doc) headCache = { doc, heads: scanHeadings(doc) };
-          return headCache.heads.slice();
-        },
+        headings: () => currentHeadings().slice(),
       });
       window.dispatchEvent(new CustomEvent("kandinsky-doc-change", { detail: panel.id }));
+      function currentHeadings() {
+        if (!ed) return [];
+        const doc = ed.view.state.doc;
+        if (headCache?.doc !== doc) headCache = { doc, heads: scanHeadings(doc) };
+        return headCache.heads;
+      }
       function scanHeadings(doc: Text): { level: number; text: string; line: number }[] {
         const out: { level: number; text: string; line: number }[] = [];
         if (/\.tex$/i.test(path)) {

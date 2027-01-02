@@ -103,6 +103,21 @@
   const fail = (what: string) => (e: unknown) => toast(what, errText(e), "error");
   let filterDrafts = $state.raw(new Map<string | null, Filter | null>());
   let filterWrites = Promise.resolve();
+  // Keep rapid edits to one file in input order. A failed operation must not
+  // block the next one. Reload after the final queued edit, including on failure.
+  const pendingWrites = new Map<string, Promise<void>>();
+  async function writeInOrder(file: string, send: () => Promise<void>) {
+    const writing = (pendingWrites.get(file) ?? Promise.resolve()).then(send);
+    const settled = writing.catch(() => {});
+    pendingWrites.set(file, settled);
+    try { await writing; }
+    finally {
+      if (pendingWrites.get(file) === settled) {
+        pendingWrites.delete(file);
+        await load();
+      }
+    }
+  }
   const filtersFor = (name: string | null, saved: Filter | null) => filterDrafts.has(name) ? filterDrafts.get(name) ?? null : saved;
   async function editView(edit: ViewEdit, then?: () => void) {
     if (!view) return;
@@ -123,6 +138,10 @@
             if (filterWrites === settled) filterDrafts = new Map();
           }
         }
+        return;
+      }
+      if (edit.op === "width") {
+        await writeInOrder(change.path, () => api.baseView(change));
         return;
       }
       await api.baseView(change);
@@ -154,10 +173,11 @@
         const record = await readMaterial(note);
         if (row && index >= 0) record.properties[key] = row.values[index];
         await writeMaterial(note, record, key, value, path, value == null);
+        await load();
       } else {
-        await api.setProperty({ base: path, path: note, key, text: "", list: Array.isArray(value), value });
+        const edit = { base: path, path: note, key, text: "", list: Array.isArray(value), value };
+        await writeInOrder(note, () => api.setProperty(edit));
       }
-      await load();
     }
     catch (e) { fail(`Could not change ${key}`)(e); }
   }
@@ -218,7 +238,7 @@
     {#key view.name}
       <BaseGrid {view} display={gridDisplay} form={res?.form ?? []} kindOf={kindFor}
         others={fields.filter((p) => !view.columns.some((c) => c.id === p.id))}
-        onedit={(e) => void editView(e)} ondisplay={(e) => void editGrid(e)}
+        onedit={editView} ondisplay={(e) => void editGrid(e)}
         onwrite={(p, k, v) => void write(p, k, v)} onpaste={(rows) => void tools?.previewPaste(rows)} />
     {/key}
   {:else if res}

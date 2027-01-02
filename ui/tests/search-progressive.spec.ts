@@ -107,7 +107,27 @@ test("filenames are usable before aliases and text arrive, keeping a keyboard ch
   } finally { aliases.release(); text.release(); }
 });
 
-test("a slower filenames reply cannot clear text, and a previous query cannot replace newer hits", async ({ page }) => {
+test("the first highlighted match fits inside the narrow search dock", async ({ page }) => {
+  const phrase = "A morning walk from the old lighthouse to the gardens along the coast.";
+  await page.route(/\/api\/search\?/, route => {
+    const q = new URL(route.request().url()).searchParams;
+    if (q.get("q") !== "lighthouse") return route.continue();
+    return route.fulfill({ json: { files: [], lines: q.has("names") ? [] : [{ path: "db/l1.md", line: 5, text: phrase }], counts: {} } });
+  });
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").first().waitFor();
+  await page.keyboard.press("Control+Shift+F");
+  const pane = page.locator(".search-pane");
+  await pane.getByLabel("Search", { exact: true }).fill("lighthouse");
+  const mark = pane.locator(".line-hit mark").first();
+  await expect(mark).toHaveText("lighthouse");
+  await expect.poll(() => mark.evaluate(el => {
+    const area = el.parentElement!.getBoundingClientRect();
+    return Array.from(el.getClientRects()).every(hit => hit.right <= area.right + 1 && hit.bottom <= area.bottom + 1);
+  })).toBe(true);
+});
+
+test("a slower filenames reply cannot clear text, and a new query cancels the previous title lookup", async ({ page }) => {
   const names = pause();
   await page.route(/\/api\/search\?/, async route => {
     const q = new URL(route.request().url()).searchParams;
@@ -134,11 +154,11 @@ test("a slower filenames reply cannot clear text, and a previous query cannot re
     names.release();
     await named;
     await expect(pane.locator(".line-hit")).toContainText("quick hit");
+    const stale = page.waitForEvent("requestfailed", r => r.url().includes("/api/link-targets?q=quick"));
     await input.fill("hubbard");
     await expect(pane.locator(".file-hit").first()).toContainText(/hubbard/i);
-    const stale = page.waitForResponse(r => r.url().includes("/api/link-targets?q=quick"));
     aliases.release();
-    await stale;
+    expect((await stale).failure()?.errorText).toMatch(/abort|cancel/i);
     await expect(pane.locator(".file-hit").first()).toContainText(/hubbard/i);
   } finally { names.release(); aliases.release(); }
 });

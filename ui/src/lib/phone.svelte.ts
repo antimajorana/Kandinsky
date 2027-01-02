@@ -48,7 +48,10 @@ export function attachPhone(dock: DockviewApi): () => void {
 function keyboardRoom(): () => void {
   const vv = window.visualViewport;
   if (!vv) return () => {};
-  const set = () => {
+  const set = (e?: Event) => {
+    // Dock changes dispatch a resize for editors. Reading the viewport here
+    // forces layout partway through every desktop tab switch.
+    if (!phone.on && e?.target === window && !e.isTrusted) return;
     const covered = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
     document.documentElement.style.setProperty("--keyboard", `${covered}px`);
     // a turn of the phone is a new width: its tallest starts again

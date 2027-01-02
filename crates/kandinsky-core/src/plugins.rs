@@ -1185,7 +1185,7 @@ pub async fn data(root: &Path, id: &str, args: Value) -> Result<Value> {
         return Err(Error::BadRequest(format!("bad plugin id {id:?}")));
     }
     // like its tools and helper: a plugin switched off (a new one, not yet looked at, or dev-gated) runs nothing
-    let off = crate::config::Config::load(root).map(|c| c.effective_plugins_off()).unwrap_or_default();
+    let off = crate::config::Config::load(root)?.effective_plugins_off();
     if let Some(why) = blocked(&list(root), &off, id) {
         return Err(Error::BadRequest(format!("plugin {id} cannot run: {why}")));
     }
@@ -1602,6 +1602,9 @@ mod tests {
         assert_eq!(v, json!([{ "settings": { "k": 2 }, "args": { "q": "x" } }, "echo"]));
         assert!(data(t.path(), "../etc", json!({})).await.is_err());
         assert!(data(t.path(), "missing", json!({})).await.is_err());
+        // A parse error must never silently discard the vault's disabled list.
+        std::fs::write(crate::state_dir::join(t.path(), crate::config::CONFIG_FILE), "[plugins\n").unwrap();
+        assert!(data(t.path(), "echo", json!({})).await.is_err());
     }
 
     /// Settings says what a helper-only plugin adds instead of "nothing registered yet".

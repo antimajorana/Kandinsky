@@ -2,6 +2,12 @@
 
 [Windows download and setup](guides/WINDOWS.md) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/antimajorana/Kandinsky/issues/new?template=bug.yml) · [Give feedback](https://github.com/antimajorana/Kandinsky/issues/new?template=feedback.yml)
 
+## Available in 1.5
+
+- Use the keyboard to move through the rail and Settings, reorder pins and resize columns in a Base.
+- Return to a short list of recent work on Home. Expand it to see more, including folder names for similar entries.
+- Keep writing during image uploads and math loading. Repair an invalid settings file and retry from Settings.
+
 ## Available in 1.4
 
 - Keep independent recovery copies for windows editing the same file. Each vault remembers its own reading positions.

@@ -160,6 +160,11 @@
   let propQuery = $state("");
   let preview = $state<FormulaPreviewResponse | null>(null);
   let busy = $state(false);
+  const previewId = $props.id();
+  let attempt = $state(0);
+  let unavailable = $state(false);
+  const cleanName = $derived(name.trim().replace(/^formula\./, "").trim());
+  const canSave = $derived(!!cleanName && !!expr.trim() && !busy && preview?.ok === true);
   let inputEl: HTMLTextAreaElement;
 
   let caret = $state(0);
@@ -381,17 +386,24 @@
 
   $effect(() => {
     void view;
+    void attempt;
+    const path = basePath;
     const curExpr = expr.trim();
     const curSample = sampleNote || undefined;
+    // Invalidate immediately during the debounce too. A slow sample must never
+    // authorize a later, unchecked edit or replace the new sample's result.
+    preview = null;
+    unavailable = false;
+    busy = !!curExpr && !!path;
+    if (!curExpr || !path) return;
+    let stale = false;
     const t = setTimeout(() => {
-      if (!curExpr || !basePath) { preview = null; return; }
-      busy = true;
-      void api.formulaPreview({ path: basePath, expr: curExpr, ...(curSample ? { sample_note: curSample } : {}) })
-        .then((r) => { preview = r; })
-        .catch(() => { preview = { ok: false, sample_title: "", value: null, kind: null, error: "Could not evaluate formula" }; })
-        .finally(() => { busy = false; });
+      void api.formulaPreview({ path, expr: curExpr, ...(curSample ? { sample_note: curSample } : {}) })
+        .then((r) => { if (!stale) preview = r; })
+        .catch(() => { if (!stale) unavailable = true; })
+        .finally(() => { if (!stale) busy = false; });
     }, 180);
-    return () => clearTimeout(t);
+    return () => { stale = true; clearTimeout(t); };
   });
 
   function syncCaret(): void {
@@ -470,9 +482,8 @@
 
   function save(e: SubmitEvent): void {
     e.preventDefault();
-    const clean = name.trim().replace(/^formula\./, "");
-    if (!clean || !expr.trim()) return;
-    onedit({ op: "formula", name: clean, expr: expr.trim() }, onclose);
+    if (!canSave) return;
+    onedit({ op: "formula", name: cleanName, expr: expr.trim() }, onclose);
   }
 </script>
 
@@ -508,6 +519,8 @@
       spellcheck="false"
       placeholder='if(prop("done"), 100, 0)'
       aria-autocomplete="list"
+      aria-invalid={preview?.ok === false}
+      aria-describedby={previewId}
       oninput={() => { acDismissed = false; syncCaret(); }}
       onclick={syncCaret}
       onkeyup={(e) => {
@@ -566,7 +579,7 @@
     {/each}
   </div>
 
-  <div class="preview-box" class:err={preview && !preview.ok}>
+  <div class="preview-box" class:err={unavailable || preview?.ok === false}>
     <div class="pv-head">
       <span class="pv-lbl">{busy ? "Checking…" : preview?.ok ? "Live sample output" : "Syntax check"}</span>
       {#if view.rows.length > 0}
@@ -575,15 +588,19 @@
         </div>
       {/if}
     </div>
-    {#if preview && !preview.ok}
-      <p class="pv-err">{preview.error ?? "Invalid expression"}</p>
-    {:else if preview && preview.ok}
-      <ul class="pv-list">
-        <li><span class="pv-path">{preview.sample_title || "Sample"}</span><code>{formatCell(preview.value)}</code></li>
-      </ul>
-    {:else}
-      <p class="pv-empty">Type a formula above to preview its output on rows in this view.</p>
-    {/if}
+    <div id={previewId} role="status" aria-busy={busy}>
+      {#if unavailable}
+        <p class="pv-err">Couldn’t check this formula. <button type="button" class="chip" onclick={() => attempt++}>Retry</button></p>
+      {:else if preview && !preview.ok}
+        <p class="pv-err">{preview.error ?? "Invalid expression"}</p>
+      {:else if preview && preview.ok}
+        <ul class="pv-list">
+          <li><span class="pv-path">{preview.sample_title || "Sample"}</span><code>{formatCell(preview.value)}</code></li>
+        </ul>
+      {:else if !busy}
+        <p class="pv-empty">Type a formula above to preview its output on rows in this view.</p>
+      {/if}
+    </div>
   </div>
 
   <footer class="fx-foot">
@@ -592,7 +609,7 @@
     {:else}<span></span>{/if}
     <div class="right">
       <button type="button" class="ghost" onclick={onclose}>Cancel</button>
-      <button type="submit" class="save" disabled={!name.trim() || !expr.trim()}>Save formula</button>
+      <button type="submit" class="save" disabled={!canSave}>Save formula</button>
     </div>
   </footer>
 </form>

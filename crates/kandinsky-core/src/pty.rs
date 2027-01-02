@@ -25,7 +25,7 @@ fn command(ws: &Workspace, q: &PtyQuery) -> anyhow::Result<CommandBuilder> {
         // an agent tab is always a plugin's agent (agent_terminals.rs): `agent` names it; a tab of the old "claude"
         // preset (a saved layout, Super+K) takes the `claude` agent, else the first one a plugin declares
         PtyPreset::Claude => {
-            let off = ws.config().map(|c| c.effective_plugins_off()).unwrap_or_default();
+            let off = ws.config()?.effective_plugins_off();
             let found = match q.agent.as_deref() {
                 Some(name) => crate::agent_terminals::find(ws.root(), &off, name),
                 None => crate::agent_terminals::find(ws.root(), &off, "claude")

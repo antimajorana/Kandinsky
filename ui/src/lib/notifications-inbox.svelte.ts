@@ -8,8 +8,12 @@ import { frontmatterOf } from "./property-model";
 import { app, toast } from "./state.svelte";
 import { errText } from "./text";
 import type { TreeEntry } from "./types";
-import { listVault, onFilesAddedOrRemoved, vaultFiles } from "./vault";
+import { vaultReady, onFilesAddedOrRemoved, vaultFiles } from "./vault";
 import { copiesRoot, recoverySource } from "./recovery";
+import { SvelteSet } from "svelte/reactivity";
+import type { Notice } from "./gen/Notice";
+
+export type LiveNotice = Notice & { delivery: number; count: number };
 
 export interface NotificationSource {
   path: string; name: string; origin: string; unread: number;
@@ -48,10 +52,10 @@ function extractSnippets(text: string, fmEnd: number): string[] {
 }
 
 async function walkDirFiles(rootDir: string, maxDepth = 3): Promise<TreeEntry[]> {
-  if (!(await api.exists(rootDir).catch(() => false))) return [];
+  if (!(await api.exists(rootDir))) return [];
   const found: TreeEntry[] = [];
   const step = async (dir: string, depth: number): Promise<void> => {
-    const entries = await api.tree(dir, true).catch(() => []);
+    const entries = await api.tree(dir, true);
     for (const e of entries) {
       if (e.kind === "dir" && depth < maxDepth) await step(e.path, depth + 1);
       else if (e.kind === "file" && (e.size ?? 1) > 0) found.push(e);
@@ -68,6 +72,9 @@ class NotificationsInboxStore {
   syncing = $state(false);
   ready = $state(false);
   folder = $state("notifications");
+  error = $state("");
+  live = $state.raw<LiveNotice[]>([]);
+  marking = new SvelteSet<string>();
   pluginUnread = $state<number | null>(null);
   sources = $state<NotificationSource[]>([]);
   fileNotices = $state<SyncNotice[]>([]);
@@ -85,7 +92,8 @@ class NotificationsInboxStore {
   });
 
   readonly dueReminders = $derived(reminders.items.filter(r => r.notified).length);
-  readonly totalBadgeCount = $derived(this.unreadMessages + this.syncNotices.length + this.dueReminders);
+  readonly important = $derived(this.live.filter(n => n.level === "failure" || n.level === "warning" || n.actions?.length).length);
+  readonly totalBadgeCount = $derived(this.unreadMessages + this.syncNotices.length + this.dueReminders + this.important);
 }
 
 export const notificationsInbox = new NotificationsInboxStore();
@@ -96,22 +104,28 @@ export async function refreshInbox(): Promise<void> {
   notificationsInbox.loading = true;
   const folder = notificationsInbox.folder.replace(/^\/+|\/+$/g, "") || "notifications";
   try {
-    const [hasFolder, allFiles, rescueFiles, recoveryFiles, copies] = await Promise.all([
-      api.exists(folder).catch(() => false),
-      listVault().catch(() => [] as string[]),
+    const [hasFolder, rescueFiles, recoveryFiles, copies] = await Promise.all([
+      api.exists(folder),
       walkDirFiles(".kandinsky/rescue", 3),
       walkDirFiles(".kandinsky/cache/recovery", 3),
       walkDirFiles(copiesRoot, 4),
+      vaultReady(),
     ]);
-    const treeEntries = hasFolder ? await api.tree(folder, false).catch(() => []) : [];
+    if (seq !== refreshSeq) return;
+    const treeEntries = hasFolder ? await api.tree(folder, false) : [];
     const mdEntries = treeEntries.filter((e) => e.kind === "file" && /\.md$/i.test(e.name));
-    const parsedSources = await Promise.all(
-      mdEntries.map(async (e): Promise<NotificationSource | null> => {
+    const parsedSources: NotificationSource[] = [];
+    let failed = 0;
+    // Leave connections for the editor even when the notifications folder is large.
+    let cursor = 0;
+    async function readSource() {
+      while (seq === refreshSeq && cursor < mdEntries.length) {
+        const e = mdEntries[cursor++];
         try {
           const doc = await api.file(e.path);
           const fm = frontmatterOf(doc.text);
           const data = fm?.data ?? {};
-          return {
+          parsedSources.push({
             path: e.path,
             name: String(data.source || e.name.replace(/\.md$/i, "")),
             origin: data.from ? String(data.from) : "",
@@ -119,22 +133,29 @@ export async function refreshInbox(): Promise<void> {
             muted: mutedStatus(data.muted),
             messages: extractSnippets(doc.text, fm?.end ?? 0),
             modified: e.modified ?? doc.mtime ?? 0,
-          };
-        } catch { return null; }
-      }),
-    );
+          });
+        } catch {
+          ++failed;
+          const previous = notificationsInbox.sources.find(s => s.path === e.path);
+          if (previous) parsedSources.push(previous);
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(4, mdEntries.length) }, readSource));
     if (seq !== refreshSeq) return;
+    notificationsInbox.error = failed ? "Some messages couldn’t be refreshed. Choose Check now to try again." : "";
     notificationsInbox.sources = parsedSources
-      .filter((s): s is NotificationSource => s !== null)
       .sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || b.modified - a.modified || a.name.localeCompare(b.name));
     notificationsInbox.pluginUnread = null;
 
     const known = vaultFiles();
-    const conflicts: SyncNotice[] = allFiles.filter((p) => CONFLICT_RE.test(p)).map((p) => {
+    const conflicts: SyncNotice[] = [];
+    for (const p of known) {
+      if (!CONFLICT_RE.test(p)) continue;
       const orig = p.replace(/\.sync-conflict-\d{8}-\d{6}-[A-Za-z0-9]+(?=\.[^./]+$|$)/i, "");
       const target = orig !== p && known.has(orig) ? orig : p;
-      return { id: `conflict:${p}`, kind: "conflict", title: shownName(p), detail: `Sync conflict copy (${p})`, path: target };
-    });
+      conflicts.push({ id: `conflict:${p}`, kind: "conflict", title: shownName(p), detail: `Sync conflict copy (${p})`, path: target });
+    }
     const rescues: SyncNotice[] = [
       ...rescueFiles.map((e): SyncNotice => ({ id: `rescue:${e.path}`, kind: "rescue", title: e.name, detail: `Unsaved rescue draft (${e.path})`, path: e.path })),
       ...[...recoveryFiles,...copies].flatMap((e): SyncNotice[] => {
@@ -145,18 +166,21 @@ export async function refreshInbox(): Promise<void> {
     ];
     notificationsInbox.fileNotices = [...conflicts, ...rescues];
     notificationsInbox.ready = true;
+  } catch {
+    if (seq === refreshSeq) notificationsInbox.error = "Notifications couldn’t be refreshed. Choose Check now to try again.";
   } finally {
     if (seq === refreshSeq) notificationsInbox.loading = false;
   }
 }
 
 export async function markSourceRead(path: string): Promise<void> {
-  const hit = notificationsInbox.sources.find((s) => s.path === path);
-  if (hit) hit.unread = 0;
+  if (notificationsInbox.marking.has(path)) return;
+  notificationsInbox.marking.add(path);
   try {
     await api.setProperty({ path, key: "unread", text: "0", list: false });
     await refreshInbox();
   } catch (e) { toast("Could not mark read", errText(e), "error"); }
+  finally { notificationsInbox.marking.delete(path); }
 }
 
 export function openNotificationSource(path: string): void {
