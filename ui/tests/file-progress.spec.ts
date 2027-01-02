@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { markdownWordCount } from "../src/lib/editor/word-count";
+import { markdownWordCount, noteStatistics } from "../src/lib/editor/word-count";
 import { pdfPosKey } from "../src/lib/pdf-position";
 import { textPdf } from "./fixtures/pdf";
 import { openFile, runCommand } from "./open";
@@ -16,6 +16,7 @@ async function setGoal(page: Page) {
 }
 
 test("word counts use visible link labels and skip task markers, references and code", () => {
+  expect(noteStatistics("---\ntype: Note\n---\n- [ ] [[list|Buy milk]]")).toMatchObject({ words: 2, minutes: 1 });
   expect(markdownWordCount("- [Read](https://example.org)")).toBe(1);
   expect(markdownWordCount("> 1. [x] **Write** l'été\n- [ ] [[folder/file|Check sources]]")).toBe(4);
   expect(markdownWordCount("Résumé déjà-vu 2026 [[trips/Paris.md]] ![[map.png]]")).toBe(4);

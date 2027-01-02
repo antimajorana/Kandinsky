@@ -11,7 +11,6 @@
   import { Newest } from "../lib/newest";
   import { openPageHistory } from "../lib/page-history.svelte";
   import { drafts, saveDraftCopy } from "../lib/recovery-center";
-  import { recoveryPath } from "../lib/recovery";
   import { snapshots } from "../lib/layout-history";
   import { restoreSnapshot } from "../lib/workspaces";
   import { settings } from "../lib/settings.svelte";
@@ -82,8 +81,9 @@
     try { await fn(); } catch(e) { error = errText(e); }
     finally { busy = false; }
   }
-  const browse = (path:string, button: HTMLButtonElement) => run(async () => {
-    const text = (await api.file(recoveryPath(path))).text;
+  const browse = ({path,file}: {path:string;file:string}, button: HTMLButtonElement) => run(async () => {
+    const text = (await api.file(file)).text;
+    if (!text) throw Error("This draft was cleared. Refresh to see the remaining drafts.");
     reviewButton = button;
     draft = {path, text};
     await tick();
@@ -133,10 +133,10 @@
             <h3>Unsaved drafts</h3>
             {#if !error || files.length}<small>{files.length || "None"}</small>{/if}
           </div>
-          {#each files as file (file.path)}
+          {#each files as file (file.file)}
             <div class="entry">
-              <div>{file.path}{#if file.time}<small>{new Date(file.time).toLocaleString()}</small>{/if}</div>
-              <button class="btn btn-ghost" disabled={busy} onclick={(e) => browse(file.path, e.currentTarget)}>Review</button>
+              <div>{file.path}{#if file.slot > 1} · Draft {file.slot}{/if}{#if file.time}<small>{new Date(file.time).toLocaleString()}</small>{/if}</div>
+              <button class="btn btn-ghost" disabled={busy} onclick={(e) => browse(file, e.currentTarget)}>Review</button>
             </div>
           {/each}
           <h3 class="versions">File versions</h3>

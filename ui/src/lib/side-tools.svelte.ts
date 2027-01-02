@@ -1,7 +1,5 @@
-// Tools a plugin adds to the side panel (`kandinsky.shell.sideTool`), next to Files / Search / Outline /
-// Git. A side tool is a block that lives in the side zone: in the left bar it is mounted like the
-// four built-in tools, beside the editors it is a tab of the side column. No imports: the dock, the
-// panes and the side panel all ask this list.
+// Tools a plugin adds to the side panel (`kandinsky.shell.sideTool`). Each lives in the
+// dock's side column, alongside Search, Outline and Git.
 import type { IconName } from "./panes";
 
 export interface SideTool { plugin: string; /** the block type that draws it */ type: string; title: string; icon: IconName }

@@ -115,8 +115,11 @@ test("the tree: arrow keys, a renamed open folder stays open, the file opened ag
   // open a file far down, scroll the tree away, open it again: back in view
   await openNote(page, "nav-many/f79.md");
   await expect(treeRow(page, "nav-many/f79.md")).toBeInViewport();
-  await page.locator(".tree-scroll").evaluate((el) => (el.scrollTop = 0));
-  await openNote(page, "nav-many/f79.md");
+  // Reopen in the same task so the scroll listener cannot run first.
+  await page.locator(".tree-scroll").evaluate((el) => {
+    el.scrollTop = 0;
+    (window as any).__kandinsky.open("nav-many/f79.md");
+  });
   await expect(treeRow(page, "nav-many/f79.md")).toBeInViewport();
 });
 

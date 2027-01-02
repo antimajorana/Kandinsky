@@ -77,6 +77,7 @@ wry = { version = "0.57", default-features = false, features = ["os-webview"] }
 tauri = { version = "2", features = ["unstable"] }
 webview2-com = "0.39"
 windows-core = "0.62"
+windows-sys = { version = "0.61", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 tempfile = "3"

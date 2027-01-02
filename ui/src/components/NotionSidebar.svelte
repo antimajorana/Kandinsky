@@ -25,7 +25,7 @@
   import { fullscreen } from "../lib/fullscreen.svelte";
   import { toggleZenMode } from "../lib/zen.svelte";
   import { notificationsInbox, openNotificationsModal, requestNotificationsSync } from "../lib/notifications-inbox.svelte";
-  import { bookmarks, bookmarkTitle, bookmarkIcon, bookmarkDetail, openBookmark, removeBookmark, moveBookmark, isFileStarred, toggleFileStar, type Bookmark } from "../lib/bookmarks.svelte";
+  import { bookmarks, bookmarkOf, bookmarkTitle, bookmarkIcon, bookmarkDetail, openBookmark, removeBookmark, moveBookmark, isFileStarred, toggleFileStar, type Bookmark } from "../lib/bookmarks.svelte";
   import { FOLDER_COLOR_PALETTE, getCustomFolderColor, setCustomFolderColor, getNoteIcon } from "../lib/folder-colors.svelte";
   import { toggleShowAll, treeView } from "../lib/tree-view.svelte";
   import { collapseFolders, revealPath, setOpen, TREE_SORT_OPTIONS, type TreeSort } from "../lib/file-tree.svelte";
@@ -36,7 +36,7 @@
   import { onGitWorthyChange, refreshGitTree } from "../lib/gitstatus.svelte";
   import { VAULT_DRAG, dragRow } from "../lib/explorer/drag";
   import { dirOf, basename } from "../lib/paths";
-  import { atPointer, below, type MenuAt } from "../lib/menu";
+  import { atPointer, below, menuButtonKey, type MenuAt } from "../lib/menu";
   import { revealItems } from "../lib/reveal-items";
   import { pluginMenu } from "../lib/plugin-menus";
   import { moveTo } from "../lib/rename-file";
@@ -124,6 +124,26 @@
     }),
   );
 
+  // A plain file favorite already in Pinned only needs one row. Keep its saved
+  // position for unpinning, and keep aliases, different views and heading links.
+  const favorites = $derived.by(() => {
+    const files = new Map<string, { id: string; title: string }>();
+    for (const p of tabs.pins) {
+      if (!("path" in p.spec) || !p.spec.path) continue;
+      const { target } = bookmarkOf(p.spec);
+      if (target.kind === "file") files.set(target.path, { id: pinId(p), title: p.title });
+    }
+    const pinned = new Map<string, Bookmark>();
+    const visible = !files.size ? bookmarks.list : bookmarks.list.filter(b => {
+      if (b.target.kind !== "file" || b.target.heading) return true;
+      const pin = files.get(b.target.path);
+      if (!pin || (b.title && b.title !== pin.title)) return true;
+      pinned.set(pin.id, b);
+      return false;
+    });
+    return { pinned, visible };
+  });
+
   function onPinMenu(e: MouseEvent, p: { id: string; title: string; open: boolean }) {
     e.preventDefault();
     e.stopPropagation();
@@ -131,6 +151,8 @@
       { label: p.open ? "Focus" : "Open", icon: "arrow-right", run: () => activate(p.id) },
       { label: "Unpin", icon: "pin", hint: keysOf("ui.tabs.pin"), run: () => unpin(p.id) },
     ];
+    const favorite = favorites.pinned.get(p.id);
+    if (favorite) items.push({ label: "Remove from Favorites", icon: "bookmark", run: () => void removeBookmark(favorite) });
     if (p.open) items.push("sep", { label: "Close", icon: "close", hint: keysOf("ui.close"), run: () => closeTab(p.id) });
     menu = atPointer(e, items);
   }
@@ -186,6 +208,7 @@
       { label: "Portable workspaces", icon: "grid", run: () => open({kind:"research",tool:"workspaces"}) },
       { label: "Import notes", icon: "arrow-down", run: () => openImportModal() },
       { label: "Extensions", icon: "plugin", run: () => openSettingsAt("plugins") },
+      { label: "Customize sidebar…", icon: "sliders", run: () => { navigation.customizing = true; } },
     );
     if (settings.config?.developer_mode) items.push({label: "Check notifications now", icon: "refresh", run: () => void requestNotificationsSync()});
     const trigger = e.currentTarget as HTMLElement;
@@ -353,8 +376,11 @@
   function onFavMenu(e: MouseEvent, b: Bookmark, viaButton = false) {
     e.preventDefault();
     e.stopPropagation();
+    const index = favorites.visible.indexOf(b);
     const move = async (direction: -1 | 1) => {
-      await moveBookmark(b, bookmarks.list.indexOf(b) + direction);
+      const target = favorites.visible[index + direction];
+      if (!target) return;
+      await moveBookmark(b, bookmarks.list.indexOf(target));
       await tick();
       const label = `Options for ${bookmarkTitle(b)}`;
       Array.from(document.querySelectorAll<HTMLButtonElement>(".fav-options"))
@@ -362,8 +388,8 @@
     };
     const items: MenuItem[] = [
       { label: "Open", icon: bookmarkIcon(b), run: () => void openBookmark(b) },
-      { label: "Move up", icon: "arrow-up", disabled: bookmarks.list.indexOf(b) <= 0, run: () => void move(-1) },
-      { label: "Move down", icon: "arrow-down", disabled: bookmarks.list.indexOf(b) >= bookmarks.list.length - 1, run: () => void move(1) },
+      { label: "Move up", icon: "arrow-up", disabled: index <= 0, run: () => void move(-1) },
+      { label: "Move down", icon: "arrow-down", disabled: index >= favorites.visible.length - 1, run: () => void move(1) },
       { label: "Remove from Favorites", icon: "close", danger: true, run: () => void removeBookmark(b) },
     ];
     if (b.target.kind === "file") {
@@ -577,13 +603,10 @@
         <button class="nav-row" aria-label="Open file explorer" title="Open file explorer" onclick={browseFiles}><Icon name="files" size={16}/></button>
       {/if}
       <div class="side-foot">
-        <button class="nav-row tool-launcher" aria-label="More tools" aria-haspopup="menu" aria-expanded={!!menu?.filter} title="More tools" onclick={moreTools}>
+        <button class="nav-row tool-launcher" aria-label="More tools" aria-haspopup="menu" aria-expanded={!!menu?.filter} title="More tools" onclick={moreTools} onkeydown={menuButtonKey}>
           <Icon name="grid" size={17}/>
           {#if notificationsInbox.totalBadgeCount > 0}<span class="nav-badge">{notificationsInbox.totalBadgeCount}</span>{/if}
         </button>
-        {#if wide}
-          <button class="nav-row foot-btn" aria-label="Customize sidebar" title="Customize sidebar" onclick={() => { navigation.customizing = true; }}><Icon name="sliders" size={15}/></button>
-        {/if}
         <button class="nav-row foot-btn" aria-label="Trash" title="Trash" onclick={() => (trashOpen = true)}><Icon name="trash" size={15} /></button>
         <button class="nav-row foot-btn" class:active={tabs.active === "settings"} aria-label="Settings" title={tipFor("Settings", "ui.settings")} onclick={() => open({ kind: "settings" })}><Icon name="settings" size={15} /></button>
       </div>
@@ -690,7 +713,7 @@
       </section>
     {/if}
 
-    {#if bookmarks.list.length > 0}
+    {#if favorites.visible.length > 0}
       <section class="fav-sec wide-only" aria-label="Favorites">
         <button class="sec-toggle" onclick={() => toggleSection("favorites")} aria-expanded={favOpen}>
           <span class="sec-label">Favorites</span>
@@ -698,7 +721,7 @@
         </button>
         {#if favOpen}
           <div class="fav-list">
-            {#each bookmarks.list as b, idx (`${idx}:${bookmarkDetail(b)}`)}
+            {#each favorites.visible as b, idx (`${idx}:${bookmarkDetail(b)}`)}
               {@const icon = sidebarIcon()}
               {@const customIcon = b.target.kind === "file" ? icon.read(b.target.path) : null}
               {@const favActive = b.target.kind === "file" && context.active?.path === b.target.path}
@@ -789,6 +812,8 @@
     background: color-mix(in srgb, var(--bg-side) 93%, var(--text)); overflow-y: auto; scrollbar-width: none;
   }
   .quick { padding-bottom: 8px; border-bottom: 1px solid var(--border-strong); }
+  /* Let long shortcut lists scroll without pushing Settings off the bottom of the rail. */
+  .wide .nav-apps { flex: 0 1 auto; min-height: 36px; width: 100%; overflow-y: auto; scrollbar-width: none; }
   .wide .side-foot { margin-top: auto; }
   .side-foot { border-top: 1px solid var(--border); padding-top: 8px; }
   .nav-list .nav-row { width: 32px; min-height: 32px; padding: 0; justify-content: center; border-radius: 7px; }

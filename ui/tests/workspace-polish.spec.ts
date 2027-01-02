@@ -26,6 +26,33 @@ test("Home keeps navigation history without repeating its own destination", asyn
   await expect(editor.getByRole("button", {name:"Contents of aids"})).toBeVisible();
 });
 
+test("turning off breadcrumbs retains navigation and the concise page menu", async ({ page }) => {
+  await page.route("**/api/config", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const data = await response.json();
+    data.config.editor.breadcrumbs = false;
+    data.config.developer_mode = false;
+    await route.fulfill({ response, json: data });
+  });
+  await start(page);
+  await openFile(page, "aids.md");
+  const top = page.locator(".editor-pane:visible .kandinsky-pane-topbar").first();
+  await expect(top.getByRole("button", { name: /Page location|Show notes in the explorer/ })).toHaveCount(0);
+  await expect(top.getByRole("button", { name: "Go back" })).toBeVisible();
+  await expect(page.getByTestId("sb-words")).toBeVisible();
+  const actions = top.getByRole("button", { name: "Page actions" });
+  await actions.press("ArrowDown");
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: "Reading layout…" })).toBeFocused();
+  expect(await menu.getByRole("menuitem").count()).toBeLessThanOrEqual(10);
+  await expect(menu).not.toContainText(/\d+ words?/);
+  await menu.getByRole("menuitem", { name: "Reading layout…" }).press("Enter");
+  await expect(menu.getByRole("menuitem", { name: /Raw Markdown/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(actions).toBeFocused();
+});
+
 test("a narrow Recovery Center keeps keyboard access to hidden layouts and wraps focus", async ({page}) => {
   await start(page);
   await page.setViewportSize({width:390,height:680});

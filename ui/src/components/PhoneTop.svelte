@@ -61,7 +61,7 @@
   .new { width: 44px; height: 44px; display: grid; place-items: center; color: var(--accent-strong); background: var(--accent-soft); border-radius: var(--radius-lg); }
   .tools { display: grid; place-items: center; width: 44px; height: 44px; transform: rotate(90deg); }
   .tools[aria-expanded=true] { color: var(--accent-strong); }
-  .quiet ~ :global(.main .kandinsky-pane-topbar), .quiet ~ :global(.main .note-hero .hero-row) { display: none; }
+  .quiet ~ :global(.main .kandinsky-pane-topbar) { display: none; }
   .quiet ~ :global(.main .page-scroll .inner) { padding-top: 20px; }
   .new:active { background: var(--accent-sel); }
 </style>

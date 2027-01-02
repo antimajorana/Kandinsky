@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { api, ownCore } from "../../lib/api";
   import { desktopApp, nativeWeb } from "../../lib/web-links";
   import { checkUpdate, releaseUrl, newerStableTag } from "../../lib/windows-updates";
-  import { automatic, weeklyEnabled, downloadsEnabled, changePreference, download, stage, stopDownload, reveal } from "../../lib/windows-download.svelte";
+  import { automatic, weeklyEnabled, downloadsEnabled, changePreference, download, stage, stopDownload, reveal, install } from "../../lib/windows-download.svelte";
   import { guest } from "../../lib/guest.svelte";
   import { plugins, inPhoneApp } from "../../lib/plugin-registry.svelte";
   import Icon from "../Icon.svelte";
@@ -23,14 +23,24 @@
       preferenceError = true;
     }
   }
-  let update = $state<"idle" | "checking" | "failed" | "current" | "new">("idle");
-  let tag = $state("");
+  let update = $state<"idle" | "checking" | "failed" | "current">("idle");
+  let checkButton = $state<HTMLButtonElement>();
+  const pending = $derived(update === "checking" || !!download.busy || !!download.action);
   async function check() {
+    if (pending) return;
     update = "checking";
+    download.error = "";
     try {
-      tag = await checkUpdate() ?? "";
-      update = tag ? "new" : "current";
+      update = await checkUpdate() ? "idle" : "current";
     } catch { update = "failed"; }
+  }
+  async function startSetup(button: HTMLButtonElement) {
+    if (pending || !ready) return;
+    await install(ready);
+    await tick();
+    if (document.activeElement === document.body && !download.action) {
+      (button.isConnected ? button : checkButton)?.focus();
+    }
   }
   const links = [
     { title: "View releases", hint: "Find installers, updates and release notes.", path: "/releases", icon: "download" },
@@ -57,11 +67,12 @@
   const release = $derived(version && /^\d+\.\d+\.\d+(?:[-+][0-9a-z.-]+)*$/i.test(version.version) ? version.version : "");
   const ready = $derived.by(() => {
     const saved = download.ready?.tag;
-    if (!saved || !release || update === "current" || (tag && tag !== saved)) return "";
+    if (!saved || !release || (download.available && download.available !== saved)) return "";
     try {
       return newerStableTag(release, saved) ?? "";
     } catch { return ""; }
   });
+  const tag = $derived(ready || download.available);
   const sourceRef = $derived(version?.commit && /^[0-9a-f]{7,40}$/i.test(version.commit) ? version.commit : "");
   const details = $derived([
     sourceRef && "commit " + sourceRef,
@@ -123,28 +134,39 @@
   {/if}
   {#if desktopApp && nativeWeb && !guest.info}
     <section class="updates" aria-label="Windows updates">
-      <button class="btn" type="button" disabled={update === "checking" || !!download.busy} onclick={check}>Check for updates</button>
-      <label><input type="checkbox" checked={weekly} onchange={e => changeWeekly(e.currentTarget)} /> Check weekly</label>
-      {#if weekly}
-        <label><input type="checkbox" checked={transfer} onchange={e => changeWeekly(e.currentTarget, true)} /> Download automatically</label>
-      {/if}
-      {#if preferenceError}<p role="alert">Couldn’t save your preference. Weekly checks are still {weekly ? "on" : "off"}.</p>{/if}
-      <p>Checks stable releases on GitHub. {transfer ? "New installers download in the background. " : ""}You decide when to install.</p>
-      <div role="status">
-        {#if update === "checking"}Checking…
-        {:else if update === "current"}No newer stable release found.
-        {:else if update === "failed"}Couldn’t verify the latest Windows release. Try again or view releases below.
-        {:else if update === "new"}<a href={releaseUrl(tag)} data-outside="" target="_blank" rel="noreferrer">View Kandinsky {tag} for Windows</a>{/if}
+      <div class="row">
+        <button class="btn" bind:this={checkButton} type="button" disabled={pending} onclick={check}>Check for updates</button>
+        <div role="status">
+          {#if update === "checking"}Checking…
+          {:else if update === "failed"}Couldn’t verify the latest Windows release. Try again or view releases below.
+          {:else if tag}<a href={releaseUrl(tag)} data-outside="" target="_blank" rel="noreferrer">View Kandinsky {tag} for Windows</a>
+          {:else if update === "current"}No newer stable release found.{/if}
+        </div>
       </div>
       {#if download.busy}
         <p role="status">Downloading and verifying {download.busy}… <button class="btn" type="button" onclick={stopDownload}>Cancel</button></p>
+      {:else if download.action === "started"}
+        <p role="status">Closing Kandinsky to start Windows setup…</p>
       {:else if ready}
-        <p>Checksum verified for {ready}. Save your work and close Kandinsky before running setup. Windows may warn about an unsigned installer.</p>
-        <button class="btn" type="button" onclick={() => void reveal()}>Show in folder</button>
-      {:else if update === "new"}
-        <button class="btn" type="button" onclick={() => void stage(tag)}>Download and verify</button>
+        <p role="status">Checksum verified for {ready}. Confirming the update closes Kandinsky and starts Windows setup. Windows may warn about an unsigned installer.</p>
+        <div class="row">
+          <button class="btn primary" type="button" disabled={pending} onclick={e => startSetup(e.currentTarget)}>Install update</button>
+          <button class="btn btn-ghost" type="button" disabled={pending} onclick={() => void reveal()}>Show in folder</button>
+        </div>
+      {:else if tag && update !== "failed"}
+        <div class="row">
+          <button class="btn primary" type="button" disabled={pending} onclick={() => void stage(tag)}>Download and verify</button>
+        </div>
       {/if}
       {#if download.error}<p role="alert">{download.error}</p>{/if}
+      <div class="row">
+        <label><input type="checkbox" checked={weekly} onchange={e => changeWeekly(e.currentTarget)} /> Check weekly</label>
+        {#if weekly}
+          <label><input type="checkbox" checked={transfer} onchange={e => changeWeekly(e.currentTarget, true)} /> Download automatically</label>
+        {/if}
+      </div>
+      {#if preferenceError}<p role="alert">Couldn’t save your preference. Weekly checks are still {weekly ? "on" : "off"}.</p>{/if}
+      <p>Checks stable releases on GitHub. {transfer ? "Downloads happen in the background. " : ""}You decide when to install.</p>
     </section>
   {/if}
   <div class="links">
@@ -186,8 +208,10 @@
 </section>
 
 <style>
-  .updates { padding: 12px 0; border-top: 1px solid var(--border); }
-  .updates label { margin-left: 12px; }
+  .updates { display:grid; gap:8px; padding: 12px 0; border-top: 1px solid var(--border); }
+  .updates p { max-width: 62ch; }
+  .updates .row, .updates label { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+  .updates label { gap:6px; }
   .updates a { color: var(--link); text-decoration: underline; }
   .about { color: var(--text-muted); line-height: 1.5; font-size: calc(13px * var(--ui-scale, 1)); overflow-wrap: anywhere; }
   .build, .identity { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

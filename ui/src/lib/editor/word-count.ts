@@ -1,4 +1,17 @@
 import { plainProse } from "./prose";
+import { frontmatterSpan } from "../property-model";
+
+/** The same document statistics in the desktop footer and on smaller screens. */
+export function noteStatistics(text: string) {
+  const fm = frontmatterSpan(text);
+  const words = markdownWordCount(fm ? text.slice(fm.end) : text);
+  return { words, minutes: Math.max(1, Math.ceil(words / 220)), yaml: fm?.yaml };
+}
+
+export function statisticsLabel({ words, minutes }: { words: number; minutes: number }, showTime = true): string {
+  const count = `${words} ${words === 1 ? "word" : "words"}`;
+  return words && showTime ? `${count} · ${minutes} min read` : count;
+}
 
 /** Count the reader-facing words. Keep link labels and wiki aliases, but skip
  * list numbers, task boxes, destinations and references. No token array per edit. */

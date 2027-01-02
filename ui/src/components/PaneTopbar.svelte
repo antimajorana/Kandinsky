@@ -5,7 +5,7 @@
   import { setZenMode } from "../lib/zen.svelte";
   import { openHome } from "../lib/actions";
   import { fileIcon } from "../lib/panes";
-  import { below, popMenu, type MenuItem } from "../lib/menu";
+  import { below, menuButtonKey, popMenu, type MenuItem } from "../lib/menu";
   import { app } from "../lib/state.svelte";
   import { settings } from "../lib/settings.svelte";
   import { isNotionShell } from "../lib/shell-mode.svelte";
@@ -23,7 +23,6 @@
     editedLabel = "",
     showFileIcon = false,
     showTitle = true,
-    showLocation = true,
     titleBadge,
     actions,
   }: {
@@ -37,7 +36,6 @@
     editedLabel?: string;
     showFileIcon?: boolean;
     showTitle?: boolean;
-    showLocation?: boolean;
     titleBadge?: Snippet;
     actions?: Snippet;
   } = $props();
@@ -51,7 +49,7 @@
   const folders = $derived(path.startsWith(".kandinsky/") ? [] : pathSegments.slice(0, -1));
   // Home can be a page or a Markdown note, including one in a subfolder.
   const atHome = $derived(path === (settings.config?.home ?? "Home.page"));
-  const hasParent = $derived(showLocation && (!atHome || folders.length > 0));
+  const hasParent = $derived((settings.config?.editor.breadcrumbs ?? true) && (!atHome || folders.length > 0));
   const location = $derived(folders.at(-1) ?? workspace);
   const parentLabel = $derived(folders.length ? `Show ${folders.join("/")} in the explorer` : `Open ${workspace} home`);
 
@@ -101,7 +99,7 @@
         <Icon name={folders.length ? "folder" : "home"} size={14} />
         <span dir="auto">{location}</span>
       </button>
-      <button type="button" class="control details" title="Page location" aria-label="Page location: {location}" aria-haspopup="menu" onclick={openLocation}>
+      <button type="button" class="control details" title="Page location" aria-label="Page location: {location}" aria-haspopup="menu" onclick={openLocation} onkeydown={menuButtonKey}>
         <Icon name="chevron-down" size={12} />
       </button>
     {/if}
@@ -115,7 +113,7 @@
   <div class="top-actions">
     {#if actions}{@render actions()}{/if}
     {#if onContents}
-      <button type="button" class="control secondary" aria-label="Contents of {title}" title="Contents" aria-haspopup="menu" onclick={onContents}>
+      <button type="button" class="control secondary" aria-label="Contents of {title}" title="Contents" aria-haspopup="menu" onclick={onContents} onkeydown={menuButtonKey}>
         <Icon name="contents" size={16} />
       </button>
     {/if}
@@ -123,7 +121,7 @@
       <Icon name="maximize" size={15} /> <span>Focus</span>
     </button>
     {#if onMore}
-      <button type="button" class="control" data-testid={moreTestId} aria-label={moreLabel} aria-haspopup="menu" title={moreLabel} onclick={onMore}><Icon name="more" size={17} /></button>
+      <button type="button" class="control" data-testid={moreTestId} aria-label={moreLabel} aria-haspopup="menu" title={moreLabel} onclick={onMore} onkeydown={menuButtonKey}><Icon name="more" size={17} /></button>
     {/if}
   </div>
 </header>
@@ -131,7 +129,7 @@
 <style>
   .topbar {
     display: flex; align-items: center; justify-content: space-between; flex: none;
-    min-height: calc(38px * var(--ui-scale, 1)); padding: 0 12px; gap: 8px;
+    min-height: calc(32px * var(--ui-scale, 1)); padding: 0 12px; gap: 8px;
     background: var(--bg); color: var(--text-muted); font-size: calc(12px * var(--ui-scale, 1));
     white-space: nowrap; container-type: inline-size;
   }

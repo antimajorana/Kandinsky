@@ -49,7 +49,8 @@ test("by default a note's properties are clickable inline with raw YAML hidden",
   await expect(page.getByTestId("properties-panel")).toHaveCount(0);
   // Properties panel is still available from the page menu / palette when wanted
   await page.getByRole("button", { name: "Page actions" }).click();
-  await page.getByRole("menuitem", { name: "Properties drawer" }).click();
+  await page.getByRole("menuitem", { name: "Properties…" }).click();
+  await page.getByRole("menuitem", { name: "Show properties panel" }).click();
   const panel = page.getByTestId("properties-panel");
   await expect(panel).toBeVisible();
   await expect(panel).toContainText("Concept");
@@ -74,13 +75,50 @@ test("inline: the properties show clickable controls under the title with the sp
     await note(page, "props/empty.md", "inline");
     await expect(page.getByTestId("inline-properties")).toHaveCount(0);
     await page.getByRole("button", { name: "Page actions" }).click();
+    await page.getByRole("menuitem", { name: "Properties…" }).click();
     await page.getByRole("menuitem", { name: "Add property" }).click();
     await expect(page.getByTestId("inline-properties")).toBeVisible();
-    await expect(page.getByTestId("inline-properties").getByPlaceholder("Property name…")).toBeFocused();
+    await expect(page.getByTestId("inline-properties").getByPlaceholder("Property name")).toBeFocused();
   } finally {
     await page.unroute("**/api/config");
     await request.post(`/api/fs/trash?path=${encodeURIComponent("props/empty.md")}`, { headers: H }).catch(() => {});
   }
+});
+
+test("a pinned desktop panel can be dismissed on a phone without resetting the desktop preference", async ({ page }) => {
+  await note(page, "props/hidden.md", "panel");
+  const panel = page.getByTestId("properties-panel");
+  await expect(panel).toBeVisible();
+  const words = await page.getByTestId("sb-words").innerText();
+  await page.setViewportSize({ width: 390, height: 760 });
+  await expect(panel).toBeHidden();
+  await page.getByRole("button", { name: "Page tools" }).click();
+  await page.getByTestId("editor-more-btn").click();
+  await expect(page.getByRole("menu")).toContainText(words);
+  await page.getByRole("menuitem", { name: "Properties…" }).click();
+  await page.getByRole("menuitem", { name: "Show properties panel" }).click();
+  await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: "Hide properties" }).click();
+  await expect(panel).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await expect(panel).toBeVisible();
+});
+
+test("Add property respects the panel preference and keeps a failed entry for retry", async ({ page }) => {
+  await note(page, "props/hidden.md", "panel");
+  await page.getByRole("button", { name: "Page actions" }).click();
+  await page.getByRole("menuitem", { name: "Properties…" }).press("Enter");
+  await page.getByRole("menuitem", { name: "Add property" }).press("Enter");
+  const panel = page.getByTestId("properties-panel");
+  const input = panel.getByLabel("Add a property");
+  await expect(input).toBeFocused();
+  await expect(page.getByTestId("inline-properties")).toHaveCount(0);
+  await page.route("**/api/frontmatter/edit", route => route.fulfill({ status: 409, body: "Could not save" }), { times: 1 });
+  await input.fill("retry");
+  await input.press("Enter");
+  await expect(page.getByText("Could not change property", { exact: true })).toBeVisible();
+  await expect(input).toHaveValue("retry");
+  await expect(panel.locator('[data-key="retry"]')).toHaveCount(0);
 });
 
 test("panel: a date, a tag and a link are edited with controls; only the frontmatter changes, and undo is the editor's", async ({ page, request }) => {
@@ -161,15 +199,15 @@ test("panel: a property renamed in place keeps its value and its place; a name a
   await request.put("/api/file", { headers: H, data: { path: "props/rename.md", text: "---\nauthor: Ana\nrating: 2\n---\nBody.\n" } });
   await note(page, "props/rename.md", "panel");
   const panel = page.getByTestId("properties-panel");
-  await panel.locator('[data-key="author"] .name').dblclick();
+  await panel.getByRole("button", { name: "Rename author" }).press("Enter");
   const field = panel.getByLabel("New name for author");
   await field.fill("speaker");
   await field.press("Enter");
   await expect.poll(() => text(page)).toBe("---\nspeaker: Ana\nrating: 2\n---\nBody.\n");
   // Escape leaves it; a taken name is refused with a word
-  await panel.locator('[data-key="rating"] .name').dblclick();
+  await panel.getByRole("button", { name: "Rename rating" }).click();
   await panel.getByLabel("New name for rating").press("Escape");
-  await panel.locator('[data-key="rating"] .name').dblclick();
+  await panel.getByRole("button", { name: "Rename rating" }).click();
   await panel.getByLabel("New name for rating").fill("speaker");
   await panel.getByLabel("New name for rating").press("Enter");
   await expect(page.getByText("“speaker” is already a property")).toBeVisible();
@@ -184,10 +222,10 @@ test("panel: known names and values are offered, [[ offers notes, an address and
   await request.put("/api/file", { headers: H, data: { path: "props/known-c.md", text: "---\nmood: tense\nsource: https://example.org/x\nwhere: \"\"\n---\nC.\n" } });
   await note(page, "props/known-c.md", "panel");
   const panel = page.getByTestId("properties-panel");
-  const options = (id: string) => panel.locator(`datalist#${id} option`).evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+  const options = () => panel.locator("datalist option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
   const offered = (key: string) => panel.locator(`[data-key="${key}"] [role="option"] .label`).allInnerTexts();
   // a new property: the names the vault's notes use (venue is only in another note)
-  await expect.poll(() => options("prop-keys")).toContain("venue");
+  await expect.poll(options).toContain("venue");
   // a value: the property's known values, the commonest first
   const mood = panel.getByLabel("mood: text");
   await mood.fill("");

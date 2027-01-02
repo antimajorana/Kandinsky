@@ -145,3 +145,42 @@ test("a long Recent tabs list can be filtered and opened from the keyboard", asy
   await item.press("Enter");
   await expect(page.locator(".cm-content:visible")).toContainText("Tab stops");
 });
+
+test("every workspace layout respects Paper and Cards on this device", async ({ page }) => {
+  await appearance(page);
+  await page.getByTestId("settings-advanced").locator(":scope > summary").press("Enter");
+  const shape = page.locator('[id="ui.shape"]');
+  const choices = page.getByRole("group", { name: "Workspace layout" });
+  const panel = page.locator(".dv-groupview.document-group").first();
+  for (const name of ["Kandinsky", "Notion", "Obsidian", "Folio"]) {
+    await choices.getByRole("radio", { name, exact: true }).check();
+    await shape.getByRole("radio", { name: /cards/i }).click();
+    await expect(page.locator(".shell .dock")).toHaveCSS("left", "6px");
+    await expect(panel).toHaveCSS("border-top-width", "1px");
+    await expect(panel).not.toHaveCSS("border-top-left-radius", "0px");
+    await shape.getByRole("radio", { name: /paper/i }).click();
+    await expect(page.locator(".shell .dock")).toHaveCSS("left", "0px");
+    await expect(panel).toHaveCSS("border-top-width", "0px");
+    await expect(panel).toHaveCSS("border-top-left-radius", "0px");
+  }
+  const search = page.getByRole("textbox", { name: "Search settings" });
+  await search.fill("ui.side_panel");
+  await expect(page.locator('[data-path="ui.side_panel"]')).toHaveCount(0);
+  await search.fill("rounded pane");
+  await expect(shape).toBeVisible();
+});
+
+test("community themes use the same installed choices in Appearance and search", async ({ page }) => {
+  await page.route("**/api/obsidian-themes", route => route.fulfill({ json: [
+    { id: "ink", name: "Ink sample", valid: true },
+    { id: "invalid", name: "Broken", valid: false, error: "Missing theme file" },
+  ] }));
+  await appearance(page);
+  await page.getByTestId("settings-advanced").locator(":scope > summary").press("Enter");
+  const picker = page.locator('select[id="ui.obsidian_theme"]');
+  await expect(picker.locator("option")).toHaveText(["Workspace palette", "Ink sample", "Broken — Missing theme file"]);
+  await expect(picker.locator("option").last()).toBeDisabled();
+  await page.getByRole("textbox", { name: "Search settings" }).fill("obsidian community theme");
+  await expect(page.locator(".hit").locator(picker)).toBeVisible();
+  await expect(page.locator('input[id="ui.obsidian_theme"]')).toHaveCount(0);
+});

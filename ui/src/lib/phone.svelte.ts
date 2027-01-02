@@ -17,9 +17,6 @@ export const keyboardBar = $state({ on: false });
 export const keyboard = $state({ up: false });
 const KEYBOARD_MIN = 120;
 let tallest = { width: 0, height: 0 };
-const backToWide: (() => void)[] = [];
-/** Runs when the screen turns wide again (the side tools opened as panes go back to the left bar: lib/dock.ts). */
-export function onWide(fn: () => void): void { backToWide.push(fn); }
 
 /** Keeps the layout in step with the screen's width: one pane at a time while narrow, the layout as it was once wide again. */
 export function attachPhone(dock: DockviewApi): () => void {
@@ -32,7 +29,6 @@ export function attachPhone(dock: DockviewApi): () => void {
     const was = phone.on;
     const on = m.matches || inApp;
     phone.on = on;
-    if (was && !on) backToWide.forEach((f) => f());
     document.documentElement.classList.toggle("phone", on);
     if (!on) phone.sheet = false;
     if (was !== on) window.dispatchEvent(new Event("kandinsky-layout"));

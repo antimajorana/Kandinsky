@@ -35,8 +35,11 @@ Give a first-time participant the goals in the left column. Keep the checks in t
 - With an unsaved edit, wait for a draft checkpoint. Interrupt the renderer during a pending save. Reopen, inspect recovery and compare the saved file with the draft. The last keystrokes before a checkpoint can still be lost.
 - On Windows, install over a previous version with Kandinsky closed. Check sample files and preferences. Make a backup, verify it, extract into an empty folder and open it as a new vault. Compare file hashes and follow a link. Check rollback on a separate test profile. The [Windows guide](WINDOWS.md) lists backup exclusions.
 - Verify that an update cannot run a downloaded installer without an explicit action. Check the published checksum and signature status.
+- On the Windows build, check that an open terminal, a second vault window or a failed save stops installation. Decline the native prompt and return to the editor. On a disposable profile, accept it and finish the interactive install.
 
 ## Performance targets
+
+The browser tests report both the original end-to-end times and the renderer's first frame with an editor. The original measurements include browser automation and visibility polling. Compare like measurements across builds. Repeated opens and tab switches report the median and 90th percentile across ten operations.
 
 | Operation | Target |
 | --- | --- |

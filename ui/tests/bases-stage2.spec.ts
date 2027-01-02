@@ -97,7 +97,8 @@ test("bases: custom status meta-groups order board lanes, count done rollups, an
       ? inlineProps
       : await (async () => {
           await page.getByRole("button", { name: "Page actions" }).click();
-          await page.getByRole("menuitem", { name: "Properties drawer" }).click();
+          await page.getByRole("menuitem", { name: "Properties…" }).click();
+          await page.getByRole("menuitem", { name: "Show properties panel" }).click();
           return page.getByTestId("properties-panel");
         })();
     await expect(host).toBeVisible();

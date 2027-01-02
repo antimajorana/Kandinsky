@@ -182,9 +182,11 @@ export function attachPdfMarks(reader: Reader, pdf: string, changed: (marks: rea
     for (const n of pages) if (drawn(n)) void place(n);
     changed(m.marks);
   };
+  let revision = 0;
   const load = async () => {
+    const request = ++revision;
     const m = await api.pdfMarks(pdf).catch(() => null);
-    if (m && !gone) set(m);
+    if (m && !gone && request === revision) set(m);
   };
   void load();
   const offDrawn = reader.on("drawn", (n) => void place(n));
@@ -196,7 +198,12 @@ export function attachPdfMarks(reader: Reader, pdf: string, changed: (marks: rea
   return {
     marks: () => state.marks,
     note: () => state.note,
-    async change(ops) { const m = await api.changePdfMarks(pdf, ops); if (!gone) set(m); return m.marks; },
+    async change(ops) {
+      const m = await api.changePdfMarks(pdf, ops);
+      // Discard any older read still in flight when a write completes.
+      if (!gone) { revision++; set(m); }
+      return m.marks;
+    },
     reload: () => void load(),
     async flash(id, wanted = () => true) {
       for (let t = 0; t < 50 && !gone && wanted(); t++) { // the marks load and the page draws first: up to 5 s

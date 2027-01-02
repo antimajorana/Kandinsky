@@ -12,8 +12,37 @@ import { app } from "./state.svelte";
 import { keepScroll, type ScrollKeeper } from "./pane-scroll";
 import { register, startsAsleep, type SleeperHandle } from "./hibernate";
 import { getDock } from "./dock-instance";
+import { api } from "./api";
+import { on, touches } from "./bus";
 
-export interface PaneProps<K extends PaneKind> { spec: SpecOf<K>; panel: DockviewPanelApi }
+export interface PaneProps<K extends PaneKind> {
+  spec: SpecOf<K>;
+  panel: DockviewPanelApi;
+  openingFile?: typeof api.editorFile;
+}
+
+// Overlap the first disk read with loading CodeMirror and laying out the dock. A single
+// mount owns the result. A rename, reconnect or edit in the meantime requires a fresh read.
+function startRead(path: string) {
+  let stale = false;
+  const stop = on("fs", (event) => {
+    if (touches(event.paths, (changed) => changed === path)) stale = true;
+  });
+  const read = () => api.editorFile(path).then(value => ({ value }), error => ({ error }));
+  let pending: ReturnType<typeof read> | undefined = read();
+  const openingFile: typeof api.editorFile = async (current) => {
+    const first = pending;
+    pending = undefined;
+    try {
+      if (!first || current !== path) return api.editorFile(current);
+      const result = await first;
+      if (stale) return api.editorFile(current);
+      if ("error" in result) throw result.error;
+      return result.value;
+    } finally { stop(); }
+  };
+  return { openingFile, stop };
+}
 /** Each pane's code loads on first use (CodeMirror, pdf.js, xterm stay out of the startup bundle). */
 export type PaneComponents = { [K in PaneKind]: () => Promise<{ default: Component<PaneProps<K>> }> };
 export type AnyLoader = () => Promise<{ default: Component<PaneProps<PaneKind>> }>;
@@ -68,6 +97,7 @@ export class SveltePane implements IContentRenderer {
   private readonly scroll: ScrollKeeper;
   private subs: { dispose(): void }[] = [];
   private sleeper: SleeperHandle | null = null;
+  private stopRead?: () => void;
   constructor(private readonly load: AnyLoader, private readonly kind: PaneKind) {
     this.element.className = `kandinsky-pane kandinsky-pane-${kind}`;
     this.scroll = keepScroll(this.element);
@@ -102,10 +132,12 @@ export class SveltePane implements IContentRenderer {
     this.mountNow(this.spec, opening === api.id ? holdKeys() : null);
   }
   private mountNow(spec: PaneSpec, held: ReturnType<typeof holdKeys> | null): void {
+    const read = spec.kind === "editor" ? startRead(spec.path) : undefined;
+    this.stopRead = read?.stop;
     this.load().then(
       (m) => {
-        if (this.disposed || this.asleep || this.instance) { held?.release(null); return; }
-        this.instance = mount(m.default, { target: this.element, props: { spec, panel: this.api! } as PaneProps<PaneKind> });
+        if (this.disposed || this.asleep || this.instance) { read?.stop(); held?.release(null); return; }
+        this.instance = mount(m.default, { target: this.element, props: { spec, panel: this.api!, openingFile: read?.openingFile } as PaneProps<PaneKind> });
         // into the pane's FIRST focused box (on mount or a frame later) — not one focused after it
         // (Search's replace field, when Ctrl+Shift+H came while the pane loaded)
         if (held) {
@@ -118,6 +150,7 @@ export class SveltePane implements IContentRenderer {
         }
       },
       (err) => {
+        read?.stop();
         held?.release(null);
         console.error("[kandinsky] pane failed to load", this.kind, err);
         // a chunk gone after an update, imported without Vite's preload wrapper: main.ts's reload all the same
@@ -146,6 +179,7 @@ export class SveltePane implements IContentRenderer {
   }
   dispose(): void {
     this.disposed = true;
+    this.stopRead?.();
     this.subs.forEach((s) => s.dispose());
     this.sleeper?.dispose();
     this.scroll.dispose();

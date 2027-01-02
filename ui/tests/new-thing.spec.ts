@@ -24,6 +24,17 @@ async function newThing(page: Page) {
   await expect(page.getByTestId("palette").getByText("Drawing", { exact: true })).toBeVisible();
 }
 
+test("choosing a personal starter opens the same New note dialog with that starter selected", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Finish the GW notes.").waitFor();
+  await page.keyboard.press("Meta+n");
+  await page.getByTestId("palette").getByText("Travel plan", { exact: true }).click();
+  const prompt = page.getByRole("dialog", { name: "New note" });
+  await expect(prompt.getByRole("combobox", { name: "Start with" })).toHaveValue("Travel plan");
+  await prompt.getByRole("button", { name: "Cancel" }).click();
+  await expect(prompt).toBeHidden();
+});
+
 test("New…: the kinds listed, a plugin's kind makes its file where it belongs, a blank note is named and made", async ({ page, request }) => {
   await page.goto("/");
   await page.getByText("Finish the GW notes.").waitFor();
@@ -37,7 +48,8 @@ test("New…: the kinds listed, a plugin's kind makes its file where it belongs,
 
   await newThing(page);
   await palette.getByText("Note", { exact: true }).click();
-  await page.keyboard.type("Placed by New");
+  await expect(page.getByRole("dialog", { name: "New note" })).toContainText("Start with");
+  await page.getByRole("textbox", { name: "New note", exact: true }).fill("Placed by New");
   await page.keyboard.press("Enter");
   await expect(page.locator(".dv-tab").getByText(/Placed by New/).first()).toBeVisible();
 });
@@ -55,7 +67,7 @@ test("New…: a template's own title is shown, the default template is not, and 
     await expect(palette.getByText("Film", { exact: true })).toBeVisible();
     await expect(palette.getByText("Default note", { exact: true })).toHaveCount(0);
     await palette.getByText("Note", { exact: true }).click();
-    await page.keyboard.type("Has properties");
+    await page.getByRole("textbox", { name: "New note", exact: true }).fill("Has properties");
     await page.keyboard.press("Enter");
     await expect.poll(async () => (await (await request.get("/api/file?path=notes/Has properties.md", { headers: H })).json()).text ?? "").toMatch(/^---\ndate: \d{4}-\d\d-\d\d \d\d:\d\d\ntype: Note\n---\n/);
     await palette.isVisible();

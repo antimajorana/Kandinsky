@@ -116,7 +116,6 @@
 "ui.sidebar.arrange" = { missing = "unverified on the phone: the native shell hides the page's bars and draws its own" }
 "ui.customizeSidebar" = { page = true, note = "The WebView edits sidebar and browser shortcuts. The native bottom bar keeps its own order." }
 "ui.sidePanel" = { missing = "unverified on the phone: the native shell hides the page's bars and draws its own" }
-"ui.sidePanel.move" = { missing = "unverified on the phone: the native shell hides the page's bars and draws its own" }
 "ui.symbols" = { missing = "unverified on the phone: a project's symbols come from code tools the phone may not run" }
 "ui.problems" = { missing = "unverified on the phone: a file's problems come from code tools the phone may not run" }
 # ---- the core's built-ins (kandinsky_core::commands::BuiltinId), run by the in-app core for the page ----

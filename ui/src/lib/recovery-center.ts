@@ -1,31 +1,32 @@
 import { mount, unmount } from "svelte";
 import { api } from "./api";
-import { resolveInVault } from "./paths";
-import { recoveryPath } from "./recovery";
+import { copiesRoot, recoveryPath, recoverySource } from "./recovery";
 
 export async function showRecovery() {
   const {default: RecoveryCenter} = await import("../components/RecoveryCenter.svelte");
   const dialog = mount(RecoveryCenter, {target: document.body, props: {onclose: () => { void unmount(dialog); }}});
 }
 
-const root = recoveryPath("");
 export async function drafts() {
-  const entries: {path:string; time:number}[] = [];
-  if (!await api.exists(root.slice(0,-1))) return entries;
-  const folders = [root.slice(0,-1)];
+  const entries: {path:string; file:string; slot:number; time:number}[] = [];
+  const folders: string[] = [];
+  for (const root of [recoveryPath("").slice(0,-1), copiesRoot]) {
+    if (await api.exists(root)) folders.push(root);
+  }
   const visited = new Set<string>();
   while (folders.length) {
     const folder = folders.pop()!;
     if (visited.has(folder)) continue;
-    if (visited.size >= 500) throw Error("Too many recovery folders. Review .kandinsky/cache/recovery directly.");
+    if (visited.size >= 500) throw Error("Too many recovery folders. Review recovery and recovery-copies in .kandinsky/cache.");
     visited.add(folder);
     for (const entry of await api.tree(folder, true)) {
-      if (!entry.path.startsWith(folder + "/")) continue;
-      const path = entry.path.slice(root.length);
-      if (!path || resolveInVault(path) !== path || /[\\:\0]/.test(path)) continue;
+      if (entry.path !== folder + "/" + entry.name || !entry.name || entry.name === "." || entry.name === ".." || /[\\/:\0]/.test(entry.name)) continue;
       if (entry.kind === "dir") folders.push(entry.path);
       // The editor clears a draft by writing an empty file.
-      else if (entry.kind === "file" && entry.size !== 0) entries.push({path, time:(entry.modified ?? 0)*1000});
+      else if (entry.kind === "file" && entry.size !== 0) {
+        const source = recoverySource(entry.path);
+        if (source) entries.push({...source, time:(entry.modified ?? 0)*1000});
+      }
     }
   }
   return entries.sort((a,b) => b.time - a.time);

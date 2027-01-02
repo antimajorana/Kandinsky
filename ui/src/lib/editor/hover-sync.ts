@@ -11,15 +11,20 @@ const targetOf = (el: HTMLElement) => (el.dataset.target ?? el.dataset.href ?? "
 export function hoverSync(dir: string) {
   return ViewPlugin.fromClass(class {
     off: () => void;
+    private highlighted: string | null = null;
     constructor(readonly view: EditorView) {
       this.off = onContext(() => this.paint());
       this.paint();
     }
-    update(u: ViewUpdate) { if (u.docChanged || u.viewportChanged) this.paint(); }
+    update(u: ViewUpdate) { if (u.docChanged || u.viewportChanged) this.paint(true); }
     destroy() { this.off(); }
-    paint() {
+    paint(redrawn = false) {
       const h = context.hover;
       const want = h && h.source !== "editor" ? h.path : null;
+      // The context also changes on every selection and tab switch. Leave
+      // hidden documents alone unless a highlight needs to change.
+      if (want === this.highlighted && (!redrawn || !want)) return;
+      this.highlighted = want;
       for (const el of this.view.contentDOM.querySelectorAll<HTMLElement>(LINK)) {
         el.classList.toggle("kandinsky-hover-link", !!want && resolveLink(targetOf(el), dir) === want);
       }

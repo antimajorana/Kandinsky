@@ -4,7 +4,7 @@
   import { printWithPictures } from "../lib/visible-images";
   import { listVault } from "../lib/vault";
   import { reloadOnChange } from "../lib/reload-on-change";
-  import { below, popMenu, type MenuAt } from "../lib/menu";
+  import { below, type MenuAt } from "../lib/menu";
   import { shownName, shownPath } from "../lib/paths";
   import { superOf } from "../lib/keys";
   // A `.page` file (docs/guides/PAGES.md): rows and columns of blocks. The file is the source — "Arrange"
@@ -33,6 +33,10 @@
   import ContextMenu from "../components/ContextMenu.svelte";
   import EmptyState from "../components/EmptyState.svelte";
   import NoteHero from "../components/NoteHero.svelte";
+  import { pageActions } from "../lib/page-actions";
+  import PropertyRow from "../components/PropertyRow.svelte";
+  import { inferKind } from "../lib/property-model";
+  import { openWikilink } from "../lib/links";
   import PageBlockPicker from "../components/PageBlockPicker.svelte";
   import PaneTopbar from "../components/PaneTopbar.svelte";
   import { pluginMenu } from "../lib/plugin-menus";
@@ -53,6 +57,7 @@
   let arranging = $state(false);
   let undo = $state<string[]>([]);
   let pageRootEl = $state<HTMLDivElement>();
+  let hero = $state<ReturnType<typeof NoteHero>>();
   let showPageProps = $state(false);
   let editingTitle = $state(false);
   let titleDraft = $state("");
@@ -378,13 +383,22 @@
     if (trimmed !== pageTitle) void writePageMeta("title", trimmed);
   }
 
-  const propDisplay = (v: unknown): string =>
-    Array.isArray(v) ? v.map(String).join(", ") : typeof v === "object" && v !== null ? JSON.stringify(v) : String(v ?? "");
+  // Keep nested YAML values intact when a dashboard includes custom block settings.
+  function updateStructuredProperty(key: string, field: HTMLInputElement): void {
+    try {
+      const value = JSON.parse(field.value);
+      if (value === null || typeof value !== "object") throw new Error();
+      void writePageMeta(key, value);
+    } catch {
+      field.setCustomValidity("Enter a JSON object or array.");
+      field.reportValidity();
+    }
+  }
 
-  function parsePropInput(key: string, raw: string, prev?: unknown): unknown | null {
+  function parsePropInput(key: string, raw: string): unknown | null {
     const trimmed = raw.trim();
     if (!trimmed) return null;
-    if (Array.isArray(prev) || key === "tags") return trimmed.split(",").map((s) => s.trim()).filter(Boolean);
+    if (key === "tags") return trimmed.split(",").map((s) => s.trim()).filter(Boolean);
     if (trimmed === "true") return true;
     if (trimmed === "false") return false;
     return trimmed;
@@ -393,7 +407,11 @@
   function submitNewProp(e: SubmitEvent): void {
     e.preventDefault();
     const k = newPropKey.trim();
-    if (!k || k === "rows") return;
+    if (!k) return;
+    if (k === "rows" || doc?.has(k)) {
+      toast(k === "rows" ? "This name is reserved for the page layout" : `“${k}” is already a property`, "Choose another name.");
+      return;
+    }
     const val = parsePropInput(k, newPropVal);
     if (val === null) return;
     newPropKey = "";
@@ -430,26 +448,29 @@
   }
 
   function openPageActions(e: MouseEvent): void {
-    popMenu(
-      below(e, [
-        { label: starred ? "Remove from Favorites" : "Add to Favorites", icon: "bookmark", run: () => toggleFileStar(path, pageTitle) },
-        { label: isFullWidth ? "Standard width" : "Full width page", icon: "maximize", run: togglePageFullWidth },
-        { label: showPageProps ? "Hide properties" : "Properties", icon: "table", run: () => { showPageProps = !showPageProps; } },
-        "sep",
-        { label: "Copy [[wikilink]]", icon: "link", run: () => void copyText(`[[${shownName(path)}]]`, "Wikilink copied") },
-        { label: "Copy file path", icon: "file-text", run: () => void copyPath(path) },
-        { label: "Copy page source", icon: "copy", run: () => void copyText(text, "Page source copied") },
-        { label: "Export / Print…", icon: "external-link", run: () => printWithPictures(panel, toast) },
-        "sep",
-        { label: "Version history & restore…", icon: "clock", run: showPageHistory },
-        ...(devMode ? [
-          { label: "Open Git repository pane", icon: "git" as const, run: () => open({ kind: "git" }) },
-          { label: "Edit page source", icon: "file-code" as const, run: () => open({ kind: "editor", path }) },
-        ] : []),
-        "sep",
-        { label: "Move page to Trash", icon: "trash", danger: true, run: () => void trashThisPage() },
-      ], 4),
-    );
+    const { submenu, appearance, show } = pageActions(e, hero);
+    const share = () => submenu([
+      { label: "Copy page source", icon: "copy", run: () => void copyText(text, "Page source copied") },
+      { label: "Copy [[wikilink]]", icon: "link", run: () => void copyText(`[[${shownName(path)}]]`, "Wikilink copied") },
+      { label: "Copy file path", icon: "file-text", run: () => void copyPath(path) },
+      { label: "Print or export…", icon: "external-link", run: () => printWithPictures(panel, toast) },
+    ]);
+    show([
+      { label: isFullWidth ? "Standard reading width" : "Full width page", icon: "maximize", disabled: !!error, run: togglePageFullWidth },
+      { label: "Icon and cover…", icon: "image", disabled: !hero, run: appearance },
+      { label: showPageProps ? "Hide properties" : "Show properties", icon: "table", disabled: !!error, run: () => { showPageProps = !showPageProps; } },
+      "sep",
+      { label: starred ? "Remove from Favorites" : "Add to Favorites", icon: "bookmark", run: () => toggleFileStar(path, pageTitle) },
+      { label: "Share…", icon: "external-link", run: share },
+      "sep",
+      { label: "Page history & restore…", icon: "clock", run: showPageHistory },
+      ...(devMode ? [
+        { label: "Open Git repository pane", icon: "git" as const, run: () => open({ kind: "git" }) },
+        { label: "Edit page source", icon: "file-code" as const, run: () => open({ kind: "editor", path }) },
+      ] : []),
+      "sep",
+      { label: "Move page to Trash", icon: "trash", danger: true, run: () => void trashThisPage() },
+    ]);
   }
 
   function onKey(e: KeyboardEvent): void {
@@ -521,7 +542,7 @@
     showTitle={false}
     ariaLabel="Page header"
     {editedLabel}
-    onMore={openPageActions}
+    onMore={openPageActions} moreLabel="Page actions"
   >
     {#snippet actions()}
       {#if !error && page.rows.length && (homeStyle ? arranging : !arranging)}
@@ -541,16 +562,13 @@
 
   <div class="page page-scroll scroll" class:arranging>
     {#if !error}
-      <NoteHero
+      <NoteHero bind:this={hero}
         {path}
         noteProps={pageProps}
         view={() => null}
         emblemHost={() => pageRootEl ?? null}
         pageLayout={true}
-        {isFullWidth}
         onWriteProp={writePageMeta}
-        onToggleWidth={togglePageFullWidth}
-        onToggleProperties={() => (showPageProps = !showPageProps)}
       />
     {/if}
     <div class="inner" class:full-width={isFullWidth} class:daily={dayHeader >= 0} class:home-style={homeStyle && !arranging}>
@@ -584,26 +602,36 @@
         {#if showPageProps}
           <section class="page-props-card" aria-label="Page properties">
             <div class="props-head">
-              <span>Page Properties</span>
-              <button type="button" class="props-close" onclick={() => (showPageProps = false)} aria-label="Close properties" title="Hide properties">×</button>
+              <span>Properties</span>
+              <button type="button" class="props-close" onclick={() => (showPageProps = false)} aria-label="Close properties" title="Hide properties"><Icon name="close" size={13} /></button>
             </div>
             <div class="props-list">
-              {#each Object.entries(pageProps ?? {}) as [k, v] (k)}
-                <div class="prop-row">
-                  <span class="prop-k">{k}</span>
-                  <input type="text" class="prop-v" value={propDisplay(v)} aria-label="Property {k}"
-                    onchange={(e) => void writePageMeta(k, parsePropInput(k, (e.currentTarget as HTMLInputElement).value, v))}
-                    onkeydown={(e) => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); }} />
-                  <button type="button" class="prop-del" onclick={() => void writePageMeta(k, null)} title="Remove {k}" aria-label="Remove {k}">×</button>
-                </div>
-              {:else}
-                <p class="props-empty">No top-level metadata keys yet (e.g. <code>title</code>, <code>icon</code>, <code>cover</code>, <code>width</code>).</p>
-              {/each}
+              {#await import("../components/PropertyField.svelte")}
+                <p class="props-empty">Loading properties…</p>
+              {:then { default: Field }}
+                {#each Object.entries(pageProps ?? {}) as [k, v] (k)}
+                  {@const kind = ["title", "icon", "cover", "width"].includes(k) ? "text" : inferKind(k, v)}
+                  <PropertyRow name={k} {kind} onremove={() => void writePageMeta(k, null)}>
+                    {#if typeof v === "object" && v !== null && !(Array.isArray(v) && v.every(item => typeof item === "string"))}
+                      <input type="text" class="prop-v" value={JSON.stringify(v)} aria-label="Property {k}"
+                        onchange={(e) => updateStructuredProperty(k, e.currentTarget)}
+                        oninput={(e) => e.currentTarget.setCustomValidity("")}
+                        onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+                    {:else}
+                      <Field name={k} {kind} value={v} onset={(value) => void writePageMeta(k, value)} onopen={(target) => void openWikilink(target, path)} />
+                    {/if}
+                  </PropertyRow>
+                {:else}
+                  <p class="props-empty">No properties yet.</p>
+                {/each}
+              {:catch}
+                <p class="props-empty" role="alert">Could not load property controls. Close properties and try again.</p>
+              {/await}
             </div>
             <form class="prop-add" onsubmit={submitNewProp}>
-              <input type="text" class="prop-add-k" placeholder="Property key…" aria-label="New property key" bind:value={newPropKey} />
-              <input type="text" class="prop-add-v" placeholder="Value…" aria-label="New property value" bind:value={newPropVal} />
-              <button type="submit" class="prop-add-btn">+ Add property</button>
+              <input type="text" class="prop-add-k" placeholder="Property name" aria-label="New property key" bind:value={newPropKey} />
+              <input type="text" class="prop-add-v" placeholder="Value" aria-label="New property value" bind:value={newPropVal} />
+              <button type="submit" class="prop-add-btn" disabled={!newPropKey.trim() || !newPropVal.trim()}>Add property</button>
             </form>
           </section>
         {/if}
@@ -652,11 +680,9 @@
   .page-pane { height: 100%; display: flex; flex-direction: column; background: var(--bg); }
 
   .page { flex: 1; min-height: 0; overflow: auto; background: var(--bg); container-type: inline-size; }
-  .inner { max-width: 1080px; margin: 0 auto; padding: 8px 36px 64px; position: relative; }
+  .inner { max-width: 1080px; margin: 0 auto; padding: 28px 36px 64px; position: relative; }
   .inner.full-width { max-width: none; }
 
-  .page-pane :global(.page-scroll:has(.page-head:hover) .hero-width-btn),
-  .page-pane :global(.page-scroll:has(.hero-actions:hover) .hero-width-btn) { opacity: 1; }
   .page-head { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; min-width: 0; }
   .page-head .page-emblem { margin-right: 0; }
   .page-title {
@@ -673,25 +699,22 @@
   }
 
   .page-props-card {
-    margin: 0 0 20px; padding: 10px 14px; border-radius: var(--radius-lg);
-    background: var(--bg-alt); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px;
+    margin: 0 0 20px; padding-bottom: 10px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px;
   }
-  .props-head { display: flex; align-items: center; justify-content: space-between; font-size: calc(11.5px * var(--ui-scale, 1)); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); }
-  .props-close, .prop-del { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 4px; color: var(--text-faint); font-size: 14px; cursor: pointer; }
-  .props-close:hover, .prop-del:hover { background: var(--bg-hover); color: var(--text); }
+  .props-head { display: flex; align-items: center; justify-content: space-between; font-size: calc(13px * var(--ui-scale, 1)); font-weight: 600; color: var(--text-muted); }
+  .props-close { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 4px; color: var(--text-faint); font-size: 14px; cursor: pointer; }
+  .props-close:hover { background: var(--bg-hover); color: var(--text); }
   .props-list { display: flex; flex-direction: column; gap: 4px; }
-  .prop-row { display: grid; grid-template-columns: 120px 1fr 22px; gap: 8px; align-items: center; }
-  .prop-k { font-family: var(--font-mono); font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .prop-v { min-width: 0; padding: 3px 7px; border-radius: 4px; border: 1px solid transparent; background: transparent; color: var(--text); font: inherit; font-size: calc(12.5px * var(--ui-scale, 1)); outline: none; }
+  .prop-v { width: 100%; min-width: 0; padding: 3px 7px; border-radius: 4px; border: 1px solid transparent; background: transparent; color: var(--text); font: inherit; font-size: calc(12.5px * var(--ui-scale, 1)); outline: none; }
   .prop-v:hover { border-color: var(--border); background: var(--bg); }
   .prop-v:focus { border-color: var(--accent); background: var(--bg); }
   .props-empty { margin: 0; font-size: calc(12px * var(--ui-scale, 1)); color: var(--text-faint); }
   .prop-add { display: flex; align-items: center; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); flex-wrap: wrap; }
-  .prop-add-k { width: 120px; padding: 4px 7px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-family: var(--font-mono); font-size: calc(12px * var(--ui-scale, 1)); outline: none; }
+  .prop-add-k { width: 120px; padding: 4px 7px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; font-size: calc(12px * var(--ui-scale, 1)); outline: none; }
   .prop-add-v { flex: 1; min-width: 140px; padding: 4px 7px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; font-size: calc(12px * var(--ui-scale, 1)); outline: none; }
   .prop-add-k:focus, .prop-add-v:focus { border-color: var(--accent); }
   .prop-add-btn { padding: 4px 10px; border-radius: 5px; border: 1px solid var(--border-strong); background: var(--bg-elev); color: var(--text); font: inherit; font-size: calc(12px * var(--ui-scale, 1)); cursor: pointer; }
-  .prop-add-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .prop-add-btn:enabled:hover { border-color: var(--accent); color: var(--accent); }
 
   .row { display: grid; gap: 16px; align-items: start; margin-bottom: 16px; position: relative; }
   .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; position: relative; }

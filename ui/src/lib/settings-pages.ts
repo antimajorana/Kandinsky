@@ -64,12 +64,12 @@ export const PAGES: PageDef[] = [
     fields: ["ui.font_size", "ui.contrast"],
     advancedLabel: "Display, reading and navigation",
     advancedFields: [
-      "ui.theme", "ui.palette", "ui.palette_dark", "ui.accent", "ui.shape",
-      "ui.tabs", "ui.ui_font", "ui.motion", "ui.notices",
+      "ui.tabs", "ui.shape", "ui.one_tab", "ui.new_tabs_first", "ui.restore_layout", "ui.tab_preview", "ui.tab_switcher",
+      "ui.theme", "ui.palette", "ui.palette_dark", "ui.accent", "ui.obsidian_theme",
       "editor.prose_font", "editor.prose_font_size", "editor.prose_line_height", "editor.prose_width",
-      "editor.inline_title", "editor.code_font", "editor.code_font_size", "ui.obsidian_theme",
-      "ui.eink", "ui.eink_refresh", "ui.gpu_rendering", "ui.one_tab", "ui.new_tabs_first",
-      "ui.share_place", "ui.restore_layout", "ui.tab_preview", "ui.tab_switcher", "ui.sleep_after_min", "ui.awake_tabs",
+      "editor.inline_title", "editor.code_font", "editor.code_font_size",
+      "ui.ui_font", "ui.motion", "ui.notices", "ui.eink", "ui.eink_refresh", "ui.gpu_rendering",
+      "ui.share_place", "ui.sleep_after_min", "ui.awake_tabs",
     ],
     features: ["ui.customizeSidebar", "ui.zoomIn", "ui.zoomOut", "ui.zoomReset", "ui.resetLayout"],
     panels: ["device", "display", "snippets"],
@@ -194,6 +194,7 @@ export function isDevSettingFeature(id: string): boolean {
 }
 
 export const HIDDEN = new Set([
+  "ui.side_panel", // Kept in older vaults. Side tools always use a dock pane.
   "ui.css_snippets_off", "ui.apps_order", "ui.apps_hidden", "ui.libraries", "plugins.off", "plugins.opt_in", "files.open_with",
   "automation.background",
   "plugins.oidc_issuer", "plugins.oidc_client_id", "plugins.oidc_redirect",

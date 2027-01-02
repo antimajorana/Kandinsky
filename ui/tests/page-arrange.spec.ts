@@ -5,6 +5,39 @@ import { openFile } from "./open";
 // gesture is one write of the `.page` file, whose comments and other keys survive.
 const H = { "x-kandinsky": "1" };
 
+test("page actions keep dashboard properties typed and protect existing keys", async ({ page, request }) => {
+  const path = "Metadata-test.page";
+  const text = "title: Metadata-test\narchived: false\nsettings: {limit: 5}\nrows:\n  - [greeting]\n";
+  const read = () => request.get("/api/file", { headers: H, params: { path } }).then(r => r.json()).then(data => data.text);
+  try {
+    await request.put("/api/file", { headers: H, data: { path, text } });
+    await page.goto("/");
+    await page.getByText("Finish the GW notes.").waitFor();
+    await openFile(page, path);
+    const pane = page.locator(".page-pane:visible").first();
+    await expect(pane.getByRole("heading", { name: "Metadata-test" })).toBeVisible();
+    await expect(pane.locator(".hero-actions")).toHaveCount(0);
+    await pane.getByRole("button", { name: "Page actions" }).press("ArrowDown");
+    await page.getByRole("menuitem", { name: "Show properties" }).click();
+    const props = pane.getByRole("region", { name: "Page properties" });
+    await props.getByRole("checkbox", { name: "archived: bool" }).check();
+    await expect.poll(read).toContain("archived: true");
+    await expect(props.getByLabel("Property settings")).toHaveValue('{"limit":5}');
+    await props.getByLabel("New property key").fill("title");
+    await props.getByLabel("New property value").fill("Other title");
+    await props.getByRole("button", { name: "Add property" }).click();
+    await expect(page.getByText("“title” is already a property")).toBeVisible();
+    await props.getByLabel("New property key").fill("rows");
+    await props.getByRole("button", { name: "Add property" }).click();
+    await expect(page.getByText("This name is reserved for the page layout")).toBeVisible();
+    const saved = await read();
+    expect(saved).toContain("title: Metadata-test");
+    expect(saved).toContain("greeting");
+  } finally {
+    await request.post("/api/fs/trash", { headers: H, params: { path } });
+  }
+});
+
 test("arrange a page by hand: the file follows every gesture", async ({ page, request }) => {
   await request.put("/api/file", { headers: H, data: { path: "Arr.page", text: "# my desk: keep this comment\ntitle: Arr\nrows:\n  - [greeting]\n  - [focus]\n" } });
   const text = () => request.get("/api/file?path=Arr.page", { headers: H }).then((r) => r.json()).then((j) => j.text as string);

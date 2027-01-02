@@ -2,8 +2,7 @@
 import { ownCore } from "./api";
 import { load, save } from "./prefs";
 import { toast } from "./state.svelte";
-import { openOutside } from "./web-links";
-import { automatic, weeklyEnabled, downloadsEnabled, stage, download, forgetOlderDownload } from "./windows-download.svelte";
+import { automatic, weeklyEnabled, downloadsEnabled, stage, download, rememberLatest, reviewUpdate } from "./windows-download.svelte";
 
 const repository = "antimajorana/Kandinsky";
 const endpoint = "https://api.github.com/repos/" + repository + "/releases/latest";
@@ -50,7 +49,7 @@ function lookup(current: string) {
       const result = await fetch(endpoint, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", signal: abort.signal });
       if (!result.ok) throw Error("Cannot reach releases");
       const newer = newerWindowsBuild(current, await result.json());
-      forgetOlderDownload(newer);
+      rememberLatest(newer);
       save(last, Date.now());
       return newer;
     } finally { clearTimeout(timeout); }
@@ -59,7 +58,7 @@ function lookup(current: string) {
 
 function due() {
   const elapsed = Date.now() - load<number>(last, 0);
-  return weeklyEnabled() && navigator.onLine && !(elapsed >= 0 && elapsed < period);
+  return weeklyEnabled() && !download.busy && !download.action && navigator.onLine && !(elapsed >= 0 && elapsed < period);
 }
 
 export async function weeklyUpdate() {
@@ -79,8 +78,7 @@ export async function weeklyUpdate() {
       }
       if (tag === load(notified, "") || download.ready?.tag === tag) return;
       save(notified, tag);
-      toast("Kandinsky " + tag + " is available", "Review the Windows release on GitHub.", "info", 18000,
-        { label: "View release", run: () => void openOutside(releaseUrl(tag)) });
+      toast("Kandinsky " + tag + " is available", undefined, "info", 18000, reviewUpdate);
     };
     if (navigator.locks) await navigator.locks.request(automatic, run);
     else await run();

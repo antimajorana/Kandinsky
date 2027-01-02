@@ -9,13 +9,14 @@
     confirm?: string;
     /** The confirmation's button in red (deleting, discarding). */
     danger?: boolean;
-    options?: { label: string; choices: string[] };
+    options?: { label: string; choices: string[]; initial?: string };
     onsubmit: (v: string, choice: string) => void; oncancel: () => void;
   } = $props();
   // svelte-ignore state_referenced_locally -- the initial value only seeds the field
   let v = $state(value);
   const hintId = $props.id();
-  let choice = $state("");
+  // svelte-ignore state_referenced_locally -- a starter picked before opening the dialog
+  let choice = $state(options?.initial ?? "");
   let input = $state<HTMLInputElement>();
   let cancelButton = $state<HTMLButtonElement>();
   let submitButton = $state<HTMLButtonElement>();

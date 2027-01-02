@@ -6,11 +6,11 @@ Kandinsky is a workspace for Markdown notes, tasks, PDFs, and tables. Your **vau
 
 [Roadmap and known issues](docs/ROADMAP.md) · [Privacy](docs/PRIVACY.md) · [Security](docs/SECURITY.md)
 
-The installer updates an existing installation. Check the release notes for Windows signature status. Keep a backup and start with a new folder or a copy of your notes. No account is needed to write, search and link local notes.
+The installer updates an existing installation. From version 1.4, open **Settings → About & feedback** to check for updates, verify a download and start Windows setup. Check the release notes for Windows signature status. Keep a backup and start with a new folder or a copy of your notes. No account is needed to write, search and link local notes.
 
 On a fresh install, choose **Try a sample note** on the Welcome page. Choose **New vault…** when you’re ready to keep notes in your own folder. The default **Home** shows quick capture, recent work, focus and tasks. Open **More on Home** for daily notes, deadlines and activity.
 
-Desktop shortcuts use an icon rail across all four workspace layouts. Choose a colour preset in **Settings → Appearance**, or open **Display, reading and navigation** to change the workspace layout. Use **My themes** to preview or share a preset and choose whether to apply it on this device or save its colours in this vault. [Settings guide](docs/guides/SETTINGS.md)
+Desktop shortcuts use an icon rail across all four workspace layouts. Choose a colour preset in **Settings → Appearance**, then choose a workspace layout on the same page. Use **My themes** to preview or share a preset and choose whether to apply it on this device or save its colours in this vault. [Settings guide](docs/guides/SETTINGS.md)
 
 Press **Ctrl+P** to preview a note by name, even if you misspell it. The file tree keeps long folders responsive by rendering the rows near your view. Open **F1 → Recovery Center** to save a copy of an unsaved draft or select changes to restore from an earlier file version.
 
@@ -20,10 +20,7 @@ One striped sock vanished in the wash. Create a note called **Missing Socks** an
 
 A **Base** shows matching notes as a table, board, or calendar. Press **F1**, search for **Bases**, and create `sock-cases.base`. Use **Filter → All views** to show only sock cases, then **View options → Sort and group…** to sort by status. Embed the table in **Missing Socks** with `![[sock-cases.base]]`.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/workspace-dark.webp">
-  <img src="docs/img/readme/workspace-light.webp" alt="Missing Socks note with links and an embedded table of missing and found socks">
-</picture>
+Keep **Missing Socks** open in a pinned tab while you work on the other cases. Add the note to Favorites to find it again after closing the tab.
 
 When another sock goes missing, select **New note** in the Base. The example **Sock report** template asks for its colour and where it was last seen. The answers are saved in a Markdown note that appears in the table. [Notes and templates](docs/guides/NOTES-SYSTEM.md#notes-from-templates)
 

@@ -68,7 +68,15 @@ test("one visible order survives reload, narrow windows and a return to desktop"
   try {
     await start(page);
     const sidebar = page.getByTestId("sidebar");
-    await sidebar.getByRole("button", { name: "Customize sidebar" }).click();
+    await expect(sidebar.getByRole("button", { name: "Customize sidebar" })).toHaveCount(0);
+    await page.setViewportSize({ width: 1180, height: 330 });
+    await expect(sidebar.getByRole("button", { name: "Settings", exact: true })).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 1180, height: 800 });
+    await sidebar.getByRole("button", { name: "More tools" }).press("ArrowDown");
+    const filter = page.getByRole("searchbox", { name: "Find a tool" });
+    await expect(filter).toBeFocused();
+    await filter.fill("customize sidebar");
+    await filter.press("Enter");
     const modal = page.getByRole("dialog", { name: "Customize sidebar" });
     await modal.getByLabel("Show Calendar").uncheck();
     await expect(sidebar.getByTestId("nav-calendar")).toHaveCount(0);

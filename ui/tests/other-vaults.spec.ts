@@ -9,13 +9,16 @@ import { WS } from "../playwright.config";
 // The other vaults in the explorer (lib/other-vaults.ts). The other vault is a second real core (`kandinsky
 // serve`), reached at `/v/second/` as the desktop's one core serves it: the page's calls there are passed to it.
 const SECOND = `${WS}-second`;
+const positionPath = "notes/reading-position.md";
+const positionText = Array.from({length: 70}, (_,i) => "Line " + (i + 1)).join("\n");
 const PORT = 7741;
-const KANDINSKY = fileURLToPath(new URL("../../target/debug/kandinsky", import.meta.url));
+const KANDINSKY = process.env.KANDINSKY_SERVER_CMD ?? fileURLToPath(new URL("../../target/debug/kandinsky", import.meta.url));
 let core: ChildProcess;
 
 test.beforeAll(async () => {
   rmSync(SECOND, { recursive: true, force: true });
   mkdirSync(join(SECOND, "notes"), { recursive: true });
+  writeFileSync(join(SECOND,positionPath), positionText);
   writeFileSync(join(SECOND, "notes", "elsewhere.md"), "# Elsewhere\n\nIn the second vault.\n");
   core = spawn(KANDINSKY, ["serve", SECOND, "--port", String(PORT)], {
     env: { ...process.env, KANDINSKY_NO_BROWSER: "1", KANDINSKY_VAULTS: `${SECOND}-vaults.toml`, KANDINSKY_SECRETS_DIR: `${SECOND}-secrets`, KANDINSKY_SERVER_CONFIG: `${SECOND}-server.toml`, KANDINSKY_SERVER_STATE: `${SECOND}-server.json`, KANDINSKY_AGENTS_FILE: `${SECOND}-agents.json` },
@@ -70,6 +73,35 @@ test("another vault's files in the explorer: browsed, a note edited and saved ba
   await page.locator(".toast", { has: notice }).getByRole("button", { name: "Save over it" }).click();
   await expect.poll(() => readFileSync(file, "utf8")).toContain("Edited from the first. Again.");
 
+});
+
+test("the same relative path in another vault has its own reading position", async ({page, request}) => {
+  expect((await request.put("/api/file", {headers:{"x-kandinsky":"1"}, data:{path:positionPath,text:positionText}})).ok()).toBe(true);
+  await serveSecond(page);
+  await page.route(/\/v\/second\/$/, async r => {
+    const html = await (await r.fetch({url:new URL("/",r.request().url()).href})).text();
+    await r.fulfill({contentType:"text/html", body:html.replace("<head>", '<head><script>window.__KANDINSKY_API__="/v/second"</script>')});
+  });
+  const open = async (url:string) => {
+    await page.goto(url);
+    // Both vaults share a storage origin. Let layout restoration activate
+    // Home before opening the exact path so it cannot steal focus back.
+    await page.getByRole("heading", { name: "Recent work" }).waitFor();
+    type EditorWindow = Window & {__kandinsky?: {open(path: string): void}};
+    await page.evaluate(path => (window as EditorWindow).__kandinsky!.open(path), positionPath);
+    await expect(page.locator(`.live-cm[data-note="${positionPath}"].cm-focused`)).toBeVisible();
+  };
+  await open("/");
+  await page.keyboard.press("Control+End");
+  await expect(page.locator(".cm-activeLine")).toContainText("Line 70");
+  await page.keyboard.press("Control+w");
+  await expect(page.locator(".cm-content:visible")).toHaveCount(0);
+  await open("/v/second/");
+  await expect(page.locator(".cm-activeLine")).toHaveText("Line 1");
+  await page.keyboard.press("Control+w");
+  await expect(page.locator(".cm-content:visible")).toHaveCount(0);
+  await open("/");
+  await expect(page.locator(".cm-activeLine")).toContainText("Line 70");
 });
 
 test("a vault switch in this window starts the other vault's tabs: this vault's tabs and terminals stay behind, no tab is closed as gone", async ({ page }) => {

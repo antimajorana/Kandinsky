@@ -218,20 +218,31 @@
     return getNoteIcon(r.e.path, load, r.e.size);
   }));
   let listEl = $state<HTMLElement>();
-  $effect(() => { void rows.length; void navigation.compact; win.measure(listEl?.querySelector<HTMLElement>(".row")); });
+  const rowCount = $derived(rows.length);
+  $effect(() => { void rowCount; void navigation.compact; win.measure(listEl?.querySelector<HTMLElement>(".row")); });
 
   // follow the active file: once its row exists, scroll it to the middle — only while the tree is shown; a tree shown
   // later (its height comes) and the same file asked for again (revealed.n) scroll to it then
   let centred = "";
   $effect(() => {
     const p = revealed.path, ask = `${p}#${revealed.n}`;
-    if (!p || ask === centred || !win.height || !scroller?.clientHeight) return;
-    let i = locations ? (locations.get(p) ?? -1) : rows.findIndex((r) => r.kind === "entry" && r.e.path === p);
-    if (i < 0 && !locations) i = rows.findIndex((r) => r.kind === "entry" && r.e.note === p);
+    if (!p || ask === centred || !win.visible || !scroller) return;
+    // A click or keyboard selection usually names a row we already drew.
+    // Avoid allocating an index of the whole folder on that first open.
+    const offset = rendered.findIndex(r => r.kind === "entry" && r.e.path === p);
+    let i = offset >= 0 ? first + offset : locations ? (locations.get(p) ?? -1) : rows.findIndex((r) => r.kind === "entry" && r.e.path === p);
+    if (i < 0 && !large) i = rows.findIndex((r) => r.kind === "entry" && r.e.note === p);
     if (i < 0) return;
-    centred = ask;
-    const y = i * win.rowH;
-    if (y < scroller.scrollTop || y > scroller.scrollTop + scroller.clientHeight - win.rowH) scroller.scrollTop = Math.max(0, y - scroller.clientHeight / 2);
+    const tree = scroller, rowH = win.rowH, y = i * rowH;
+    // An immediate reopen can precede the scroll event. Read the actual
+    // position on the next frame, after the dock and rows have updated.
+    const frame = requestAnimationFrame(() => {
+      const top = tree.scrollTop, height = tree.clientHeight;
+      if (!height) return;
+      centred = ask;
+      if (y < top || y > top + height - rowH) tree.scrollTop = Math.max(0, y - height / 2);
+    });
+    return () => cancelAnimationFrame(frame);
   });
 
   const showGit = $derived(settings.config?.files.git_status ?? true);

@@ -58,6 +58,8 @@ The default Home page puts quick capture, recent work, focus and tasks first. Op
 
 Open **F1 → Recovery Center** to find unsaved drafts, file versions and earlier tab layouts. Under **Unsaved drafts**, choose **Review → Save a copy** to keep the draft as a new file under `Recovered/`. Under **File versions**, choose a file and compare a saved version with the current file. Use **Choose changes** to select the parts to bring back, review **Preview result**, and select **Restore selected**. The app checks for newer edits and keeps a backup before replacing text. Choose **Save a copy** to keep the version in a separate file.
 
+Two windows editing the same note can keep separate drafts. Review each copy before restoring or discarding it. If the draft changes while you review it, open the latest copy and review it again.
+
 Editor saves check the file contents as well as the timestamp before writing. Kandinsky attempts to save or keep a recovery draft when its window is hidden and reports a failure to keep the draft. Local file history checks the integrity of snapshots and can fall back to a second index if the first is unreadable. Keep regular vault backups, including hidden files.
 
 ## Windows alerts and updates
@@ -66,7 +68,7 @@ Editor saves check the file contents as well as the timestamp before writing. Ka
 
 Open **Settings → About & feedback** to see your version, view available releases, report a bug or give feedback. **Copy version** includes the version and available build identifiers. **Prepare a bug report** lets you preview an optional diagnostic summary before opening a public GitHub issue form.
 
-On Windows, **Check for updates** reads the latest stable release from GitHub. **Check weekly** is optional and applies to this device. Turn on **Download automatically** to save future installers in the background. **Show in folder** checks the saved file again and selects it in Explorer. Open the installer yourself when you are ready to upgrade. [Installation and upgrades](WINDOWS.md)
+On Windows, **Check for updates** reads the latest stable release from GitHub. **Check weekly** is optional and applies to this device. Turn on **Download automatically** to save future installers in the background. **Show in folder** checks the saved file again and selects it in Explorer. To start setup directly, choose **Install update**, then **Quit and install**. Installation always requires confirmation. [Installation and upgrades](WINDOWS.md)
 
 ## Vault configuration and settings blocks
 
