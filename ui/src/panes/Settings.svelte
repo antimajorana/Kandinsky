@@ -137,7 +137,7 @@
       { title: "Focus on one pane", terms: "focus on one pane split distraction free zen mode reading writing f11", target: "#focus-single-pane" },
     ] : []),
     ...(!settings.config?.ui.obsidian_theme ? [{ title: "My themes", terms: "my custom theme themes create save share import export appearance preset presets", target: ".my-themes" }] : []),
-    ...(devMode ? [{ title: "Hide agent plumbing in Explorer", terms: "hide agent plumbing explorer files index", target: "#oracle-hide-plumbing" }] : []),
+    { title: "Hide agent plumbing in Explorer", terms: "hide hidden show add remove agent plumbing explorer files folders sidebar index", target: "#oracle-hide-plumbing" },
     { title: "Colour presets", terms: "theme appearance colour color presets warm paper monochrome system light dark", target: ".presets button" },
     { title: "Use one look across vaults", terms: "use one device look across vaults appearance scope", target: "#device-look-own" },
     { title: "Preview reading style", terms: "preview reading style typography note font text spacing appearance", target: ".reading-style" },

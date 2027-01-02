@@ -2,7 +2,7 @@
   import { errText } from "../lib/text";
   import { closable } from "../lib/back";
   import { holdFocus, trapTab } from "../lib/focus-return";
-  import { allCommands, keysOf, loadKeymap } from "../lib/keymap.svelte";
+  import { allCommands, loadKeymap } from "../lib/keymap.svelte";
   // Command palette / quick open / URL prompt / generic picker — one fuzzy list, keyboard-first.
   import { tick } from "svelte";
   import { api } from "../lib/api";
@@ -16,7 +16,7 @@
   import { createNote } from "../lib/notes-system";
   import { editors, searchRequest } from "../lib/registry";
   import { fuzzy, highlightMatch } from "../lib/fuzzy";
-  import { chordLabel, keyText, superOf } from "../lib/keys";
+  import { chordLabel, superOf } from "../lib/keys";
   import { fileIcon, type IconName } from "../lib/panes";
   import { basename, dirOf, shownName } from "../lib/paths";
   import { folders, journalTitle, projectOf } from "../lib/research.svelte";
@@ -60,8 +60,7 @@
     });
     return () => pickSearches.stop();
   });
-  /** the text the search last finished for, found or failed: the capture row waits for it */
-  let answered = $state("");
+  let searchFailed = $state(false);
   let fileHits = $state<string[]>([]);
   let titles = $state.raw(new Map<string, string>());
   let suggestions = $state<string[]>([]);
@@ -70,16 +69,14 @@
   /** lines of notes holding the words typed: the bar is also the quick search ("In notes") */
   let lineHits = $state<{ path: string; line: number; text: string }[]>([]);
   let busy = $state(false);
-  /** Enter typed before the search answered this query (it waits 110 ms, then the core), with nothing to choose yet:
-   *  runs the first hit when it comes
-   *  (never "Create note": what was about to be found is not made twice). Typing on forgets it. */
+  /** A delayed Enter may open a search hit. Creating a note or running a command needs an explicit choice. */
   let enterPending = $state<{ q: string; beside: boolean } | null>(null);
   $effect(() => {
     const p = enterPending;
-    if (!p || (palette.open && p.q === q && answered !== p.q.trim())) return;
+    if (!p || (palette.open && p.q === q && busy)) return;
     enterPending = null;
     const first = items[0];
-    if (palette.open && p.q === q && first && first.key !== "f:new") choose(first, p.beside);
+    if (palette.open && p.q === q && hitsFor === q.trim() && (first?.path || first?.key.startsWith("l:"))) choose(first, p.beside);
   });
 
   const placeholder = $derived(
@@ -136,8 +133,7 @@
     return () => { alive = false; };
   });
 
-  // "super e needs an easy capture mode as well": `+` first in the bar makes it a capture box; Backspace on
-  // the empty box goes back to the commands
+  // The + prefix enters Capture. Backspace in the empty box returns to All.
   $effect(() => {
     if (palette.open && palette.mode === "all" && palette.q.startsWith("+")) { palette.mode = "capture"; palette.q = palette.q.slice(1).trimStart(); }
     // VS Code's habit: `>`, `%`, `@`, or `~` first in the file finder (Ctrl+P) turns it into the full palette
@@ -178,10 +174,7 @@
     void q;
     if (listEl) listEl.scrollTop = 0;
   });
-  // the capture row's words (the core's), asked only while a capture row can show
-  const captureHintNow = captureHint(() => (palette.open && (palette.mode === "capture" || palette.mode === "all") && !isPrefixQuery(q.trim()) ? q.trim() : ""));
-  const captureWhat = () => captureHintNow.current.says;
-  const captureNow = captureText;
+  const captureHintNow = captureHint(() => palette.open && palette.mode === "capture" ? q.trim() : "");
 
   /** `tag:name` asks the core for a tag's notes, `key:value` for the notes with that property (search.rs
    *  `by_property`): its answer is the list, not something to match by name. The section says which. */
@@ -194,11 +187,14 @@
 
   // file search (server-side filename match), debounced
   const fileSearches = new Newest(110);
+  let retry = $state(0);
   $effect(() => {
+    void retry;
     const query = q.trim();
     const mode = palette.mode;
     // Hide the previous query, including "Create note", until this one answers.
-    hitsFor = answered = "";
+    hitsFor = "";
+    searchFailed = false;
     if (!palette.open || (mode !== "all" && mode !== "files") || !query || isPrefixQuery(query)) {
       fileSearches.stop(); fileHits = []; lineHits = []; titles = new Map(); suggestions = []; busy = false;
       return;
@@ -218,8 +214,8 @@
         suggestions = similar;
         hitsFor = query;
       }
-      catch { if (still()) { fileHits = []; lineHits = []; titles = new Map(); suggestions = []; } }
-      finally { if (still()) { busy = false; answered = query; } }
+      catch { if (still()) { fileHits = []; lineHits = []; titles = new Map(); suggestions = []; searchFailed = true; } }
+      finally { if (still()) busy = false; }
     });
     return () => fileSearches.stop();
   });
@@ -268,7 +264,7 @@
     const query = q.trim();
     switch (palette.mode) {
       case "capture":
-        return query ? [{ key: "cap", section: "", title: `Capture “${query}”`, detail: captureWhat(), icon: "plus", score: 0, hl: [], run: () => captureNow(query) }] : [];
+        return query ? [{ key: "cap", section: "", title: `Capture “${query}”`, detail: captureHintNow.current.says, icon: "plus", score: 0, hl: [], run: () => captureText(query) }] : [];
       case "url": {
         if (!query) return [];
         const url = /^[a-z]+:\/\//i.test(query) ? query : `http://${query}`;
@@ -339,14 +335,8 @@
               run: () => { openPath(h.path, h.line); }, beside: () => { openPath(h.path, h.line, { beside: true }); },
             }))
           : [];
-        // and what was typed can always be captured from here (Super+E: commands, files, notes' text, capture) — once the
-        // search has answered: before, the capture row was the only one, and an Enter typed early wrote a file's name
-        // into today's log instead of opening the file
-        const capture: Item[] = query && !isPrefixQuery(query) && answered === query ? [{
-          key: "cap", section: "Capture", title: `Capture “${query}”`, detail: `${captureWhat()} — or press ${keysOf("ui.palette") ?? keyText("Super+E")} again`, icon: "plus", score: -2, hl: [],
-          run: () => captureNow(query),
-        }] : [];
-        return query ? [...cmds.slice(0, 8), ...heads, ...files, ...lines, ...capture] : [...files, ...cmds];
+        // Capture has its own scope. An empty search must never turn Enter into a write to the daily log.
+        return query ? [...cmds.slice(0, 8), ...heads, ...files, ...lines] : [...files, ...cmds];
       }
     }
   });
@@ -536,7 +526,7 @@
     if (qt.startsWith("@")) return "@Links & headings";
     if (qt.startsWith("~")) return "Backlinks";
     if (qt.startsWith("#")) return "Headings";
-    return "Commands";
+    return qt.startsWith(">") ? "Commands" : "All";
   });
 
   $effect(() => { void items.length; if (sel >= items.length) palette.sel = Math.max(0, items.length - 1); });
@@ -552,7 +542,12 @@
   function onkeydown(e: KeyboardEvent) {
     if (e.key === "ArrowDown" || (e.ctrlKey && e.key === "n")) { e.preventDefault(); palette.sel = (sel + 1) % Math.max(1, items.length); scroll(); }
     else if (e.key === "ArrowUp" || (e.ctrlKey && e.key === "p" && palette.mode !== "files")) { e.preventDefault(); palette.sel = (sel - 1 + items.length) % Math.max(1, items.length); scroll(); }
-    else if (e.key === "Enter") { e.preventDefault(); if (!items[sel] && q.trim() && !isPrefixQuery(q.trim()) && answered !== q.trim()) enterPending = { q, beside: e.ctrlKey || superOf(e) }; else choose(items[sel], e.ctrlKey || superOf(e)); }
+    else if (e.key === "Enter") {
+      e.preventDefault();
+      const beside = e.ctrlKey || superOf(e);
+      if (!items[sel] && busy) enterPending = { q, beside };
+      else choose(items[sel], beside);
+    }
     else if (e.key === "Escape") { e.preventDefault(); closePalette(); }
     else if (e.key === "Backspace" && palette.mode === "capture" && !palette.q) { e.preventDefault(); palette.mode = "all"; }
   }
@@ -573,7 +568,7 @@
         <input bind:this={input} bind:value={palette.q} oninput={() => { palette.sel = 0; }} {onkeydown} {placeholder} spellcheck="false" autocomplete="off" aria-label={placeholder}
           use:complete={{ when: () => palette.mode === "capture" }} />
         {#if anyBusy}<span class="spin"></span>{/if}
-        <span class="mode-tag" class:sr-only={searchable && scope !== "+"}>{modeTag}</span>
+        <span class="mode-tag" class:sr-only={searchable}>{modeTag}</span>
         <button class="dismiss" aria-label="Close palette" onclick={closePalette}><Icon name="close" size={16}/></button>
       </div>
       {#if searchable}
@@ -597,6 +592,19 @@
         </div>
       {/if}
       <div class="list" bind:this={listEl}>
+        <!-- Local commands and headings can still match when the vault is unavailable. -->
+        {#if searchFailed || !items.length}
+          <div class="none" role="status">
+            {#if searchFailed}
+              Couldn’t search the vault.
+              <button class="btn" onclick={() => { retry++; input?.focus(); }}>Try again</button>
+            {:else if palette.mode === "pick" && palette.pick?.typed}{palette.pick.placeholder}
+            {:else if !q.trim()}{palette.mode === "url" ? "Type an address" : "Start typing"}
+            {:else if anyBusy}Searching…
+            {:else if q.trim().startsWith("~") && !activeFilePath}Open a note first to inspect its backlinks
+            {:else}No matches{/if}
+          </div>
+        {/if}
         {#each items as it, i (it.key)}
           {#if i === 0 || items[i - 1].section !== it.section}
             {#if it.section}<div class="section">{it.section}</div>{/if}
@@ -607,21 +615,19 @@
             {#if it.detail}<span class="detail">{it.detail}</span>{/if}
             {#if it.keys}<span class="kbd-group keys-only">{#each chordLabel(it.keys) as k}<kbd>{k}</kbd>{/each}</span>{/if}
           </button>
-        {:else}
-          <!-- a chooser that takes typed text and has nothing to offer for it yet (a rename to the same name) asks again -->
-          <div class="none">{palette.mode === "pick" && palette.pick?.typed ? palette.pick.placeholder : q.trim() ? (anyBusy ? "Searching…" : q.trim().startsWith("~") && !activeFilePath ? "Open a note first to inspect its backlinks" : "No matches") : palette.mode === "url" ? "Type an address" : "Start typing"}</div>
         {/each}
       </div>
       {#if q.trim() && items[sel]?.path && items[sel].key.startsWith("f:")}
         <SearchPreview path={items[sel].path!} />
       {/if}
-      <div class="foot">
-        {#if items[sel]?.beside}<span class="keys-only"><kbd>Ctrl</kbd><kbd>Enter</kbd> open beside</span>{/if}
-        {#if palette.mode === "all" || palette.mode === "files"}
+      {#if palette.mode === "all" || palette.mode === "files"}
+        <div class="foot">
+          {#if items[sel]?.beside}<span class="keys-only"><kbd>Ctrl</kbd><kbd>Enter</kbd> open beside</span>{/if}
           <button class="search-all" onclick={searchWorkspace}><Icon name="search" size={13}/>Search in workspace</button>
-        {/if}
-        {#if palette.mode === "capture"}<span class="faint">{#if !q.trim()}<CaptureGuides box={input} /> · {/if}<kbd>⌫</kbd> back to commands</span>{/if}
-      </div>
+        </div>
+      {:else if palette.mode === "capture" && !q}
+        <div class="foot"><CaptureGuides box={input} /><span class="faint keys-only"><kbd>⌫</kbd> back to All</span></div>
+      {/if}
     </div>
   </div>
 {/if}

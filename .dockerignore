@@ -1,4 +1,4 @@
-# Keep the build context small: packaging/docker/Dockerfile copies Cargo.*, crates/, ui/, the plugins' engines (workspace members)
+# Keep the build context small: packaging/docker/Dockerfile copies Cargo.*, crates/, ui/, kits/flap/, the plugins' engines (workspace members)
 # and two guides, plus packaging/docker/ (the terminals' bashrc). At the context root, where every builder reads it.
 target/
 **/node_modules/
@@ -15,7 +15,8 @@ plugins/*/*/*
 plugins/*/*/engine/target/
 plugins/*/*/engine/bin/
 scripts/
-kits/
+kits/*
+!kits/flap/
 local/
 worktrees/
 packaging/*

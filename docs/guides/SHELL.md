@@ -68,6 +68,14 @@ bookmarks:
 
 Code: `ui/src/lib/bookmarks.svelte.ts` — `Target` is a closed union (file, view, search, command, url) with exhaustive switches for reading, writing, the title, the icon and opening; `bookmarkOf(spec)` turns an open pane into an entry (a file path when the file opens that way by itself, else the pane as a block: `{view: terminal, n: 2}`), `bookmarkSpec` the reverse through `blockTab` (lib/blocks.ts), so anything that can be a block can be bookmarked or pinned. `tabs.svelte.ts` no longer stores pins; it follows `onPins`.
 
+## Sidebar shortcuts and hidden folders
+
+Hover over the collapsed desktop sidebar to see Files. The icons stay under the pointer. The top button keeps the sidebar open. More tools, Trash and Settings stay at the bottom while the shortcuts above them scroll. With sidebar tabs, right-click an open Settings button or press Shift+F10 for its tab actions.
+
+To hide a folder, right-click it in Files or press Shift+F10 and choose **Add to agent plumbing**. The eye below Files shows or hides all agent folders. **Show hidden files** temporarily reveals them too. To stop hiding one folder, show the folders and choose **Remove from agent plumbing** on that folder.
+
+Search Settings for **agent folders** to edit the list or switch visibility. Enter an existing path relative to the vault, such as `Projects/Agents`. The list belongs to the vault and works with developer mode off. Visibility is a device preference. If you move or rename a folder, remove its old path and add the new one. Hiding a folder only changes file browsing. Search and links still reach its notes, and no files move.
+
 ## The sidebar is a page
 
 `.kandinsky/sidebar.page` lists the sidebar's blocks top to bottom, in the page format (PAGES.md; columns are ignored — a sidebar is one column). Until the file exists, this built-in default is used (`DEFAULT_SIDEBAR` in `ui/src/lib/sidebar.svelte.ts`):

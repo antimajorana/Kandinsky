@@ -68,16 +68,15 @@ fn vault_to_open(asked: Option<PathBuf>) -> anyhow::Result<PathBuf> {
 const WELCOME_PAGE: &str = r#"# The first screen of a fresh Kandinsky. This folder is a vault like any other; yours go wherever you like.
 title: Welcome
 rows:
-  - [greeting]
   - - view: vaults
       title: Where would you like to keep your notes?
       sample: true
   - - view: text
-      title: Finding your way around
+      title: Start writing
       text: |
-        Choose **New note** to start writing. Press **Ctrl+P** to find a note or **F1** to find a command.
+        Choose **New note** in the sidebar. Press **Ctrl+P** to find a note or **F1** to find a command.
 
-        Kandinsky remembers the last vault you opened. Press **Ctrl+Alt+V** to switch vaults.
+        Kandinsky reopens your last vault. Press **Ctrl+Alt+V** to switch vaults.
 "#;
 
 /// The desktop's core for `root`: on this machine only, locked (local_lock.rs `Lock::desktop`). It serves every vault
@@ -1438,8 +1437,8 @@ mod tests {
     fn the_welcome_page_parses_and_leads_to_a_vault() {
         let p = kandinsky_core::page::parse(WELCOME_PAGE).unwrap();
         assert_eq!(p.title.as_deref(), Some("Welcome"));
-        let blocks: Vec<_> = p.rows.iter().flat_map(|r| r.columns.iter().flatten()).collect();
-        assert!(blocks.iter().any(|b| matches!(b, kandinsky_core::api::PageBlock::View { view, .. } if view == "vaults")), "the buttons to a vault");
+        let first = p.rows.iter().flat_map(|r| r.columns.iter().flatten()).next();
+        assert!(matches!(first, Some(kandinsky_core::api::PageBlock::View { view, .. }) if view == "vaults"), "offer the vault chooser first");
         // the keys it names are the app's (actions.ts / vaults.ts), not another program's
         assert!(WELCOME_PAGE.contains("Ctrl+Alt+V") && !WELCOME_PAGE.contains("Ctrl+K"));
     }

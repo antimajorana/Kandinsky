@@ -79,10 +79,14 @@ test("vertical tabs: open, find, pin, middle-click close, split, collapse + hove
   await page.mouse.move(900, 450);
   await expect.poll(() => side(page).evaluate((el) => el.getBoundingClientRect().width)).toBeLessThan(60);
   await expect(side(page).locator(".pane-title")).toHaveCount(0);
+  const icons = side(page).locator("nav button");
+  const positions = () => icons.evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect().toJSON()));
+  const before = await positions();
   await shot(page, "06-collapsed");
   await page.mouse.move(26, 450);
   await expect(side(page)).toHaveClass(/peek/);
   await expect(side(page).locator(".pane-title").first()).toBeVisible();
+  expect(await positions()).toEqual(before); // includes pins and compact tabs
   await shot(page, "07-hover");
   await page.mouse.move(900, 450);
   await expect(side(page)).not.toHaveClass(/peek/);
@@ -180,6 +184,18 @@ test("the keyboard tab chooser also works with a vertical sidebar", async ({ pag
   await expect(page.getByTestId("palette").locator(".item.sel")).toContainText("hubbard");
   await page.keyboard.press("Enter");
   await expect(activeRow(page)).toHaveText(/hubbard/);
+});
+
+test("Calendar has one selected shortcut and its tab can be closed there", async ({ page }) => {
+  await openFile(page, "hubbard", "hubbard.md");
+  const calendar = side(page).getByTestId("nav-calendar");
+  await calendar.click();
+  await expect(calendar).toHaveAttribute("aria-current", "page");
+  await expect(open(page).locator(".pane-row")).toHaveCount(1);
+  await expect(row(page, "hubbard.md")).toBeVisible();
+  await calendar.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Close Calendar" }).click();
+  await expect(calendar).not.toHaveAttribute("aria-current", "page");
 });
 
 test("switch tab position without losing documents or listing open tabs twice", async ({ page }) => {

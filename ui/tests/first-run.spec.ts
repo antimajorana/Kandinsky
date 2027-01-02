@@ -95,6 +95,20 @@ test("Home offers a first note, recents and Journal without requiring a notebook
   expect(errors).toEqual([]);
 });
 
+test("the template picker offers the regular New note dialog in a fresh vault", async ({ page }) => {
+  await page.goto(`http://127.0.0.1:${PORT}/`);
+  await page.getByTestId("sidebar").waitFor();
+  await page.keyboard.press("Meta+n");
+  const palette = page.getByTestId("palette");
+  await expect(palette.getByText("Default note", { exact: true })).toBeVisible();
+  await expect(palette.getByText("Travel plan", { exact: true })).toBeVisible();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "New note" });
+  await expect(dialog.getByRole("combobox", { name: "Start with" })).toHaveValue("");
+  await expect(dialog.getByRole("textbox")).toBeFocused();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+});
+
 test("an untouched former Home shows the new layout without rewriting the file", async ({ page }) => {
   const url = `http://127.0.0.1:${PORT}/`;
   await page.request.get(`${url}api/home`, { headers: { "x-kandinsky": "1" } });
@@ -132,6 +146,28 @@ test("the phone layout keeps New note on Home", async ({ page }) => {
   const first = page.locator(".recent-work").getByRole("button", { name: "New note", exact: true });
   await first.click();
   await expect(page.getByRole("dialog", { name: "New note" })).toBeVisible();
+});
+
+test("a narrow log column keeps the heading and navigation readable", async ({ page }, testInfo) => {
+  const path = join(VAULT, "Narrow.page");
+  try {
+    writeFileSync(path, "title: Narrow\nrows:\n  - columns: [[log], [activity]]\n    widths: [1, 3]\n");
+    await page.goto(`http://127.0.0.1:${PORT}/`);
+    await page.getByTestId("sidebar").waitFor();
+    await page.keyboard.press("Control+p");
+    await page.getByTestId("palette").getByRole("textbox").fill("Narrow.page");
+    await page.getByTestId("palette").getByRole("button", { name: /Narrow/ }).first().click();
+    const header = page.locator('[data-block="log"] .card-head');
+    await expect(header.getByRole("button", { name: "Create today's log" })).toBeVisible();
+    await expect(header.getByRole("heading")).toHaveText("Today's log");
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await header.screenshot({ path: testInfo.outputPath(`narrow-log-${colorScheme}.png`) });
+      expect(await header.evaluate(el => [el, ...Array.from(el.children)].every(node => node.scrollWidth <= node.clientWidth + 1))).toBe(true);
+    }
+    await page.keyboard.press("Control+w");
+    await expect(header).toBeHidden();
+  } finally { rmSync(path, { force: true }); }
 });
 
 test("Home shows Focus tasks once, keeps tasks with the same title, and follows a folded Focus card", async ({ page }) => {

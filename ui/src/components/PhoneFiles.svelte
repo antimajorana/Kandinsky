@@ -12,6 +12,7 @@
   import { closable, onScreen } from "../lib/back";
   import { load, save } from "../lib/prefs";
   import { shownEntries } from "../lib/tree-view.svelte";
+  import { hideAgentFolder } from "../lib/oracle-explorer.svelte";
   import { app } from "../lib/state.svelte";
   import type { TreeEntry } from "../lib/types";
   import Icon from "./Icon.svelte";
@@ -34,7 +35,7 @@
   const crumbs = $derived(dir ? dir.split("/") : []);
 
   const sorted = $derived(
-    shownEntries(entries).sort((a, b) => // (the folder's own note stays: a tap on a folder goes into it here)
+    shownEntries(entries).filter(e => e.kind !== "dir" || !hideAgentFolder(e.path)).sort((a, b) => // (the folder's own note stays: a tap on a folder goes into it here)
       a.kind !== b.kind ? (a.kind === "dir" ? -1 : 1) : byDate ? (b.modified ?? 0) - (a.modified ?? 0) : a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })),
   );
 

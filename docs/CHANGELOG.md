@@ -6,6 +6,23 @@ and versions follow [Semantic Versioning](https://semver.org/) once 1.0 is out.
 Kandinsky is based on Atlas by Alneb (github.com/Alneb/atlas). The sections from 0.4.2 down are
 upstream Atlas releases and keep the names that release used.
 
+## [2.1.0] - 2027-01-02
+
+### Added
+
+- Right-click a folder in Files and choose **Add to agent plumbing**. Use the eye below Files to hide or show these folders together. Manage the list in **Settings → Appearance**. Hidden notes still appear in search and links.
+
+### Changed
+
+- Hovering over the collapsed sidebar opens Files beside the icons. Shortcuts stay in place, with **More tools**, **Trash** and **Settings** at the bottom. When space is tight, scroll the shortcuts above them.
+- With vertical tabs, Settings has one spot in the sidebar. Hover its button for a preview or right-click for tab actions.
+- Search keeps your query when nothing matches. Choose **Capture** to save the text to today's log. If a vault search fails, you can retry it without retyping.
+- Welcome starts with the vault chooser. The template picker offers **Default note** in a vault without custom templates, and the Home log controls fit narrow panes.
+
+### Fixed
+
+- The Docker build includes the Home page templates and note starter kit used by the interface.
+
 ## [2.0.0] - 2027-01-02
 
 Kandinsky 2.0 focuses on writing, finding files and keeping edits safe. It uses your existing vault and layout. Back up your vault first. In 1.5, open **Settings → About & feedback → Check for updates**, choose **Download and verify**, then **Install update**.
