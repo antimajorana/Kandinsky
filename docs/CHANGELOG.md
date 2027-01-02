@@ -14,7 +14,7 @@ Kandinsky 1.5 makes everyday edits safer, from cutting a paragraph to changing a
 
 - Home shows three recent items first and distinguishes notes with the same name. Navigate the icon rail, open tabs, pins and Settings with the keyboard. Settings uses one column in narrow splits.
 - Choose a range of files in Explorer, move between cells in a Base and adjust column widths with the arrow keys. The primary sort direction is visible in the header.
-- Search gives text results priority and cancels outdated file, alias and plugin lookups. The editor accepts typing while the math renderer loads.
+- Search gives text results priority, cancels outdated file, alias and plugin lookups, and keeps highlights visible in a narrow pane. Opening a note avoids extra layout measurements in the file tree. The editor accepts typing while the math renderer loads.
 
 ### Fixed
 

@@ -28,6 +28,7 @@
   import { recentFiles } from "../lib/recent";
   import SearchPreview from "../components/SearchPreview.svelte";
   import { fuzzy, highlightMatch } from "../lib/fuzzy";
+  import { settings } from "../lib/settings.svelte";
 
   let { spec, panel }: PaneProps<"search"> = $props();
   // Seed the input before focus, so the pane host appends any keys typed while this component loaded.
@@ -222,11 +223,20 @@
     const js = withText.replace(/\$\{(\d+)\}/g, "$$$1").replace(/\$\{(\w+)\}/g, "$$<$1>");
     return m.replace(new RegExp(re.source, re.flags.replace("g", "")), js);
   }
+  let paneWidth = $state(0);
+  // Leave room for the hit itself when the dock is narrow or text is enlarged.
+  const contextLetters = $derived(Math.min(40, Math.max(4,
+    Math.floor((paneWidth - 80) / (settings.config?.ui.font_size ?? 14)))));
   function mark(text: string, previewChange: boolean): string {
     const re = matcher;
     const hits = re ? [...text.matchAll(re)].filter((x) => x[0]) : [];
     if (!re || !hits.length) return esc(text.trim());
-    const start = Math.max(0, hits[0].index! - 40);
+    let start = Math.max(0, hits[0].index! - contextLetters);
+    if (start) {
+      const gap = text.slice(start, hits[0].index).search(/\s/);
+      if (gap >= 0 && gap < contextLetters / 2) start += gap + 1;
+      else if (/[\uDC00-\uDFFF]/.test(text[start])) start--;
+    }
     let out = start > 0 ? "…" : "", last = start;
     for (const x of hits) {
       out += esc(text.slice(last, x.index!)).replace(last === start ? /^\s+/ : /$^/, "");
@@ -325,7 +335,7 @@
   });
 </script>
 
-<div class="side-pane search-pane">
+<div class="side-pane search-pane" bind:clientWidth={paneWidth}>
   <div class="search-box">
     <button class="opt toggle" class:on={replacing} aria-pressed={replacing} disabled={opts.pdf} title={opts.pdf ? "Replace works on the files, not the PDFs' text" : "Replace in files (Ctrl+Shift+H)"} aria-label="Toggle replace" onclick={() => toggleReplace()}><Icon name="chevron" size={12} /></button>
     <input bind:this={input} bind:value={q} oninput={onQuery} {onkeydown} placeholder={opts.pdf ? "Search only the PDFs' text…" : "Search…"} spellcheck="false" aria-label="Search" />
@@ -381,7 +391,7 @@
           </div>
           {#each hits as h (h.idx)}
             <button class="hit line-hit" class:sel={sel === h.idx} data-idx={h.idx} data-path={path} data-line={h.line} onclick={() => go({ path, line: h.line })} oncontextmenu={(e) => hitMenu(e, path, h.line, h.text)} onmousemove={e => point(e, h.idx)}>
-              <span class="ln">{h.line}</span><span class="txt">{@html mark(h.text, canEdit)}</span>
+              <span class="ln">{h.line}</span><span class="txt" title={h.text}>{@html mark(h.text, canEdit)}</span>
             </button>
           {/each}
         {/each}
@@ -470,6 +480,9 @@
   .line-hit { padding-left: 14px; }
   .ln { color: var(--text-faint); font-family: var(--font-mono); font-size: calc(11px * var(--ui-scale, 1)); min-width: 28px; text-align: right; flex: none; }
   .txt { font-family: var(--font-mono); font-size: calc(11.8px * var(--ui-scale, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @container (max-width: 560px) {
+    .txt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }
+  }
   .txt :global(mark) { background: color-mix(in srgb, var(--yellow) 30%, transparent); color: var(--heading); border-radius: 2px; padding: 0 1px; }
   .pad { padding: 10px 10px; line-height: 1.6; }
   .toggle { margin-left: -6px; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; padding: 2px; transition: transform .15s; }

@@ -219,7 +219,20 @@
   }));
   let listEl = $state<HTMLElement>();
   const rowCount = $derived(rows.length);
-  $effect(() => { void rowCount; void navigation.compact; win.measure(listEl?.querySelector<HTMLElement>(".row")); });
+  $effect(() => {
+    void rowCount;
+    void navigation.compact;
+    const row = listEl?.querySelector<HTMLElement>(".row");
+    if (!row) return;
+    // A folder opens when its note gets a tab. Measuring offsetHeight at that
+    // point forces a second layout while the editor is still mounting.
+    const observer = new ResizeObserver(([entry]) => {
+      const height = entry?.borderBoxSize?.[0]?.blockSize ?? row.offsetHeight;
+      if (height) win.rowH = height;
+    });
+    observer.observe(row, { box: "border-box" });
+    return () => observer.disconnect();
+  });
 
   // follow the active file: once its row exists, scroll it to the middle — only while the tree is shown; a tree shown
   // later (its height comes) and the same file asked for again (revealed.n) scroll to it then
@@ -234,11 +247,11 @@
     if (i < 0 && !large) i = rows.findIndex((r) => r.kind === "entry" && r.e.note === p);
     if (i < 0) return;
     const tree = scroller, rowH = win.rowH, y = i * rowH;
-    // An immediate reopen can precede the scroll event. Read the actual
-    // position on the next frame, after the dock and rows have updated.
+    // Scroll events precede animation callbacks. Use the viewport already
+    // tracked by RowWindow so a visible file needs no synchronous reflow.
     const frame = requestAnimationFrame(() => {
-      const top = tree.scrollTop, height = tree.clientHeight;
-      if (!height) return;
+      const top = win.top, height = win.height;
+      if (!win.visible) return;
       centred = ask;
       if (y < top || y > top + height - rowH) tree.scrollTop = Math.max(0, y - height / 2);
     });
