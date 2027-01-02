@@ -15,6 +15,7 @@ Kandinsky 1.4 keeps drafts from separate windows independent and lets you start 
 - **Writing** — New notes use one naming and template dialog. Page actions group related commands, and Contents opens the outline. Writing goals and editor statistics share one Markdown word count. Reading positions stay with their vault.
 - **Appearance** — Choose flush Paper panes or rounded Cards in Appearance. Breadcrumb visibility follows your preference. Dashboard actions share the same controls as notes.
 - **Speed** — The editor starts reading the file while its interface loads. Opening a visible file in a large folder avoids building an index of all the rows first.
+- **PDF annotations** — You can edit the text of a mark while its colour is saving. A late refresh of the same text keeps the field open and preserves what you typed.
 - **Windows** — For future updates, open **Settings → About & feedback → Check for updates**, choose **Download and verify**, then **Install update**. Kandinsky checks pending saves and verifies the installer against GitHub again. Choose **Quit and install** to open Windows setup. You can still use **Show in folder**. Automatic downloads are optional and never launch setup.
 
 ## [1.3.0] - 2027-01-01

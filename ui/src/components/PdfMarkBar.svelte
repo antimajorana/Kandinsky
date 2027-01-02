@@ -25,16 +25,21 @@
   };
   let words = $state(""), editing = $state(false), input = $state<HTMLTextAreaElement | null>(null);
   const arxivId = $derived(path ? extractArxivId(path) : null);
-  $effect(() => { words = wordsOf(mark); editing = false; }); // another mark picked, or this one saved again
+  // A colour save and its filesystem notification can arrive while the
+  // user is typing. Only a different mark or changed text resets the field.
+  const selected = $derived(mark.id);
+  const stored = $derived(wordsOf(mark));
+  $effect(() => { void selected; words = stored; editing = false; });
   const same = (a: string | null | undefined, b: string) => (a ?? "").toLowerCase() === b.toLowerCase();
 
-  function startEdit() { editing = true; requestAnimationFrame(() => { input?.focus(); input?.select(); }); }
+  function startEdit() { words = stored; editing = true; requestAnimationFrame(() => { input?.focus(); input?.select(); }); }
   function key(e: KeyboardEvent) {
     e.stopPropagation(); // the pane's single-letter keys are for the pane, not while typing here
     if (e.key === "Escape") { words = wordsOf(mark); editing = false; }
     else if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); save(); }
   }
   function save() {
+    if (!editing) return;
     const t = words.trim();
     editing = false;
     if (t !== wordsOf(mark) && (t || mark.kind === "clip")) onreword(t);

@@ -165,24 +165,33 @@ for (const eng of ["pdfium", "pdfjs"] as const) test.describe(`with ${eng}`, () 
     const c = (await box.boundingBox())!; // the marks' layer lets the pointer through: clicked where it is drawn
     await page.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
     await expect(bar).toContainText("Text box");
-    await bar.getByRole("button", { name: "Colour blue" }).click();
+    // Let the colour save finish while the words are being edited. A
+    // refresh of the same mark must preserve the draft and focus.
+    let resume!: () => void;
+    const hold = new Promise<void>(resolve => { resume = resolve; });
+    await page.route("**/api/pdf-marks?*", async route => {
+      if (route.request().method() === "POST") await hold;
+      await route.continue();
+    });
+    const blue = bar.getByRole("button", { name: "Colour blue" });
+    const words = bar.getByRole("textbox", { name: "Words" });
+    try {
+      await blue.click();
+      await bar.getByRole("button", { name: /first words/ }).click();
+      await words.fill("new words #idea");
+    } finally { resume(); }
     const one = async (id: string) => (await marks(page)).find((m) => m.id === id) as (Mark & { color?: string; rect?: number[]; tags?: string[] }) | undefined;
     await expect.poll(async () => (await one(tb))?.color, { timeout: 20000 }).toBe("#74C0FC");
-    // the bar is drawn again when the colour's save comes back: open the words box once it has settled
-    // (a redraw can still replace the box while it is filled: open, fill and check it again until it holds)
-    await expect(async () => {
-      const words = bar.getByRole("textbox", { name: "Words" });
-      if (!(await words.isVisible())) await bar.getByRole("button", { name: /first words/ }).click({ timeout: 2000 });
-      await words.fill("new words #idea", { timeout: 2000 });
-      await expect(words).toHaveValue("new words #idea", { timeout: 500 });
-      await words.press("Enter", { timeout: 1000 });
-    }).toPass({ timeout: 20000 });
+    await expect(blue).toHaveAttribute("aria-pressed", "true");
+    await expect(words).toBeFocused();
+    await expect(words).toHaveValue("new words #idea");
+    await words.press("Enter");
     await expect.poll(async () => { const m = await one(tb); return [m?.text, m?.tags]; }, { timeout: 20000 }).toEqual(["new words #idea", ["idea"]]);
     // to be looked at, in both themes
-    await page.screenshot({ path: `test-results/pdf-mark-bar-${eng}-light.png` });
+    await page.screenshot({ path: test.info().outputPath(`pdf-mark-bar-${eng}-light.png`) });
     await page.emulateMedia({ colorScheme: "dark" });
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `test-results/pdf-mark-bar-${eng}-dark.png` });
+    await page.screenshot({ path: test.info().outputPath(`pdf-mark-bar-${eng}-dark.png`) });
     await page.emulateMedia({ colorScheme: "light" });
     // dragged 60 px to the right: the box moves right on the page, its size kept
     const b = (await box.boundingBox())!;
